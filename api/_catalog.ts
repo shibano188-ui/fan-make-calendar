@@ -887,6 +887,8 @@ async function crawlAnimateShop(db: Db, authorId: string): Promise<{ added: numb
 // 発売日は商品名の「《05月予約》」「2026/12発売」「2027年3月発売予定」から取る。日付の分からない商品・発売済みの在庫品は入れない
 const YAHOO_WORKS: { work: string; keyword: string }[] = [
   { work: 'モブサイコ', keyword: 'モブサイコ100 予約' },
+  // 4回目の依頼（2026-11-29）。グッズは在庫切れのみで、予約品が出たら入るように
+  { work: '賢者の弟子を名乗る賢者', keyword: '賢者の弟子を名乗る賢者 予約' },
 ];
 const YAHOO_PAGES = 3; // 150件まで
 
