@@ -2,11 +2,15 @@
 // 投稿済みの予定の手直し（_enrich.ts）で共有する。_ で始まるので Vercel の関数には数えられない。
 
 const AFFILIATE_HOSTS = ['px.a8.net', 'ck.jp.ap.valuecommerce.com', 'hb.afl.rakuten.co.jp'];
+// 今も提携している A8 の a8mat（src/lib/affiliate.ts の A8.mat と同じ）。あみあみは 2026-12-08 に提携解除
+const A8_MATS = ['4BEET3+3MDY9E+4ADS+60OXD'];
 export function hostOf(u: string): string { try { return new URL(u).host.toLowerCase(); } catch { return ''; } }
 // src/lib/affiliate.ts の isAffiliateUrl と同じ判定（実際に成果識別子が乗ったURLか）。
 export function isAffiliateUrl(u: string): boolean {
   const h = hostOf(u);
   if (!h) return false;
+  // a8mat は「+」を含むので URLSearchParams（「+」を空白にする）を通さず生の文字列で比べる
+  if (h === 'px.a8.net') return A8_MATS.includes(u.match(/[?&]a8mat=([^&#]+)/)?.[1] ?? '');
   if (AFFILIATE_HOSTS.includes(h)) return true;
   if (/(^|\.)amazon\.co\.jp$/.test(h)) { try { return new URL(u).searchParams.has('tag'); } catch { return false; } }
   return false;
@@ -24,7 +28,8 @@ const SEARCH_PAGE_PATTERNS = [
 export const isSearchPage = (u: string) => !!u && SEARCH_PAGE_PATTERNS.some((re) => re.test(u));
 
 export interface OfferRow { retailer?: string; shop?: string; url: string; affiliateUrl?: string; hasAffiliate?: boolean; price?: number; fetchedAt?: string; official?: boolean; isSet?: boolean; inStock?: boolean; stockLabel?: string; pinned?: boolean; label?: string; jan?: string; }
-// 保存は素のURLでも、表示時に src/lib/affiliate.ts がA8に包む販路（アニメイトの商品ページ・www.amiami.jp）。
+// 保存は素のURLでも、表示時に src/lib/affiliate.ts がA8に包む販路（アニメイトの商品ページ）。
+// あみあみ（www.amiami.jp）も包んでいたが、2026-12-08 に提携解除。再提携したら戻す
 // クライアントの primaryOffer は包んだ後のURLで判定するので、代表価格の選び方だけはこれも数えて揃える。
 // isAff には入れない（楽天・Yahoo! を足して値段を比べる判定〈_enrich・バックフィル〉はそのまま）。
 function wrapsToA8(u: string): boolean {
@@ -32,7 +37,7 @@ function wrapsToA8(u: string): boolean {
     const x = new URL(u);
     const h = x.host.toLowerCase();
     if (/(^|\.)animate(-onlineshop)?\.(co\.)?jp$/.test(h)) return /\/pd\/\d+/.test(x.pathname) || /^\d+$/.test(x.searchParams.get('product_id') ?? '');
-    return h === 'www.amiami.jp';
+    return false;
   } catch { return false; }
 }
 export const isAff = (o: OfferRow) => isAffiliateUrl(o.affiliateUrl || o.url) || isAffiliateUrl(o.url);

@@ -11,6 +11,7 @@ import type { StoryGroup } from '../../lib/story';
 import { deriveStatus, deriveItemType, itemDateLines } from '../../design/tokens';
 import { parseImageUrls } from '../../lib/constants';
 import { optimizedImage } from '../../lib/image';
+import PrBadge from '../PrBadge';
 import { getOffers, priceSpan, isStockStale, stockBadge, offerUrl, isSearchPageUrl, isAffiliateUrl, isOfficialOffer } from '../../lib/affiliate';
 import type { Offer } from '../../types';
 import { useLike, setLike } from '../../lib/likeStore';
@@ -239,6 +240,8 @@ export default function StoryViewer({ groups, initial, onClose, onSeen, onOpenDe
           <div className="flex-shrink-0 flex flex-col">
           <div className="mt-3 flex items-center gap-1.5 flex-wrap">
             <StatusBadge status={deriveStatus(e)} type={type} />
+            {/* お店のリンク（広告を含む）を出すときは PR の印 */}
+            {shops.shown.length > 0 && <PrBadge />}
           </div>
           <div className="mt-1.5 text-[18px] font-bold leading-snug line-clamp-3">{e.title}</div>
           <div className="mt-1 text-[13px] text-label-secondary">{itemDateLines(e).join(' / ')}</div>

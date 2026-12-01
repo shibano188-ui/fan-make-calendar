@@ -10,6 +10,7 @@ import { useToast } from '../components/ui/Toast';
 import { parseImageUrls, parseCategories, getPrimaryCategoryColor, addSeenEventId, ANON_NAME, isOfficialUser, FEATURE_PREMIUM } from '../lib/constants';
 import OfficialBadge from '../components/ui/OfficialBadge';
 import { deriveItemType, itemDateLines, todayStr, isDateUncertain, stageFlow } from '../design/tokens';
+import PrBadge from '../components/PrBadge';
 import { resolveBuy, getOffers, offerUrl, primaryOffer, isSearchPageUrl, isSourceOnlyLink, priceSpan, isStockStale, stockBadge, cheapestOfferUrl } from '../lib/affiliate';
 import { buildPinnedOffer } from '../lib/searchProduct';
 import { openBuyLink } from '../lib/dataLogs';
@@ -441,6 +442,8 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
           <div className="px-4 pt-1 pb-4">
             <div className="flex items-center gap-2 min-w-0">
               <div className="flex-1 min-w-0 flex items-center gap-1.5 text-[12px] font-semibold text-label-secondary">
+                {/* 購入リンクのある予定は、開いてすぐ見える所に PR の印（リンクのタブの中だけだと、A8 に表記なしと見なされた） */}
+                {getOffers(eff).length > 0 && <PrBadge />}
                 {workName && <span className="truncate">{workName}</span>}
                 {catColor && <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: catColor }} />}
                 {cats.length > 0 && <span className="flex-shrink-0">{cats.join('・')}</span>}
