@@ -563,6 +563,7 @@ async function crawlJumpShop(db: Db, authorId: string, mode: 'initial' | 'daily'
   if (!names.length) return { added: 0, merged: 0, read: 0 };
 
   let products: ShopifyProduct[] = [];
+  let restocked: ShopifyProduct[] = [];
   let shop = 'JUMP SHOP';
   if (mode === 'initial') {
     const all = await fetchShopifyAll(JUMP_SHOP).catch(() => null);
@@ -571,7 +572,7 @@ async function crawlJumpShop(db: Db, authorId: string, mode: 'initial' | 'daily'
   } else {
     for (const h of ['new', 'restock']) {
       const col = await fetchShopifyCollection(`${JUMP_SHOP}/collections/${h}`).catch(() => null);
-      if (col) { products.push(...col.products); shop = col.shop; }
+      if (col) { products.push(...col.products); shop = col.shop; if (h === 'restock') restocked = col.products; }
     }
   }
   const read = products.length;
@@ -608,6 +609,22 @@ async function crawlJumpShop(db: Db, authorId: string, mode: 'initial' | 'daily'
     if (mode === 'initial') done.add(w);
   }
   const finished = mode === 'daily' || [...byWork.keys()].every((w) => done.has(w));
-  await db.from('bot_state').upsert({ key: 'jumpshop', value: { phase: finished ? 'daily' : 'initial', done: finished ? [] : [...done] }, updated_at: new Date().toISOString() });
+  // restockSeen（下の再入荷の見分け）は残す
+  await db.from('bot_state').upsert({ key: 'jumpshop', value: { ...((st?.value ?? {}) as Record<string, unknown>), phase: finished ? 'daily' : 'initial', done: finished ? [] : [...done] }, updated_at: new Date().toISOString() });
+  // 再入荷の一覧に新しく入った商品（前の回に無かったもの）で今買えるものは、登録済みの予定に再入荷した日時を入れる
+  // （ハイキュー!! など。柴野・2026-12-02）。一覧には何か月も前の再入荷も残っている（188点）ので、
+  // 前の回に見た商品は bot_state（jumpshop の restockSeen）に覚えておき、最初の回は覚えるだけにする
+  if (mode === 'daily' && restocked.length) {
+    const { data: st2 } = await db.from('bot_state').select('value').eq('key', 'jumpshop').maybeSingle();
+    const value = (st2?.value ?? {}) as Record<string, unknown>;
+    const before = Array.isArray(value.restockSeen) ? new Set(value.restockSeen as string[]) : null;
+    if (before) {
+      for (const p of restocked.filter((x) => x.inStock === true && !before.has(x.url))) {
+        const { data: rows } = await db.from('events').select('id').eq('pool', 0).filter('offers', 'cs', JSON.stringify([{ url: p.url }])).limit(5);
+        for (const r of rows ?? []) await db.from('events').update({ restocked_at: new Date().toISOString() }).eq('id', r.id);
+      }
+    }
+    await db.from('bot_state').upsert({ key: 'jumpshop', value: { ...value, restockSeen: restocked.map((x) => x.url) }, updated_at: new Date().toISOString() });
+  }
   return { added, merged, read };
 }

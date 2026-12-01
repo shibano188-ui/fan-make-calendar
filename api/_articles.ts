@@ -30,8 +30,8 @@ interface ArticleSource {
   label: string;
   /** 一覧を読む間隔 */
   everyMs: number;
-  /** 作品（works.name）→ その作品の一覧のページを決める語。ここに無い作品は読まない */
-  works: Record<string, string>;
+  /** 作品（works.name）→ その作品の一覧のページを決める語（slug）と、題名に入っていれば読む語（match）。ここに無い作品は読まない */
+  works: Record<string, { slug: string; match: string }>;
   list: (slug: string) => Promise<Article[] | null>;
   read: (url: string) => Promise<{ text: string; image: string | null } | null>;
 }
@@ -63,7 +63,8 @@ const ogImage = (html: string) => { const m = html.match(/<meta property="og:ima
 // ── PR TIMES ──
 const PRTIMES: ArticleSource = {
   key: 'prtimes', label: 'プレスリリース', everyMs: 3600_000,
-  works: { 'ちいかわ': 'ちいかわ' },
+  // ハイキューを足した（柴野・2026-12-02）。題名は「ハイキュー!!」の「!!」が抜けた書き方もあるので「ハイキュー」で見る
+  works: { 'ちいかわ': { slug: 'ちいかわ', match: 'ちいかわ' }, 'ハイキュー!!': { slug: 'ハイキュー', match: 'ハイキュー' } },
   list: async (keyword) => {
     const html = await getText(`https://prtimes.jp/topics/keywords/${encodeURIComponent(keyword)}`);
     if (!html) return null;
@@ -91,7 +92,7 @@ const PRTIMES: ArticleSource = {
 // 下に並ぶ別の記事の紹介（アニストの広告から先）の手前まで
 const COLLABO_CAFE: ArticleSource = {
   key: 'collabocafe', label: 'コラボ情報サイトの記事', everyMs: 3600_000,
-  works: { 'ちいかわ': 'chiikawa' },
+  works: { 'ちいかわ': { slug: 'chiikawa', match: 'ちいかわ' }, 'ハイキュー!!': { slug: 'haikyu', match: 'ハイキュー' } },
   list: async (slug) => {
     const html = await getText(`https://collabo-cafe.com/events/category/${slug}/`);
     if (!html) return null;
@@ -134,7 +135,7 @@ export async function crawlArticles(db: Db, budgetMs: number): Promise<Record<st
     const { data: st } = await db.from('bot_state').select('value').eq('key', src.key).maybeSingle();
     const state: State = { seen: {}, listed: {}, ...((st?.value ?? {}) as Partial<State>) };
     states.set(src, state);
-    for (const [work, slug] of Object.entries(src.works)) {
+    for (const [work, { slug, match }] of Object.entries(src.works)) {
       const { data: w } = await db.from('works').select('id').eq('name', work).maybeSingle();
       if (!w?.id) continue;
       // 一覧は間隔をあけて読む。読みきれずに残した記事（pending）があれば、次の回も読む
@@ -147,7 +148,7 @@ export async function crawlArticles(db: Db, budgetMs: number): Promise<Record<st
       for (const a of list) {
         if (state.seen[a.id] && state.seen[a.id] !== 'pending') continue;
         // 題名に作品名が入らないもの（ランキング・他社の話のついで）・古いものは読まない
-        if (!norm(a.title).includes(norm(work)) || Date.parse(a.publishedAt) < Date.now() - MAX_AGE_MS) { state.seen[a.id] = new Date().toISOString(); continue; }
+        if (!norm(a.title).includes(norm(match)) || Date.parse(a.publishedAt) < Date.now() - MAX_AGE_MS) { state.seen[a.id] = new Date().toISOString(); continue; }
         queue.push({ src, workId: w.id as string, a });
       }
     }
