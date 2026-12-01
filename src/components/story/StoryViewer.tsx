@@ -219,7 +219,7 @@ export default function StoryViewer({ groups, initial, onClose, onSeen, onOpenDe
             <div className="flex items-center gap-2 mb-2 min-w-0">
               {page.badge && (
                 <span className="flex-shrink-0 text-[15px] font-bold rounded-full px-3 py-1"
-                  style={page.badge === '新着'
+                  style={page.badge === '新着' || page.badge === '再入荷'
                     ? { backgroundColor: 'var(--color-destructive)', color: '#fff' }
                     : { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
                   {page.badge}

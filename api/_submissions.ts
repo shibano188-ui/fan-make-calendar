@@ -195,9 +195,21 @@ export async function saveExtracted(db: Db, parsed: Raw[], o: { url: string; wor
       prefecture: str(r.prefecture)?.replace(/[都府県]$/, '') ?? null, location_detail: str(r.locationDetail),
       is_order_made: isOrder,
       preorder_start_date: isOrder ? str(r.preorderStart) : null, preorder_end_date: isOrder ? str(r.preorderEnd) : null,
+      // 受付の時刻（「11時から抽選受付」など）。前は読んでも捨てていた（2026-12-02）
+      preorder_start_time: isOrder ? str(r.preorderStartTime) : null, preorder_end_time: isOrder ? str(r.preorderEndTime) : null,
       source_url: url, author_id: userId, pool: 0, offers: [],
     }).select('id, title, event_date').single();
-    if (!error && data) { created.push(data.id as string); rows?.push(data); }
+    if (!error && data) {
+      created.push(data.id as string); rows?.push(data);
+      // 同じ予定の中の複数の回（昼の部・夜の部、一次受付・二次受付など。sql/2026-10-31-event-schedules.sql）。前は読んでも捨てていた
+      const schedules = (Array.isArray(r.schedules) ? r.schedules : []) as Raw[];
+      if (schedules.length) {
+        await db.from('event_schedules').insert(schedules.map((x) => ({
+          event_id: data.id, kind: x.kind, label: x.label, start_date: x.start, end_date: x.end ?? null,
+          start_time: str(x.time), end_time: str(x.endTime), created_by: userId,
+        })));
+      }
+    }
   }
   return { created, merged };
 }

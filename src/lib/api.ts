@@ -191,6 +191,14 @@ export function eventFromRow(e: Record<string, unknown>): CalendarEvent {
   return rowToEvent(e);
 }
 
+/** 再入荷して14日以内の予定は、createdAt を再入荷した日時にして restockedAt を付ける。それ以外は投稿した日時のまま */
+function restockFields(e: Record<string, unknown>): { createdAt: string; restockedAt?: string } {
+  const created = e.created_at as string;
+  const r = e.restocked_at as string | null | undefined;
+  if (!r || r <= created || Date.parse(r) < Date.now() - 14 * 86400_000) return { createdAt: created };
+  return { createdAt: r, restockedAt: r };
+}
+
 /** DBの行をそのまま CalendarEvent にする（パッチは重ねない）。
  *  詳細ページは自分で listEventEdits + applyEdits を重ねるので、こちらを使う
  *  （重ねたものを渡すと、「戻す」で履歴を消しても画面が元に戻らない）。 */
@@ -217,7 +225,8 @@ function buildEvent(e: Record<string, unknown>): CalendarEvent {
     workId: (e.work_id as string | null) ?? undefined,
     likes: (e.like_count as number) ?? 0,
     likedByMe: false,
-    createdAt: e.created_at as string,
+    // 再入荷して14日以内なら、新着の時刻を再入荷した日時にする（発売日が古くても新着に「再入荷」で出す・2026-12-02）
+    ...restockFields(e),
     imageUrl: unstretchImage(e.image_url as string | null) ?? undefined,
     sourceUrl: (e.source_url as string | null) ?? undefined,
     isOrderMade: (e.is_order_made as boolean | null) ?? false,
@@ -1736,6 +1745,7 @@ function isExploreRow(r: Record<string, unknown>, from: string, to: string, star
   if (typeof r.retailer === 'string' && r.retailer.startsWith('ブラックスター')) return true;
   if (typeof r.preorder_end_date === 'string' && r.preorder_end_date >= start) return true;
   if (r.date_label && d >= shiftMonthsStr(start, -4)) return true;
+  if (typeof r.restocked_at === 'string' && r.restocked_at >= new Date(Date.now() - EXPLORE_RECENT_MS).toISOString()) return true;
   return (r.created_at as string) >= new Date(Date.now() - EXPLORE_RECENT_MS).toISOString();
 }
 
@@ -1845,6 +1855,9 @@ async function fetchExploreEvents(from: string, to: string): Promise<CalendarEve
     // 最近足された予定。発売日が過ぎていても「新着」には出る
     eventsQuery().lt('event_date', start).gte('created_at', new Date(Date.now() - EXPLORE_RECENT_MS).toISOString())
       .limit(1000).then((r) => (r.data ?? []) as Record<string, unknown>[]),
+    // 最近再入荷した予定。発売日が何か月前でも「新着」に戻る（列が無い DB では error になるので空にする）
+    eventsQuery().lt('event_date', start).gte('restocked_at', new Date(Date.now() - EXPLORE_RECENT_MS).toISOString())
+      .limit(1000).then((r) => (r.error ? [] : (r.data ?? []) as Record<string, unknown>[]), () => [] as Record<string, unknown>[]),
   ] : [none];
   const groups = await Promise.all([upcoming, ...pastAlive]);
   // 共同編集で日付・発売状況を直した予定は、元の行の日付では漏れることがあるので id で取り足す

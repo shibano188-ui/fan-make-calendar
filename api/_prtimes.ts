@@ -104,6 +104,12 @@ export async function crawlPrTimes(db: Db, budgetMs: number): Promise<Record<str
     const context = `リリース配信日: ${day}\n題名: ${r.title}\n\n${rel.text}`;
     const parsed = (await extractWithRetry(EXTRACT_PROMPT_RELEASE, context, 1200).catch(() => [])) as Record<string, unknown>[];
     forceOrderMade(parsed, context);
+    // 開催の回（session）は残さない。POP UP のリリースでは「初日だけ12時から」「12/31 は休館」のような営業時間の違いを、
+    // 指示しても AI が回にしてしまう（2026-12-02 試した）。受付の回（一次・二次の抽選など）だけ残す
+    for (const p of parsed) {
+      const pre = (Array.isArray(p.schedules) ? p.schedules : []).filter((x) => (x as { kind?: string }).kind === 'preorder');
+      p.schedules = pre.length >= 2 ? pre : null;
+    }
     const res = await saveExtracted(db, parsed, { url: r.url, workId, userId: bot.user_id as string, image: rel.image, skipPast: true });
     out.created += res.created.length;
     out.merged += res.merged.length;

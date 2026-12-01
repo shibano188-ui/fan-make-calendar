@@ -3,7 +3,7 @@ import { useNavigate, useNavigationType, useSearchParams } from 'react-router-do
 import { TrendingDown, ChevronRight } from 'lucide-react';
 import type { CalendarEvent } from '../types';
 import { deriveItemType, deriveStatus, todayStr } from '../design/tokens';
-import { loadSeenEventIds, addSeenEventId, FOLLOWS_EVENT, PAYWALL_SEEN_KEY, ONBOARDING_KEY, FEATURE_PREMIUM } from '../lib/constants';
+import { loadSeenEventIds, addSeenEventId, seenKeyOf, FOLLOWS_EVENT, PAYWALL_SEEN_KEY, ONBOARDING_KEY, FEATURE_PREMIUM } from '../lib/constants';
 import { Capacitor } from '@capacitor/core';
 import { useTourStep } from '../components/OnboardingTour';
 import { hasPendingEvent } from '../lib/deepLink';
@@ -205,7 +205,7 @@ export default function Home() {
   };
   const closeStory = () => { setStory(null); setSeen(loadSeenEventIds()); };
   const onSeen = (e: CalendarEvent) => {
-    addSeenEventId(e.id);
+    addSeenEventId(seenKeyOf(e));
     setStreak(currentStreak(markStreakToday()));
   };
 

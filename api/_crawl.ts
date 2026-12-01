@@ -58,6 +58,12 @@ const CHIIKAWA_MARKET: Source = {
   },
 };
 
+// ちいかわマーケットの再入荷（「re20261204」＝12月4日再入荷商品）。1日1回、前後の日付の一覧を読み、
+// 登録済みの予定に再入荷した日時（events.restocked_at）を入れる。アプリはそれから14日間、新着に「再入荷」で出す（柴野・2026-12-02）。
+// 在庫（offers の inStock）はここでは書かない。毎日の refresh-offers が「在庫なし→在庫あり」を見て再入荷の通知を出すので、
+// 先に書き換えると通知が出なくなる。中は crawlChiikawaRestock が回す
+const CHIIKAWA_RESTOCK: Source = { key: 'chiikawamarket-restock', work: 'ちいかわ' };
+
 // ジャンプショップは作品を問わず全部（柴野の判断・2026-09-28）。1つの巡回先として扱い、中は crawlJumpShop が回す
 const JUMP_SHOP_SOURCE: Source = { key: 'jumpshop', work: '' };
 
@@ -95,7 +101,7 @@ const searchSources = (w: string): Source[] => [
 
 /** 巡回先の一覧 */
 function listSources(): Source[] {
-  return [CHIIKAWA_MARKET, ...FIXED_WORKS.flatMap(searchSources), JUMP_SHOP_SOURCE, BLACKSTAR_STORE];
+  return [CHIIKAWA_MARKET, CHIIKAWA_RESTOCK, ...FIXED_WORKS.flatMap(searchSources), JUMP_SHOP_SOURCE, BLACKSTAR_STORE];
 }
 
 const norm = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[\s!?・/\\\-ー~〜、。,.:;'"「」『』【】[\]()（）《》<>＜＞#＆&+*★☆♪]/g, '');
@@ -205,7 +211,11 @@ export async function crawlNext(db: Db): Promise<{ sources: string[]; added: num
   await db.from('bot_state').upsert({ key: 'crawl', value: { seen }, updated_at: now });
 
   const results: { added: number; merged: number; read: number; failed?: number }[] = [];
-  for (const src of picks) results.push(src === JUMP_SHOP_SOURCE ? await crawlJumpShop(db, authorId, 'daily') : await crawlSource(db, src, authorId, firstTime.has(src.key)));
+  for (const src of picks) {
+    results.push(src === JUMP_SHOP_SOURCE ? await crawlJumpShop(db, authorId, 'daily')
+      : src === CHIIKAWA_RESTOCK ? await crawlChiikawaRestock(db, authorId)
+        : await crawlSource(db, src, authorId, firstTime.has(src.key)));
+  }
   // 一覧が読めなかった場所は「見た」にしない。前は読めなくても1日待っていて、その間に売り切れた商品が入らなかった。
   // 次の回（10分後）にまた選ばれる。店が落ちているときに叩き続けないよう、1時間あける（前回の時刻を23時間前にする）
   const retry = picks.filter((_, i) => (results[i].failed ?? 0) > 0).map((p) => p.key);
@@ -273,6 +283,46 @@ async function crawlSource(db: Db, src: Source, authorId: string, first = false)
     added += r.added; merged += r.merged;
   }
   return { added, merged, read, failed };
+}
+
+/** ちいかわマーケットの再入荷の一覧（2日前〜7日後の日付）を読み、予定に再入荷した日時を入れる。
+ *  日時は一覧を店に出した時刻（collections.json の published_at）。同じかそれより新しい日時が入っていれば触らない。
+ *  まだ予定に無い商品（ボットを始める前の古い商品が多い。11/26 の再入荷 91点のうち予定にあったのは6点）は、
+ *  元の発売日で予定にしてから再入荷の日時を入れる。登録日は発売日にそろえ、「新着」ではなく「再入荷」として出す */
+async function crawlChiikawaRestock(db: Db, authorId: string): Promise<{ added: number; merged: number; read: number; failed: number; restocked: number }> {
+  const out = { added: 0, merged: 0, read: 0, failed: 0, restocked: 0 };
+  const got = await getJson<{ collections?: { handle: string; published_at?: string }[] }>('https://chiikawamarket.jp/collections.json?limit=250').catch(() => null);
+  if (!got?.collections) return { ...out, failed: 1 };
+  const wid = await workId(db, CHIIKAWA_RESTOCK.work);
+  if (!wid) return out;
+  const day = (n: number) => new Date(Date.now() + 9 * 3600_000 + n * 86400_000).toISOString().slice(0, 10).replace(/-/g, '');
+  const cols = got.collections.filter((c) => { const d = c.handle.match(/^re(\d{8})$/)?.[1]; return !!d && d >= day(-2) && d <= day(7); });
+  const findRows = async (url: string) => (await db.from('events').select('id, restocked_at').eq('pool', 0).filter('offers', 'cs', JSON.stringify([{ url }])).limit(5)).data ?? [];
+  for (const c of cols) {
+    const list = await fetchProductList(`https://chiikawamarket.jp/collections/${c.handle}`).catch(() => null);
+    if (!list) { out.failed++; continue; }
+    out.read += list.products.length;
+    const d = c.handle.slice(2);
+    const at = c.published_at ?? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}T11:00:00+09:00`;
+    // まだ予定に無い商品を、元の発売日（商品の日付のタグ）で予定にする（売り切れでも。再入荷の前は店で売り切れの表示になっている）。
+    // 一覧の名前（「11月26日再入荷商品」）は発売日ではないので渡さない
+    const { list: fresh } = await excludeRegistered(list).catch(() => ({ list }));
+    if (fresh.products.length) {
+      const { data: existing } = await db.from('events').select('id, title, event_date, offers, price').eq('work_id', wid).eq('type', 'goods').eq('pool', 0);
+      const backdate = (e: ListEvent) => (e.date ? `${e.date}T00:00:00+09:00` : new Date(Date.now() - 60 * 86400_000).toISOString());
+      const r = await registerEvents(db, wid, await listEvents({ ...fresh, title: '' }, CHIIKAWA_RESTOCK.work), existing ?? [], authorId, null, null, backdate, true);
+      out.added += r.added; out.merged += r.merged;
+    }
+    for (const p of list.products) {
+      for (const row of await findRows(p.url)) {
+        if (row.restocked_at && Date.parse(row.restocked_at as string) >= Date.parse(at)) continue;
+        // 列がまだ無い（SQL 未適用）ときは error が返るだけ。巡回は止めない
+        const { error } = await db.from('events').update({ restocked_at: at }).eq('id', row.id);
+        if (!error) out.restocked++;
+      }
+    }
+  }
+  return out;
 }
 
 /** 購入リンクに JANコードが無ければ、商品ページから取って入れる（5件ずつ） */

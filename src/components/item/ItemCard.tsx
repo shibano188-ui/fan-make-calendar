@@ -155,7 +155,7 @@ export default function ItemCard({ event, layout = 'grid', isNew, viewed, likedI
         <StatusBadge status={status} type={type} />
       </div>
       {isNew && (
-        <span className="absolute top-1.5 right-1.5 text-[10px] font-bold rounded-full px-1.5 py-0.5" style={{ backgroundColor: 'var(--color-destructive)', color: '#fff' }}>新着</span>
+        <span className="absolute top-1.5 right-1.5 text-[10px] font-bold rounded-full px-1.5 py-0.5" style={{ backgroundColor: 'var(--color-destructive)', color: '#fff' }}>{event.restockedAt ? '再入荷' : '新着'}</span>
       )}
       {viewed && !isNew && (
         <span aria-label="見た" className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full flex items-center justify-center" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>

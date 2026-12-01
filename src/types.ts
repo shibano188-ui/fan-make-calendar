@@ -28,6 +28,9 @@ export type CalendarEvent = {
   likes: number;
   likedByMe: boolean;
   createdAt: string;
+  /** 再入荷した日時（ちいかわマーケットの再入荷の一覧に出たとき。ボットが入れる）。14日以内のときだけ入る。
+   *  そのあいだ createdAt はこの日時に置きかわり、新着に「再入荷」で出る（src/lib/api.ts の restockFields） */
+  restockedAt?: string;
   workId?: string;
   workName?: string;
   imageUrl?: string;
