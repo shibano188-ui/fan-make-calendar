@@ -23,7 +23,13 @@ import { join } from 'node:path';
 const work = process.argv[2];
 const outDir = process.argv[3];
 if (!work || !outDir) { console.error('usage: node scripts/video/record.mjs <作品名> <出力先>'); process.exit(1); }
-const only = process.argv.slice(4); // 場面の名前を並べると、それだけ撮る
+const rest = process.argv.slice(4);
+// --icon=<画像> … ホームの作品の丸に選ぶ画像（キャラの顔の正方形）。カレンダーの点もこの画像のドット絵になる
+const iconPath = rest.find((a) => a.startsWith('--icon='))?.slice(7);
+const only = rest.filter((a) => !a.startsWith('--')); // 場面の名前を並べると、それだけ撮る
+mkdirSync(join(outDir, 'stills'), { recursive: true });
+// アイコンの場面で選んだ画像（localStorage の fan_work_images）。ほかの場面も同じ画像で開く
+let workImages = null;
 mkdirSync(join(outDir, 'raw'), { recursive: true });
 
 const BASE = 'https://fanhive.jp';
@@ -80,7 +86,12 @@ async function scene(name, fn) {
     storageState: STATE,
   });
   // 使い方の案内（吹き出し）を全部「見た」ことにしてから開く
-  await ctx.addInitScript((ids) => { try { localStorage.setItem('fan_hints_seen', JSON.stringify(ids)); } catch { /* */ } }, HINTS);
+  await ctx.addInitScript(({ ids, imgs }) => {
+    try {
+      localStorage.setItem('fan_hints_seen', JSON.stringify(ids));
+      if (imgs) localStorage.setItem('fan_work_images', imgs);
+    } catch { /* */ }
+  }, { ids: HINTS, imgs: workImages });
   const p = await ctx.newPage();
   // アニメーションを RATE 倍の速さにする（CSS のアニメーション・トランジション）
   const cdp = await ctx.newCDPSession(p);
@@ -108,7 +119,9 @@ async function scene(name, fn) {
   // 場面の中の目印（テーマの「作った結果が出た」「カレンダーが染まった」など）。compose.mjs が使う
   const markTimes = {};
   const mark = (k) => { markTimes[k] = Date.now(); };
-  try { await fn(p, markReady, mark); } catch (e) { console.error(name, e); }
+  // 静止画（ポスターなどに使う）。ステータスバーは付かない
+  const still = (k) => p.screenshot({ path: join(outDir, 'stills', `${k}.png`) });
+  try { await fn(p, markReady, mark, still); } catch (e) { console.error(name, e); }
   await wait(p, 300);
   capturing = false;
   await loop;
@@ -120,7 +133,7 @@ async function scene(name, fn) {
   const listPath = join(frameDir, 'list.txt');
   writeFileSync(listPath, `${list}\nfile '${frames.at(-1)?.f}'\n`);
   const out = join(outDir, 'raw', `${name}.mp4`);
-  execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-vf', 'fps=30', '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p', out]);
+  execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-vf', 'fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p', out]);
   rmSync(frameDir, { recursive: true, force: true });
   const at = (t) => Math.max(0, ((t - (frames[0]?.t ?? t0)) / 1000) * RATE);
   const end = at(tEnd);
@@ -130,11 +143,34 @@ async function scene(name, fn) {
   console.log(`${name}: ${(end - start).toFixed(1)}秒（頭 ${start.toFixed(1)}秒は読み込み・コマ ${frames.length}）`);
 }
 
+// アイコン: ホームの作品の丸を押して画像を選ぶ → 丸が変わる → カレンダーの点がキャラのドットになる（柴野・2026-12-02）
+if (iconPath) {
+  await scene('icon', async (p, ready, mark, still) => {
+    await p.goto(`${BASE}/explore`, { waitUntil: 'networkidle' });
+    await goHome(p);
+    await wait(p, 3000); ready();
+    await wait(p, 1200);
+    const chooser = p.waitForEvent('filechooser');
+    await p.locator('button[aria-label="作品アイコンを選ぶ"]').first().tap();
+    await (await chooser).setFiles(iconPath);
+    await wait(p, 1500);
+    mark('picked');
+    await wait(p, 1500);
+    workImages = await p.evaluate(() => localStorage.getItem('fan_work_images'));
+    await p.getByRole('button', { name: 'カレンダー' }).last().tap();
+    await wait(p, 2000);
+    mark('dots');
+    await still('board-dots');
+    await wait(p, 2500);
+  });
+}
+
 // 探す: その作品で絞って、ゆっくり下へ。途中で1つにいいね
-await scene('explore', async (p, ready) => {
+await scene('explore', async (p, ready, mark, still) => {
   await p.goto(`${BASE}/explore?work=${w.id}`, { waitUntil: 'networkidle' });
   await wait(p, 2500); ready();
   await wait(p, 1200);
+  await still('explore');
   await scrollBy(p, 900);
   await wait(p, 900);
   // まだいいねしていないカードのいいねを1つ押す（画面に見えているもの）
@@ -225,5 +261,7 @@ for (const [i, [, prompt]] of THEMES.entries()) {
 }
 
 await b.close();
-writeFileSync(join(outDir, 'clips.json'), JSON.stringify({ work, workId: w.id, detail: detail?.title ?? null, clips }, null, 2));
+// 一部の場面だけ撮り直したときは、前に撮った場面の記録に足す
+const prev = (() => { try { return JSON.parse(readFileSync(join(outDir, 'clips.json'), 'utf8')).clips ?? {}; } catch { return {}; } })();
+writeFileSync(join(outDir, 'clips.json'), JSON.stringify({ work, workId: w.id, detail: detail?.title ?? null, clips: { ...prev, ...clips } }, null, 2));
 console.log(`→ ${outDir}/clips.json`);

@@ -29,13 +29,17 @@ const ACCENT = { 'ちいかわ': '#ff7fa8', 'ハイキュー!!': '#ff8a1f', '呪
 // 秒の割り振り。at = その場面の読み込みが済んだ時刻からの秒（mark を書くと、その目印からの秒）、len = 使う長さ
 // text の **…** は強調の色、／ は改行
 const PLAN = [
-  { clip: 'explore', at: 0.6, len: 0.8, text: '予定も、' },
-  { clip: 'detail', at: 0.2, len: 0.8, text: '締切の通知も、' },
-  { clip: 'detail', at: 2.6, len: 0.8, text: '購入先も。' },
-  { clip: 'board', at: 0.1, len: 2.1, text: 'ぜんぶ1つで、／**好き**に没頭してみない？' },
-  { clip: 'explore', at: 2.0, len: 4.0, text: '気になる予定は、いいねするだけ' },
-  { clip: 'board', at: 3.0, len: 3.5, text: 'あと何日かも、日付未定も、／ここで見える' },
-  { clip: 'story', at: 1.6, len: 3.5, text: '新しい予定は、ストーリーで届く' },
+  // 冒頭（scripts/video/opening.mjs）。最後のコマがボードの録画の最初のコマなので、次のボードへそのままつながる
+  { file: join(out, '冒頭', '冒頭.mp4'), len: 3.5, label: '冒頭.mp4（ポスターに刷ったキャッチコピー → 画面に寄る）' },
+  { clip: 'board', at: 0.0, len: 2.4, text: 'いいねした予定が、ぜんぶここに' },
+  { clip: 'board', at: 2.4, len: 2.6, text: 'あと何日かも、日付未定も、／ひと目で' },
+  { clip: 'explore', at: 2.0, len: 3.0, text: '気になる予定は、いいねするだけ' },
+  { clip: 'detail', at: 0.2, len: 2.4, text: '締切も、発売日も、／あと何日か分かる' },
+  // ホームの作品の丸を押して画像を選ぶ → カレンダーの点もキャラのドットに（record.mjs の icon）
+  { clip: 'icon', at: 1.0, len: 2.6, text: 'ホームのアイコンも、／**好き**なキャラに' },
+  { clip: 'icon', mark: 'dots', at: 0.1, len: 1.8, text: 'カレンダーの点まで、／キャラのドットに' },
+  // 「ストーリー」はインスタの言葉なので使わない（柴野・2026-12-02）
+  { clip: 'story', at: 1.6, len: 2.6, text: '新しい予定は、ホームに届く' },
   // テーマはキャラの色で3つ（record.mjs の theme1〜3）。頼むところ → 染まったカレンダーを3色、短く切り替える
   { clip: 'theme1', at: 0.8, len: 1.6, text: 'キャラの色を、言葉で頼むと' },
   { clip: 'theme1', mark: 'colored', at: 0.2, len: 1.0, text: '**好き**な色に、染まる' },
@@ -99,7 +103,7 @@ await page.setContent(`<html><body style="margin:0;width:1080px;height:1920px;ba
 await page.screenshot({ path: join(out, '締め.png') });
 
 // 場面ごとの素材（使える所を丸ごと）
-const NAMES = { explore: '探す', board: 'ボード', detail: '詳細', story: 'ストーリー', theme1: 'テーマ1', theme2: 'テーマ2', theme3: 'テーマ3' };
+const NAMES = { icon: 'アイコン', explore: '探す', board: 'ボード', detail: '詳細', story: 'ホーム', theme1: 'テーマ1', theme2: 'テーマ2', theme3: 'テーマ3' };
 Object.keys(clips).forEach((name, i) => {
   const c = clips[name];
   cut(name, 0, Math.max(0.5, c.end - c.start - 0.15), join(out, '素材', `${String(i + 1).padStart(2, '0')}_${NAMES[name] ?? name}.mp4`));
@@ -110,12 +114,21 @@ const parts = [];
 const rows = [];
 let t = 0;
 for (const [i, s] of PLAN.entries()) {
+  if (s.file) {
+    // できあがった動画をそのまま使う（冒頭）。並べられるよう同じ形式に揃える
+    const seg = join(tmp, `seg${i}.mp4`);
+    ff('-i', s.file, '-t', String(s.len), '-vf', 'fps=30,scale=1080:1920,setsar=1,format=yuv420p', '-an', '-c:v', 'libx264', '-crf', '16', seg);
+    parts.push(seg);
+    rows.push(`| ${t.toFixed(1)}–${(t + s.len).toFixed(1)} | ${s.label} | （画像に刷ってある） |`);
+    t += s.len;
+    continue;
+  }
   const seg = join(tmp, `seg${i}.mp4`);
   const a = (s.mark ? clips[s.clip].marks[s.mark] : 0) + s.at;
   cut(s.clip, a, s.len, seg);
   let part = seg;
   if (s.text) {
-    const png = join(out, 'テロップ', `${String(i + 1).padStart(2, '0')}.png`);
+    const png = join(out, 'テロップ', `${String(i).padStart(2, '0')}.png`);
     await captionPng(s.text, png);
     part = join(tmp, `seg${i}-t.mp4`);
     ff('-i', seg, '-i', png, '-filter_complex', '[0:v][1:v]overlay=0:0,format=yuv420p[v]', '-map', '[v]', '-c:v', 'libx264', '-crf', '16', part);
@@ -132,7 +145,7 @@ await b.close();
 writeFileSync(join(tmp, 'list.txt'), parts.map((p) => `file '${p}'`).join('\n'));
 ff('-f', 'concat', '-safe', '0', '-i', join(tmp, 'list.txt'), '-c', 'copy', join(out, '下書き.mp4'));
 
-writeFileSync(join(out, 'テロップ表.md'), `# ${work} のリール（型A ＋ テーマ）
+writeFileSync(join(out, 'テロップ表.md'), `# ${work} のリール（冒頭のポスター ＋ 型A ＋ アイコン・テーマ）
 
 - 尺 ${(t + ENDING_LEN).toFixed(1)} 秒・1080x1920。テロップは テロップ/NN.png（表の上から順）。【】は強調の色（${ACCENT}）
 - テロップの位置は上から 300px（画面の上 14% より下・上 3 分の 1）。下 35% と右の列はインスタの操作と重なるので空ける
