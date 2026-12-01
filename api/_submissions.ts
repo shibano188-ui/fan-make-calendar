@@ -139,6 +139,16 @@ async function findWork(db: Db, name: string): Promise<string | null> {
 }
 
 type Raw = Record<string, unknown>;
+
+/** 2文字ずつの重なり（0〜1）。名前の近さ */
+function dice(a: string, b: string): number {
+  const grams = (s: string) => { const m = new Map<string, number>(); for (let i = 0; i < s.length - 1; i++) { const g = s.slice(i, i + 2); m.set(g, (m.get(g) ?? 0) + 1); } return m; };
+  const ga = grams(a), gb = grams(b);
+  let hit = 0;
+  for (const [g, n] of ga) hit += Math.min(n, gb.get(g) ?? 0);
+  const total = Math.max(0, a.length - 1) + Math.max(0, b.length - 1);
+  return total ? (2 * hit) / total : 0;
+}
 const str = (v: unknown) => (typeof v === 'string' && v && v !== 'null' ? v : null);
 
 function categoriesOf(r: Raw): string[] {
@@ -157,12 +167,12 @@ async function fromXPost(db: Db, url: string, workId: string, userId: string, co
 }
 
 /** AI が読んだ予定を登録する。同じ予定（同じ日・名前が同じか含む）があれば作らずにソースとして足す。
- *  Xのポスト（情報を送る）と PR TIMES のプレスリリース（_prtimes.ts）で共通。
+ *  Xのポスト（情報を送る）と記事（PR TIMES・コラボカフェ。_articles.ts）で共通。
  *  image: AI が画像を返さなかったときに使う画像。skipPast: もう終わった予定は入れない */
 export async function saveExtracted(db: Db, parsed: Raw[], o: { url: string; workId: string; userId: string; image?: string | null; skipPast?: boolean }): Promise<{ created: string[]; merged: string[] }> {
   const { url, workId, userId } = o;
   const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
-  const { data: rows } = await db.from('events').select('id, title, event_date').eq('work_id', workId).eq('pool', 0);
+  const { data: rows } = await db.from('events').select('id, title, event_date, end_date, prefecture, location_detail').eq('work_id', workId).eq('pool', 0);
   const created: string[] = [];
   const merged: string[] = [];
   for (const r of parsed) {
@@ -172,9 +182,18 @@ export async function saveExtracted(db: Db, parsed: Raw[], o: { url: string; wor
     if (!title || !(date || str(r.preorderEnd))) continue;
     if (o.skipPast && (str(r.endDate) ?? str(r.preorderEnd) ?? date ?? today) < today) continue;
     const key = normTitle(title);
+    const endDate = str(r.endDate);
+    const pref = str(r.prefecture)?.replace(/[都府県]$/, '') ?? null;
+    const loc = str(r.locationDetail);
     const dup = (rows ?? []).find((x) => {
+      if ((x.event_date ?? null) !== date) return false;
       const k = normTitle(String(x.title ?? ''));
-      return (x.event_date ?? null) === date && (k === key || (key.length >= 6 && (k.includes(key) || key.includes(k))));
+      if (k === key || (key.length >= 6 && (k.includes(key) || key.includes(k)))) return true;
+      // 出どころが違うと名前の書き方が違う（「POP UP STORE JR京都駅西口店」と「POP UP STORE エキマルア・ラ・モード JR京都駅西口店」）。
+      // 会期と都道府県が同じで、会場名（両方にあれば）か名前が近ければ同じ催し（2026-12-02）。
+      // 名前だけだと「POP UP STORE 溝口」と「POP UP STORE 佐野」も近い（0.87）ので、会場名があれば会場名で比べる
+      if (!endDate || !pref || x.end_date !== endDate || x.prefecture !== pref) return false;
+      return loc && x.location_detail ? dice(normTitle(loc), normTitle(String(x.location_detail))) >= 0.4 : dice(k, key) >= 0.4;
     });
     if (dup) {
       // 同じ予定がある。新しく作らず、ソースとして足す
@@ -200,7 +219,7 @@ export async function saveExtracted(db: Db, parsed: Raw[], o: { url: string; wor
       source_url: url, author_id: userId, pool: 0, offers: [],
     }).select('id, title, event_date').single();
     if (!error && data) {
-      created.push(data.id as string); rows?.push(data);
+      created.push(data.id as string); rows?.push({ ...data, end_date: endDate, prefecture: pref, location_detail: loc });
       // 同じ予定の中の複数の回（昼の部・夜の部、一次受付・二次受付など。sql/2026-10-31-event-schedules.sql）。前は読んでも捨てていた
       const schedules = (Array.isArray(r.schedules) ? r.schedules : []) as Raw[];
       if (schedules.length) {

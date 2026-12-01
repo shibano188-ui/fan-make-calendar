@@ -7,8 +7,8 @@
 -- 足すだけ。無ければアプリもボットも今までどおり動く。
 --
 -- 適用：
---   dev ……未
---   本番……未
+--   dev ……2026-12-02 柴野（SQL Editor）
+--   本番……2026-12-02 柴野（SQL Editor）
 -- =========================================================
 
 alter table public.events add column if not exists restocked_at timestamptz;

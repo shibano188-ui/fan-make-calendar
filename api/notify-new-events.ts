@@ -25,6 +25,8 @@ import { activePremiumUsers, logNotifications, selectAll, writeSkippingBad } fro
 // 重ならないように: 人 × 届き方ごとの「どこまで知らせたか」（new_event_notify_cursor）より後の予定だけを送る。
 //   9時の回は、加えて user_alert_digests（user_id + 日付の主キー）で1日1通を保証する。
 //   カーソルの表がまだ無い環境（SQL 未適用）では、9時の回だけを今までどおり24時間ぶんで送る。
+// 再入荷（events.restocked_at・ボットがちいかわマーケットの再入荷の一覧から入れる。2026-12-02）も、再入荷した時刻を
+//   新着の時刻として同じまとめに入れる。文言は「再入荷が◯件」と分ける。列が無い DB では再入荷を数えないだけ
 
 /** さかのぼる上限。毎朝1回の実行に合わせて24時間（カーソルがもっと古くても、これより前は送らない） */
 const WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -63,17 +65,31 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     .eq('pool', 0)
     .gte('created_at', since);
   if (error) return res.status(500).json({ error: error.message });
-  const newEvents = (fresh ?? []).filter((e) => e.work_id);
+  // 再入荷した予定（列が無ければ error になるので空にする）
+  const { data: restockedRows } = await db
+    .from('events')
+    .select('id, work_id, author_id, restocked_at, works(name)')
+    .eq('pool', 0)
+    .gte('restocked_at', since);
+  const restockIds = new Set<string>();
+  const freshIds = new Set((fresh ?? []).map((e) => e.id as string));
+  type Row = { id: string; work_id: string | null; author_id: string | null; created_at: string; works: unknown };
+  const newEvents: Row[] = [
+    ...((fresh ?? []) as unknown as Row[]),
+    // 再入荷は再入荷した時刻で数える。投稿もこの間なら投稿として数える（二重に数えない）。ボットの予定なので「自分の投稿」には当たらない
+    ...((restockedRows ?? []) as Record<string, unknown>[]).filter((e) => !freshIds.has(e.id as string))
+      .map((e) => { restockIds.add(e.id as string); return { ...(e as unknown as Row), created_at: e.restocked_at as string }; }),
+  ].filter((e) => e.work_id);
   const done = (extra: Record<string, unknown> = {}) => res.status(200).json({ slot, newEvents: newEvents.length, sent: 0, failed: 0, ...extra });
   if (!newEvents.length || !fcmConfigured()) return done();
 
   const workNames = new Map<string, string>();
-  const byWork = new Map<string, { id: string; authorId: string | null; createdAt: string }[]>();
+  const byWork = new Map<string, { id: string; authorId: string | null; createdAt: string; restock: boolean }[]>();
   for (const e of newEvents) {
     const wid = e.work_id as string;
     workNames.set(wid, ((e.works as { name?: string } | null)?.name) ?? '');
     const list = byWork.get(wid) ?? [];
-    list.push({ id: e.id as string, authorId: (e.author_id as string | null) ?? null, createdAt: e.created_at as string });
+    list.push({ id: e.id as string, authorId: (e.author_id as string | null) ?? null, createdAt: e.created_at as string, restock: restockIds.has(e.id as string) });
     byWork.set(wid, list);
   }
 
@@ -143,7 +159,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   // ユーザーごとに「知らせる新着」を数える（自分の投稿・この届き方で前に知らせた分は数えない）
   const targetSet = new Set(userIds);
-  const perUser = new Map<string, { count: number; works: Map<string, string>; modes: Set<Mode> }>();
+  const perUser = new Map<string, { count: number; restocks: number; works: Map<string, string>; modes: Set<Mode> }>();
   for (const f of follows) {
     const uid = f.user_id as string;
     const wid = f.work_id as string;
@@ -155,8 +171,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const after = cursor.get(`${uid}|${m}`) ?? since;
     const items = (byWork.get(wid) ?? []).filter((e) => e.authorId !== uid && e.createdAt > after);
     if (!items.length) continue;
-    const cur = perUser.get(uid) ?? { count: 0, works: new Map<string, string>(), modes: new Set<Mode>() };
-    cur.count += items.length;
+    const cur = perUser.get(uid) ?? { count: 0, restocks: 0, works: new Map<string, string>(), modes: new Set<Mode>() };
+    cur.restocks += items.filter((e) => e.restock).length;
+    cur.count += items.filter((e) => !e.restock).length;
     cur.works.set(wid, workNames.get(wid) || '');
     cur.modes.add(m);
     perUser.set(uid, cur);
@@ -203,10 +220,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   for (const [uid, agg] of perUser) {
     if (!targets.has(uid)) continue;
     const works = [...agg.works.entries()].filter(([, name]) => !!name);
-    const title = works.length === 1
-      ? `【${works[0][1]}】新しい予定が${agg.count}件`
-      : `フォロー中の作品に新しい予定が${agg.count}件`;
-    const body = works.length === 1 ? '追加された予定を見る' : works.slice(0, 3).map(([, n]) => n).join(' / ');
+    // 「新しい予定が3件・再入荷が2件」。片方だけならその片方
+    const what = [agg.count ? `新しい予定が${agg.count}件` : '', agg.restocks ? `再入荷が${agg.restocks}件` : ''].filter(Boolean).join('・');
+    const title = works.length === 1 ? `【${works[0][1]}】${what}` : `フォロー中の作品に${what}`;
+    const body = works.length === 1 ? (agg.count ? '追加された予定を見る' : '再入荷した予定を見る') : works.slice(0, 3).map(([, n]) => n).join(' / ');
     // 押すとホームのストーリーが開く（1作品ならその作品から。?story= は Home.tsx が読む）
     const path = works.length === 1 ? `/?story=${works[0][0]}` : '/';
     logs.push({ user_id: uid, kind: 'new_events', title, body, path, event_id: null });

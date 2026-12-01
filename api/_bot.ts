@@ -1,4 +1,4 @@
-// 運営のボットの1回ぶん。提案・投稿の確認 → 巡回（_crawl.ts）→ PR TIMES（_prtimes.ts）→ 店の全作品の巡回（_catalog.ts）→ 残りの時間で手直し。
+// 運営のボットの1回ぶん。提案・投稿の確認 → 巡回（_crawl.ts）→ 記事（_articles.ts）→ 店の全作品の巡回（_catalog.ts）→ 残りの時間で手直し。
 // 2026-11-21 から GitHub Actions（.github/workflows/bot.yml → scripts/bot/run.ts）で10分おきに回す。
 // Vercel の無料枠の CPU（月4時間）を、この巡回でほぼ使い切っていたため（柴野）。
 // api/metrics.ts の ?task=bot からも同じものを呼べる（古い pg_cron・手で回すとき用）。
@@ -7,7 +7,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { autoEnrich } from './_enrich.js';
 import { crawlNext } from './_crawl.js';
 import { crawlCatalogs } from './_catalog.js';
-import { crawlPrTimes } from './_prtimes.js';
+import { crawlArticles } from './_articles.js';
 import { processProposals, processSubmissions } from './_submissions.js';
 import { runBotPaced } from './_pace.js';
 
@@ -26,14 +26,14 @@ export async function runBot(client: Db, opts: { everyOther?: boolean } = {}) {
     const submissions = await processSubmissions(client, 20_000).catch((e) => ({ error: String(e) }));
     if (opts.everyOther && new Date().getUTCMinutes() % 20 >= 10) {
       const skipped = { skipped: '20分に1回' };
-      return { proposals, submissions, crawl: skipped, prtimes: skipped, catalog: skipped, enrich: skipped };
+      return { proposals, submissions, crawl: skipped, articles: skipped, catalog: skipped, enrich: skipped };
     }
     const crawl = await crawlNext(client).catch((e) => ({ error: String(e) }));
-    // PR TIMES のプレスリリースから作品のイベント（POP UP・コラボ）を読む（2026-12-01。_prtimes.ts）
-    const prtimes = await crawlPrTimes(client, 20_000).catch((e) => ({ error: String(e) }));
+    // 記事（PR TIMES・コラボカフェ）から作品のイベント（POP UP・コラボ）を読む（2026-12-01〜。_articles.ts）
+    const articles = await crawlArticles(client, 25_000).catch((e) => ({ error: String(e) }));
     const catalog = await crawlCatalogs(client, Math.min(40_000, Math.max(0, 85_000 - (Date.now() - started)))).catch((e) => ({ error: String(e) }));
     const enrich = await autoEnrich(client, Math.max(0, 95_000 - (Date.now() - started)));
-    return { proposals, submissions, crawl, prtimes, catalog, enrich };
+    return { proposals, submissions, crawl, articles, catalog, enrich };
   });
   // 毎回の結果をログに残す（どの店がどれだけ進んだかを見る）
   console.log('[bot]', JSON.stringify({ tookMs: Date.now() - started, ...result }));

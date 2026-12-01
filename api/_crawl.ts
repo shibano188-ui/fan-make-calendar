@@ -195,12 +195,16 @@ export async function crawlNext(db: Db): Promise<{ sources: string[]; added: num
   const { data: followed } = await db.from('works').select('name').in('name', FIXED_WORKS).gte('participant_count', 1);
   const followedNames = new Set((followed ?? []).map((w) => String(w.name)));
   // まだ見ていないもの（新しくフォローされた作品）→ 前回見たのが古いもの の順に2か所
-  // 同じ場所は1日1回まで（相手のサイトに負担をかけない。柴野の判断・2026-09-28）。全部見終わったら次の日まで何もしない
-  const dayAgo = new Date(Date.now() - 24 * 3600_000).toISOString();
-  const picks = [...sources].filter((x) => (seen[x.key] ?? '') < dayAgo)
+  // 同じ場所は1日1回まで（相手のサイトに負担をかけない。柴野の判断・2026-09-28）。ちいかわマーケットだけ6時間に1回。全部見終わったら次まで何もしない
+  // ちいかわマーケット（新商品・再入荷）は6時間に1回（ちいかわを優先する。柴野・2026-12-02）。
+  // 発売の11時に売り切れることが多く、1日1回だと告知から発売までの間に読みそびれる
+  const gapOf = (key: string) => (key.startsWith('chiikawamarket') ? 6 : 24) * 3600_000;
+  const due = (x: Source) => (seen[x.key] ?? '') < new Date(Date.now() - gapOf(x.key)).toISOString();
+  const picks = [...sources].filter(due)
     .filter((x) => !FIXED_WORKS.includes(x.work) || followedNames.has(x.work))
     .filter((x) => !x.key.startsWith('animate:') || botCanFetch('www.animate-onlineshop.jp', 40 * 60_000))
-    .sort((a, b) => (seen[a.key] ?? '').localeCompare(seen[b.key] ?? '')).slice(0, 2);
+    // 見に行く時期が来ていれば、ちいかわマーケットを先に
+    .sort((a, b) => Number(!a.key.startsWith('chiikawamarket')) - Number(!b.key.startsWith('chiikawamarket')) || (seen[a.key] ?? '').localeCompare(seen[b.key] ?? '')).slice(0, 2);
   if (!picks.length) return { sources: [], added: 0, merged: 0, read: 0, skipped: '今日の巡回は済んでいる' };
   const now = new Date().toISOString();
   const firstTime = new Set(picks.filter((p) => !seen[p.key]).map((p) => p.key));
@@ -220,8 +224,7 @@ export async function crawlNext(db: Db): Promise<{ sources: string[]; added: num
   // 次の回（10分後）にまた選ばれる。店が落ちているときに叩き続けないよう、1時間あける（前回の時刻を23時間前にする）
   const retry = picks.filter((_, i) => (results[i].failed ?? 0) > 0).map((p) => p.key);
   if (retry.length) {
-    const again = new Date(Date.now() - 23 * 3600_000).toISOString();
-    for (const k of retry) seen[k] = again;
+    for (const k of retry) seen[k] = new Date(Date.now() - gapOf(k) + 3600_000).toISOString();
     await db.from('bot_state').upsert({ key: 'crawl', value: { seen }, updated_at: new Date().toISOString() });
   }
   return { sources: picks.map((p) => p.key), added: results.reduce((n, r) => n + r.added, 0), merged: results.reduce((n, r) => n + r.merged, 0), read: results.reduce((n, r) => n + r.read, 0), ...(retry.length ? { retry } : {}) };
