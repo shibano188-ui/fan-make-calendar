@@ -153,6 +153,15 @@ async function fromXPost(db: Db, url: string, workId: string, userId: string, co
   const context = comment ? `${text}\n\n送った人のひとこと: ${comment}` : text;
   const parsed = (await extractWithRetry(EXTRACT_PROMPT_TWEET, context, 800).catch(() => [])) as Raw[];
   forceOrderMade(parsed, context);
+  return saveExtracted(db, parsed, { url, workId, userId });
+}
+
+/** AI が読んだ予定を登録する。同じ予定（同じ日・名前が同じか含む）があれば作らずにソースとして足す。
+ *  Xのポスト（情報を送る）と PR TIMES のプレスリリース（_prtimes.ts）で共通。
+ *  image: AI が画像を返さなかったときに使う画像。skipPast: もう終わった予定は入れない */
+export async function saveExtracted(db: Db, parsed: Raw[], o: { url: string; workId: string; userId: string; image?: string | null; skipPast?: boolean }): Promise<{ created: string[]; merged: string[] }> {
+  const { url, workId, userId } = o;
+  const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
   const { data: rows } = await db.from('events').select('id, title, event_date').eq('work_id', workId).eq('pool', 0);
   const created: string[] = [];
   const merged: string[] = [];
@@ -161,6 +170,7 @@ async function fromXPost(db: Db, url: string, workId: string, userId: string, co
     const date = str(r.date);
     // 日付とタイトルが読めたものだけ（予約の締切だけ分かるものも入れる）
     if (!title || !(date || str(r.preorderEnd))) continue;
+    if (o.skipPast && (str(r.endDate) ?? str(r.preorderEnd) ?? date ?? today) < today) continue;
     const key = normTitle(title);
     const dup = (rows ?? []).find((x) => {
       const k = normTitle(String(x.title ?? ''));
@@ -181,7 +191,7 @@ async function fromXPost(db: Db, url: string, workId: string, userId: string, co
       event_date: date, date_label: dateLabel,
       end_date: dateLabel ? null : str(r.endDate), event_time: dateLabel ? null : str(r.time), end_time: dateLabel ? null : str(r.endTime),
       category: cats.length > 1 ? JSON.stringify(cats) : cats[0] ?? null,
-      link_url: str(r.link), image_url: str(r.imageUrl), memo: str(r.memo),
+      link_url: str(r.link), image_url: str(r.imageUrl) ?? o.image ?? null, memo: str(r.memo),
       prefecture: str(r.prefecture)?.replace(/[都府県]$/, '') ?? null, location_detail: str(r.locationDetail),
       is_order_made: isOrder,
       preorder_start_date: isOrder ? str(r.preorderStart) : null, preorder_end_date: isOrder ? str(r.preorderEnd) : null,

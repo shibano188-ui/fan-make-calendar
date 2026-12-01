@@ -40,11 +40,19 @@ export async function safePublicUrl(raw: string): Promise<URL | null> {
 // Accept-Language では変わらず、localization=JP の cookie で日本の売り場になる。
 const JP_MARKET = 'localization=JP; cart_currency=JPY';
 
-async function getJson<T>(url: string): Promise<T | null> {
-  const r = await fetch(url, {
-    headers: { 'User-Agent': UA, Accept: 'application/json', 'Accept-Language': 'ja', Cookie: JP_MARKET },
-    redirect: 'error', signal: AbortSignal.timeout(8000),
-  });
+export async function getJson<T>(url: string): Promise<T | null> {
+  // Shopify は Node の fetch からのアクセスに、ときどき 429（多すぎ）を返す（curl では通る。2026-12-01 ちいかわマーケットで確認）。
+  // 少し待って2回までやり直す。それでもだめなら null（巡回は次の回にやり直す。_crawl.ts）
+  let r: Response | null = null;
+  for (const wait of [0, 2000, 5000]) {
+    if (wait) await new Promise((s) => setTimeout(s, wait));
+    r = await fetch(url, {
+      headers: { 'User-Agent': UA, Accept: 'application/json', 'Accept-Language': 'ja', Cookie: JP_MARKET },
+      redirect: 'error', signal: AbortSignal.timeout(8000),
+    });
+    if (r.status !== 429 && r.status < 500) break;
+  }
+  if (!r) return null;
   // /products/{handle}.js は中身がJSONでも text/javascript で返る
   if (!r.ok || !/json|javascript/.test(r.headers.get('content-type') ?? '')) return null;
   try { return (await r.json()) as T; } catch { return null; }

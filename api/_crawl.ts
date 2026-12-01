@@ -9,7 +9,7 @@
 // 1回に2か所、同じ場所は1日1回まで。前回見た時刻は bot_state（key='crawl'）に持つ。
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { fetchProductList, excludeRegistered, productKey, type ProductList } from './_listsource.js';
-import { fetchShopifyAll, fetchShopifyCollection, parseBodyDates, type ShopifyProduct } from './_shopify.js';
+import { fetchShopifyAll, fetchShopifyCollection, parseBodyDates, getJson, type ShopifyProduct } from './_shopify.js';
 import { listEvents, type ListEvent } from './_listgroup.js';
 import { representativePrice, type OfferRow } from './_offers.js';
 import { lookupByUrl } from './_product-search.js';
@@ -48,8 +48,10 @@ const todayJst = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0
 const CHIIKAWA_MARKET: Source = {
   key: 'chiikawamarket', work: 'ちいかわ',
   urls: async () => {
-    const r = await fetch('https://chiikawamarket.jp/collections.json?limit=250', { headers: { Cookie: 'localization=JP; cart_currency=JPY' }, signal: AbortSignal.timeout(10000) }).catch(() => null);
-    const cols = ((await r?.json().catch(() => null)) as { collections?: { handle: string }[] } | null)?.collections ?? [];
+    // 読めなかったら投げる（何も無かったことにすると、次の日まで見に来ない。crawlSource が次の回にやり直す）
+    const got = await getJson<{ collections?: { handle: string }[] }>('https://chiikawamarket.jp/collections.json?limit=250').catch(() => null);
+    if (!got?.collections) throw new Error('ちいかわマーケットのコレクション一覧が読めない');
+    const cols = got.collections;
     const today = todayJst().replace(/-/g, '');
     return cols.map((c) => c.handle).filter((h) => { const d = h.match(/^(?:pre)?(\d{8})$/)?.[1]; return !!d && d >= today; })
       .map((h) => `https://chiikawamarket.jp/collections/${h}`);
@@ -108,10 +110,12 @@ async function onlyThisWork(db: Db, list: ProductList, workId: string, work: str
 
 /** これから買えるものだけ残す。売り切れは入れない。発売日が分かるものは発売から3日以内まで。
  *  発売日が分からないものは予約受付中・受付前のときだけ（検索結果には何年も前の商品が混ざる） */
-export function upcoming(list: ProductList): ProductList {
+export function upcoming(list: ProductList, keepSoldOut = false): ProductList {
   const since = new Date(Date.now() + 9 * 3600_000 - 3 * 86400_000).toISOString().slice(0, 10);
   const products = list.products.filter((p) => {
-    if (p.inStock === false) return false;
+    // keepSoldOut: 発売日ごとの一覧（ちいかわマーケット）は、発売日の11時に売り切れることが多い。
+    // 売り出す前に読みそびれると二度と入らなかった（2026-11-13 の22点のうち予定になったのは2点）ので、発売から3日以内なら売り切れでも入れる
+    if (p.inStock === false) return keepSoldOut && !!p.release && p.release.date >= since;
     if (p.release) return p.release.date >= since;
     return /予約|受付前/.test(p.stockLabel ?? '');
   });
@@ -166,7 +170,7 @@ function findSame(existing: any[], e: ListEvent): any | null {
 }
 
 /** 巡回を1か所ぶん進める。登録した件数・別の店のリンクとして足した件数を返す */
-export async function crawlNext(db: Db): Promise<{ sources: string[]; added: number; merged: number; read: number; skipped?: string }> {
+export async function crawlNext(db: Db): Promise<{ sources: string[]; added: number; merged: number; read: number; skipped?: string; retry?: string[] }> {
   const { data: bot } = await db.from('staff').select('user_id').eq('role', 'bot').limit(1).maybeSingle();
   if (!bot?.user_id) return { sources: [], added: 0, merged: 0, read: 0, skipped: '運営アカウント（staff.role=bot）が無い' };
   const authorId = bot.user_id as string;
@@ -200,9 +204,17 @@ export async function crawlNext(db: Db): Promise<{ sources: string[]; added: num
   for (const k of Object.keys(seen)) if (!keys.has(k)) delete seen[k];
   await db.from('bot_state').upsert({ key: 'crawl', value: { seen }, updated_at: now });
 
-  const results = [];
+  const results: { added: number; merged: number; read: number; failed?: number }[] = [];
   for (const src of picks) results.push(src === JUMP_SHOP_SOURCE ? await crawlJumpShop(db, authorId, 'daily') : await crawlSource(db, src, authorId, firstTime.has(src.key)));
-  return { sources: picks.map((p) => p.key), added: results.reduce((n, r) => n + r.added, 0), merged: results.reduce((n, r) => n + r.merged, 0), read: results.reduce((n, r) => n + r.read, 0) };
+  // 一覧が読めなかった場所は「見た」にしない。前は読めなくても1日待っていて、その間に売り切れた商品が入らなかった。
+  // 次の回（10分後）にまた選ばれる。店が落ちているときに叩き続けないよう、1時間あける（前回の時刻を23時間前にする）
+  const retry = picks.filter((_, i) => (results[i].failed ?? 0) > 0).map((p) => p.key);
+  if (retry.length) {
+    const again = new Date(Date.now() - 23 * 3600_000).toISOString();
+    for (const k of retry) seen[k] = again;
+    await db.from('bot_state').upsert({ key: 'crawl', value: { seen }, updated_at: new Date().toISOString() });
+  }
+  return { sources: picks.map((p) => p.key), added: results.reduce((n, r) => n + r.added, 0), merged: results.reduce((n, r) => n + r.merged, 0), read: results.reduce((n, r) => n + r.read, 0), ...(retry.length ? { retry } : {}) };
 }
 
 /** 公式ストアの全商品を読んだ回に、登録済みの予定の在庫を店に合わせる。店から消えた商品は売り切れにする */
@@ -224,25 +236,26 @@ async function syncShopStock(db: Db, wid: string, products: ProductList['product
   }
 }
 
-async function crawlSource(db: Db, src: Source, authorId: string, first = false): Promise<{ added: number; merged: number; read: number }> {
+async function crawlSource(db: Db, src: Source, authorId: string, first = false): Promise<{ added: number; merged: number; read: number; failed: number }> {
   const wid = await workId(db, src.work);
-  if (!wid) return { added: 0, merged: 0, read: 0 };
+  if (!wid) return { added: 0, merged: 0, read: 0, failed: 0 };
   const { data: existing } = await db.from('events').select('id, title, event_date, offers, price')
     .eq('work_id', wid).eq('type', 'goods').eq('pool', 0).gte('event_date', new Date(Date.now() - 90 * 86400_000).toISOString().slice(0, 10));
   const rows = existing ?? [];
 
-  let added = 0, merged = 0, read = 0;
+  let added = 0, merged = 0, read = 0, failed = 0;
   const lists: ProductList[] = [];
-  for (const url of (await src.urls?.()) ?? []) {
+  const urls = await (src.urls?.() ?? Promise.resolve([])).catch(() => { failed++; return [] as string[]; });
+  for (const url of urls) {
     const got = await fetchProductList(url).catch(() => null);
-    if (got) lists.push(got);
+    if (got) lists.push(got); else failed++;
   }
   lists.push(...((await src.lists?.(first).catch(() => [])) ?? []));
   for (const got of lists) {
     read += got.products.length;
     if (src.wholeShop) await syncShopStock(db, wid, got.products);
     const mine = src.key === CHIIKAWA_MARKET.key || src.wholeShop ? got : await onlyThisWork(db, got, wid, src.work);
-    const buyable = src.wholeShop ? recentInStore(mine) : upcoming(mine);
+    const buyable = src.wholeShop ? recentInStore(mine) : upcoming(mine, src.key === CHIIKAWA_MARKET.key);
     const { list } = await excludeRegistered(buyable).catch(() => ({ list: buyable }));
     if (!list.products.length) continue;
     const preStart = preorderFromTitle(got.title);
@@ -259,7 +272,7 @@ async function crawlSource(db: Db, src: Source, authorId: string, first = false)
     const r = await registerEvents(db, wid, await listEvents(list, src.work), rows, authorId, preStart, saleTime, backdate);
     added += r.added; merged += r.merged;
   }
-  return { added, merged, read };
+  return { added, merged, read, failed };
 }
 
 /** 購入リンクに JANコードが無ければ、商品ページから取って入れる（5件ずつ） */

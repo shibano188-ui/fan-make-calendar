@@ -31,10 +31,29 @@ function vcLink(url: string, pid: string): string {
 const A8_HOST = 'px.a8.net';
 export const A8 = {
   mat: {
-    amiami: '4B86H3+BBTY5U+NA2+614CY',  // あみあみ: 2026-07-24 承認・稼働
+    // あみあみ: 2026-07-24 承認 → 2026-12-08 提携解除（PR表記・広告掲載URLの提出が確認できなかったため）。
+    // 再提携したら '4B86H3+BBTY5U+NA2+614CY' に戻す（素材を作り直して値が変わっていないか A8 で確かめる）
+    amiami: '' as string,
     animate: '4BEET3+3MDY9E+4ADS+60OXD', // アニメイト: 2026-10-20 承認
   },
 } as const;
+
+/** 今も提携している A8 の a8mat か。提携が切れたプログラムのリンクは、成果が付かないうえ
+ *  A8 の「終了しました」のページに飛ぶことがあるので、包みを外して元の商品ページにする */
+const activeA8Mat = (mat: string | null) => !!mat && Object.values(A8.mat).includes(mat);
+/** リンクの a8mat。URLSearchParams は「+」を空白にしてしまうので、生の文字列から読む */
+const a8matOf = (url: string) => url.match(/[?&]a8mat=([^&#]+)/)?.[1] ?? null;
+
+/** 提携が切れた A8 のリンク（保存済みの affiliateUrl など）なら、中の商品ページのURLを返す。あみあみの affid=fc も外す */
+function unwrapEndedA8(url: string): string {
+  try {
+    const u = new URL(url);
+    if (u.host.toLowerCase() !== A8_HOST || activeA8Mat(a8matOf(url))) return url;
+    const to = new URL(u.searchParams.get('a8ejpredirect') ?? '');
+    to.searchParams.delete('affid');
+    return to.toString();
+  } catch { return url; }
+}
 
 // アニメイトは A8 の指定で、商品番号を affland.php に渡す形でしか成果が付かない（lurl はエンコードしない）。
 // 商品番号が取れない検索・一覧ページはトップへ飛ばされるので変換しない。
@@ -47,7 +66,7 @@ function animateLink(url: string, u: URL): string {
 
 // あみあみは A8 の指定で、www.amiami.jp 内のURLに affid=fc を付けたときだけ成果が付く。
 function amiamiLink(url: string, u: URL): string {
-  if (u.host.toLowerCase() !== 'www.amiami.jp') return url;
+  if (!A8.mat.amiami || u.host.toLowerCase() !== 'www.amiami.jp') return url;
   u.searchParams.set('affid', 'fc');
   return a8Link(u.toString(), A8.mat.amiami);
 }
@@ -106,6 +125,8 @@ const AFFILIATE_HOSTS = [A8_HOST, VC_HOST, 'hb.afl.rakuten.co.jp'];
 export function isAffiliateUrl(url: string): boolean {
   const h = hostOf(url);
   if (!h) return false;
+  // A8 は今も提携しているプログラムのリンクだけ（提携が切れたあみあみのリンクは成果が付かない）
+  if (h === A8_HOST) return activeA8Mat(a8matOf(url));
   if (AFFILIATE_HOSTS.includes(h)) return true;
   // Amazon はアソシエイトタグ(AFFILIATE_TAGS.amazon)が付いていれば成果が付く
   if (/(^|\.)amazon\.co\.jp$/.test(h)) {
@@ -261,7 +282,8 @@ export interface AffiliateInfo {
 }
 
 /** 単一URLを販路判定してアフィ化情報を返す。 */
-export function affiliatize(rawUrl: string): AffiliateInfo {
+export function affiliatize(raw: string): AffiliateInfo {
+  const rawUrl = unwrapEndedA8(raw);
   const host = hostOf(rawUrl);
   if (!host) return { retailer: '', hasAffiliate: false, url: rawUrl };
   const rule = RULES.find((r) => r.test(host));
