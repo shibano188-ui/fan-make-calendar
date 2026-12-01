@@ -159,7 +159,7 @@ function BetaWorkCard({ group, followDays, next, height, onStory, onPickIcon, on
   group: StoryGroup; followDays: number | null; next: { mine: boolean; main: NextDate | null; after: NextDate[] }; height: number;
   onStory: () => void; onPickIcon: () => void; onOpenEvent: (e: CalendarEvent) => void; beta: CardBeta;
 }) {
-  const fresh = group.pages.filter((p) => p.badge === '新着').map((p) => p.event).reverse();
+  const fresh = group.pages.filter((p) => p.badge === '新着' || p.badge === '再入荷').map((p) => p.event).reverse();
   const fit = useFitRows(44, 6, [height, next.main?.event.id, fresh.length, group.title]);
   return (
     <CardFrame height={height} badge={

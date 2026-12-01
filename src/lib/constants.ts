@@ -322,7 +322,11 @@ export function addSeenEventId(id: string): void {
   s.add(id);
   saveSeenEventIds(s);
 }
-/** 未閲覧かつ直近7日以内に作成された＝新着。 */
+/** 新着で「見た」を覚えるキー。再入荷した予定は再入荷ごとに別のキーにして、前に見た予定でもまた新着に出す（2026-12-02） */
+export function seenKeyOf(e: { id: string; restockedAt?: string }): string {
+  return e.restockedAt ? `${e.id}@${e.restockedAt}` : e.id;
+}
+/** 未閲覧かつ直近7日以内に作成された＝新着。id には seenKeyOf の値を渡す */
 export function isNewItem(id: string, createdAt: string | undefined, seen: Set<string>): boolean {
   if (!createdAt || seen.has(id)) return false;
   const t = new Date(createdAt).getTime();

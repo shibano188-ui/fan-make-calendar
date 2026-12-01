@@ -12,7 +12,7 @@ import { loadWorkImages } from '../lib/workImages';
 import { SkeletonList } from '../components/ui/Skeleton';
 import { deriveItemType, deriveStatus, todayStr, STATUS, type ItemStatus, type ItemType } from '../design/tokens';
 import { listExploreEvents, listPastExploreEvents, getHomePrefecture, searchWorks, listAllParticipatedWorks, upsertParticipation, leaveCalendar, toggleLike, toggleCalendarAdd, listLikedEventIds, type Work } from '../lib/api';
-import { parseCategories, loadSeenEventIds, saveSeenEventIds, isNewItem, GOODS_TAG } from '../lib/constants';
+import { parseCategories, loadSeenEventIds, saveSeenEventIds, isNewItem, seenKeyOf, GOODS_TAG } from '../lib/constants';
 import { getCached, setCached, loadCachedLarge, setCachedLarge, EXPLORE_EVENTS_KEY } from '../lib/swrCache';
 import { buildWorkColorMap } from '../lib/workColors';
 import { logSearch } from '../lib/dataLogs';
@@ -220,7 +220,8 @@ export default function Explore() {
       let changed = false;
       for (const entry of entries) {
         if (!entry.isIntersecting) continue;
-        const id = (entry.target as HTMLElement).dataset.eventId;
+        // 見た印は seenKeyOf（再入荷した予定は再入荷ごとに別の印）
+        const id = (entry.target as HTMLElement).dataset.seenKey ?? (entry.target as HTMLElement).dataset.eventId;
         if (id && !seenIdsRef.current.has(id)) { seenIdsRef.current.add(id); changed = true; }
         seenObserverRef.current?.unobserve(entry.target);
       }
@@ -476,7 +477,7 @@ export default function Explore() {
       // （前は残った1件がこれらで隠れて、押しても何も出ず、新着1件のまま減らなかった。2026-10-04）
       if (newOnly) {
         if (e.workId !== onlyWork) return false;
-        return !seenSnapshot.has(e.id) && (e.createdAt ?? '') >= newSince && !(newCutoff && (e.createdAt ?? '') > newCutoff);
+        return !seenSnapshot.has(seenKeyOf(e)) && (e.createdAt ?? '') >= newSince && !(newCutoff && (e.createdAt ?? '') > newCutoff);
       }
       if (selectedStatuses.size && !selectedStatuses.has(deriveStatus(e))) return false;
       if (!selectedStatuses.size && !showEnded && isOver(e)) return false;
@@ -496,7 +497,7 @@ export default function Explore() {
 
   // 未読の円: 今の絞り込み（未読のみ 以外）をかけた一覧のうち、まだ見ていないものの割合
   const unread = useMemo(() => {
-    const n = visible.filter((e) => !seenIdsRef.current.has(e.id)).length;
+    const n = visible.filter((e) => !seenIdsRef.current.has(seenKeyOf(e))).length;
     return { n, total: visible.length };
   }, [visible, seenTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -506,7 +507,7 @@ export default function Explore() {
     const p: CalendarEvent[] = [];
     const u: CalendarEvent[] = [];
     for (const e of visible) {
-      if (showUnseenOnly && seenSnapshot.has(e.id)) continue; // 未読のみ＝未閲覧に絞る
+      if (showUnseenOnly && seenSnapshot.has(seenKeyOf(e))) continue; // 未読のみ＝未閲覧に絞る
       const ref = e.endDate || e.date || '';
       // 新着だけのときは上下に分けない（終わった新着が「今日」より上に隠れて見落とされる）
       (!newOnly && ref && ref < today ? p : u).push(e);
@@ -655,7 +656,7 @@ export default function Explore() {
   // 左へ払うと探すから隠す（興味なし）。トーストの「元に戻す」か、一覧の下の「非表示にした予定」から戻せる
   const onDismiss = (e: CalendarEvent) => {
     // 隠した予定は見たことにする（新着の数に残ると、探すでは隠れているのにホームの新着が減らない）
-    if (!seenIdsRef.current.has(e.id)) { seenIdsRef.current.add(e.id); saveSeenEventIds(seenIdsRef.current); setSeenTick((t) => t + 1); }
+    if (!seenIdsRef.current.has(seenKeyOf(e))) { seenIdsRef.current.add(seenKeyOf(e)); saveSeenEventIds(seenIdsRef.current); setSeenTick((t) => t + 1); }
     dismissEvent(e.id);
     toast('探すから非表示にしました', 'success', { label: '元に戻す', onClick: () => restoreEvent(e.id) });
   };
@@ -698,12 +699,12 @@ export default function Explore() {
     await notify;
   };
   const renderCard = (e: CalendarEvent) => (
-    <div key={e.id} ref={observeSeen} data-event-id={e.id}
+    <div key={e.id} ref={observeSeen} data-event-id={e.id} data-seen-key={seenKeyOf(e)}
       style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 196px' }}>
       {/* 左へ払うと非表示、右へ払うと ♡（カレンダーに追加） */}
       <SwipeRow label="非表示" icon={<EyeOff size={16} />} color="#8e8e93" onSwipe={() => onDismiss(e)}
         right={{ label: isLiked(e) ? '追加済み' : 'カレンダーに追加', icon: <Heart size={16} fill="currentColor" />, color: 'var(--accent-color)', onSwipe: () => { void onSwipeLike(e); } }}>
-        <ItemCard event={e} layout={mode === 'goods' ? 'wide' : 'list'} isNew={isNewItem(e.id, e.createdAt, seenSnapshot)} likedInit={likedIds.has(e.id)}
+        <ItemCard event={e} layout={mode === 'goods' ? 'wide' : 'list'} isNew={isNewItem(seenKeyOf(e), e.createdAt, seenSnapshot)} likedInit={likedIds.has(e.id)}
           workColor={e.workId ? (workColorMap.get(e.workId) ?? 'var(--accent-color)') : 'var(--accent-color)'}
           onOpen={() => { saveReturnPoint(e.id); navigate(`/item/${e.id}`); }} onLike={(want) => onLikeTile(e, want)} onCalendar={() => onCalendarTile(e)} />
       </SwipeRow>

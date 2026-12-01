@@ -1,6 +1,7 @@
 import type { CalendarEvent } from '../types';
 import { deriveItemType, deriveStatus, todayStr } from '../design/tokens';
 import { pushAppState } from './appState';
+import { seenKeyOf } from './constants';
 
 // ホームのストーリー（2026-10-04 柴野）。仕様 → Obsidian: Decisions/2026-10-04-fanhive-home-story-premium.md
 //   - 作品ごとに、フォロー中の作品の新着を1件ずつめくる。自動では進めない
@@ -75,9 +76,10 @@ export function buildWorkGroups(
   }
   const groups = works.map((w): StoryGroup => {
     const list = (byWork.get(w.id) ?? []).sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''));
-    const unseen = list.filter((e) => !opts.seen.has(e.id) && (e.createdAt ?? '') >= opts.since);
-    const seenRecent = list.filter((e) => opts.seen.has(e.id) && (e.createdAt ?? '') >= recent);
-    const pages = [...seenRecent, ...unseen].map((event) => ({ event, badge: opts.seen.has(event.id) ? undefined : '新着' }));
+    // 見たかどうかは seenKeyOf で見る（再入荷した予定は、再入荷のたびにまた新着になる）
+    const unseen = list.filter((e) => !opts.seen.has(seenKeyOf(e)) && (e.createdAt ?? '') >= opts.since);
+    const seenRecent = list.filter((e) => opts.seen.has(seenKeyOf(e)) && (e.createdAt ?? '') >= recent);
+    const pages = [...seenRecent, ...unseen].map((event) => ({ event, badge: opts.seen.has(seenKeyOf(event)) ? undefined : event.restockedAt ? '再入荷' : '新着' }));
     return {
       key: w.id, workId: w.id, title: w.name,
       color: opts.colors.get(w.id) ?? 'var(--accent-color)', image: opts.images[w.id],
