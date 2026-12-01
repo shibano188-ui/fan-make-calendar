@@ -213,7 +213,7 @@ export async function crawlNext(db: Db): Promise<{ sources: string[]; added: num
   const results: { added: number; merged: number; read: number; failed?: number }[] = [];
   for (const src of picks) {
     results.push(src === JUMP_SHOP_SOURCE ? await crawlJumpShop(db, authorId, 'daily')
-      : src === CHIIKAWA_RESTOCK ? await crawlChiikawaRestock(db)
+      : src === CHIIKAWA_RESTOCK ? await crawlChiikawaRestock(db, authorId)
         : await crawlSource(db, src, authorId, firstTime.has(src.key)));
   }
   // 一覧が読めなかった場所は「見た」にしない。前は読めなくても1日待っていて、その間に売り切れた商品が入らなかった。
@@ -285,28 +285,40 @@ async function crawlSource(db: Db, src: Source, authorId: string, first = false)
   return { added, merged, read, failed };
 }
 
-/** ちいかわマーケットの再入荷の一覧（2日前〜7日後の日付）を読み、登録済みの予定に再入荷した日時を入れる。
+/** ちいかわマーケットの再入荷の一覧（2日前〜7日後の日付）を読み、予定に再入荷した日時を入れる。
  *  日時は一覧を店に出した時刻（collections.json の published_at）。同じかそれより新しい日時が入っていれば触らない。
- *  まだ予定に無い商品は入れない（昔の商品をまとめて新しく作ると新着があふれる） */
-async function crawlChiikawaRestock(db: Db): Promise<{ added: number; merged: number; read: number; failed: number }> {
-  const out = { added: 0, merged: 0, read: 0, failed: 0 };
+ *  まだ予定に無い商品（ボットを始める前の古い商品が多い。11/26 の再入荷 91点のうち予定にあったのは6点）は、
+ *  元の発売日で予定にしてから再入荷の日時を入れる。登録日は発売日にそろえ、「新着」ではなく「再入荷」として出す */
+async function crawlChiikawaRestock(db: Db, authorId: string): Promise<{ added: number; merged: number; read: number; failed: number; restocked: number }> {
+  const out = { added: 0, merged: 0, read: 0, failed: 0, restocked: 0 };
   const got = await getJson<{ collections?: { handle: string; published_at?: string }[] }>('https://chiikawamarket.jp/collections.json?limit=250').catch(() => null);
   if (!got?.collections) return { ...out, failed: 1 };
+  const wid = await workId(db, CHIIKAWA_RESTOCK.work);
+  if (!wid) return out;
   const day = (n: number) => new Date(Date.now() + 9 * 3600_000 + n * 86400_000).toISOString().slice(0, 10).replace(/-/g, '');
   const cols = got.collections.filter((c) => { const d = c.handle.match(/^re(\d{8})$/)?.[1]; return !!d && d >= day(-2) && d <= day(7); });
+  const findRows = async (url: string) => (await db.from('events').select('id, restocked_at').eq('pool', 0).filter('offers', 'cs', JSON.stringify([{ url }])).limit(5)).data ?? [];
   for (const c of cols) {
-    const col = await fetchShopifyCollection(`https://chiikawamarket.jp/collections/${c.handle}`).catch(() => null);
-    if (!col) { out.failed++; continue; }
+    const list = await fetchProductList(`https://chiikawamarket.jp/collections/${c.handle}`).catch(() => null);
+    if (!list) { out.failed++; continue; }
+    out.read += list.products.length;
     const d = c.handle.slice(2);
     const at = c.published_at ?? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}T11:00:00+09:00`;
-    for (const p of col.products) {
-      out.read++;
-      const { data: rows } = await db.from('events').select('id, restocked_at').eq('pool', 0).filter('offers', 'cs', JSON.stringify([{ url: p.url }])).limit(5);
-      for (const r of rows ?? []) {
-        if (r.restocked_at && Date.parse(r.restocked_at as string) >= Date.parse(at)) continue;
+    // まだ予定に無い商品を、元の発売日（商品の日付のタグ）で予定にする（売り切れでも。再入荷の前は店で売り切れの表示になっている）。
+    // 一覧の名前（「11月26日再入荷商品」）は発売日ではないので渡さない
+    const { list: fresh } = await excludeRegistered(list).catch(() => ({ list }));
+    if (fresh.products.length) {
+      const { data: existing } = await db.from('events').select('id, title, event_date, offers, price').eq('work_id', wid).eq('type', 'goods').eq('pool', 0);
+      const backdate = (e: ListEvent) => (e.date ? `${e.date}T00:00:00+09:00` : new Date(Date.now() - 60 * 86400_000).toISOString());
+      const r = await registerEvents(db, wid, await listEvents({ ...fresh, title: '' }, CHIIKAWA_RESTOCK.work), existing ?? [], authorId, null, null, backdate, true);
+      out.added += r.added; out.merged += r.merged;
+    }
+    for (const p of list.products) {
+      for (const row of await findRows(p.url)) {
+        if (row.restocked_at && Date.parse(row.restocked_at as string) >= Date.parse(at)) continue;
         // 列がまだ無い（SQL 未適用）ときは error が返るだけ。巡回は止めない
-        const { error } = await db.from('events').update({ restocked_at: at }).eq('id', r.id);
-        if (!error) out.merged++;
+        const { error } = await db.from('events').update({ restocked_at: at }).eq('id', row.id);
+        if (!error) out.restocked++;
       }
     }
   }
