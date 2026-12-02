@@ -15,18 +15,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { chromium } from 'playwright';
-import QRCode from 'qrcode';
 import { WORKS } from './works.mjs';
 import { connect } from './drive.mjs';
+import { FOOT_CSS, footHtml, promoHtml, COPIES } from './promo.mjs';
 
 const args = process.argv.slice(2);
 const TO_DRIVE = args.includes('--drive');
 const only = args.filter((a) => !a.startsWith('--'));
 const targets = only.length ? WORKS.filter((w) => only.includes(w.name)) : WORKS;
-
-const GET_URL = 'https://fanhive.jp/get.html';
-const ICON = 'data:image/png;base64,' + fs.readFileSync('public/icon-512.png').toString('base64');
-const QR = await QRCode.toString(GET_URL, { type: 'svg', margin: 0, color: { dark: '#1d1d1f', light: '#00000000' } });
 
 const SUPABASE = 'https://jsgidtwxhueqgtvshdku.supabase.co/rest/v1';
 const ANON = fs.readFileSync('src/lib/supabase.ts', 'utf8').match(/eyJ[^']+/)[0];
@@ -130,13 +126,15 @@ const dayText = (l) => {
   return { big: `${m}/${d.getDate()}`, small: `(${WD[d.getDay()]})` };
 };
 
-function pageHtml(work, month, items, idx, total) {
-  const [y, m] = month.split('-').map(Number);
+/** head: 見出し { title, small, count, ends, tint, short }。count・ends はページを分けても全体の数。
+ *  tint: 締切の行に色を敷く（締切だけの一覧では敷かない）。
+ *  short: 行が少ないとき、下を空けずに画像を短くする（1080 まで。直前ポストの画像なしの版と同じ考え方） */
+function pageHtml(work, head, items, idx, total) {
   let prevDay = '';
   const rowsHtml = items.map((l) => {
     const d = dayText(l);
     const showDay = d.big + d.small !== prevDay; prevDay = d.big + d.small;
-    return `<div class="row${showDay ? ' first' : ''}">
+    return `<div class="row${showDay ? ' first' : ''}${head.tint && l.kind.endsWith('締切') ? ' end' : ''}">
       <div class="day">${showDay ? `<span class="big">${d.big}</span><span class="wd">${d.small}</span>` : ''}</div>
       <div class="kind" style="color:${KIND_COLOR[l.kind]}">${l.kind}${l.extra ? `<div class="extra">${esc(l.extra)}</div>` : ''}</div>
       <div class="body">
@@ -162,6 +160,8 @@ function pageHtml(work, month, items, idx, total) {
     .list { flex: 1; margin-top: 8px; overflow: hidden; }
     .row { display: grid; grid-template-columns: 196px 100px minmax(0, 1fr) auto; column-gap: 18px; align-items: baseline; padding: 13px 0; border-top: 1px solid #e6e2d6; }
     .row.first { border-top: 2px solid #cfc9b8; }
+    .row.end { background: #fdf0ee; margin: 0 -14px; padding-left: 14px; padding-right: 14px; }
+    .ends { display: inline-block; margin-top: 10px; background: #c0392b; color: #fff; font-size: 26px; font-weight: 900; padding: 6px 16px 7px; border-radius: 999px; }
     .row:first-child { border-top: none; }
     .day { white-space: nowrap; }
     .day .big { font-size: 34px; font-weight: 800; color: var(--work); }
@@ -172,42 +172,28 @@ function pageHtml(work, month, items, idx, total) {
     .sub { font-size: 22px; color: #6b6b70; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .shops { font-size: 20px; color: #6b6b70; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .price { align-self: center; font-size: 26px; font-weight: 600; color: #3a3a3c; white-space: nowrap; }
-    .foot { border-top: 2px solid #1d1d1f; padding-top: 12px; display: grid; grid-template-columns: 1fr auto; column-gap: 28px; align-items: center; }
-    .brand { display: flex; align-items: center; gap: 12px; }
-    .brand img { width: 52px; height: 52px; border-radius: 12px; }
-    .brand .name { font-size: 28px; font-weight: 800; line-height: 1; }
-    .brand .tag { font-size: 17px; color: #6b6b70; margin-top: 4px; }
-    .points { margin-top: 8px; font-size: 18px; font-weight: 700; line-height: 1.55; }
-    .points span { color: #b88a00; margin-right: 6px; }
-    .dl { font-size: 17px; color: #3a3a3c; margin-top: 4px; }
-    .dl b { font-weight: 800; }
-    .qr { width: 130px; text-align: center; }
-    .qr svg { width: 112px; height: 112px; }
-    .qr div { font-size: 14px; color: #6b6b70; margin-top: 6px; white-space: nowrap; }
-    .note { font-size: 14px; color: #8e8e93; margin-top: 6px; }
-  </style></head><body>
+    ${FOOT_CSS}
+    body.short { height: auto; min-height: 1080px; }
+    body.short .list { flex: none; }
+    body.short .foot { margin-top: auto; }
+  </style></head><body class="${head.short ? 'short' : ''}">
     <div class="head">
       <div><div class="work">${esc(work.name)}</div>
-        <div class="title">${m}月の予定<small>${y !== +TODAY.slice(0, 4) ? `${y}年` : ''}${total > 1 ? ` ${idx}/${total}` : ''}</small></div></div>
-      <div class="meta">${md(TODAY)} 更新<br>${items.reduce((n, l) => n + l.count, 0)}件</div>
+        <div class="title">${head.title}<small>${head.small ?? ''}${total > 1 ? ` ${idx}/${total}` : ''}</small></div></div>
+      <div class="meta">${md(TODAY)} 更新<br>${head.count}件${head.ends ? `<br><span class="ends">締切 ${head.ends}件</span>` : ''}</div>
     </div>
     <div class="list">${rowsHtml}</div>
-    <div class="foot">
-      <div>
-        <div class="brand"><img src="${ICON}"><div><div class="name">FanHive</div><div class="tag">推しのグッズとイベントをまとめるアプリ</div></div></div>
-        <div class="points"><span>●</span>この予定がぜんぶ見られる　<span>●</span>各通販サイトの購入リンクも<br><span>●</span>商品の画像を見ながら気になるグッズを探せる　<span>●</span>ワンタップでカレンダーに<br><span>●</span>締切・発売の前に通知　<span>●</span>値下げ・再入荷もお知らせ</div>
-        <div class="dl">App Store・Google Play で <b>「FanHive」</b> と検索</div>
-      </div>
-      <div class="qr">${QR}<div>ダウンロードはこちら</div></div>
-    </div>
-    <div class="note">発売日・価格は変わることがあります。購入前に公式の情報をご確認ください</div>
+    ${footHtml()}
   </body></html>`;
 }
 
 // ── 描いて PNG にする ─────────────────────────────────────────
+const IN30 = new Date(Date.parse(TODAY + 'T00:00:00Z') + 30 * 86400_000).toISOString().slice(0, 10);
+const daysLeft = (d) => Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(TODAY + 'T00:00:00Z')) / 86400_000);
+const sum = (ls) => ls.reduce((n, l) => n + l.count, 0);
+const isEnd = (l) => l.kind.endsWith('締切');
+
 async function render(tab, work, lines) {
-  const byMonth = new Map();
-  for (const l of lines) { const m = l.date.slice(0, 7); byMonth.set(m, [...(byMonth.get(m) ?? []), l]); }
   const show = async (html) => { await tab.setContent(html, { waitUntil: 'networkidle' }); await tab.evaluate(() => document.fonts.ready); };
   // 1枚に実際に入る行数だけ入れる（行の高さは名前の長さで変わるので、描いて測る）
   const fit = () => tab.evaluate(() => {
@@ -216,16 +202,42 @@ async function render(tab, work, lines) {
     return [...list.querySelectorAll('.row')].filter((r) => r.getBoundingClientRect().bottom <= bottom + 1).length;
   });
   const files = {};
-  for (const [month, items] of [...byMonth].sort()) {
-    const pages = [];
+  const pages = async (head, items, base) => {
+    // 短い画像は窓も短くして撮る（fullPage でも窓の高さより短くはならない）
+    if (head.short) await tab.setViewportSize({ width: 1080, height: 1080 });
+    const ps = [];
     for (let rest = items; rest.length;) {
-      await show(pageHtml(work, month, rest, 1, 1));
+      await show(pageHtml(work, head, rest, 1, 1));
       const n = Math.max(1, await fit());
-      pages.push(rest.slice(0, n)); rest = rest.slice(n);
+      ps.push(rest.slice(0, n)); rest = rest.slice(n);
     }
-    for (let i = 0; i < pages.length; i++) {
-      await show(pageHtml(work, month, pages[i], i + 1, pages.length));
-      files[`${month}${pages.length > 1 ? `-${i + 1}` : ''}.png`] = await tab.screenshot();
+    for (let i = 0; i < ps.length; i++) {
+      await show(pageHtml(work, head, ps[i], i + 1, ps.length));
+      files[`${base}${ps.length > 1 ? `-${i + 1}` : ''}.png`] = await tab.screenshot({ fullPage: !!head.short });
+    }
+    if (head.short) await tab.setViewportSize({ width: 1080, height: 1350 });
+  };
+
+  // 月の初めに出す「◯月の予定」（月ごと）。締切（予約・受注・申込）の数を見出しに出す（2026-12-02）
+  const byMonth = new Map();
+  for (const l of lines) { const m = l.date.slice(0, 7); byMonth.set(m, [...(byMonth.get(m) ?? []), l]); }
+  for (const [month, items] of [...byMonth].sort()) {
+    const [y, m] = month.split('-').map(Number);
+    await pages({ title: `${m}月の予定`, small: y !== +TODAY.slice(0, 4) ? `${y}年` : '', count: sum(items), ends: sum(items.filter(isEnd)), tint: true }, items, month);
+  }
+
+  // 月の半ば〜終わりに出す「まだ間に合う予約」（柴野 2026-12-02「初めと終盤のまとめが同じだと変」）。
+  // これから30日に締切が来るもの（予約・受注・申込）だけを、締切の近い順に。月をまたいで来月の初めの締切も入る
+  const ends = lines.filter((l) => isEnd(l) && !l.label && l.date <= IN30)
+    .map((l) => { const n = daysLeft(l.date); return { ...l, extra: n === 0 ? '今日まで' : `あと${n}日` }; });
+  if (ends.length) await pages({ title: 'まだ間に合う予約', small: 'これから30日の締切', count: sum(ends), ends: 0, tint: false, short: ends.length <= 6 }, ends, 'まだ間に合う予約');
+
+  // その作品のアプリ紹介（X の投稿の最後の1枚に付ける・作品のタグを付けて単独でも出せる）
+  // キャッチコピー違いを3つ（アプリ紹介_A〜C）。作るのは works.mjs で promo の付いた作品だけ
+  if (work.promo) {
+    for (const [k, copy] of Object.entries(COPIES)) {
+      await show(promoHtml(work, copy));
+      files[`アプリ紹介_${k}.png`] = await tab.screenshot();
     }
   }
   return files;
@@ -241,13 +253,17 @@ const drive = TO_DRIVE ? await connect({
 }) : null;
 const manifest = drive ? await drive.readManifest() : {};
 
-const browser = await chromium.launch();
+// 手元で Playwright のブラウザを入れずに試すときは PW_CHANNEL=chrome（入っている Chrome を使う）
+const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
 const tab = await browser.newPage({ viewport: { width: 1080, height: 1350 } });
 let changed = 0;
 for (const work of targets) {
   const lines = await buildLines(work);
   // 中身の指紋（見出しの色・飾りも含める。変えたら作り直す）。更新日は含めない＝中身が同じなら作り直さない
-  const hash = crypto.createHash('sha256').update(JSON.stringify({ lines, color: work.color, title: work.title, v: 3 })).digest('hex').slice(0, 16);
+  // アプリ紹介に載せる画面（assets/<作品名>/）を撮り直したときも作り直す
+  const shotsDir = path.join('scripts/sns-schedule/assets', work.name);
+  const shots = fs.existsSync(shotsDir) ? fs.readdirSync(shotsDir).map((f) => `${f}:${fs.statSync(path.join(shotsDir, f)).size}`) : [];
+  const hash = crypto.createHash('sha256').update(JSON.stringify({ lines, color: work.color, title: work.title, shots, v: 5 })).digest('hex').slice(0, 16);
   if (drive && manifest[work.name]?.hash === hash) { console.log(`${work.name}: 変化なし`); continue; }
   const files = await render(tab, work, lines);
   if (drive) {
@@ -262,6 +278,24 @@ for (const work of targets) {
   changed++;
   console.log(`${work.name}: ${Object.keys(files).length}枚を作り直した（${lines.length}行）`);
 }
+// アプリ紹介の1枚（X の投稿の最後の1枚に付ける）。中身が変わったときだけ作り直す
+const promo = promoHtml();
+let promoChanged = false;
+const promoHash = crypto.createHash('sha256').update(promo).digest('hex').slice(0, 16);
+if (!drive || manifest['アプリ紹介']?.hash !== promoHash) {
+  await tab.setContent(promo, { waitUntil: 'networkidle' });
+  await tab.evaluate(() => document.fonts.ready);
+  const buf = await tab.screenshot();
+  if (drive) {
+    await drive.syncWork('アプリ紹介', { 'アプリ紹介.png': buf });
+    manifest['アプリ紹介'] = { hash: promoHash, updated: TODAY, pages: ['アプリ紹介.png'] };
+    promoChanged = true;
+  } else {
+    fs.mkdirSync('sns-out', { recursive: true });
+    fs.writeFileSync(path.join('sns-out', 'アプリ紹介.png'), buf);
+  }
+  console.log('アプリ紹介: 作り直した');
+}
 await browser.close();
-if (drive && changed) await drive.writeManifest(manifest);
+if (drive && (changed || promoChanged)) await drive.writeManifest(manifest);
 console.log(`作り直した作品: ${changed}/${targets.length}`);

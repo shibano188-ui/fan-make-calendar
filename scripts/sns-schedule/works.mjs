@@ -4,6 +4,7 @@
 export const WORKS = [
   {
     name: '葬送のフリーレン',
+    promo: true, // 作品ごとのアプリ紹介も作る（柴野 2026-12-02）
     color: '#3f8f86', // フリーレンの髪・装いの青緑
     title: 'background:linear-gradient(90deg,#2f7d74,#6aa89a 55%,#a88a3d); -webkit-background-clip:text; color:transparent;',
   },
@@ -14,6 +15,7 @@ export const WORKS = [
   },
   {
     name: 'ハイキュー!!',
+    promo: true, // 作品ごとのアプリ紹介も作る（柴野 2026-12-02）
     color: '#e0620d', // 烏野のオレンジ
     title: 'color:#e0620d; -webkit-text-stroke:3px #1d1d1f; paint-order:stroke fill;',
   },
@@ -29,17 +31,31 @@ export const WORKS = [
   },
   {
     name: '僕のヒーローアカデミア',
+    promo: true, // 作品ごとのアプリ紹介も作る（柴野 2026-12-02）
     color: '#1f8a4c', // デクのヒーロースーツ・ロゴの緑
     title: 'color:#1f8a4c; -webkit-text-stroke:3px #10331f; paint-order:stroke fill; text-shadow:4px 4px 0 #f2c230;',
   },
   {
     name: 'ちいかわ',
+    promo: true, // 作品ごとのアプリ紹介も作る（柴野 2026-12-02）
     color: '#d9669a', // ちいかわのほっぺのピンク（文字として読める濃さに寄せた）
     title: 'color:#d9669a; -webkit-text-stroke:6px #fff; paint-order:stroke fill; text-shadow:0 4px 0 #f3c1d6;',
   },
   {
     name: 'ブルーロック',
+    promo: true, // 作品ごとのアプリ紹介も作る（柴野 2026-12-02）
     color: '#1f63c6', // ロゴ・ユニフォームの青
     title: 'background:linear-gradient(180deg,#3d8bff,#0b2f86); -webkit-background-clip:text; color:transparent;',
+  },
+  // 2026-12-02 追加（9/30 以降にフォローした人の数で、予定表を出していない作品の上位2つ）
+  {
+    name: '名探偵コナン',
+    color: '#1f4e9c', // コナンのジャケットの青
+    title: 'color:#1f4e9c; text-shadow:3px 3px 0 #d93a2b;',
+  },
+  {
+    name: '刀剣乱舞',
+    color: '#5b3a8c', // 紫（刀装・桜の背景の落ち着いた色）
+    title: 'background:linear-gradient(180deg,#7a55b0,#3b2266); -webkit-background-clip:text; color:transparent; text-shadow:none;',
   },
 ];

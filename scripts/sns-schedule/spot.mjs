@@ -27,9 +27,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
-import QRCode from 'qrcode';
 import { WORKS } from './works.mjs';
 import { connect } from './drive.mjs';
+import { FOOT_CSS, footHtml } from './promo.mjs';
 
 const args = process.argv.slice(2);
 const TO_DRIVE = args.includes('--drive');
@@ -39,10 +39,6 @@ const plain = args.filter((a, i) => !a.startsWith('--') && !(daysArg >= 0 && i =
 const dateArg = plain.find((a) => /^\d{4}-\d{2}-\d{2}$/.test(a));
 const only = plain.filter((a) => a !== dateArg);
 const targets = only.length ? WORKS.filter((w) => only.includes(w.name)) : WORKS;
-
-const GET_URL = 'https://fanhive.jp/get.html';
-const ICON = 'data:image/png;base64,' + fs.readFileSync('public/icon-512.png').toString('base64');
-const QR = await QRCode.toString(GET_URL, { type: 'svg', margin: 0, color: { dark: '#1d1d1f', light: '#00000000' } });
 
 const SUPABASE = 'https://jsgidtwxhueqgtvshdku.supabase.co/rest/v1';
 const ANON = fs.readFileSync('src/lib/supabase.ts', 'utf8').match(/eyJ[^']+/)[0];
@@ -182,31 +178,7 @@ function cardHtml(work, e, date, img, credit = '販売元のページ') {
   </body></html>`;
 }
 
-// 下のアプリ案内（1予定の画像とまとめの画像で同じもの）
-const FOOT_CSS = `
-    .foot { margin-top: 26px; border-top: 2px solid #1d1d1f; padding-top: 14px; display: grid; grid-template-columns: 1fr auto; column-gap: 28px; align-items: center; }
-    .brand { display: flex; align-items: center; gap: 12px; }
-    .brand img { width: 52px; height: 52px; border-radius: 12px; }
-    .brand .bn { font-size: 28px; font-weight: 800; line-height: 1; }
-    .brand .tag { font-size: 17px; color: #6b6b70; margin-top: 4px; }
-    .points { margin-top: 8px; font-size: 18px; font-weight: 700; line-height: 1.55; }
-    .points span { color: #b88a00; margin-right: 6px; }
-    .dl { font-size: 17px; color: #3a3a3c; margin-top: 4px; }
-    .dl b { font-weight: 800; }
-    .qr { width: 120px; text-align: center; }
-    .qr svg { width: 100px; height: 100px; }
-    .qr div { font-size: 13px; color: #6b6b70; margin-top: 4px; white-space: nowrap; }
-    .note { font-size: 14px; color: #8e8e93; margin-top: 6px; }`;
-/** credit: 画像の出どころ（画像なしの版は null） */
-const footHtml = (credit) => `<div class="foot">
-      <div>
-        <div class="brand"><img src="${ICON}"><div><div class="bn">FanHive</div><div class="tag">推しのグッズとイベントをまとめるアプリ</div></div></div>
-        <div class="points"><span>●</span>締切・発売の前に通知　<span>●</span>各通販サイトの購入リンクも　<span>●</span>ワンタップでカレンダーに</div>
-        <div class="dl">App Store・Google Play で <b>「FanHive」</b> と検索</div>
-      </div>
-      <div class="qr">${QR}<div>ダウンロードはこちら</div></div>
-    </div>
-    <div class="note">発売日・価格は変わることがあります。購入前に公式の情報をご確認ください${credit ? `　画像：${credit}より` : ''}</div>`;
+// 下のアプリ案内は promo.mjs（予定表と共通）
 
 // ── まとめの画像（同じ日に同じ作品のグッズがたくさんあるとき・柴野 2026-11-10）────────
 // 1つずつの画像に加えて、その日のぶんを1枚に並べた画像も作る（ちいかわは同じ日に十数点出ることがある）。
@@ -365,7 +337,9 @@ function linksText(date, items, summaries = []) {
     out.push(`[画像] ${file}`);
     out.push(`${work}｜${e.title.replace(/\s+/g, ' ').trim()}`);
     out.push(`${mdw(date)} ${kinds}${price ? ` ／ ${price}` : ''}`);
-    out.push(`FanHive: https://fanhive.jp/e/${e.id}`); // 共有ページ（アプリへ案内する）。/item/ はアプリの画面そのもの
+    // 共有ページ（アプリへ案内する）。/item/ はアプリの画面そのもの。
+    // ?src= は「どこから来たか」に utm:x-spot として残る（src/lib/screenLog.ts）。X の直前ポストから何人来たかを数える
+    out.push(`FanHive: https://fanhive.jp/e/${e.id}?src=x-spot`);
     if (shown.length) {
       out.push('販売先:');
       for (const o of shown) out.push(`  ${o.retailer || 'お店'}${o.label ? `（${o.label}）` : ''} ${plainUrl(o.url)}`);
@@ -400,7 +374,8 @@ for (const work of targets) {
   }
 }
 
-const browser = await chromium.launch();
+// 手元で Playwright のブラウザを入れずに試すときは PW_CHANNEL=chrome（入っている Chrome を使う）
+const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
 const tab = await browser.newPage({ viewport: { width: 1080, height: 810 } });
 // 名前が長すぎるとファイル名に使えないので、先頭だけ。同じ名前は id の頭で分ける
 const fileName = (work, e, date) => `${work}_${milestones(e).filter((m) => m.date === date).map((m) => m.kind).join('・')}_${e.title.replace(/[\\/:*?"<>|\s]+/g, ' ').trim().slice(0, 40)}_${e.id.slice(0, 6)}.png`;
