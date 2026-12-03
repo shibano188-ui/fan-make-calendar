@@ -2,15 +2,15 @@
 // 画像の上で、押した言葉が大きく弾けて、紙吹雪が四方に飛ぶ。1.3秒で消える。動きを減らす設定のときは言葉だけ出す
 
 const COLORS = ['#FBBF00', '#FFD25A', '#d23f86', '#FF8A2B', '#ffffff', '#5BC0EB'];
-const N = 26;
+const N = 36;
 
 // 紙吹雪の飛び方は毎回同じでよい（押すたびに作り直すとちらつくため、先に決めておく）
 const PIECES = Array.from({ length: N }, (_, i) => {
   const a = (i / N) * Math.PI * 2 + (i % 3) * 0.35;
-  const dist = 120 + ((i * 37) % 90);
+  const dist = 140 + ((i * 37) % 110);
   return {
     dx: Math.cos(a) * dist, dy: Math.sin(a) * dist - 40, r: ((i * 73) % 540) - 270,
-    w: 6 + (i % 3) * 3, h: i % 2 ? 10 : 6, round: i % 4 === 0, delay: (i % 5) * 18,
+    w: 10 + (i % 3) * 4, h: i % 2 ? 16 : 10, round: i % 4 === 0, delay: (i % 5) * 18,
   };
 });
 
@@ -31,7 +31,7 @@ export default function StampBurst({ label, color }: { label: string; color?: st
           style={{
             width: p.w, height: p.h, borderRadius: p.round ? 999 : 2, backgroundColor: i % 6 === 2 && color ? color : COLORS[i % COLORS.length],
             ['--dx' as string]: `${p.dx}px`, ['--dy' as string]: `${p.dy}px`, ['--r' as string]: `${p.r}deg`,
-            animation: `sb-fly 1.1s cubic-bezier(.15,.6,.35,1) ${p.delay}ms forwards`,
+            animation: `sb-fly 1.25s cubic-bezier(.15,.6,.35,1) ${p.delay}ms forwards`, boxShadow: '0 1px 2px rgba(0,0,0,.25)',
           }} />
       ))}
       <span className="relative px-6 py-3 rounded-full text-[34px] font-black whitespace-nowrap"
