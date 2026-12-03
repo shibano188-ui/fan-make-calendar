@@ -37,7 +37,7 @@ create policy "birthday_images_delete_own" on public.birthday_images
 create table if not exists public.birthday_image_stamps (
   image_id uuid not null references public.birthday_images(id) on delete cascade,
   user_id uuid not null references auth.users(id) on delete cascade,
-  stamp text not null check (stamp in ('omedeto', 'daisuki', 'toutoi')),
+  stamp text not null check (stamp in ('omedeto', 'suteki', 'saikou', 'tensai')),
   created_at timestamptz not null default now(),
   primary key (image_id, user_id)
 );

@@ -23,11 +23,12 @@ export function birthdayWording(text: string | null): string | null {
   return text ? text.replace('本日開催', '今日が誕生日').replace('開催まで', '誕生日まで') : text;
 }
 
-/** 特別なスタンプ。並びはこの順 */
+/** 特別なスタンプ。並びはこの順。おめでとう＋画像を褒める言葉（ファンアートにもグッズの写真にも押せるもの。2026-12-03 柴野） */
 export const BIRTHDAY_STAMPS = [
   { type: 'omedeto', label: 'おめでとう' },
-  { type: 'daisuki', label: '大好き' },
-  { type: 'toutoi', label: '尊い' },
+  { type: 'suteki', label: 'すてき' },
+  { type: 'saikou', label: '最高' },
+  { type: 'tensai', label: '天才' },
 ] as const;
 export type BirthdayStamp = typeof BIRTHDAY_STAMPS[number]['type'];
 
