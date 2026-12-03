@@ -168,19 +168,20 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
 
       {/* スタンプ（公式の画像にも、みんなの画像にも） */}
       {cur && (
-        <div className="mt-2.5 grid grid-cols-4 gap-2">
+        {/* 主役は画像なので、スタンプは低い1列に（2026-12-04 柴野「高さ幅があり過ぎ」） */}
+        <div className="mt-2 flex gap-1.5">
           {BIRTHDAY_STAMPS.map((st) => {
             const t = tallyOf(cur);
             const on = t.mine === st.type;
             const n = t.counts[st.type] ?? 0;
             return (
               <button key={st.type} onClick={() => stamp(cur, st.type)} aria-pressed={on} aria-label={st.label}
-                className="pressable h-[58px] rounded-[14px] flex flex-col items-center justify-center gap-0.5"
+                className="pressable flex-1 h-9 rounded-full flex items-center justify-center gap-1"
                 style={on
                   ? { backgroundColor: 'color-mix(in srgb, var(--accent-color) 22%, transparent)', boxShadow: 'inset 0 0 0 2px var(--accent-color)' }
                   : { backgroundColor: 'var(--fill-tertiary)' }}>
-                <img src={st.image} alt="" className="stamp w-9 h-9" />
-                <span className="num text-[11px] font-bold leading-none" style={{ color: on ? 'var(--accent-text)' : 'var(--label-secondary)', minHeight: 11 }}>{n > 0 ? n : ''}</span>
+                <img src={st.image} alt="" className="stamp w-6 h-6" />
+                {n > 0 && <span className="num text-[12px] font-bold leading-none" style={{ color: on ? 'var(--accent-text)' : 'var(--label-secondary)' }}>{n}</span>}
               </button>
             );
           })}
