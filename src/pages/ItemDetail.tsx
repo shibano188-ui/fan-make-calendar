@@ -928,7 +928,7 @@ function dateRows(e: CalendarEvent, goods: boolean, today: string): DateRow[] {
   const rows: DateRow[] = [];
   if (e.preorderStart) rows.push({ mark: '受', label: goods ? '予約開始' : '受付開始', value: mdw(e.preorderStart, today), time: e.preorderStartTime ?? undefined, num: true, past: e.preorderStart < today });
   if (e.preorderEnd) rows.push({ mark: '〆', label: goods ? '予約締切' : '受付締切', value: mdw(e.preorderEnd, today), time: e.preorderEndTime ?? undefined, num: true, past: e.preorderEnd < today });
-  const mark: Mark = goods ? '発' : 'イ';
+  const mark: Mark = goods ? '発' : isBirthdayEvent(e) ? '誕' : 'イ';
   const label = goods ? '発売' : isBirthdayEvent(e) ? '誕生日' : '開催';
   if (e.dateLabel) {
     // 曖昧日付（11月下旬・春頃など）は詳細の一覧と同じ書き方（itemDateLines）
