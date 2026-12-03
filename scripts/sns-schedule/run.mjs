@@ -35,12 +35,16 @@ const get = async (q) => {
 const TODAY = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
 const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8)}`;
+/** キャラの誕生日の予定（カテゴリが「誕生日」で、イベント・カフェなどではないもの・2026-12-03） */
+const isBirthday = (e) => /誕生日/.test(e.category ?? '') && !/イベント|グルメ|キャンペーン|アニメ/.test(e.category ?? '');
+/** 来月の終わり（誕生日は1年分入っているので、月の予定・月の誕生日はここまでにする） */
+const NEXT_MONTH_END = (() => { const [y, m] = TODAY.split('-').map(Number); return new Date(Date.UTC(y, m + 1, 0)).toISOString().slice(0, 10); })();
 
 // ── 1作品ぶんの行を作る ─────────────────────────────────────
 async function buildLines(work) {
   const [w] = await get(`works?select=id,name&name=eq.${encodeURIComponent(work.name)}`);
   if (!w) throw new Error(`作品が見つからない: ${work.name}`);
-  const events = await get(`events?select=id,title,type,event_date,date_label,end_date,preorder_start_date,preorder_end_date,is_order_made,price,offers&work_id=eq.${w.id}&pool=eq.0&or=(event_date.gte.${TODAY},preorder_end_date.gte.${TODAY},end_date.gte.${TODAY})&order=id&limit=1000`);
+  const events = await get(`events?select=id,title,type,category,memo,event_date,date_label,end_date,preorder_start_date,preorder_end_date,is_order_made,price,offers&work_id=eq.${w.id}&pool=eq.0&or=(event_date.gte.${TODAY},preorder_end_date.gte.${TODAY},end_date.gte.${TODAY})&order=id&limit=1000`);
   const strip = (t) => t.replace(new RegExp(`^${work.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*`), '').replace(/\s+/g, ' ').trim();
 
   // 1つの予定から、これから来る節目（開始・締切・発売/開催）を1行ずつ
@@ -50,7 +54,7 @@ async function buildLines(work) {
     const push = (date, kind, label = null, extra = '') => rows.push({ date, label, kind, e, extra });
     if (e.preorder_start_date >= TODAY) push(e.preorder_start_date, !goods ? '申込開始' : e.is_order_made ? '受注開始' : '予約開始');
     if (e.preorder_end_date >= TODAY) push(e.preorder_end_date, !goods ? '申込締切' : e.is_order_made ? '受注締切' : '予約締切');
-    if (e.event_date >= TODAY) push(e.event_date, goods ? '発売' : '開催', e.date_label, !goods && e.end_date && e.end_date !== e.event_date ? `〜${md(e.end_date)}` : '');
+    if (e.event_date >= TODAY) push(e.event_date, goods ? '発売' : isBirthday(e) ? '誕生日' : '開催', e.date_label, !goods && e.end_date && e.end_date !== e.event_date ? `〜${md(e.end_date)}` : '');
     else if (!goods && e.end_date >= TODAY) push(TODAY, '開催中', null, `〜${md(e.end_date)}`);
   }
 
@@ -98,6 +102,8 @@ async function buildLines(work) {
     const base = { date: g.date, label: g.label, kind: g.kind, extra: g.extra, price, shops, count: g.items.length };
     // 商品名は登録されている名前を削らずに出す（作品名を削ると「ちいかわ あいうえお」が「あいうえお」になり、誤植に見える・柴野 2026-09-30）。
     // まとめた行は、商品名の頭からシリーズ名までをそのまま使う（「ちいかわ ぱしゃこれ 3種」）
+    // 誕生日はキャラの名前だけにして、学校（メモ）を下に出す（「影山飛雄の誕生日」の「誕生日」は節目の欄と重なる）
+    if (g.kind === '誕生日') return { ...base, name: tidy(g.items[0].title).replace(/\s*の?誕生日$/, ''), sub: g.items[0].memo ?? '', birthday: true };
     if (g.items.length === 1) return { ...base, name: tidy(g.items[0].title), sub: '' };
     const types = [...new Set(g.items.map((x) => typeOf(x.title, g.series)).filter(Boolean))];
     return { ...base, name: `${headOf(g.items[0].title, g.series)} ${g.items.length}種`, sub: types.slice(0, 4).join('・') + (types.length > 4 ? ' ほか' : '') };
@@ -118,7 +124,7 @@ function shopsText(items) {
 
 // ── 1枚の HTML ──────────────────────────────────────────────
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const KIND_COLOR = { '予約開始': '#1f7a4d', '受注開始': '#1f7a4d', '申込開始': '#1f7a4d', '予約締切': '#c0392b', '受注締切': '#c0392b', '申込締切': '#c0392b', '発売': '#1d1d1f', '開催': '#2456a6', '開催中': '#2456a6' };
+const KIND_COLOR = { '予約開始': '#1f7a4d', '受注開始': '#1f7a4d', '申込開始': '#1f7a4d', '予約締切': '#c0392b', '受注締切': '#c0392b', '申込締切': '#c0392b', '発売': '#1d1d1f', '開催': '#2456a6', '開催中': '#2456a6', '誕生日': '#d23f86' };
 const dayText = (l) => {
   const m = +l.date.slice(5, 7);
   if (l.label) return { big: `${m}月`, small: l.label };
@@ -220,10 +226,21 @@ async function render(tab, work, lines) {
 
   // 月の初めに出す「◯月の予定」（月ごと）。締切（予約・受注・申込）の数を見出しに出す（2026-12-02）
   const byMonth = new Map();
-  for (const l of lines) { const m = l.date.slice(0, 7); byMonth.set(m, [...(byMonth.get(m) ?? []), l]); }
+  for (const l of lines.filter((x) => !x.birthday || x.date <= NEXT_MONTH_END)) { const m = l.date.slice(0, 7); byMonth.set(m, [...(byMonth.get(m) ?? []), l]); }
   for (const [month, items] of [...byMonth].sort()) {
     const [y, m] = month.split('-').map(Number);
     await pages({ title: `${m}月の予定`, small: y !== +TODAY.slice(0, 4) ? `${y}年` : '', count: sum(items), ends: sum(items.filter(isEnd)), tint: true }, items, month);
+  }
+
+  // 「◯月の誕生日」（今月と来月）。予定の少ない作品でも、誕生日が集まっているのを見せる（柴野 2026-12-03
+  // 「なんで誕生日が無いのか、という反応があった。誕生日もあるよと伝えたい」）。名前と学校だけ。画像は使わない（予定表と同じ決めごと）
+  const bdays = new Map();
+  for (const l of lines.filter((x) => x.birthday && x.date <= NEXT_MONTH_END)) { const m = l.date.slice(0, 7); bdays.set(m, [...(bdays.get(m) ?? []), l]); }
+  for (const [month, items] of [...bdays].sort()) {
+    const [y, m] = month.split('-').map(Number);
+    // 誕生日だけの1枚なので節目の欄は空にし、学校は名前の右に置いて1行を低くする（1か月ぶんが1枚に入るように）
+    const rows = items.map((l) => ({ ...l, kind: '', sub: '', price: l.sub }));
+    await pages({ title: `${m}月の誕生日`, small: y !== +TODAY.slice(0, 4) ? `${y}年` : '', count: items.length, ends: 0, tint: false, short: items.length <= 6 }, rows, `${month}_誕生日`);
   }
 
   // 月の半ば〜終わりに出す「まだ間に合う予約」（柴野 2026-12-02「初めと終盤のまとめが同じだと変」）。
@@ -263,7 +280,7 @@ for (const work of targets) {
   // アプリ紹介に載せる画面（assets/<作品名>/）を撮り直したときも作り直す
   const shotsDir = path.join('scripts/sns-schedule/assets', work.name);
   const shots = fs.existsSync(shotsDir) ? fs.readdirSync(shotsDir).map((f) => `${f}:${fs.statSync(path.join(shotsDir, f)).size}`) : [];
-  const hash = crypto.createHash('sha256').update(JSON.stringify({ lines, color: work.color, title: work.title, shots, v: 5 })).digest('hex').slice(0, 16);
+  const hash = crypto.createHash('sha256').update(JSON.stringify({ lines, color: work.color, title: work.title, shots, v: 6 })).digest('hex').slice(0, 16);
   if (drive && manifest[work.name]?.hash === hash) { console.log(`${work.name}: 変化なし`); continue; }
   const files = await render(tab, work, lines);
   if (drive) {

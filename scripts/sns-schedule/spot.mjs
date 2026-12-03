@@ -57,6 +57,8 @@ const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8)}`;
 const mdw = (d) => `${md(d)}(${WD[new Date(d + 'T00:00:00Z').getUTCDay()]})`;
 
 // ── 予定の節目 ───────────────────────────────────────────────
+/** キャラの誕生日の予定（カテゴリが「誕生日」で、イベント・カフェなどではないもの）。節目は「開催」ではなく「誕生日」と出す（2026-12-03） */
+const isBirthday = (e) => /誕生日/.test(e.category ?? '') && !/イベント|グルメ|キャンペーン|アニメ/.test(e.category ?? '');
 /** 予定の節目を日付順に。時期だけの発売（date_label あり）は日付が無いので入れない */
 function milestones(e) {
   const goods = e.type === 'goods';
@@ -64,7 +66,7 @@ function milestones(e) {
   const hm = (t) => (t ? t.slice(0, 5) : null);
   if (e.preorder_start_date) out.push({ date: e.preorder_start_date, kind: !goods ? '申込開始' : e.is_order_made ? '受注開始' : '予約開始', time: hm(e.preorder_start_time) && `${hm(e.preorder_start_time)}〜` });
   if (e.preorder_end_date) out.push({ date: e.preorder_end_date, kind: !goods ? '申込締切' : e.is_order_made ? '受注締切' : '予約締切', time: hm(e.preorder_end_time) && `${hm(e.preorder_end_time)}まで` });
-  if (e.event_date && !e.date_label) out.push({ date: e.event_date, kind: goods ? '発売' : '開催', until: !goods && e.end_date && e.end_date !== e.event_date ? e.end_date : null });
+  if (e.event_date && !e.date_label) out.push({ date: e.event_date, kind: goods ? '発売' : isBirthday(e) ? '誕生日' : '開催', until: !goods && e.end_date && e.end_date !== e.event_date ? e.end_date : null });
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 
@@ -96,7 +98,7 @@ const firstImage = (v) => {
 
 // ── 1枚の HTML ──────────────────────────────────────────────
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const KIND_COLOR = { '予約開始': '#1f7a4d', '受注開始': '#1f7a4d', '申込開始': '#1f7a4d', '予約締切': '#c0392b', '受注締切': '#c0392b', '申込締切': '#c0392b', '発売': '#1d1d1f', '開催': '#2456a6' };
+const KIND_COLOR = { '予約開始': '#1f7a4d', '受注開始': '#1f7a4d', '申込開始': '#1f7a4d', '予約締切': '#c0392b', '受注締切': '#c0392b', '申込締切': '#c0392b', '発売': '#1d1d1f', '開催': '#2456a6', '誕生日': '#d23f86' };
 
 /** リンク先のページの og:image（無ければ null）。X などの SNS のリンクは見ない */
 const firstLink = (v) => {
@@ -368,7 +370,7 @@ const byDate = new Map(DATES.map((d) => [d, {}]));
 for (const work of targets) {
   const [w] = await get(`works?select=id,name&name=eq.${encodeURIComponent(work.name)}`);
   if (!w) throw new Error(`作品が見つからない: ${work.name}`);
-  const events = await get(`events?select=id,title,type,event_date,date_label,end_date,preorder_start_date,preorder_start_time,preorder_end_date,preorder_end_time,is_order_made,price,offers,image_url,link_url&work_id=eq.${w.id}&pool=eq.0&or=(${inRange('event_date')},${inRange('preorder_start_date')},${inRange('preorder_end_date')})&order=id&limit=1000`);
+  const events = await get(`events?select=id,title,type,category,event_date,date_label,end_date,preorder_start_date,preorder_start_time,preorder_end_date,preorder_end_time,is_order_made,price,offers,image_url,link_url,source_url&work_id=eq.${w.id}&pool=eq.0&or=(${inRange('event_date')},${inRange('preorder_start_date')},${inRange('preorder_end_date')})&order=id&limit=1000`);
   for (const e of events) {
     for (const d of new Set(milestones(e).map((m) => m.date))) if (byDate.has(d)) (byDate.get(d)[work.name] ??= []).push(e);
   }
@@ -423,7 +425,9 @@ for (const [date, perWork] of byDate) {
         if (ok) { const f = file.replace(/\.png$/, `_${suffix}.png`); files[f] = await tab.screenshot({ fullPage: true }); shot.push(f); }
       };
       const own = firstImage(e.image_url);
-      if (own) await withImage(own, '販売元のページ', '画像あり');
+      // X の投稿の画像（誕生日の公式のお祝いなど）は、出どころをそのアカウントにする
+      const xAccount = /pbs\.twimg\.com/.test(own ?? '') ? (e.source_url ?? '').match(/(?:x|twitter)\.com\/(\w+)\/status/)?.[1] : null;
+      if (own) await withImage(own, xAccount ? `@${xAccount} のポスト` : '販売元のページ', '画像あり');
       // 公式サイトの今の画像。登録の画像と同じなら作らない
       const site = await officialImage(e);
       if (site && site !== own) await withImage(site, '公式サイト', '公式サイトの画像');
