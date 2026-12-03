@@ -26,6 +26,9 @@ import { likeEffect } from '../lib/likeEffect';
 import { useLike, setLike, getLike } from '../lib/likeStore';
 import { syncNotifyWithLike } from '../lib/notifications';
 import ImageCarousel from '../components/item/ImageCarousel';
+import BirthdayGallery from '../components/birthday/BirthdayGallery';
+import { buildWorkColorMap } from '../lib/workColors';
+import { isBirthdayEvent, birthdayName, birthdayWording } from '../lib/birthday';
 import NotifyBell from '../components/item/NotifyBell';
 import SchedulePanel from '../components/item/SchedulePanel';
 import EventStylePicker from '../components/item/EventStylePicker';
@@ -412,7 +415,9 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
 
   // ─ 2026-11-07 デザインの一新（時刻表の考え）: 白地・細い線・余白。あと○日と値段は数字の書体で大きく、
   //   日付は〆受発の印を付けた行で並べる（カレンダーのボードと同じ印）。箱で囲むのは、行く日を選ぶなど操作のまとまりだけ ─
-  const countdown = splitCountdown(countdownLabel({ ...eff, visits }, type === 'goods', todayStr()));
+  const birthday = isBirthdayEvent(eff);
+  const countdownText = countdownLabel({ ...eff, visits }, type === 'goods', todayStr());
+  const countdown = splitCountdown(birthday ? birthdayWording(countdownText) : countdownText);
   // 代表は実効値(eff)から選ぶ。取り消されたリンクの価格・セット・取得日を出し続けると、
   // 「リンクが違うから取り消した」のに誤った価格が残ってしまう。
   // 代表販路に値段が無いときの控えは eff.price（元の event.price ではない）。
@@ -489,6 +494,11 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
           </div>
 
           <div className="px-4">
+            {isBirthdayEvent(event) ? (
+              // キャラの誕生日は、公式の画像とみんなが付けた画像が流れる欄（2026-12-03）
+              <BirthdayGallery eventId={event.id} name={birthdayName(event.title)} officialImages={images} userId={authUser?.id ?? null}
+                color={event.workId ? buildWorkColorMap([{ id: event.workId }]).get(event.workId) : undefined} />
+            ) : (
             <div className="relative rounded-[18px] overflow-hidden">
               <ImageCarousel images={images} alt={event.title} />
               {EXTERNAL_CALENDAR_ENABLED && calCount > 0 && (
@@ -499,6 +509,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                 </div>
               )}
             </div>
+            )}
           </div>
 
           <div className="px-4 pt-5">
@@ -521,7 +532,8 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
             )}
 
             {/* 段階の流れ（今いる段階に色） */}
-            <div className={countdown || priceText ? 'mt-5' : ''}><StageStepper event={eff} /></div>
+            {/* 誕生日は1日だけなので、段階の流れは出さない */}
+            {!birthday && <div className={countdown || priceText ? 'mt-5' : ''}><StageStepper event={eff} /></div>}
             {/* 受付開始の即時通知の案内（無料の人・予約受付がこれから始まるグッズだけ・2026-10-05）。
                 一番ほしくなるのは「予約開始前」を見ているときなので、段階の表示のすぐ下に置く */}
             {!shared && FEATURE_PREMIUM && !instantAlerts && isPreorderSoon({ type: deriveItemType(eff), preorderStart: eff.preorderStart }, todayStr()) && (
@@ -811,7 +823,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
             style={{ backgroundColor: 'var(--bg-primary)', borderTop: line, paddingBottom: 'calc(var(--sab) + 10px)' }}>
             <button onClick={() => { haptic.select(); setGetAppOpen(true); }} className="pressable w-full h-12 rounded-[14px] font-bold flex items-center justify-center gap-1.5 text-[14px]"
               style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
-              <BellRing size={18} /> アプリでカレンダーに追加・締切前に通知
+              <BellRing size={18} /> {isBirthdayEvent(eff) ? 'アプリでカレンダーに追加・当日に通知' : 'アプリでカレンダーに追加・締切前に通知'}
             </button>
           </div>
         )}
@@ -916,8 +928,8 @@ function dateRows(e: CalendarEvent, goods: boolean, today: string): DateRow[] {
   const rows: DateRow[] = [];
   if (e.preorderStart) rows.push({ mark: '受', label: goods ? '予約開始' : '受付開始', value: mdw(e.preorderStart, today), time: e.preorderStartTime ?? undefined, num: true, past: e.preorderStart < today });
   if (e.preorderEnd) rows.push({ mark: '〆', label: goods ? '予約締切' : '受付締切', value: mdw(e.preorderEnd, today), time: e.preorderEndTime ?? undefined, num: true, past: e.preorderEnd < today });
-  const mark: Mark = goods ? '発' : 'イ';
-  const label = goods ? '発売' : '開催';
+  const mark: Mark = goods ? '発' : isBirthdayEvent(e) ? '誕' : 'イ';
+  const label = goods ? '発売' : isBirthdayEvent(e) ? '誕生日' : '開催';
   if (e.dateLabel) {
     // 曖昧日付（11月下旬・春頃など）は詳細の一覧と同じ書き方（itemDateLines）
     const l = itemDateLines(e).find((x) => x.startsWith(`${label} `));

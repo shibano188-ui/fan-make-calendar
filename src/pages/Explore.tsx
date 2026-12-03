@@ -33,6 +33,7 @@ import SwipeRow from '../components/ui/SwipeRow';
 import Sheet from '../components/ui/Sheet';
 import { useDismissed, dismissEvent, restoreEvent } from '../lib/dismissed';
 import StampShelf from '../components/board/StampShelf';
+import BirthdayShelf from '../components/birthday/BirthdayShelf';
 import EmptyWorkNudge from '../components/EmptyWorkNudge';
 import { getLike, setLike } from '../lib/likeStore';
 import { syncNotifyWithLike } from '../lib/notifications';
@@ -458,7 +459,10 @@ export default function Explore() {
 
   // 上の「探す｜スタンプ」。スタンプ＝♡ほどではないけど、とっておいた予定（2026-11-07 柴野。探しているときに使うので探すに置く）。
   // 前の切り替えを戻すのは、詳細から戻ってきたとき（POP）だけ
-  const [tab, setTab] = useState<'list' | 'stamp'>(() => (navType === 'POP' && sessionStorage.getItem('explore_tab') === 'stamp' ? 'stamp' : 'list'));
+  const [tab, setTab] = useState<'list' | 'stamp' | 'birthday'>(() => {
+    const saved = navType === 'POP' ? sessionStorage.getItem('explore_tab') : null;
+    return saved === 'stamp' || saved === 'birthday' ? saved : 'list';
+  });
   useEffect(() => { try { sessionStorage.setItem('explore_tab', tab); } catch { /* noop */ } }, [tab]);
   // 左へ払って隠した予定（興味なし）。探すにだけ効く
   const dismissed = useDismissed();
@@ -740,8 +744,8 @@ export default function Explore() {
 
         {/* グッズ｜イベント｜スタンプ（前はグッズ⇄イベントの切り替えと、探す｜スタンプが別々だった）。右に未読・過去 */}
         <div className="flex items-end gap-4 mt-1" role="tablist" style={{ borderBottom: '0.5px solid var(--separator)' }}>
-          {([['goods', 'グッズ'], ['event', 'イベント'], ['stamp', 'スタンプ']] as const).map(([k, label]) => {
-            const on = k === 'stamp' ? tab === 'stamp' : tab === 'list' && mode === k;
+          {([['goods', 'グッズ'], ['event', 'イベント'], ['birthday', '誕生日'], ['stamp', 'スタンプ']] as const).map(([k, label]) => {
+            const on = k === 'stamp' || k === 'birthday' ? tab === k : tab === 'list' && mode === k;
             // 案内の間はグッズで案内するので、ほかへは切り替えさせない
             const locked = touring && !on;
             return (
@@ -749,7 +753,7 @@ export default function Explore() {
                 onClick={() => {
                   if (on) return;
                   haptic.select();
-                  if (k === 'stamp') { setTab('stamp'); window.scrollTo(0, 0); return; }
+                  if (k === 'stamp' || k === 'birthday') { setTab(k); window.scrollTo(0, 0); return; }
                   if (tab !== 'list') { setTab('list'); window.scrollTo(0, 0); }
                   if (mode !== k) setMode(k);
                 }}
@@ -836,6 +840,9 @@ export default function Explore() {
       >
         {tab === 'stamp' ? (
           user ? <StampShelf userId={user.id} likedIds={likedIds} excludedWorks={excludedWorks} onOpen={(e) => navigate(`/item/${e.id}`)} onLike={onStampLike} /> : null
+        ) : tab === 'birthday' ? (
+          <BirthdayShelf workIds={[...followed]} excludedWorks={excludedWorks} colors={workColorMap}
+            onOpen={(e) => navigate(`/item/${e.id}`)} />
         ) : items === null || (!followsReady && (authLoading || !!user)) ? (
           <SkeletonList count={4} />
         ) : visible.length === 0 ? (

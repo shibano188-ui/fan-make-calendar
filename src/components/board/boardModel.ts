@@ -6,7 +6,7 @@ import { parseCategories } from '../../lib/constants';
 // 月表示の rangesOf（SavedCalendar.tsx）と同じ材料（日付・受付・締切・日程・ピンした日）から作る。
 
 /** その日に起きること。頭の1文字で見分ける */
-export type Mark = '〆' | '受' | '発' | 'イ' | '行' | '自' | '終';
+export type Mark = '〆' | '受' | '発' | 'イ' | '行' | '自' | '終' | '誕';
 
 export const MARKS: Record<Mark, { color: string; ink: string; short: string; long: string }> = {
   '〆': { color: '#e0483e', ink: '#ffffff', short: '締切', long: '予約締切' },
@@ -17,10 +17,12 @@ export const MARKS: Record<Mark, { color: string; ink: string; short: string; lo
   '自': { color: '#8e8e93', ink: '#ffffff', short: '自分', long: '自分の予定' },
   // 期間のある予定の終わり（グッズは販売終了、イベントは最終日）。2026-11-07
   '終': { color: '#5f6368', ink: '#ffffff', short: '終了', long: '終了' },
+  // キャラの誕生日（今は詳細の日付の行だけで使う。2026-12-03）
+  '誕': { color: '#d23f86', ink: '#ffffff', short: '誕生日', long: '誕生日' },
 };
 
 /** 同じ日に並べる順。行く日・締切を先に */
-const ORDER: Mark[] = ['行', '〆', '終', '受', 'イ', '自', '発'];
+const ORDER: Mark[] = ['行', '〆', '終', '受', 'イ', '誕', '自', '発'];
 
 export type Moment = {
   day: string;
