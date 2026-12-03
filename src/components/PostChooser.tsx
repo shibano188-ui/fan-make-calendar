@@ -1,16 +1,18 @@
 import { useNavigate } from 'react-router-dom';
-import { AtSign, Send, ChevronRight, type LucideIcon } from 'lucide-react';
+import { AtSign, Send, Cake, ChevronRight, type LucideIcon } from 'lucide-react';
 import Sheet from './ui/Sheet';
 import { haptic } from '../lib/haptics';
 
 // 下の「＋」から開く、みんなに公開する情報の入口（2026-09-29 投稿の方法の作り直し）。
 //   Xのポストから追加 … 今の投稿画面（AIがポストを読んでフォームに入れる）
 //   情報を送る        … 作品名・URL・一言だけ送る。中身の読み取りと公開はボットがやる
+//   誕生日を投稿      … キャラの誕生日（作品・名前・月日）と画像。確認なしですぐ公開（2026-12-03）
 // 自分用の予定はここではなく、カレンダーの右下の「＋」から作る（みんなの予定と入口を分ける）。
 
 const CHOICES: { path: string; icon: LucideIcon; title: string; body: string }[] = [
   { path: '/post', icon: AtSign, title: 'Xのポストから追加', body: 'ポストのリンクを貼ると、AIが予定を読み取ります' },
   { path: '/submit', icon: Send, title: '情報を送る', body: '作品名とURLを送るだけ。内容の確認と登録はFanHiveが行います' },
+  { path: '/birthday', icon: Cake, title: '誕生日を投稿', body: 'キャラの誕生日に、描いた絵や推しの写真を添えて' },
 ];
 
 export default function PostChooser({ open, onClose }: { open: boolean; onClose: () => void }) {

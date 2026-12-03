@@ -6,6 +6,8 @@ import { syncNotifyWithLike } from '../../lib/notifications';
 import { deriveStatus, deriveItemType, itemDateLines, todayStr } from '../../design/tokens';
 import { countdownLabel } from '../../lib/relativeDay';
 import { parseCategories, getPrimaryCategoryColor, parseImageUrls, LIKED_EVENT } from '../../lib/constants';
+import { isBirthdayEvent, birthdayName } from '../../lib/birthday';
+import BirthdayArt from '../birthday/BirthdayArt';
 import { likeEffect } from '../../lib/likeEffect';
 import { primaryOffer, getOffers, priceSpan, isStockStale } from '../../lib/affiliate';
 import StatusBadge from '../ui/StatusBadge';
@@ -145,6 +147,9 @@ export default function ItemCard({ event, layout = 'grid', isNew, viewed, likedI
           onError={() => setImgError(true)}
           className={`w-full h-full ${contain ? 'object-contain' : 'object-cover'}`}
         />
+      ) : isBirthdayEvent(event) ? (
+        // 画像のない誕生日は、名前入りのケーキの絵
+        <BirthdayArt name={birthdayName(event.title)} color={workColor} className="w-full h-full" />
       ) : (
         <div className="flex flex-col items-center gap-1 px-2 text-center">
           <ImageOff size={22} className="text-label-tertiary" />

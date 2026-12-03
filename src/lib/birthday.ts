@@ -1,0 +1,128 @@
+import { supabase } from './supabase';
+import { authHeaders } from './apiAuth';
+import { parseCategories } from './constants';
+import type { CalendarEvent } from '../types';
+
+// キャラの誕生日（2026-12-03 柴野 Decisions/2026-12-03-fanhive-birthday-posts）。
+// 誕生日の予定には、利用者が画像を1人1枚付けられる。画像は Cloudflare R2（api/_birthday.ts）、行は birthday_images。
+// 画像ごとに特別なスタンプ（birthday_image_stamps）を押せる。
+
+/** キャラの誕生日の予定か（カテゴリが「誕生日」で、バースデーカフェなどのイベントではないもの） */
+export function isBirthdayEvent(e: Pick<CalendarEvent, 'category'>): boolean {
+  const cats = parseCategories(e.category);
+  return cats.includes('誕生日') && !cats.some((c) => ['イベント', 'グルメ', 'キャンペーン', 'アニメ・映画'].includes(c));
+}
+
+/** 題名からキャラの名前（「影山飛雄の誕生日」「影山飛雄 誕生日」→「影山飛雄」） */
+export function birthdayName(title: string): string {
+  return title.replace(/\s*の?誕生日$/, '').trim() || title;
+}
+
+/** 特別なスタンプ。並びはこの順 */
+export const BIRTHDAY_STAMPS = [
+  { type: 'omedeto', label: 'おめでとう' },
+  { type: 'daisuki', label: '大好き' },
+  { type: 'toutoi', label: '尊い' },
+  { type: 'arigato', label: '生まれてきてくれてありがとう' },
+] as const;
+export type BirthdayStamp = typeof BIRTHDAY_STAMPS[number]['type'];
+
+export type BirthdayImage = {
+  id: string;
+  userId: string;
+  url: string;
+  createdAt: string;
+  counts: Partial<Record<BirthdayStamp, number>>;
+  mine: BirthdayStamp | null;
+};
+
+/** その予定に付いた画像（新しい順）。通報した画像・ブロックした人の画像は呼ぶ側で外す */
+export async function listBirthdayImages(eventId: string, userId?: string): Promise<BirthdayImage[]> {
+  const { data, error } = await supabase.from('birthday_images')
+    .select('id, user_id, url, created_at, birthday_image_stamps(stamp, user_id)')
+    .eq('event_id', eventId).order('created_at', { ascending: false }).limit(200);
+  if (error) throw error;
+  let reported = new Set<string>();
+  if (userId) {
+    const { data: r } = await supabase.from('birthday_image_reports').select('image_id').eq('reporter_id', userId);
+    reported = new Set((r ?? []).map((x) => x.image_id as string));
+  }
+  return (data ?? []).filter((r) => !reported.has(r.id as string)).map((r) => {
+    const counts: Partial<Record<BirthdayStamp, number>> = {};
+    let mine: BirthdayStamp | null = null;
+    for (const s of (r.birthday_image_stamps ?? []) as { stamp: BirthdayStamp; user_id: string }[]) {
+      counts[s.stamp] = (counts[s.stamp] ?? 0) + 1;
+      if (userId && s.user_id === userId) mine = s.stamp;
+    }
+    return { id: r.id as string, userId: r.user_id as string, url: r.url as string, createdAt: r.created_at as string, counts, mine };
+  });
+}
+
+/** スタンプを押す（同じものをもう一度押すと外す） */
+export async function setBirthdayStamp(imageId: string, userId: string, stamp: BirthdayStamp | null): Promise<void> {
+  if (stamp === null) {
+    const { error } = await supabase.from('birthday_image_stamps').delete().eq('image_id', imageId).eq('user_id', userId);
+    if (error) throw error;
+    return;
+  }
+  const { error } = await supabase.from('birthday_image_stamps')
+    .upsert({ image_id: imageId, user_id: userId, stamp, created_at: new Date().toISOString() }, { onConflict: 'image_id,user_id' });
+  if (error) throw error;
+}
+
+export async function deleteBirthdayImage(imageId: string): Promise<void> {
+  const { error } = await supabase.from('birthday_images').delete().eq('id', imageId);
+  if (error) throw error;
+}
+
+export async function reportBirthdayImage(imageId: string, userId: string): Promise<void> {
+  const { error } = await supabase.from('birthday_image_reports').upsert({ image_id: imageId, reporter_id: userId }, { onConflict: 'image_id,reporter_id' });
+  if (error) throw error;
+}
+
+// ── 画像を上げる ──────────────────────────────────────────────
+const MAX_SIDE = 1440;
+
+/** 端末で縮めてから上げる（長い辺 1440px・WebP。WebP を作れない端末は JPEG） */
+async function shrink(file: File): Promise<Blob> {
+  const bitmap = await createImageBitmap(file).catch(async () => {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      return img;
+    } finally { URL.revokeObjectURL(url); }
+  });
+  const w0 = 'width' in bitmap ? bitmap.width : 0, h0 = 'height' in bitmap ? bitmap.height : 0;
+  const k = Math.min(1, MAX_SIDE / Math.max(w0, h0));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(w0 * k); canvas.height = Math.round(h0 * k);
+  canvas.getContext('2d')!.drawImage(bitmap as CanvasImageSource, 0, 0, canvas.width, canvas.height);
+  const as = (type: string, q: number) => new Promise<Blob | null>((ok) => canvas.toBlob(ok, type, q));
+  const webp = await as('image/webp', 0.82);
+  if (webp && webp.type === 'image/webp' && webp.size <= 1_500_000) return webp;
+  for (const q of [0.85, 0.72, 0.6]) {
+    const jpg = await as('image/jpeg', q);
+    if (jpg && jpg.size <= 1_500_000) return jpg;
+  }
+  throw new Error('too_large');
+}
+
+const apiBase = () => (import.meta.env.VITE_API_BASE as string | undefined) ?? '';
+
+/** 画像を上げて、その予定の自分の1枚にする（前の1枚があれば差し替わる） */
+export async function uploadBirthdayImage(eventId: string, file: File): Promise<void> {
+  const blob = await shrink(file);
+  const headers = { 'Content-Type': 'application/json', ...(await authHeaders()) };
+  const call = async (action: string, body: object) => {
+    const r = await fetch(`${apiBase()}/api/display-names?action=${action}`, { method: 'POST', headers, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error ?? `http_${r.status}`);
+    return j;
+  };
+  const { uploadUrl, key } = await call('birthday-upload', { eventId, contentType: blob.type, size: blob.size });
+  const put = await fetch(uploadUrl, { method: 'PUT', headers: { 'Content-Type': blob.type }, body: blob });
+  if (!put.ok) throw new Error(`upload_${put.status}`);
+  await call('birthday-commit', { eventId, key });
+}
