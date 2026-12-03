@@ -2,17 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import { ImagePlus, MoreHorizontal } from 'lucide-react';
 import OptImg from '../ui/OptImg';
 import BirthdayArt from './BirthdayArt';
+import StampBurst from './StampBurst';
 import { haptic } from '../../lib/haptics';
 import { useToast } from '../ui/Toast';
 import { useConfirm } from '../ui/ConfirmDialog';
 import { getBlockedUserIds } from '../../lib/api';
 import {
   BIRTHDAY_STAMPS, listBirthdayImages, setBirthdayStamp, uploadBirthdayImage, deleteBirthdayImage, reportBirthdayImage,
-  type BirthdayImage, type BirthdayStamp,
+  listOfficialStamps, setOfficialStamp, type BirthdayImage, type BirthdayStamp, type StampTally,
 } from '../../lib/birthday';
 
 // 誕生日の予定の画像の欄（2026-12-03 柴野）。公式の画像（予定の画像）と、みんなが付けた画像（1人1枚）が自動で流れる。
-// 画像ごとに特別なスタンプを押せる。自分の画像は消せる・差し替えられる。人の画像は通報できる（通報した人の画面から消える）
+// 画像ごとに特別なスタンプを押せる（公式の画像にも・押すと画像の上で弾ける）。自分の画像は消せる・差し替えられる。人の画像は通報できる（通報した人の画面から消える）
 
 type Slide = { kind: 'official'; url: string } | { kind: 'user'; img: BirthdayImage };
 const AUTO_MS = 3800;
@@ -28,6 +29,11 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
   const scroller = useRef<HTMLDivElement>(null);
   const paused = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [official, setOfficial] = useState<Map<string, StampTally>>(new Map());
+  // 押したときの演出（押すたびに key を変えて最初から動かす）
+  const [burst, setBurst] = useState<{ key: number; label: string } | null>(null);
+  const burstTimer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(burstTimer.current), []);
 
   const load = async () => {
     try {
@@ -35,6 +41,7 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
       const b = new Set(blocked);
       setImages(list.filter((i) => !b.has(i.userId)));
     } catch { setImages([]); }
+    listOfficialStamps(eventId, userId ?? undefined).then(setOfficial, () => {});
   };
   useEffect(() => { load(); }, [eventId, userId]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -82,15 +89,27 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
     }
   };
 
-  const stamp = async (img: BirthdayImage, s: BirthdayStamp) => {
+  const tallyOf = (sl: Slide): StampTally => (sl.kind === 'user' ? sl.img : official.get(sl.url) ?? { counts: {}, mine: null });
+  const stamp = async (sl: Slide, st: BirthdayStamp) => {
     if (!userId) { toast('スタンプを押すにはログインが必要です'); return; }
-    haptic.select();
-    const next = img.mine === s ? null : s;
-    const counts = { ...img.counts };
-    if (img.mine) counts[img.mine] = Math.max(0, (counts[img.mine] ?? 1) - 1);
+    const t = tallyOf(sl);
+    const next = t.mine === st ? null : st;
+    const counts = { ...t.counts };
+    if (t.mine) counts[t.mine] = Math.max(0, (counts[t.mine] ?? 1) - 1);
     if (next) counts[next] = (counts[next] ?? 0) + 1;
-    setImages((l) => l?.map((x) => (x.id === img.id ? { ...x, mine: next, counts } : x)) ?? l);
-    await setBirthdayStamp(img.id, userId, next).catch(() => { toast('スタンプを押せませんでした'); load(); });
+    if (next) {
+      haptic.success();
+      clearTimeout(burstTimer.current);
+      setBurst({ key: Date.now(), label: BIRTHDAY_STAMPS.find((x) => x.type === next)!.label });
+      burstTimer.current = setTimeout(() => setBurst(null), 1400);
+    } else haptic.select();
+    if (sl.kind === 'user') {
+      setImages((l) => l?.map((x) => (x.id === sl.img.id ? { ...x, mine: next, counts } : x)) ?? l);
+      await setBirthdayStamp(sl.img.id, userId, next).catch(() => { toast('スタンプを押せませんでした'); load(); });
+    } else {
+      setOfficial((m) => new Map(m).set(sl.url, { counts, mine: next }));
+      await setOfficialStamp(eventId, sl.url, userId, next).catch(() => { toast('スタンプを押せませんでした'); load(); });
+    }
   };
 
   const more = async (img: BirthdayImage) => {
@@ -140,24 +159,26 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
             <MoreHorizontal size={17} />
           </button>
         )}
+        {burst && <StampBurst key={burst.key} label={burst.label} color={color} />}
         {cur?.kind === 'official' && (
           <span className="absolute top-2 left-2 text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: 'rgba(0,0,0,.5)', color: '#fff' }}>公式</span>
         )}
       </div>
 
-      {/* スタンプ（みんなの画像のときだけ） */}
-      {cur?.kind === 'user' && (
+      {/* スタンプ（公式の画像にも、みんなの画像にも） */}
+      {cur && (
         <div className="mt-2.5 flex gap-1.5 overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
-          {BIRTHDAY_STAMPS.map((s) => {
-            const on = cur.img.mine === s.type;
-            const n = cur.img.counts[s.type] ?? 0;
+          {BIRTHDAY_STAMPS.map((st) => {
+            const t = tallyOf(cur);
+            const on = t.mine === st.type;
+            const n = t.counts[st.type] ?? 0;
             return (
-              <button key={s.type} onClick={() => stamp(cur.img, s.type)} aria-pressed={on}
+              <button key={st.type} onClick={() => stamp(cur, st.type)} aria-pressed={on}
                 className="pressable flex-shrink-0 h-8 px-3 rounded-full text-[13px] font-extrabold flex items-center gap-1.5"
                 style={on
                   ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }
                   : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
-                {s.label}{n > 0 && <span className="num text-[12px] opacity-80">{n}</span>}
+                {st.label}{n > 0 && <span className="num text-[12px] opacity-80">{n}</span>}
               </button>
             );
           })}

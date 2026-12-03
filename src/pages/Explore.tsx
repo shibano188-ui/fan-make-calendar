@@ -460,6 +460,8 @@ export default function Explore() {
   // 上の「探す｜スタンプ」。スタンプ＝♡ほどではないけど、とっておいた予定（2026-11-07 柴野。探しているときに使うので探すに置く）。
   // 前の切り替えを戻すのは、詳細から戻ってきたとき（POP）だけ
   const [tab, setTab] = useState<'list' | 'stamp' | 'birthday'>(() => {
+    // お知らせの「開く」などから ?tab=birthday で直接開ける
+    if (searchParams.get('tab') === 'birthday') return 'birthday';
     const saved = navType === 'POP' ? sessionStorage.getItem('explore_tab') : null;
     return saved === 'stamp' || saved === 'birthday' ? saved : 'list';
   });
@@ -743,7 +745,8 @@ export default function Explore() {
         </div>
 
         {/* グッズ｜イベント｜スタンプ（前はグッズ⇄イベントの切り替えと、探す｜スタンプが別々だった）。右に未読・過去 */}
-        <div className="flex items-end gap-4 mt-1" role="tablist" style={{ borderBottom: '0.5px solid var(--separator)' }}>
+        {/* 狭い画面でも折り返さない（入らないときは横に流す・2026-12-03 誕生日を足して4つになったため） */}
+        <div className="flex items-end gap-3.5 mt-1 overflow-x-auto" role="tablist" style={{ borderBottom: '0.5px solid var(--separator)', scrollbarWidth: 'none' }}>
           {([['goods', 'グッズ'], ['event', 'イベント'], ['birthday', '誕生日'], ['stamp', 'スタンプ']] as const).map(([k, label]) => {
             const on = k === 'stamp' || k === 'birthday' ? tab === k : tab === 'list' && mode === k;
             // 案内の間はグッズで案内するので、ほかへは切り替えさせない
@@ -757,15 +760,15 @@ export default function Explore() {
                   if (tab !== 'list') { setTab('list'); window.scrollTo(0, 0); }
                   if (mode !== k) setMode(k);
                 }}
-                className="pressable relative pb-2 pt-1 text-[15px] font-extrabold disabled:opacity-30"
+                className="pressable relative flex-shrink-0 whitespace-nowrap pb-2 pt-1 text-[15px] font-extrabold disabled:opacity-30"
                 style={{ color: on ? 'var(--label-primary)' : 'var(--label-tertiary)' }}>
                 {label}
-                {on && <span className="absolute inset-x-0 -bottom-px h-[2.5px] rounded-full" style={{ backgroundColor: 'var(--label-primary)' }} />}
+                {on && <span className="absolute inset-x-0 bottom-0 h-[2.5px] rounded-full" style={{ backgroundColor: 'var(--label-primary)' }} />}
               </button>
             );
           })}
           {tab === 'list' && (
-            <span className="ml-auto flex items-center gap-1.5 pb-2">
+            <span className="ml-auto flex-shrink-0 flex items-center gap-1.5 pb-2 whitespace-nowrap">
               <TextToggle active={showUnseenOnly} label="未読" count={unread.n}
                 onClick={() => { haptic.select(); setShowUnseenOnly((v) => !v); }} />
               <TextToggle active={showEnded} label="過去" onClick={toggleEnded} />

@@ -75,6 +75,29 @@ export async function setBirthdayStamp(imageId: string, userId: string, stamp: B
   if (error) throw error;
 }
 
+/** 公式の画像（予定の画像）に押されたスタンプ。URL ごとに数と自分の1つ */
+export type StampTally = { counts: Partial<Record<BirthdayStamp, number>>; mine: BirthdayStamp | null };
+export async function listOfficialStamps(eventId: string, userId?: string): Promise<Map<string, StampTally>> {
+  const { data, error } = await supabase.from('birthday_official_stamps').select('url, user_id, stamp').eq('event_id', eventId);
+  const out = new Map<string, StampTally>();
+  if (error) return out; // 表がまだ無い環境でも画像は出す
+  for (const r of (data ?? []) as { url: string; user_id: string; stamp: BirthdayStamp }[]) {
+    const t = out.get(r.url) ?? { counts: {}, mine: null };
+    t.counts[r.stamp] = (t.counts[r.stamp] ?? 0) + 1;
+    if (userId && r.user_id === userId) t.mine = r.stamp;
+    out.set(r.url, t);
+  }
+  return out;
+}
+
+export async function setOfficialStamp(eventId: string, url: string, userId: string, stamp: BirthdayStamp | null): Promise<void> {
+  const q = supabase.from('birthday_official_stamps');
+  const { error } = stamp === null
+    ? await q.delete().eq('event_id', eventId).eq('url', url).eq('user_id', userId)
+    : await q.upsert({ event_id: eventId, url, user_id: userId, stamp, created_at: new Date().toISOString() }, { onConflict: 'event_id,url,user_id' });
+  if (error) throw error;
+}
+
 export async function deleteBirthdayImage(imageId: string): Promise<void> {
   const { error } = await supabase.from('birthday_images').delete().eq('id', imageId);
   if (error) throw error;
