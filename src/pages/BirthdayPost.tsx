@@ -129,14 +129,15 @@ export default function BirthdayPost() {
             </select>
           </div>
 
-          <div className={labelCls}>画像（任意・自分で描いた絵や撮った写真）</div>
+          <div className={labelCls}>画像（任意）</div>
+          <p className="text-[12px] text-label-tertiary mb-2">自分で描いたファンアートや、グッズの写真を投稿して盛り上げよう！</p>
           <button onClick={() => { haptic.select(); fileRef.current?.click(); }}
             className="pressable relative w-40 aspect-square rounded-[14px] overflow-hidden flex items-center justify-center"
-            style={{ backgroundColor: 'var(--fill-tertiary)' }} aria-label={file ? '画像を選び直す' : '画像を選ぶ'}>
+            style={{ backgroundColor: 'var(--fill-tertiary)' }} aria-label={file ? '画像を選び直す' : '画像を追加'}>
             {preview ? <img src={preview} alt="" className="w-full h-full object-cover" />
               : norm(name) ? <BirthdayArt name={name.trim()} className="w-full h-full opacity-60" />
               : <ImagePlus size={26} className="text-label-tertiary" />}
-            {!preview && <span className="absolute bottom-2 text-[12px] font-bold px-2.5 py-1 rounded-full" style={{ backgroundColor: 'rgba(0,0,0,.55)', color: '#fff' }}>画像を選ぶ</span>}
+            {!preview && <span className="absolute bottom-2 text-[12px] font-bold px-2.5 py-1 rounded-full" style={{ backgroundColor: 'rgba(0,0,0,.55)', color: '#fff' }}>画像を追加</span>}
           </button>
           {file && <button onClick={() => { haptic.select(); setFile(null); }} className="pressable mt-1.5 text-[12px] text-label-secondary">画像を外す</button>}
           <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { setFile(e.target.files?.[0] ?? null); e.target.value = ''; }} />

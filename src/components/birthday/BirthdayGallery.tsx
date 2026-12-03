@@ -61,7 +61,7 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
   const onScroll = () => { const el = scroller.current; if (el) setIndex(Math.round(el.scrollLeft / el.clientWidth)); };
 
   const pick = () => {
-    if (!userId) { toast('画像を付けるにはログインが必要です'); return; }
+    if (!userId) { toast('画像を追加するにはログインが必要です'); return; }
     haptic.select();
     fileRef.current?.click();
   };
@@ -72,10 +72,10 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
       await uploadBirthdayImage(eventId, file);
       await load();
       scroller.current?.scrollTo({ left: 0 });
-      toast(mine ? '画像を差し替えました' : '画像を付けました');
+      toast(mine ? '画像を差し替えました' : '画像を追加しました');
     } catch (e) {
       const m = (e as Error).message;
-      toast(m === 'not_ready' ? '画像を付ける準備中です。もうしばらくお待ちください' : m === 'too_large' ? '画像が大きすぎて付けられませんでした' : '画像を付けられませんでした');
+      toast(m === 'not_ready' ? '画像を追加する準備中です。もうしばらくお待ちください' : m === 'too_large' ? '画像が大きすぎて追加できませんでした' : '画像を追加できませんでした');
     } finally {
       setBusy(false);
       if (fileRef.current) fileRef.current.value = '';
@@ -128,7 +128,8 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
         {slides.length > 1 && (
           <div className="absolute bottom-2 inset-x-0 flex justify-center gap-1 pointer-events-none">
             {slides.slice(0, 12).map((_, i) => (
-              <span key={i} className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: i === index ? '#fff' : 'rgba(255,255,255,.45)' }} />
+              <span key={i} className="w-1.5 h-1.5 rounded-full"
+                style={{ backgroundColor: i === index ? '#fff' : 'rgba(255,255,255,.55)', boxShadow: '0 0 0 .5px rgba(0,0,0,.25), 0 1px 2px rgba(0,0,0,.35)' }} />
             ))}
           </div>
         )}
@@ -163,12 +164,15 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
         </div>
       )}
 
-      <button onClick={pick} disabled={busy}
-        className="pressable mt-3 w-full h-11 rounded-full flex items-center justify-center gap-1.5 text-[15px] font-bold disabled:opacity-50"
-        style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
-        <ImagePlus size={18} /> {busy ? '付けています…' : mine ? '自分の画像を差し替える' : '画像を付ける'}
-      </button>
-      <p className="mt-1.5 text-[11px] text-label-tertiary text-center">自分で描いた絵・撮った写真を、1人1枚まで</p>
+      {/* 主役はみんなの画像なので、追加のボタンは控えめに */}
+      <div className="mt-3 flex items-center gap-3">
+        <button onClick={pick} disabled={busy}
+          className="pressable flex-shrink-0 h-9 px-3.5 rounded-full flex items-center gap-1.5 text-[13px] font-bold disabled:opacity-50"
+          style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
+          <ImagePlus size={16} /> {busy ? '追加しています…' : mine ? '画像を差し替え' : '画像を追加'}
+        </button>
+        <p className="text-[11px] leading-snug text-label-tertiary">自分で描いたファンアートや、グッズの写真を投稿して盛り上げよう！</p>
+      </div>
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => onFile(e.target.files?.[0])} />
     </div>
   );

@@ -6,7 +6,7 @@ import { syncNotifyWithLike } from '../../lib/notifications';
 import { deriveStatus, deriveItemType, itemDateLines, todayStr } from '../../design/tokens';
 import { countdownLabel } from '../../lib/relativeDay';
 import { parseCategories, getPrimaryCategoryColor, parseImageUrls, LIKED_EVENT } from '../../lib/constants';
-import { isBirthdayEvent, birthdayName } from '../../lib/birthday';
+import { isBirthdayEvent, birthdayName, birthdayWording } from '../../lib/birthday';
 import BirthdayArt from '../birthday/BirthdayArt';
 import { likeEffect } from '../../lib/likeEffect';
 import { primaryOffer, getOffers, priceSpan, isStockStale } from '../../lib/affiliate';
@@ -175,7 +175,8 @@ export default function ItemCard({ event, layout = 'grid', isNew, viewed, likedI
   // 購入リンクは出さない（PR表記が要るので詳細ページに一本化したまま）。
   // compact＝ホーム用に少し低くしたもの（画像を小さく・タイトルは2行まで）
   if (layout === 'list' || layout === 'wide' || layout === 'compact') {
-      const countdown = splitCountdown(countdownLabel(event, type === 'goods', todayStr()));
+      const cdText = countdownLabel(event, type === 'goods', todayStr());
+      const countdown = splitCountdown(isBirthdayEvent(event) ? birthdayWording(cdText) : cdText);
     const offer = primaryOffer(getOffers(event));
     // 節目（予約開始・終了・発売）より前に取ったきりの在庫は出さない（isStockStale）
     const stock = offer && !isStockStale(event, offer) && (offer.inStock === false ? '売り切れ' : offer.stockLabel || (offer.inStock ? '在庫あり' : ''));

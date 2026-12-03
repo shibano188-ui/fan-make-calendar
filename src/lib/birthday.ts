@@ -18,6 +18,11 @@ export function birthdayName(title: string): string {
   return title.replace(/\s*の?誕生日$/, '').trim() || title;
 }
 
+/** 「開催まであと9日」「本日開催」を誕生日の言い方にする */
+export function birthdayWording(text: string | null): string | null {
+  return text ? text.replace('本日開催', '今日が誕生日').replace('開催まで', '誕生日まで') : text;
+}
+
 /** 特別なスタンプ。並びはこの順 */
 export const BIRTHDAY_STAMPS = [
   { type: 'omedeto', label: 'おめでとう' },
