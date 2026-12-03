@@ -26,17 +26,21 @@ import ReactionButton from '../item/ReactionButton';
 import NotifyBell from '../item/NotifyBell';
 import WorkBadge from './WorkBadge';
 import { useBackToClose } from '../../lib/backStack';
+import { loadHintsSeen, markHintsSeen } from '../../lib/hintsSeen';
 
 // ホームのストーリー（2026-10-04 柴野）。詳細ページをもとに、1画面で読めるようにしたもの。
-// 5秒で次へ進む（画像を読み終えてから数え始める）。押している間は止まる（2026-10-04 柴野「自動で進めよう」）。
-// 左3分の1＝前へ・右3分の2＝次へ・下へスワイプ＝閉じる。作品を見終えたら次の作品へ。最後まで見たら閉じる。
+// 自分でめくる（2026-12-03 柴野）。前は5秒で自動で進めていたが、
+//   ・端末の「動きを減らす」（Android のアニメーション削除・省電力など）が有効だと、index.css でアニメーションが 0.01ms になり、
+//     全件が一瞬で流れて閉じていた（「まとめて見るが走馬灯のように流れる」の報告）
+//   ・スタンプを選んでいる間・詳細を見ようとしている間にも進んでしまった
+// 左右のはし（4分の1ずつ）＝前へ・次へ／横にスワイプ＝前へ・次へ／真ん中＝詳細へ／下へスワイプ＝閉じる。
+// 作品を見終えたら次の作品へ。最後まで見たら閉じる。初めて開いたときだけ、めくり方を重ねて出す。
 
 export type StoryPosition = { group: number; page: number };
 
-/** 1件を見せる長さ */
-const PAGE_MS = 5000;
-/** これより長く押したら「止めて見る」。指を離しても次へは進めない */
-const HOLD_MS = 250;
+/** 左右のはしの幅（画面の幅に対して）。ここを押すと前へ・次へ */
+const EDGE = 0.25;
+const HINT_ID = 'story-paging';
 
 function timeAgo(iso?: string): string {
   if (!iso) return '';
@@ -100,20 +104,13 @@ export default function StoryViewer({ groups, initial, onClose, onSeen, onOpenDe
 
   useEffect(() => { if (page) onSeen(page.event); }, [page?.event.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 画像を読み終えてから数え始める（読み込み中に進むと、画像を見ないまま次へ行ってしまう）
+  // 画像は読み終えてから出す（前の予定の画像が残って見えないように）
   // 予定ごとに覚える（表示したあとで「まだ」に戻すと、キャッシュ済みの画像は先に読み終わっていて止まったままになる）
   const [loadedId, setLoadedId] = useState<string | null>(null);
   const loaded = !page || !parseImageUrls(page.event.imageUrl)[0] || loadedId === page.event.id;
   const setLoaded = () => { if (page) setLoadedId(page.event.id); };
-  // 押している間・アプリが裏に回っている間は止める
-  const [holding, setHolding] = useState(false);
-  const [hidden, setHidden] = useState(document.hidden);
-  useEffect(() => {
-    const on = () => setHidden(document.hidden);
-    document.addEventListener('visibilitychange', on);
-    return () => document.removeEventListener('visibilitychange', on);
-  }, []);
-  const paused = holding || hidden || !loaded;
+  // めくり方の案内（初めてのときだけ。どこかを押したら消える）
+  const [hint, setHint] = useState(() => !loadHintsSeen().has(HINT_ID));
   // 次の予定の画像を先に読んでおく（めくった瞬間に出るように）
   useEffect(() => {
     const following = group?.pages[pos.page + 1]?.event ?? groups[pos.group + 1]?.pages[groups[pos.group + 1]?.start ?? 0]?.event;
@@ -121,10 +118,10 @@ export default function StoryViewer({ groups, initial, onClose, onSeen, onOpenDe
     if (src) { const im = new Image(); im.src = optimizedImage(src, 828); }
   }, [pos.group, pos.page]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /** byTap: 押してめくったときだけ振動させる（5秒ごとに鳴るとうるさい） */
-  const next = (byTap = true) => {
+  const next = () => {
     if (!group) return onClose();
-    if (byTap) { haptic.select(); flashSide('next'); }
+    haptic.select();
+    flashSide('next');
     if (pos.page < group.pages.length - 1) return setPos({ group: pos.group, page: pos.page + 1 });
     // 次の作品へ（中身のある作品だけ）。最後まで見たら閉じる
     for (let g = pos.group + 1; g < groups.length; g++) {
@@ -141,26 +138,38 @@ export default function StoryViewer({ groups, initial, onClose, onSeen, onOpenDe
     }
   };
 
-  // 押した位置で前後を決める。ボタン・リンクを押したときはめくらない。長押し（止めて見た）のあとはめくらない
-  const pressAt = useRef(0);
-  const onPointerDown = (ev: React.PointerEvent) => {
-    if ((ev.target as HTMLElement).closest('button, a, [role="button"]')) return;
-    pressAt.current = Date.now();
-    setHolding(true);
-  };
-  const onPointerUp = () => setHolding(false);
+  // 押した位置で決める。はし＝前へ・次へ、真ん中＝詳細へ。ボタン・リンクを押したときは何もしない。
+  // スタンプの選択など、ここから開いた別の層（portal）を押したときも React では親へ伝わってくるので、この画面の中だけを見る
   const onTap = (ev: React.MouseEvent) => {
+    if (!ev.currentTarget.contains(ev.target as Node)) return;
+    if (hint) { setHint(false); markHintsSeen(HINT_ID); return; }
     if ((ev.target as HTMLElement).closest('button, a, [role="button"]')) return;
-    if (Date.now() - pressAt.current > HOLD_MS) return;
+    if (swiped.current) { swiped.current = false; return; }
     const x = ev.clientX / window.innerWidth;
-    if (x < 1 / 3) prev(); else next();
+    if (x < EDGE) prev();
+    else if (x > 1 - EDGE) next();
+    else if ((ev.target as HTMLElement).closest('[data-story-body]')) { if (page) { haptic.select(); onOpenDetail(page.event, pos); } }
   };
-  // 下へスワイプで閉じる
-  const touchY = useRef<number | null>(null);
-  const onTouchStart = (ev: React.TouchEvent) => { touchY.current = ev.touches[0].clientY; };
+  // 横にスワイプ＝前へ・次へ、下へスワイプ＝閉じる
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const swiped = useRef(false);
+  const onTouchStart = (ev: React.TouchEvent) => {
+    if (!ev.currentTarget.contains(ev.target as Node)) return;
+    touch.current = { x: ev.touches[0].clientX, y: ev.touches[0].clientY };
+    swiped.current = false;
+  };
   const onTouchEnd = (ev: React.TouchEvent) => {
-    if (touchY.current != null && ev.changedTouches[0].clientY - touchY.current > 90) onClose();
-    touchY.current = null;
+    const t = touch.current;
+    touch.current = null;
+    if (!t) return;
+    const dx = ev.changedTouches[0].clientX - t.x;
+    const dy = ev.changedTouches[0].clientY - t.y;
+    if (dy > 90 && dy > Math.abs(dx)) { onClose(); return; }
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      swiped.current = true;
+      if (hint) { setHint(false); markHintsSeen(HINT_ID); }
+      if (dx < 0) next(); else prev();
+    }
   };
 
   if (!group || !page) return null;
@@ -174,9 +183,8 @@ export default function StoryViewer({ groups, initial, onClose, onSeen, onOpenDe
   // 下のタブ（z-[100]）より上に出す。親の重なり順に左右されないよう body の直下に描く
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label="ストーリー" className="fixed inset-0 z-[110] flex flex-col select-none" style={{ backgroundColor: 'var(--bg-primary)' }}
-      onClick={onTap} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}
-      onPointerDown={onPointerDown} onPointerUp={onPointerUp} onPointerCancel={onPointerUp} onPointerLeave={onPointerUp}>
-      <style>{'@keyframes story-fill { from { width: 0% } to { width: 100% } } @keyframes story-flash { from { opacity: 0.9 } to { opacity: 0 } }'}</style>
+      onClick={onTap} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+      <style>{'@keyframes story-flash { from { opacity: 0.9 } to { opacity: 0 } }'}</style>
       {flash && (
         <span key={flash.n} className="fixed top-1/2 -translate-y-1/2 z-[1] w-14 h-14 rounded-full flex items-center justify-center pointer-events-none"
           style={{ [flash.side === 'prev' ? 'left' : 'right']: 12, backgroundColor: 'rgba(0,0,0,0.45)', color: '#fff', animation: 'story-flash 0.35s ease-out forwards' }}>
@@ -184,22 +192,21 @@ export default function StoryViewer({ groups, initial, onClose, onSeen, onOpenDe
         </span>
       )}
       <div className="mx-auto w-full max-w-app flex-1 flex flex-col min-h-0" style={{ paddingTop: 'calc(var(--sat) + 8px)' }}>
-        {/* 進み具合（1本＝1予定）。今の1本が5秒で埋まり、埋まったら次へ。
-            多すぎると線が見えないので、21件からは今の1件の線だけにする。
+        {/* 進み具合（1本＝1予定）。見た分と今の1本を塗る。
+            多すぎると線が見えないので、21件からは全体のうちどこまで来たかの1本にする。
             何件目かは常に大きく出す（戻ったのか進んだのか分かりにくかった） */}
         <div className="flex items-center gap-2 px-3">
           {group.pages.length <= 20 ? (
             <div className="flex-1 flex gap-1">
               {group.pages.map((p, i) => (
                 <span key={p.event.id} className="flex-1 h-[3px] rounded-full overflow-hidden" style={{ backgroundColor: 'var(--fill-secondary, rgba(120,120,128,0.24))' }}>
-                  {i < pos.page && <span className="block h-full w-full" style={{ backgroundColor: 'var(--label-primary)' }} />}
-                  {i === pos.page && <ProgressFill key={`${pos.group}-${pos.page}`} paused={paused} onDone={() => next(false)} />}
+                  {i <= pos.page && <span className="block h-full w-full" style={{ backgroundColor: 'var(--label-primary)' }} />}
                 </span>
               ))}
             </div>
           ) : (
             <span className="flex-1 h-[3px] rounded-full overflow-hidden" style={{ backgroundColor: 'var(--fill-secondary, rgba(120,120,128,0.24))' }}>
-              <ProgressFill key={`${pos.group}-${pos.page}`} paused={paused} onDone={() => next(false)} />
+              <span className="block h-full" style={{ width: `${((pos.page + 1) / group.pages.length) * 100}%`, backgroundColor: 'var(--label-primary)' }} />
             </span>
           )}
           <span className="flex-shrink-0 px-2 py-0.5 rounded-full text-[14px] font-bold tabular-nums" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
@@ -213,7 +220,7 @@ export default function StoryViewer({ groups, initial, onClose, onSeen, onOpenDe
           <button onClick={onClose} aria-label="閉じる" className="pressable tap-44 ml-auto p-1"><X size={24} /></button>
         </div>
 
-        <div className="flex-1 min-h-0 overflow-hidden px-4 flex flex-col">
+        <div data-story-body className="flex-1 min-h-0 overflow-hidden px-4 flex flex-col">
           {/* なぜ出ているか（締切まであと2日・今週発売・人気・新着）を画像の上に大きく */}
           {(page.badge || (group.key === 'week' && e.workName)) && (
             <div className="flex items-center gap-2 mb-2 min-w-0">
@@ -230,12 +237,15 @@ export default function StoryViewer({ groups, initial, onClose, onSeen, onOpenDe
           )}
           {/* 予定ごとに作り直す。同じ img を使い回すと、次の画像を読み終えるまで前の予定の画像が出たままになる */}
           {/* 小さい画面（SE）では画像の方を縮めて、下の文字とお店が切れないようにする（前はタイトルが潰れて消えていた） */}
-          <div key={e.id} className="w-full rounded-[12px] overflow-hidden bg-fill-3 flex items-center justify-center min-h-[120px]" style={{ height: '36vh' }}>
+          <div key={e.id} className="relative w-full rounded-[12px] overflow-hidden bg-fill-3 flex items-center justify-center min-h-[120px]" style={{ height: '36vh' }}>
             {img
               ? <OptImg src={img} w={828} alt={e.title} className="w-full h-full object-contain"
                   style={{ opacity: loaded ? 1 : 0, transition: 'opacity 0.15s' }}
                   onLoad={setLoaded} onError={setLoaded} />
               : <ImageOff size={32} className="text-label-tertiary" />}
+            {/* はしを押すとめくれることの目印 */}
+            <ChevronLeft size={22} className="absolute left-1 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--label-tertiary)', opacity: 0.7 }} />
+            <ChevronRight size={22} className="absolute right-1 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--label-tertiary)', opacity: 0.7 }} />
           </div>
           <div className="flex-shrink-0 flex flex-col">
           <div className="mt-3 flex items-center gap-1.5 flex-wrap">
@@ -289,16 +299,20 @@ export default function StoryViewer({ groups, initial, onClose, onSeen, onOpenDe
           </button>
         </div>
       </div>
+      {/* 初めてのときのめくり方。どこかを押すか、スワイプしたら消える */}
+      {hint && (
+        <div className="fixed inset-0 z-[2] flex text-white text-[15px] font-bold" style={{ backgroundColor: 'rgba(0,0,0,0.55)' }}>
+          <div className="flex flex-col items-center justify-center gap-1" style={{ width: `${EDGE * 100}%`, borderRight: '1px dashed rgba(255,255,255,0.5)' }}>
+            <ChevronLeft size={32} />前へ
+          </div>
+          <div className="flex-1 flex flex-col items-center justify-center">タップで詳細</div>
+          <div className="flex flex-col items-center justify-center gap-1" style={{ width: `${EDGE * 100}%`, borderLeft: '1px dashed rgba(255,255,255,0.5)' }}>
+            <ChevronRight size={32} />次へ
+          </div>
+        </div>
+      )}
     </div>,
     document.body,
-  );
-}
-
-/** 今の1件の進み具合。CSS のアニメーションで埋め、止めるときは animation-play-state で止める */
-function ProgressFill({ paused, onDone }: { paused: boolean; onDone: () => void }) {
-  return (
-    <span className="block h-full" onAnimationEnd={onDone}
-      style={{ backgroundColor: 'var(--label-primary)', animation: `story-fill ${PAGE_MS}ms linear forwards`, animationPlayState: paused ? 'paused' : 'running' }} />
   );
 }
 
