@@ -166,9 +166,8 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
         )}
       </div>
 
-      {/* スタンプ（公式の画像にも、みんなの画像にも） */}
+      {/* スタンプ（公式の画像にも、みんなの画像にも）。主役は画像なので、低い1列に（2026-12-04 柴野「高さ幅があり過ぎ」） */}
       {cur && (
-        {/* 主役は画像なので、スタンプは低い1列に（2026-12-04 柴野「高さ幅があり過ぎ」） */}
         <div className="mt-2 flex gap-1.5">
           {BIRTHDAY_STAMPS.map((st) => {
             const t = tallyOf(cur);
