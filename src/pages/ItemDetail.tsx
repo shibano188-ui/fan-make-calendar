@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams, useLocation, useNavigationType } from 'react-router-dom';
+import { backValue, rememberBackValue } from '../lib/scrollMemory';
 import { ArrowLeft, Heart, CalendarPlus, ShoppingCart, ExternalLink, Package, MapPin, Share2, X, Plus, BellRing } from 'lucide-react';
 import type { CalendarEvent, EventSchedule, EventVisit } from '../types';
 import EventEditForm from '../components/item/EventEditForm';
@@ -85,10 +86,24 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
   const [authorName, setAuthorName] = useState<string | null>(null);
   // ?tab=stock などで、そのタブから開ける（ホームのストーリーの「在庫あり ◯店」から在庫情報へ飛ぶ）
   const [searchParams] = useSearchParams();
-  const [tab, setTab] = useState<DetailTab>(() => {
+  // 戻ってきたときは、見ていたタブのまま（2026-12-03。前は別の予定へ移って戻ると「詳細」に戻っていた）
+  const { key: locKey } = useLocation();
+  const isBack = useNavigationType() === 'POP';
+  const firstTab = (): DetailTab => {
+    const back = backValue<DetailTab>('detail_tab', locKey, isBack);
+    if (back && TABS.some((x) => x.key === back)) return back;
     const t = searchParams.get('tab');
     return TABS.some((x) => x.key === t) ? (t as DetailTab) : 'detail';
-  });
+  };
+  const [tab, setTab] = useState<DetailTab>(firstTab);
+  // 予定から予定へ移ったとき、この画面は作り直されないので、履歴が変わったら選び直す
+  const tabFor = useRef(locKey);
+  useEffect(() => {
+    if (tabFor.current === locKey) return;
+    tabFor.current = locKey;
+    setTab(firstTab());
+  }, [locKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { rememberBackValue('detail_tab', locKey, tab); }, [tab, locKey]);
   const [viewingUserId, setViewingUserId] = useState<string | null>(null);
   // タイルと共有するいいねストア。fallback は読み込んだ予定の値。
   const { liked, count: likeCount } = useLike(id ?? '', { liked: !!ev?.likedByMe, count: ev?.likes ?? 0 });
@@ -139,7 +154,9 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
 
   // 開いたら最上部から表示（前ページのスクロール位置を引き継がない）。
   // ロード中は中身が短く効かないので、データ表示後(ev)にも実行＋全スクロール親を0に。
+  // 戻ってきたときは lib/scrollMemory が前の位置へ戻すので、ここでは何もしない
   useEffect(() => {
+    if (isBack) return;
     const reset = () => {
       let el = rootRef.current?.parentElement as HTMLElement | null;
       while (el) {

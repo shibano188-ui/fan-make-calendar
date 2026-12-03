@@ -15,7 +15,7 @@ import { haptic } from '../lib/haptics';
 import { hasNativePhotoPicker, pickPhoto } from '../lib/pickPhoto';
 import { SKINS, SKIN_IDS, type SkinDef } from '../design/skins';
 import ThemeList from '../components/theme/ThemeList';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useNavigationType } from 'react-router-dom';
 import { usePremium } from '../lib/premium';
 import { FREE_THEME_LIMIT } from '../lib/userThemes';
 import { useBackToClose } from '../lib/backStack';
@@ -300,8 +300,10 @@ export default function Customize() {
   const calBtnRefs       = useRef<(HTMLButtonElement | null)[]>([null, null, null, null, null]);
   const calCustomInputRef = useRef<HTMLInputElement>(null);
 
-  // 開いたら最上部から（前ページ＝マイページのスクロール位置を引き継がない）
+  // 開いたら最上部から（前ページ＝マイページのスクロール位置を引き継がない）。テーマを作る画面などから戻ったときは前の位置のまま
+  const navType = useNavigationType();
   useEffect(() => {
+    if (navType === 'POP') return;
     let el = rootRef.current?.parentElement as HTMLElement | null;
     while (el) {
       const oy = getComputedStyle(el).overflowY;
