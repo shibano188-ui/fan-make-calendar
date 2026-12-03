@@ -30,6 +30,7 @@ import { chromium } from 'playwright';
 import { WORKS } from './works.mjs';
 import { connect } from './drive.mjs';
 import { FOOT_CSS, footHtml } from './promo.mjs';
+import { cakePng } from './cake.mjs';
 
 const args = process.argv.slice(2);
 const TO_DRIVE = args.includes('--drive');
@@ -428,6 +429,13 @@ for (const [date, perWork] of byDate) {
       // X の投稿の画像（誕生日の公式のお祝いなど）は、出どころをそのアカウントにする
       const xAccount = /pbs\.twimg\.com/.test(own ?? '') ? (e.source_url ?? '').match(/(?:x|twitter)\.com\/(\w+)\/status/)?.[1] : null;
       if (own) await withImage(own, xAccount ? `@${xAccount} のポスト` : '販売元のページ', '画像あり');
+      // 手で選んだ画像の版（SPOT_IMAGE="予定の id の頭=画像のファイル|出どころ"。公式の画像が無いキャラに1回だけ使う・2026-12-03 甲斐涼晴）
+      const [pick, pickFile, pickCredit] = (process.env.SPOT_IMAGE ?? '').split(/[=|]/);
+      if (pick && e.id.startsWith(pick) && fs.existsSync(pickFile ?? '')) {
+        await withImage(`data:image/png;base64,${fs.readFileSync(pickFile).toString('base64')}`, pickCredit || null, '画像あり');
+      }
+      // 公式の画像の無い誕生日は、アプリと同じケーキの絵の版も作る（FanHive の絵なので出どころは書かない・2026-12-03 柴野）
+      if (!own && isBirthday(e)) await withImage(await cakePng(browser, e.title.replace(/\s*の?誕生日$/, '').trim(), work.color), null, 'ケーキの絵');
       // 公式サイトの今の画像。登録の画像と同じなら作らない
       const site = await officialImage(e);
       if (site && site !== own) await withImage(site, '公式サイト', '公式サイトの画像');

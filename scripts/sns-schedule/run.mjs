@@ -228,7 +228,9 @@ async function render(tab, work, lines) {
 
   // 月の初めに出す「◯月の予定」（月ごと）。締切（予約・受注・申込）の数を見出しに出す（2026-12-02）
   const byMonth = new Map();
-  for (const l of lines.filter((x) => !x.birthday || (x.date >= TODAY && x.date <= NEXT_MONTH_END))) { const m = l.date.slice(0, 7); byMonth.set(m, [...(byMonth.get(m) ?? []), l]); }
+  // SNS_PAST_BIRTHDAYS=1 のときは、今月のもう過ぎた誕生日も予定表に載せる（返信用に1回だけ作るとき・2026-12-03 甲斐涼晴）
+  const fromDay = process.env.SNS_PAST_BIRTHDAYS ? MONTH_START : TODAY;
+  for (const l of lines.filter((x) => !x.birthday || (x.date >= fromDay && x.date <= NEXT_MONTH_END))) { const m = l.date.slice(0, 7); byMonth.set(m, [...(byMonth.get(m) ?? []), l]); }
   for (const [month, items] of [...byMonth].sort()) {
     const [y, m] = month.split('-').map(Number);
     await pages({ title: `${m}月の予定`, small: y !== +TODAY.slice(0, 4) ? `${y}年` : '', count: sum(items), ends: sum(items.filter(isEnd)), tint: true }, items, month);
