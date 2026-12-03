@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
+import { backValue, rememberBackValue } from '../lib/scrollMemory';
 import { TrendingDown, ChevronRight } from 'lucide-react';
 import type { CalendarEvent } from '../types';
 import { deriveItemType, deriveStatus, todayStr } from '../design/tokens';
@@ -22,7 +23,7 @@ import WorkFollowSheet from '../components/WorkFollowSheet';
 import ExpandingSearch from '../components/ui/ExpandingSearch';
 import { loadWorkImages } from '../lib/workImages';
 import {
-  storySince, freeCutoff, buildWorkGroups, buildWeekGroup, workNext, daysBetween,
+  storySince, freeCutoff, buildWorkGroups, buildWeekGroup, workNext, daysBetween, loadStoryLast, saveStoryLast,
   loadStreak, currentStreak, markStreakToday, WEEK_KEY, type StoryGroup,
 } from '../lib/story';
 import StoryViewer, { type StoryPosition } from '../components/story/StoryViewer';
@@ -89,8 +90,9 @@ export default function Home() {
   const today = todayStr();
   const rootRef = useRef<HTMLDivElement>(null);
 
-  // 開いたら最上部から表示（タブ移動でスクロール位置を引き継がない）
+  // 開いたら最上部から表示（タブ移動でスクロール位置を引き継がない）。戻ってきたときは lib/scrollMemory が前の位置へ戻す
   useEffect(() => {
+    if (navType === 'POP') return;
     let el = rootRef.current?.parentElement as HTMLElement | null;
     while (el) {
       const oy = getComputedStyle(el).overflowY;
@@ -200,11 +202,25 @@ export default function Home() {
     const g = groups.findIndex((x) => x.key === key);
     if (g < 0) return;
     if (!groups[g].pages.length) { toast(key === WEEK_KEY ? '今週の予定はまだありません' : '新着はまだありません'); return; }
-    const byId = eventId ? groups[g].pages.findIndex((p) => p.event.id === eventId) : -1;
-    setStory({ groups, initial: { group: g, page: byId >= 0 ? byId : groups[g].start } });
+    // どこから開くか（2026-12-03 柴野「閉じてもう一度開くと、常に最初から」）
+    //   ・戻ってきた・押した予定があればそこ
+    //   ・今週のまとめは、最後に見ていた予定から（中身は新着ではないので、探すで見ただけで「見た」になっていて、
+    //     「まだ」を目印にすると最初に戻ったり飛んだりしていた）
+    //   ・作品は、まだ見ていない新着があれば最初の「まだ」から。全部見ていたら最後に見ていた予定から
+    //   ・最後の1件まで見終えていたら最初から
+    const pages = groups[g].pages;
+    const at = (id?: string) => (id ? pages.findIndex((p) => p.event.id === id) : -1);
+    const byId = at(eventId);
+    const lastIdx = at(loadStoryLast()[key]);
+    const resume = lastIdx >= 0 && lastIdx < pages.length - 1 ? lastIdx : -1;
+    const page = byId >= 0 ? byId
+      : key === WEEK_KEY ? (resume >= 0 ? resume : 0)
+      : groups[g].unseen > 0 ? groups[g].start : Math.max(0, resume);
+    setStory({ groups, initial: { group: g, page } });
   };
   const closeStory = () => { setStory(null); setSeen(loadSeenEventIds()); };
-  const onSeen = (e: CalendarEvent) => {
+  const onSeen = (e: CalendarEvent, pos: StoryPosition) => {
+    if (story) saveStoryLast(story.groups[pos.group].key, e.id);
     addSeenEventId(seenKeyOf(e));
     setStreak(currentStreak(markStreakToday()));
   };
@@ -276,6 +292,18 @@ export default function Home() {
 
   // カードの高さは、下のタブの手前まで（画面を埋める）
   const cardsRef = useRef<HTMLDivElement>(null);
+  // 作品カードの横の位置も、戻ってきたときは前の位置へ（前は先頭の「今週のまとめ」に戻っていた）
+  const { key: locKey } = useLocation();
+  const cardsX = useRef(backValue<number>('home_cards_x', locKey, navType === 'POP'));
+  const loadingCards = items === null || (!followsReady && (authLoading || !!user));
+  useLayoutEffect(() => {
+    const el = cardsRef.current;
+    if (!el) return;
+    if (cardsX.current) { el.scrollLeft = cardsX.current; cardsX.current = undefined; }
+    const on = () => rememberBackValue('home_cards_x', locKey, el.scrollLeft);
+    el.addEventListener('scroll', on, { passive: true });
+    return () => el.removeEventListener('scroll', on);
+  }, [loadingCards, locKey]);
   const [cardH, setCardH] = useState(420);
   useLayoutEffect(() => {
     const measure = () => {

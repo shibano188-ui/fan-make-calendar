@@ -21,6 +21,7 @@ import { closeTopOverlay } from './lib/backStack';
 import { entryReferrer, logScreen, screenName } from './lib/screenLog';
 import { recordAcquisition } from './lib/acquisition';
 import { eventIdFromUrl, setPendingEvent, takePendingEvent, hasPendingEvent, readInstallReferrer } from './lib/deepLink';
+import { ScrollMemory } from './lib/scrollMemory';
 
 // ピボット後IA（feat/pivot-rebuild）。旧 Calendar 中心の画面は順次置換。
 const AppShell        = lazy(() => import('./components/AppShell'));
@@ -327,6 +328,7 @@ export default function App() {
           <AdMobController />
           <AdBannerController />
           <BackButtonHandler />
+          <ScrollMemory />
           <ScreenLogger />
           {/* 毎回の起動画面（ロゴが組み上がってふわっと消える）。案内より手前に出す。
               Suspense の外に置く＝画面の部品を読み込んでいる間も出ていて、その間のグルグルを覆う */}

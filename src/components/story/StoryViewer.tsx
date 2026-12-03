@@ -75,7 +75,8 @@ export default function StoryViewer({ groups, initial, onClose, onSeen, onOpenDe
   groups: StoryGroup[];
   initial: StoryPosition;
   onClose: () => void;
-  onSeen: (e: CalendarEvent) => void;
+  /** 1件見るたび。pos はどこまで見たかを覚えるのに使う */
+  onSeen: (e: CalendarEvent, pos: StoryPosition) => void;
   /** 詳細へ。戻ってきたときに続きから開けるよう、今の位置も渡す */
   onOpenDetail: (e: CalendarEvent, pos: StoryPosition, tab?: 'stock') => void;
   onLike: (e: CalendarEvent, want: boolean) => Promise<{ liked: boolean; count: number } | void>;
@@ -102,7 +103,7 @@ export default function StoryViewer({ groups, initial, onClose, onSeen, onOpenDe
     return () => { setStoryAdsSuppressed(false); document.body.style.overflow = prev; };
   }, []);
 
-  useEffect(() => { if (page) onSeen(page.event); }, [page?.event.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (page) onSeen(page.event, pos); }, [page?.event.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 画像は読み終えてから出す（前の予定の画像が残って見えないように）
   // 予定ごとに覚える（表示したあとで「まだ」に戻すと、キャッシュ済みの画像は先に読み終わっていて止まったままになる）

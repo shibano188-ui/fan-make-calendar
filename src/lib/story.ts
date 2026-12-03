@@ -107,10 +107,11 @@ export function buildWeekGroup(items: CalendarEvent[], followIds: Set<string>, s
     .forEach((e) => add(e, e.date === today ? '今日発売' : '今週発売'));
   mine.filter((e) => (e.likes ?? 0) > 0).sort((a, b) => (b.likes ?? 0) - (a.likes ?? 0)).slice(0, 5)
     .forEach((e) => add(e, '人気'));
-  const firstUnseen = pages.findIndex((p) => !seen.has(p.event.id));
+  // 見たかどうかは作品の新着と同じく seenKeyOf で見る（前は id で見ていて、再入荷した予定は見ても「まだ」のままだった）
+  const firstUnseen = pages.findIndex((p) => !seen.has(seenKeyOf(p.event)));
   return {
     key: WEEK_KEY, workId: null, title: '今週のまとめ', color: 'var(--accent-color)',
-    pages, start: Math.max(0, firstUnseen), unseen: pages.filter((p) => !seen.has(p.event.id)).length,
+    pages, start: Math.max(0, firstUnseen), unseen: pages.filter((p) => !seen.has(seenKeyOf(p.event))).length,
   };
 }
 
@@ -179,4 +180,17 @@ export function markStreakToday(today = todayStr()): Streak {
   try { localStorage.setItem(STREAK_KEY, JSON.stringify(next)); } catch { /* noop */ }
   pushAppState('streak', next);
   return next;
+}
+
+// ─── どこまで見たか ─────────────────────────────────────────────
+// 全部見終えた作品・今週のまとめを開き直したとき、最初からではなく最後に見ていた予定から開く（2026-12-03 柴野）。
+// まだ見ていない予定があるときは、そちら（最初の「まだ」）を優先する
+const LAST_KEY = 'fan_story_last';
+export function loadStoryLast(): Record<string, string> {
+  try { return JSON.parse(localStorage.getItem(LAST_KEY) ?? '{}') as Record<string, string>; } catch { return {}; }
+}
+export function saveStoryLast(groupKey: string, eventId: string): void {
+  const m = loadStoryLast();
+  m[groupKey] = eventId;
+  try { localStorage.setItem(LAST_KEY, JSON.stringify(m)); } catch { /* noop */ }
 }
