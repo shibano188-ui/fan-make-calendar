@@ -12,7 +12,7 @@ import { haptic } from '../lib/haptics';
 const CHOICES: { path: string; icon: LucideIcon; title: string; body: string }[] = [
   { path: '/post', icon: AtSign, title: 'Xのポストから追加', body: 'ポストのリンクを貼ると、AIが予定を読み取ります' },
   { path: '/submit', icon: Send, title: '情報を送る', body: '作品名とURLを送るだけ。内容の確認と登録はFanHiveが行います' },
-  { path: '/birthday', icon: Cake, title: '誕生日を投稿', body: 'キャラの誕生日に、描いた絵や推しの写真を添えて' },
+  { path: '/birthday', icon: Cake, title: '誕生日を投稿', body: 'キャラの誕生日に、ファンアートやグッズの写真を添えて盛り上げよう！' },
 ];
 
 export default function PostChooser({ open, onClose }: { open: boolean; onClose: () => void }) {

@@ -5,7 +5,7 @@ import { useToast } from '../components/ui/Toast';
 import { useAuth } from '../contexts/AuthContext';
 import { haptic } from '../lib/haptics';
 import { supabase } from '../lib/supabase';
-import { searchWorks, getOrCreateWork, createEvents, upsertParticipation, type Work } from '../lib/api';
+import { searchWorks, getOrCreateWork, createEvents, upsertParticipation, listAllParticipatedWorks, type Work } from '../lib/api';
 import { serializeCategories } from '../lib/constants';
 import { uploadBirthdayImage } from '../lib/birthday';
 import { todayStr } from '../design/tokens';
@@ -39,6 +39,8 @@ export default function BirthdayPost() {
   const [workName, setWorkName] = useState('');
   const [work, setWork] = useState<Work | null>(null);
   const [matches, setMatches] = useState<Work[]>([]);
+  // フォロー中の作品（入れる前に並べて、押すだけで選べるように・2026-12-03 柴野）
+  const [follows, setFollows] = useState<Work[]>([]);
   const [name, setName] = useState('');
   const [month, setMonth] = useState(0);
   const [day, setDay] = useState(0);
@@ -52,6 +54,11 @@ export default function BirthdayPost() {
     const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
     if (idx > 0) navigate(-1); else navigate('/', { replace: true });
   };
+
+  useEffect(() => {
+    if (!user) return;
+    listAllParticipatedWorks(user.id).then(setFollows, () => {});
+  }, [user]);
 
   useEffect(() => {
     const q = workName.trim();
@@ -103,6 +110,16 @@ export default function BirthdayPost() {
         <div className="px-4 pb-10">
           <div className={labelCls}>作品名 <span style={{ color: 'var(--color-destructive)' }}>*</span></div>
           <input value={workName} onChange={(e) => { setWorkName(e.target.value); setWork(null); }} placeholder="例: ハイキュー!!" className={inputCls} style={inputStyle} />
+          {!workName.trim() && follows.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 mt-2">
+              {follows.slice(0, 12).map((w) => (
+                <button key={w.id} onClick={() => { haptic.select(); setWorkName(w.name); setWork(w); setMatches([]); }}
+                  className="pressable text-[12px] px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
+                  {w.name}
+                </button>
+              ))}
+            </div>
+          )}
           {matches.length > 0 && (
             <div className="flex flex-wrap gap-1.5 mt-2">
               {matches.map((w) => (

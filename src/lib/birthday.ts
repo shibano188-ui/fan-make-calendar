@@ -23,12 +23,12 @@ export function birthdayWording(text: string | null): string | null {
   return text ? text.replace('本日開催', '今日が誕生日').replace('開催まで', '誕生日まで') : text;
 }
 
-/** 特別なスタンプ。並びはこの順。おめでとう＋画像を褒める言葉（ファンアートにもグッズの写真にも押せるもの。2026-12-03 柴野） */
+/** 特別なスタンプ。並びはこの順。絵は予定のスタンプ（public/reactions）と同じ作りの文字の画像。おめでとう＋画像を褒める言葉（ファンアートにもグッズの写真にも押せるもの。2026-12-03 柴野） */
 export const BIRTHDAY_STAMPS = [
-  { type: 'omedeto', label: 'おめでとう' },
-  { type: 'suteki', label: 'すてき' },
-  { type: 'saikou', label: '最高' },
-  { type: 'tensai', label: '天才' },
+  { type: 'omedeto', label: 'おめでとう', image: '/reactions/congrats.png' },
+  { type: 'suteki', label: 'すてき', image: '/reactions/bd_suteki.png' },
+  { type: 'saikou', label: '最高', image: '/reactions/bd_saikou.png' },
+  { type: 'tensai', label: '天才', image: '/reactions/bd_tensai.png' },
 ] as const;
 export type BirthdayStamp = typeof BIRTHDAY_STAMPS[number]['type'];
 
@@ -72,6 +72,29 @@ export async function setBirthdayStamp(imageId: string, userId: string, stamp: B
   }
   const { error } = await supabase.from('birthday_image_stamps')
     .upsert({ image_id: imageId, user_id: userId, stamp, created_at: new Date().toISOString() }, { onConflict: 'image_id,user_id' });
+  if (error) throw error;
+}
+
+/** 公式の画像（予定の画像）に押されたスタンプ。URL ごとに数と自分の1つ */
+export type StampTally = { counts: Partial<Record<BirthdayStamp, number>>; mine: BirthdayStamp | null };
+export async function listOfficialStamps(eventId: string, userId?: string): Promise<Map<string, StampTally>> {
+  const { data, error } = await supabase.from('birthday_official_stamps').select('url, user_id, stamp').eq('event_id', eventId);
+  const out = new Map<string, StampTally>();
+  if (error) return out; // 表がまだ無い環境でも画像は出す
+  for (const r of (data ?? []) as { url: string; user_id: string; stamp: BirthdayStamp }[]) {
+    const t = out.get(r.url) ?? { counts: {}, mine: null };
+    t.counts[r.stamp] = (t.counts[r.stamp] ?? 0) + 1;
+    if (userId && r.user_id === userId) t.mine = r.stamp;
+    out.set(r.url, t);
+  }
+  return out;
+}
+
+export async function setOfficialStamp(eventId: string, url: string, userId: string, stamp: BirthdayStamp | null): Promise<void> {
+  const q = supabase.from('birthday_official_stamps');
+  const { error } = stamp === null
+    ? await q.delete().eq('event_id', eventId).eq('url', url).eq('user_id', userId)
+    : await q.upsert({ event_id: eventId, url, user_id: userId, stamp, created_at: new Date().toISOString() }, { onConflict: 'event_id,url,user_id' });
   if (error) throw error;
 }
 
