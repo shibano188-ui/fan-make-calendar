@@ -31,7 +31,7 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
   const fileRef = useRef<HTMLInputElement>(null);
   const [official, setOfficial] = useState<Map<string, StampTally>>(new Map());
   // 押したときの演出（押すたびに key を変えて最初から動かす）
-  const [burst, setBurst] = useState<{ key: number; label: string } | null>(null);
+  const [burst, setBurst] = useState<{ key: number; label: string; image: string } | null>(null);
   const burstTimer = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => () => clearTimeout(burstTimer.current), []);
 
@@ -100,7 +100,8 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
     if (next) {
       haptic.success();
       clearTimeout(burstTimer.current);
-      setBurst({ key: Date.now(), label: BIRTHDAY_STAMPS.find((x) => x.type === next)!.label });
+      const st = BIRTHDAY_STAMPS.find((x) => x.type === next)!;
+      setBurst({ key: Date.now(), label: st.label, image: st.image });
       burstTimer.current = setTimeout(() => setBurst(null), 1400);
     } else haptic.select();
     if (sl.kind === 'user') {
@@ -159,7 +160,7 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
             <MoreHorizontal size={17} />
           </button>
         )}
-        {burst && <StampBurst key={burst.key} label={burst.label} color={color} />}
+        {burst && <StampBurst key={burst.key} label={burst.label} image={burst.image} color={color} />}
         {cur?.kind === 'official' && (
           <span className="absolute top-2 left-2 text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: 'rgba(0,0,0,.5)', color: '#fff' }}>公式</span>
         )}
@@ -167,18 +168,19 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
 
       {/* スタンプ（公式の画像にも、みんなの画像にも） */}
       {cur && (
-        <div className="mt-2.5 flex gap-1.5 overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
+        <div className="mt-2.5 grid grid-cols-4 gap-2">
           {BIRTHDAY_STAMPS.map((st) => {
             const t = tallyOf(cur);
             const on = t.mine === st.type;
             const n = t.counts[st.type] ?? 0;
             return (
-              <button key={st.type} onClick={() => stamp(cur, st.type)} aria-pressed={on}
-                className="pressable flex-shrink-0 h-8 px-3 rounded-full text-[13px] font-extrabold flex items-center gap-1.5"
+              <button key={st.type} onClick={() => stamp(cur, st.type)} aria-pressed={on} aria-label={st.label}
+                className="pressable h-[58px] rounded-[14px] flex flex-col items-center justify-center gap-0.5"
                 style={on
-                  ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }
-                  : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
-                {st.label}{n > 0 && <span className="num text-[12px] opacity-80">{n}</span>}
+                  ? { backgroundColor: 'color-mix(in srgb, var(--accent-color) 22%, transparent)', boxShadow: 'inset 0 0 0 2px var(--accent-color)' }
+                  : { backgroundColor: 'var(--fill-tertiary)' }}>
+                <img src={st.image} alt="" className="stamp w-9 h-9" />
+                <span className="num text-[11px] font-bold leading-none" style={{ color: on ? 'var(--accent-text)' : 'var(--label-secondary)', minHeight: 11 }}>{n > 0 ? n : ''}</span>
               </button>
             );
           })}

@@ -1,5 +1,5 @@
 // スタンプを押したときの演出（2026-12-03 柴野「めでたいことなのでド派手にしてもいい」）。
-// 画像の上で、押した言葉が大きく弾けて、紙吹雪が四方に飛ぶ。1.3秒で消える。動きを減らす設定のときは言葉だけ出す
+// 画像の上で、押したスタンプ（文字の絵）が大きく弾けて、紙吹雪が四方に飛ぶ。1.3秒で消える。動きを減らす設定のときは言葉だけ出す
 
 const COLORS = ['#FBBF00', '#FFD25A', '#d23f86', '#FF8A2B', '#ffffff', '#5BC0EB'];
 const N = 36;
@@ -14,7 +14,7 @@ const PIECES = Array.from({ length: N }, (_, i) => {
   };
 });
 
-export default function StampBurst({ label, color }: { label: string; color?: string }) {
+export default function StampBurst({ label, image, color }: { label: string; image: string; color?: string }) {
   return (
     <div className="absolute inset-0 pointer-events-none overflow-hidden flex items-center justify-center" aria-hidden>
       <style>{`
@@ -34,14 +34,9 @@ export default function StampBurst({ label, color }: { label: string; color?: st
             animation: `sb-fly 1.25s cubic-bezier(.15,.6,.35,1) ${p.delay}ms forwards`, boxShadow: '0 1px 2px rgba(0,0,0,.25)',
           }} />
       ))}
-      <span className="relative px-6 py-3 rounded-full text-[34px] font-black whitespace-nowrap"
-        style={{
-          background: 'linear-gradient(135deg, #FFD25A, #FBBF00 55%, #FF8A2B)', color: '#3B2116',
-          boxShadow: '0 6px 0 #3B2116, 0 12px 28px rgba(0,0,0,.35)', border: '3px solid #3B2116',
-          animation: 'sb-pop 1.3s cubic-bezier(.2,.9,.3,1.2) forwards',
-        }}>
-        {label}
-      </span>
+      <img src={image} alt={label} className="relative w-44 h-44"
+        style={{ filter: 'drop-shadow(0 0 0 #fff) drop-shadow(3px 0 0 #fff) drop-shadow(-3px 0 0 #fff) drop-shadow(0 3px 0 #fff) drop-shadow(0 -3px 0 #fff) drop-shadow(0 8px 14px rgba(0,0,0,.35))',
+          animation: 'sb-pop 1.3s cubic-bezier(.2,.9,.3,1.2) forwards' }} />
     </div>
   );
 }

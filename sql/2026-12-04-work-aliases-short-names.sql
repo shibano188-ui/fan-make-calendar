@@ -7,7 +7,7 @@
 --
 -- 適用：
 --   開発……2026-12-04 Claude
---   本番……未
+--   本番……2026-12-04 Claude（柴野の指示）
 -- =========================================================
 insert into work_aliases (work_id, alias, alias_norm, source)
 select w.id, v.alias, lower(normalize(v.alias, NFKC)), 'manual'

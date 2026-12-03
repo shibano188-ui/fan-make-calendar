@@ -5,7 +5,7 @@
 --
 -- 適用：
 --   開発……2026-12-04 Claude
---   本番……未
+--   本番……2026-12-04 Claude（柴野の指示）
 -- =========================================================
 create table if not exists birthday_official_stamps (
   event_id uuid not null references events(id) on delete cascade,
