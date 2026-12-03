@@ -23,7 +23,6 @@ export const BIRTHDAY_STAMPS = [
   { type: 'omedeto', label: 'おめでとう' },
   { type: 'daisuki', label: '大好き' },
   { type: 'toutoi', label: '尊い' },
-  { type: 'arigato', label: '生まれてきてくれてありがとう' },
 ] as const;
 export type BirthdayStamp = typeof BIRTHDAY_STAMPS[number]['type'];
 

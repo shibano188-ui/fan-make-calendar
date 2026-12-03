@@ -27,6 +27,7 @@ import { useLike, setLike, getLike } from '../lib/likeStore';
 import { syncNotifyWithLike } from '../lib/notifications';
 import ImageCarousel from '../components/item/ImageCarousel';
 import BirthdayGallery from '../components/birthday/BirthdayGallery';
+import { buildWorkColorMap } from '../lib/workColors';
 import { isBirthdayEvent, birthdayName } from '../lib/birthday';
 import NotifyBell from '../components/item/NotifyBell';
 import SchedulePanel from '../components/item/SchedulePanel';
@@ -493,7 +494,8 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
           <div className="px-4">
             {isBirthdayEvent(event) ? (
               // キャラの誕生日は、公式の画像とみんなが付けた画像が流れる欄（2026-12-03）
-              <BirthdayGallery eventId={event.id} name={birthdayName(event.title)} officialImages={images} userId={authUser?.id ?? null} />
+              <BirthdayGallery eventId={event.id} name={birthdayName(event.title)} officialImages={images} userId={authUser?.id ?? null}
+                color={event.workId ? buildWorkColorMap([{ id: event.workId }]).get(event.workId) : undefined} />
             ) : (
             <div className="relative rounded-[18px] overflow-hidden">
               <ImageCarousel images={images} alt={event.title} />
