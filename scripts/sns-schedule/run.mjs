@@ -38,13 +38,15 @@ const md = (d) => `${+d.slice(5, 7)}/${+d.slice(8)}`;
 /** キャラの誕生日の予定（カテゴリが「誕生日」で、イベント・カフェなどではないもの・2026-12-03） */
 const isBirthday = (e) => /誕生日/.test(e.category ?? '') && !/イベント|グルメ|キャンペーン|アニメ/.test(e.category ?? '');
 /** 来月の終わり（誕生日は1年分入っているので、月の予定・月の誕生日はここまでにする） */
+/** 今月の1日（「◯月の誕生日」は、もう過ぎた日も含めて月の頭から並べる。2026-12-03 甲斐涼晴 12/1 の依頼で） */
+const MONTH_START = TODAY.slice(0, 8) + '01';
 const NEXT_MONTH_END = (() => { const [y, m] = TODAY.split('-').map(Number); return new Date(Date.UTC(y, m + 1, 0)).toISOString().slice(0, 10); })();
 
 // ── 1作品ぶんの行を作る ─────────────────────────────────────
 async function buildLines(work) {
   const [w] = await get(`works?select=id,name&name=eq.${encodeURIComponent(work.name)}`);
   if (!w) throw new Error(`作品が見つからない: ${work.name}`);
-  const events = await get(`events?select=id,title,type,category,memo,event_date,date_label,end_date,preorder_start_date,preorder_end_date,is_order_made,price,offers&work_id=eq.${w.id}&pool=eq.0&or=(event_date.gte.${TODAY},preorder_end_date.gte.${TODAY},end_date.gte.${TODAY})&order=id&limit=1000`);
+  const events = await get(`events?select=id,title,type,category,memo,event_date,date_label,end_date,preorder_start_date,preorder_end_date,is_order_made,price,offers&work_id=eq.${w.id}&pool=eq.0&or=(event_date.gte.${MONTH_START},preorder_end_date.gte.${TODAY},end_date.gte.${TODAY})&order=id&limit=1000`);
   const strip = (t) => t.replace(new RegExp(`^${work.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*`), '').replace(/\s+/g, ' ').trim();
 
   // 1つの予定から、これから来る節目（開始・締切・発売/開催）を1行ずつ
@@ -54,7 +56,7 @@ async function buildLines(work) {
     const push = (date, kind, label = null, extra = '') => rows.push({ date, label, kind, e, extra });
     if (e.preorder_start_date >= TODAY) push(e.preorder_start_date, !goods ? '申込開始' : e.is_order_made ? '受注開始' : '予約開始');
     if (e.preorder_end_date >= TODAY) push(e.preorder_end_date, !goods ? '申込締切' : e.is_order_made ? '受注締切' : '予約締切');
-    if (e.event_date >= TODAY) push(e.event_date, goods ? '発売' : isBirthday(e) ? '誕生日' : '開催', e.date_label, !goods && e.end_date && e.end_date !== e.event_date ? `〜${md(e.end_date)}` : '');
+    if (e.event_date >= TODAY || (isBirthday(e) && e.event_date >= MONTH_START)) push(e.event_date, goods ? '発売' : isBirthday(e) ? '誕生日' : '開催', e.date_label, !goods && e.end_date && e.end_date !== e.event_date ? `〜${md(e.end_date)}` : '');
     else if (!goods && e.end_date >= TODAY) push(TODAY, '開催中', null, `〜${md(e.end_date)}`);
   }
 
@@ -226,7 +228,7 @@ async function render(tab, work, lines) {
 
   // 月の初めに出す「◯月の予定」（月ごと）。締切（予約・受注・申込）の数を見出しに出す（2026-12-02）
   const byMonth = new Map();
-  for (const l of lines.filter((x) => !x.birthday || x.date <= NEXT_MONTH_END)) { const m = l.date.slice(0, 7); byMonth.set(m, [...(byMonth.get(m) ?? []), l]); }
+  for (const l of lines.filter((x) => !x.birthday || (x.date >= TODAY && x.date <= NEXT_MONTH_END))) { const m = l.date.slice(0, 7); byMonth.set(m, [...(byMonth.get(m) ?? []), l]); }
   for (const [month, items] of [...byMonth].sort()) {
     const [y, m] = month.split('-').map(Number);
     await pages({ title: `${m}月の予定`, small: y !== +TODAY.slice(0, 4) ? `${y}年` : '', count: sum(items), ends: sum(items.filter(isEnd)), tint: true }, items, month);
