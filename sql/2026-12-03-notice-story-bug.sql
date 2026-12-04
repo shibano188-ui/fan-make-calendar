@@ -8,13 +8,13 @@
 --   本番……未（柴野が流す）
 
 insert into notifications (user_id, kind, title, body, path)
-select f.user_id, 'support', 'ご報告いただいた不具合を直しました',
-  'ご報告ありがとうございます。「今週のまとめ」の「まとめて見る」で、一覧が一瞬で流れてしまう不具合を直しました。' || E'\n' ||
+select f.user_id, 'support', 'ご報告いただいた不具合を修正しました',
+  'ご報告ありがとうございます。「今週のまとめ」の「まとめて見る」で、一覧が一瞬で流れてしまう不具合を修正しました。' || E'\n' ||
   '自動では進まなくなり、画面の左右のはしを押すか、スワイプでめくれます。真ん中を押すと詳細が開き、戻ると見ていたところから続きを見られます。' || E'\n' ||
   case when f.platform = 'ios'
-    then 'iPhone のアプリは、最新の版（1.26）に更新すると直ります。'
+    then 'アプリを最新版（1.26）に更新して、ご確認ください。'
     else 'アプリはこのままで直っています。' end || E'\n' ||
-  'これからも気になるところがあれば、マイページの「バグ・改善の報告」から教えてください。',
+  '今後も気になるところがあれば、マイページの「バグ・改善の報告」から教えてください。',
   '/'
 from (
   select distinct on (user_id) user_id, platform from feedbacks
@@ -24,9 +24,9 @@ from (
 where (select count(distinct user_id) from feedbacks where body like '%走馬灯%' and user_id is not null) = 1
   and not exists (
     select 1 from notifications n
-    where n.user_id = f.user_id and n.kind = 'support' and n.title = 'ご報告いただいた不具合を直しました'
+    where n.user_id = f.user_id and n.kind = 'support' and n.title = 'ご報告いただいた不具合を修正しました'
   );
 
 select left(user_id::text, 8) as uid, platform, left(body, 60) as body, created_at from feedbacks where body like '%走馬灯%';
 select left(user_id::text, 8) as uid, title, created_at from notifications
-where kind = 'support' and title = 'ご報告いただいた不具合を直しました';
+where kind = 'support' and title = 'ご報告いただいた不具合を修正しました';
