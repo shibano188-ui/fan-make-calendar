@@ -1,0 +1,10 @@
+/* 体験ページの iframe の中で、アプリの部品ではないもの（ロック画面）の見た目。仮（デザインはあとでやり直す）。
+   色は外枠と同じ3色だけ。アプリの部品の色は look.ts のスキンで決まる */
+:root {
+  --guide-lock-bg: #5A1F3D;
+  --guide-lock-fg: #ECECEC;
+  --guide-notif-bg: #ECECEC;
+  --guide-notif-fg: #5A1F3D;
+}
+.guide-lock { background: var(--guide-lock-bg); color: var(--guide-lock-fg); }
+.guide-lock-notif { background: var(--guide-notif-bg); color: var(--guide-notif-fg); }

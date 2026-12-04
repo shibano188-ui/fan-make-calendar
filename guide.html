@@ -3,22 +3,87 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>FanHive を体験する</title>
-  <meta name="description" content="アプリを入れる前に、推しの予定が届くところを1分で体験できます。" />
+  <title>FanHive を体験する｜推しの予定、もう見逃さない。</title>
+  <meta name="description" content="アプリを入れる前に、推しの予定が届いて、締切を通知で知らせてくれるところを1分で体験できます。" />
+  <meta property="og:title" content="FanHive を体験する" />
+  <meta property="og:description" content="アプリを入れる前に、推しの予定が届いて、締切を通知で知らせてくれるところを1分で体験できます。" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://fanhive.jp/guide.html" />
+  <meta property="og:site_name" content="FanHive" />
+  <meta property="og:image" content="https://fanhive.jp/og-image.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="canonical" href="https://fanhive.jp/guide.html" />
   <link rel="icon" type="image/svg+xml" href="/icon.svg" />
   <link rel="stylesheet" href="/src/guide/outer.css" />
 </head>
-<body>
-  <!-- 体験ページの外枠（試作）。中のスマホの画面は iframe（guide/app.html）。
-       色は LP と同じ3色だけ（docs/WORKFLOW.md の LP の項目） -->
+<body data-step="name">
+  <!-- 体験ページの外枠。中のスマホの画面は iframe（guide/app.html。本物のアプリの部品）。
+       場面の切り替えは src/guide/outer.ts。見た目は仮（色・余白・角丸は src/guide/outer.css の変数）。
+       文言を変えたら、フォントのサブセット（Zen Maru Gothic）も作り直す（docs/WORKFLOW.md の「体験ページ」） -->
   <main class="g-stage">
-    <p class="g-caption" id="g-caption">カードを右へ払うとカレンダーに追加、左へ払うと非表示</p>
+    <!-- 場面1: あなたの推しは？ -->
+    <section class="g-panel" data-step="name">
+      <h1 class="g-title">あなたの推しは？</h1>
+      <form id="g-name-form" class="g-name" autocomplete="off">
+        <input id="g-name" class="g-input" type="text" maxlength="20" placeholder="推しの作品名（例：ハイキュー!!）" aria-label="推しの名前" enterkeyhint="next" />
+        <div class="g-actions">
+          <button type="submit" class="g-btn g-btn-main">次へ</button>
+          <button type="button" id="g-skip" class="g-btn g-btn-sub">飛ばす</button>
+        </div>
+      </form>
+      <p class="g-note">対応作品を増やす参考に、入力した名前を集計します（あなたが誰かは記録しません）</p>
+    </section>
+
+    <!-- 場面2: 推しをフォロー -->
+    <section class="g-panel" data-step="follow" hidden>
+      <p class="g-caption" data-when="!followed">推しの作品を押して、フォローしてみよう</p>
+      <p class="g-caption" data-when="followed">フォローできました</p>
+      <div class="g-actions" data-when="followed">
+        <button type="button" class="g-btn g-btn-main" data-go="home">⏩ 翌朝9時</button>
+      </div>
+    </section>
+
+    <!-- 場面3: 翌朝9時 → 新着を払って選ぶ -->
+    <section class="g-panel" data-step="home" hidden>
+      <p class="g-caption" data-when="!openedNew">翌朝9時。フォローした作品の新着が届いています。「新着を見る」を押してみよう</p>
+      <p class="g-caption" data-when="openedNew !added">カードを右へ払うとカレンダーに追加、左へ払うと非表示</p>
+      <p class="g-caption" data-when="added">カレンダーに追加できました</p>
+      <div class="g-actions" data-when="added">
+        <button type="button" class="g-btn g-btn-main" data-go="lock">⏩ 締切の3日前</button>
+      </div>
+    </section>
+
+    <!-- 場面4: 締切の3日前 → 通知 → 予定 -->
+    <section class="g-panel" data-step="lock" hidden>
+      <p class="g-caption" data-when="!tapped">締切の3日前の朝9時。通知が届きました。押してみよう</p>
+      <p class="g-caption" data-when="tapped">これで締切を忘れません</p>
+      <p class="g-small" data-when="tapped">日数は設定で変えられます</p>
+      <div class="g-actions" data-when="tapped">
+        <button type="button" class="g-btn g-btn-main" data-go="end">次へ</button>
+      </div>
+    </section>
+
+    <!-- 場面6: おわり -->
+    <section class="g-panel" data-step="end" hidden>
+      <p class="g-title">推しの予定、もう見逃さない。</p>
+      <p class="g-caption">1作品なら無料</p>
+      <div class="g-actions">
+        <button type="button" class="g-btn g-btn-main" data-store="app_store" data-placement="guide_end">App Store</button>
+        <button type="button" class="g-btn g-btn-main" data-store="google_play" data-placement="guide_end">Google Play</button>
+      </div>
+      <button type="button" class="g-link" data-go="restart">もう一度体験する</button>
+    </section>
+
     <div class="g-phone"><iframe id="g-app" title="FanHive の画面（見本）"></iframe></div>
   </main>
+
+  <!-- ダウンロードの帯（どの場面でも出し続ける） -->
   <nav class="g-bar" aria-label="アプリをダウンロード">
-    <a class="g-store" data-store="app_store" href="https://apps.apple.com/jp/app/id6801161205">App Store</a>
-    <a class="g-store" data-store="google_play" href="https://play.google.com/store/apps/details?id=jp.llp.fanhive">Google Play</a>
+    <span class="g-bar-text">1作品なら無料</span>
+    <button type="button" class="g-store" data-store="app_store" data-placement="guide">App Store</button>
+    <button type="button" class="g-store" data-store="google_play" data-placement="guide">Google Play</button>
   </nav>
   <pre id="g-debug" class="g-debug" hidden></pre>
   <script type="module" src="/src/guide/outer.ts"></script>

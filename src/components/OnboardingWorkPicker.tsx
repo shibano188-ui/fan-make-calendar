@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Check, Search, X } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { searchWorks, upsertParticipation, leaveCalendar, listAllParticipatedWorks, sendFeedback, type Work } from '../lib/api';
@@ -9,6 +9,7 @@ import { loadPickerCandidates, loadFeaturedWorks } from '../lib/onboardingPreloa
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from './ui/Toast';
 import { haptic } from '../lib/haptics';
+import WorkChipGrid from './WorkChipGrid';
 import { usePremium, canFollowMore, freeFollowLimit } from '../lib/premium';
 import { FOLLOWS_EVENT } from '../lib/constants';
 
@@ -20,7 +21,7 @@ import { FOLLOWS_EVENT } from '../lib/constants';
 //  - その後ろに、これからの予定が多い作品を多い順に。予定が少ない作品は出さない
 //    （次の案内で「探すで予定にいいね」をやってもらうので、予定の無い作品を並べても続かない）
 //  - 予定の数はホーム・探すと同じ一覧（listExploreEvents）から数える。案内はホームの上に出るので、同じ取得を使い回せる
-// 画面に収まる数だけ出す（端末の高さで収まる数が変わるので、描いてから測って、はみ出す行のチップは隠す）。
+// 画面に収まる数だけ出す（WorkChipGrid。端末の高さで収まる数が変わるので、描いてから測って、はみ出す行のチップは隠す）。
 //
 // 検索で見つからない作品を**ここで作ることはしない**（オンボーディングなので。作品を作るのは投稿から）。
 // 代わりに追加の依頼を運営へ送れて、送ったら1つも選んでいなくても先へ進める（2026-10-31 柴野）。
@@ -45,9 +46,6 @@ export default function OnboardingWorkPicker({ onCountChange, onRequested }: Pro
   const [busyId, setBusyId] = useState<string | null>(null);
   // 追加を依頼した作品名
   const [requested, setRequested] = useState<Set<string>>(new Set());
-  // 画面に収まるチップの数。測り終えるまでは null（全部隠しておく。一瞬全部出てから消えるのを防ぐ）
-  const [fit, setFit] = useState<number | null>(null);
-  const chipBoxRef = useRef<HTMLDivElement>(null);
 
   // 候補はようこその画面が先読みしている（同じ Promise を受け取るだけ。lib/onboardingPreload.ts）
   useEffect(() => {
@@ -96,27 +94,6 @@ export default function OnboardingWorkPicker({ onCountChange, onRequested }: Pro
     ...follows.filter((f) => !candidates.some((p) => p.id === f.id)),
     ...candidates,
   ];
-  const chipKey = chips.map((w) => w.id).join(',');
-
-  // 収まる数を測る。キーボードが出る・画面が回るなどで高さが変わったら測り直す
-  useLayoutEffect(() => {
-    const box = chipBoxRef.current;
-    if (!box) return;
-    const measure = () => {
-      const h = box.clientHeight;
-      let n = 0;
-      for (const el of Array.from(box.children) as HTMLElement[]) {
-        // 折り返しは並び順どおりなので、最初にはみ出したチップから後ろは全部はみ出している
-        if (el.offsetTop + el.offsetHeight > h) break;
-        n++;
-      }
-      setFit(n);
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(box);
-    return () => ro.disconnect();
-  }, [chipKey, searching]);
 
   // フォローが確定したら、控えを書き換えてホームに読み直させる。
   // 先に画面だけ変えた時点で知らせると、ホームがまだ反映前のサーバーを読んでしまう
@@ -212,30 +189,8 @@ export default function OnboardingWorkPicker({ onCountChange, onRequested }: Pro
           )}
         </div>
       ) : (
-        // relative は offsetTop の基準にするため（measure で使う）
-        <div ref={chipBoxRef} className="relative mt-4 flex-1 min-h-0 overflow-hidden flex flex-wrap content-start justify-center gap-2">
-          {chips.map((w, i) => {
-            const on = followedIds.has(w.id);
-            return (
-              // 保存中（busyId）でも disabled にしない。disabled:opacity-50 で全部のチップが一瞬薄くなり、押すたびに点滅して見える。
-              // 二重に押されるのは toggle の先頭で止めている
-              <button key={w.id} onClick={() => toggle(w)} disabled={!on && !canAdd} aria-pressed={on}
-                className="pressable flex items-center h-9 px-3.5 rounded-full text-[14px] font-medium max-w-full disabled:opacity-50"
-                // 選択中は塗りをアクセント色にし、枠も太く濃くする（色だけに頼らない）。
-                // 枠は border ではなく内側の影で描く。border は太さが幅に足されるので、太くすると
-                // 折り返しがずれて押すたびに他のチップが動く。影なら幅は変わらない（文字の太さも両方同じにしてある）
-                style={{
-                  ...(on
-                    ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)', boxShadow: 'inset 0 0 0 2px var(--label-primary)' }
-                    : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)', boxShadow: 'inset 0 0 0 1px var(--border-default)' }),
-                  // ログインが済むまでは出さない（押してもフォローできず、黙って何も起きないように見える）
-                  visibility: user && fit !== null && i < fit ? 'visible' : 'hidden',
-                }}>
-                <span className="truncate">{w.name}</span>
-              </button>
-            );
-          })}
-        </div>
+        // 並びと、画面に収まる数だけ出すのは WorkChipGrid（体験ページと共通）。ログインが済むまでは出さない
+        <WorkChipGrid chips={chips} followedIds={followedIds} canAdd={canAdd} ready={!!user} onToggle={toggle} />
       )}
     </div>
   );
