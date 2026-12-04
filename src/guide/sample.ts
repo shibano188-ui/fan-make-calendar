@@ -19,6 +19,9 @@ export function daysFromToday(n: number): string {
 }
 
 // ♡ の数は 0（見本の予定に作り物の人気の数字を出さない。2026-12-05）。払って追加すると、自分の分の 1 だけ増える
+// 予定の画像（ブランドの3色で描いた見本のイラスト。public/guide/ に置いてある。Service Worker の先読みからは外れている）
+const IMG = (name: string) => `/guide/guide-sample-${name}.webp`;
+
 function base(id: string): CalendarEvent {
   return { id, title: '', date: null, likes: 0, likedByMe: false, createdAt: new Date().toISOString() };
 }
@@ -58,6 +61,7 @@ export function sampleNewItems(work: string, deadlineDays = SCENE3_DEADLINE_DAYS
     {
       ...base('guide-goods-1'),
       title: `${work} トレーディングアクリルスタンド`,
+      imageUrl: IMG('acsta'),
       type: 'goods',
       category: JSON.stringify(['グッズ', 'アクスタ']),
       workId,
@@ -70,6 +74,7 @@ export function sampleNewItems(work: string, deadlineDays = SCENE3_DEADLINE_DAYS
     {
       ...base('guide-event-1'),
       title: `${work} POP UP SHOP`,
+      imageUrl: IMG('popup'),
       type: 'event',
       category: JSON.stringify(['イベント']),
       workId,
@@ -81,6 +86,7 @@ export function sampleNewItems(work: string, deadlineDays = SCENE3_DEADLINE_DAYS
     {
       ...base('guide-goods-2'),
       title: `${work} 缶バッジコレクション`,
+      imageUrl: IMG('badge'),
       type: 'goods',
       category: JSON.stringify(['グッズ', '缶バッジ']),
       workId,
