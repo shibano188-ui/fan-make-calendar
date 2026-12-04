@@ -30,6 +30,16 @@
   `position: absolute; top: Xpx; bottom: 0; overflow-y: scroll;` で高さを決める
 - `lucide-react` の `Map` アイコンは JS の `Map` を上書きする。`import { Map as MapIcon }` と別名にする
 
+## 体験ページ（/guide.html・2026-12-04）
+
+- **fanhive.jp の中のページは、アプリの Web 版と localStorage・sessionStorage を共有する**。アプリの部品を別のページで動かすと、
+  Web 版を使っている人の印を書き換えてしまう。体験ページは iframe の中をメモリだけのものに置き換えている（`src/guide/memoryStorage.ts`）。
+  置き換えは**ほかの import より先に**読まないと効かない（部品が読み込み時に localStorage を読むため）
+- アプリの部品は奥のほうで Supabase を呼ぶ（例: `ItemCard` → `ReactionButton` → `stampStore` がスタンプの数を取りに行く）。
+  props だけ渡せば通信しない、とは限らない。体験ページはビルドで `src/lib/supabase.ts` ごとダミーに差し替えて止めている
+- `AuthProvider` を包むと匿名ログインが走る。体験ページでは使わない（`useAuth()` はプロバイダーが無くても `{ user: null }` で動く）
+- 体験ページは `npm run dev:guide` で見る。`npm run dev` で /guide.html を開くと、ダミーに差し替わらず本物の Supabase につながる
+
 ## 共有ページからアプリを開く（2026-10-11）
 
 - Service Worker の `navigateFallbackDenylist` は**パス＋クエリ**に当たる。`/\.html$/` だと `/get.html?src=…` が外れず SPA の 404 になる（`/\.html($|\?)/` にしてある）
