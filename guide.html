@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>FanHive を体験する</title>
+  <meta name="description" content="アプリを入れる前に、推しの予定が届くところを1分で体験できます。" />
+  <link rel="canonical" href="https://fanhive.jp/guide.html" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="stylesheet" href="/src/guide/outer.css" />
+</head>
+<body>
+  <!-- 体験ページの外枠（試作）。中のスマホの画面は iframe（guide/app.html）。
+       色は LP と同じ3色だけ（docs/WORKFLOW.md の LP の項目） -->
+  <main class="g-stage">
+    <p class="g-caption" id="g-caption">カードを右へ払うとカレンダーに追加、左へ払うと非表示</p>
+    <div class="g-phone"><iframe id="g-app" title="FanHive の画面（見本）"></iframe></div>
+  </main>
+  <nav class="g-bar" aria-label="アプリをダウンロード">
+    <a class="g-store" data-store="app_store" href="https://apps.apple.com/jp/app/id6801161205">App Store</a>
+    <a class="g-store" data-store="google_play" href="https://play.google.com/store/apps/details?id=jp.llp.fanhive">Google Play</a>
+  </nav>
+  <pre id="g-debug" class="g-debug" hidden></pre>
+  <script type="module" src="/src/guide/outer.ts"></script>
+</body>
+</html>

@@ -1,0 +1,27 @@
+/* 体験ページの外枠。色は LP と同じ3色だけ（--bg #ECECEC・--honey #EF8F00・--ink #5A1F3D）。
+   グラデーション・白・半透明・影は使わない。はちみつ色の上の文字は太字12px以上 */
+:root { --bg: #ECECEC; --honey: #EF8F00; --ink: #5A1F3D; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); }
+body {
+  font-family: "Zen Maru Gothic", -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  display: flex; flex-direction: column; height: 100dvh;
+}
+.g-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; padding: 12px 16px 8px; gap: 10px; }
+.g-caption { margin: 0; font-size: 15px; font-weight: 900; text-align: center; line-height: 1.5; }
+/* スマホの枠。スマホでは縮めずに幅を合わせ、高さは残りを使う */
+.g-phone {
+  flex: 1; min-height: 0; width: min(390px, 100%); max-height: 844px;
+  border: 8px solid var(--ink); border-radius: 36px; overflow: hidden; background: var(--ink);
+}
+.g-phone iframe { display: block; width: 100%; height: 100%; border: 0; border-radius: 28px; }
+.g-bar { display: flex; gap: 8px; justify-content: center; padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); border-top: 2px solid var(--ink); }
+.g-store {
+  flex: 0 1 180px; text-align: center; padding: 10px 12px; border-radius: 999px;
+  background: var(--honey); color: var(--ink); font-weight: 900; font-size: 14px; text-decoration: none;
+}
+.g-debug {
+  position: fixed; left: 4px; right: 4px; top: 4px; z-index: 10; margin: 0; padding: 6px;
+  font: 10px/1.3 monospace; white-space: pre-wrap; word-break: break-all;
+  background: var(--ink); color: var(--bg); max-height: 35%; overflow: auto;
+}
