@@ -234,8 +234,10 @@ async function series() {
   }
 
   // LP（fanhive.jp/lp.html）の計測。src = 'test' は動作確認の分なので外す（sql/2026-09-30-lp-daily.sql）。
-  // 日ごとの合計は lp_page_views / lp_download_clicks としてグラフに載せ、
-  // 経路・ボタン別の内訳は行のまま渡して画面側で期間に合わせて足す
+  // 同じ表に、共有ページ（/e/<id>・get.html）と体験ページ（/guide.html）の分も入っている。
+  // 日ごとの合計はページごとに分けて <ページ>_page_views / <ページ>_download_clicks としてグラフに載せる
+  // （2026-12-04 まで閲覧は全部 lp_page_views に足していて、LP の閲覧に共有ページの分が混ざっていた）。
+  // 体験ページの場面（guide_steps）はグラフに載せない。経路・ボタン・場面の内訳は行のまま渡して画面側で期間に合わせて足す
   const lp: { day: string; src: string; placement: string; store: string; metric: string; value: number }[] = [];
   for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error } = await client
@@ -248,7 +250,9 @@ async function series() {
     for (const r of data ?? []) {
       const v = Number(r.value);
       lp.push({ ...r, value: v });
-      const key = `lp_${r.metric}`;
+      const page = lpPage(r.placement);
+      if (!page || (r.metric !== 'page_views' && r.metric !== 'download_clicks')) continue;
+      const key = `${page}_${r.metric}`;
       const row = byDay.get(r.day) ?? {};
       row[key] = (row[key] ?? 0) + v;
       names.add(key);
@@ -256,6 +260,29 @@ async function series() {
     }
     if (!data || data.length < PAGE_SIZE) break;
   }
+
+  // 体験ページで入力された推しの名前（sql/2026-12-04-guide-oshi-names.sql）。1年より古い行は DB が毎日消している。
+  // 日（日本時間）× 名前で数えて渡し、画面側で期間に合わせて足す。名前は匿名の人が書いた文字なので、画面では必ず esc() を通す。
+  // src = 'test' は動作確認の分なので外す。表がまだ無い環境では空
+  const oshiCount = new Map<string, { day: string; name: string; value: number }>();
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await client
+      .from('guide_oshi_names')
+      .select('name, created_at')
+      .neq('src', 'test')
+      .order('id', { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+    if (error) break;
+    for (const r of data ?? []) {
+      const day = new Date(Date.parse(r.created_at) + 9 * 3600_000).toISOString().slice(0, 10);
+      const k = `${day}|${r.name}`;
+      const row = oshiCount.get(k) ?? { day, name: r.name as string, value: 0 };
+      row.value++;
+      oshiCount.set(k, row);
+    }
+    if (!data || data.length < PAGE_SIZE) break;
+  }
+  const oshi = [...oshiCount.values()];
 
   // 新しく来た人が最初に開いたときの来た元（screen_views の最初の '/open'）。人ごとに1回だけ数える。
   // 行のまま渡して画面側で期間に合わせて足す。表がまだ無い環境では空
@@ -311,7 +338,21 @@ async function series() {
   const out: Record<string, (number | null)[]> = {};
   for (const m of names) out[m] = days.map((d) => byDay.get(d)?.[m] ?? null);
 
-  return { days, series: out, lp, ref, feedbacks, updatedAt: new Date().toISOString() };
+  return { days, series: out, lp, oshi, ref, feedbacks, updatedAt: new Date().toISOString() };
+}
+
+/**
+ * lp_daily の placement が、どのページの数字か。
+ *   LP 本体 … 閲覧は placement が空、ボタンは hero / mid / footer
+ *   共有ページ … 閲覧は share（/e/<id>）、ボタンは get（get.html からそのままストアへ）
+ *   体験ページ … 閲覧は guide、ボタンは guide（下の帯）/ guide_end（おわりの画面）
+ * どれでもないもの（invalid など）はグラフに載せない（表には行のまま出る）
+ */
+function lpPage(placement: string): 'lp' | 'share' | 'guide' | null {
+  if (['', 'hero', 'mid', 'footer'].includes(placement)) return 'lp';
+  if (placement === 'share' || placement === 'get') return 'share';
+  if (placement === 'guide' || placement === 'guide_end') return 'guide';
+  return null;
 }
 
 /** RevenueCat から今の数字を取って metrics_daily に入れる。

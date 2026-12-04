@@ -2,6 +2,8 @@
 export default {
   content: [
     "./index.html",
+    "./guide.html",
+    "./guide/**/*.html",
     "./src/**/*.{js,ts,jsx,tsx}",
   ],
   theme: {

@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && vite build -c vite.guide.config.ts",
+    "dev:guide": "vite -c vite.guide.config.ts",
     "lint": "eslint .",
     "check:webkit": "node scripts/theme-webkit-check.mjs",
     "check:parts": "node scripts/theme-parts-check.mjs",

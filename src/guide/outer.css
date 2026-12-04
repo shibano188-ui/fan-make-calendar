@@ -1,0 +1,96 @@
+/* 体験ページの外枠の見た目（仮。デザインは全部できてから別にやり直す）。
+   差し替えやすいように、色・余白・角丸・文字の大きさは下の変数だけで決める。ほかの場所に値を直接書かない。
+   色は LP と同じ3色だけ（--bg #ECECEC・--honey #EF8F00・--ink #5A1F3D）。グラデーション・白・半透明・影は使わない。
+   はちみつ色の上の文字は太字12px以上。凝ったアニメーションは入れない */
+
+/* 書体: LP と同じ Zen Maru Gothic。今は LP の字だけのサブセットを借りている（体験ページだけの字は端末の書体で出る）。
+   文言が決まったら、体験ページ用のサブセットを作る（scripts/lp-fonts-zen.py） */
+@font-face { font-family: "Zen Maru Gothic"; font-style: normal; font-weight: 500; font-display: swap; src: url("/lp/fonts/zen-maru-gothic-500.woff2") format("woff2"); }
+@font-face { font-family: "Zen Maru Gothic"; font-style: normal; font-weight: 900; font-display: swap; src: url("/lp/fonts/zen-maru-gothic-900.woff2") format("woff2"); }
+
+:root {
+  /* 色 */
+  --bg: #ECECEC;
+  --honey: #EF8F00;
+  --ink: #5A1F3D;
+
+  /* 余白 */
+  --g-space-1: 4px;
+  --g-space-2: 8px;
+  --g-space-3: 12px;
+  --g-space-4: 16px;
+  --g-space-5: 24px;
+
+  /* 角丸 */
+  --g-radius-input: 12px;
+  --g-radius-pill: 999px;
+  --g-radius-phone: 36px;
+  --g-radius-screen: 28px;
+
+  /* 線 */
+  --g-line: 2px;
+  --g-phone-border: 8px;
+
+  /* 文字 */
+  --g-font: "Zen Maru Gothic", -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  --g-text-title: 22px;
+  --g-text-caption: 15px;
+  --g-text-body: 14px;
+  --g-text-small: 12px;
+  --g-text-input: 16px; /* 16px より小さいと iPhone が入力のときに拡大する */
+
+  /* スマホの枠 */
+  --g-phone-width: 390px;
+  --g-phone-max-height: 844px;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); }
+body { font-family: var(--g-font); font-weight: 500; display: flex; flex-direction: column; height: 100dvh; }
+button { font: inherit; color: inherit; cursor: pointer; }
+
+/* 上に説明とボタン、その下にスマホの枠。スマホでは枠を縮めずに幅を合わせ、高さは残りを使う */
+.g-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: var(--g-space-3); padding: var(--g-space-3) var(--g-space-4) var(--g-space-2); }
+.g-panel { width: min(var(--g-phone-width), 100%); display: flex; flex-direction: column; align-items: center; gap: var(--g-space-2); text-align: center; }
+.g-title { margin: 0; font-size: var(--g-text-title); font-weight: 900; line-height: 1.4; }
+.g-caption { margin: 0; font-size: var(--g-text-caption); font-weight: 900; line-height: 1.5; }
+.g-small, .g-note { margin: 0; font-size: var(--g-text-small); line-height: 1.5; }
+.g-actions { display: flex; gap: var(--g-space-2); justify-content: center; flex-wrap: wrap; }
+
+.g-name { width: 100%; display: flex; flex-direction: column; gap: var(--g-space-2); }
+.g-input {
+  width: 100%; padding: var(--g-space-3) var(--g-space-4); border: var(--g-line) solid var(--ink); border-radius: var(--g-radius-input);
+  background: var(--bg); color: var(--ink); font: inherit; font-size: var(--g-text-input); text-align: center;
+}
+.g-input:focus { outline: var(--g-line) solid var(--honey); outline-offset: 2px; }
+
+.g-btn { padding: var(--g-space-2) var(--g-space-5); border-radius: var(--g-radius-pill); font-size: var(--g-text-body); font-weight: 900; border: var(--g-line) solid var(--ink); }
+.g-btn-main { background: var(--honey); color: var(--ink); border-color: var(--honey); }
+.g-btn-sub { background: var(--bg); color: var(--ink); }
+.g-link { background: none; border: 0; padding: var(--g-space-1); font-size: var(--g-text-small); text-decoration: underline; }
+
+.g-phone {
+  flex: 1; min-height: 0; width: min(var(--g-phone-width), 100%); max-height: var(--g-phone-max-height);
+  border: var(--g-phone-border) solid var(--ink); border-radius: var(--g-radius-phone); overflow: hidden; background: var(--ink);
+}
+.g-phone iframe { display: block; width: 100%; height: 100%; border: 0; border-radius: var(--g-radius-screen); background: var(--bg); }
+
+/* ダウンロードの帯（小さく出し続ける） */
+.g-bar {
+  display: flex; gap: var(--g-space-2); align-items: center; justify-content: center;
+  padding: var(--g-space-2) var(--g-space-4) calc(var(--g-space-2) + env(safe-area-inset-bottom));
+  border-top: var(--g-line) solid var(--ink);
+}
+.g-bar-text { font-size: var(--g-text-small); font-weight: 900; }
+.g-store {
+  padding: var(--g-space-1) var(--g-space-3); border-radius: var(--g-radius-pill); border: 0;
+  background: var(--honey); color: var(--ink); font-size: var(--g-text-small); font-weight: 900;
+}
+
+/* ?debug=1 の確認用（実機の確認が済んだら外す） */
+.g-debug {
+  position: fixed; left: 4px; right: 4px; top: 4px; z-index: 10; margin: 0; padding: 6px;
+  font: 10px/1.3 monospace; white-space: pre-wrap; word-break: break-all;
+  background: var(--ink); color: var(--bg); max-height: 35%; overflow: auto;
+}

@@ -86,6 +86,34 @@ LP は `public/lp.html`（`https://fanhive.jp/lp.html`）。アプリと同じ�
   `/lp.html` の名前は変えない（配った `?src=` 付きのリンクが切れる）。仕組みは `sql/2026-09-30-lp-daily.sql`
 - 料金・通知の説明は `src/lib/premium.ts` の実装に合わせる。料金欄の表は、アプリの `src/pages/Premium.tsx` の「無料と比べる」と同じ8行・同じ言い回しにしてある（アプリを変えたら LP も）
 
+## 体験ページ（/guide.html）
+
+アプリを入れていない人（SNS から来る人）が、ブラウザで「入れると推し活がどう楽になるか」を1〜2分で体験するページ。
+URL は `https://fanhive.jp/guide.html`（LP のフッターからリンクしている。名前は変えない）。前の「使い方ガイド」（`public/guide.html`）を置き換えた。
+
+- **2つに分かれている**: 外枠の `guide.html`（LP と同じ3色・場面の進行・名前の入力・ダウンロード）と、
+  その中の iframe の `guide/app.html`（スマホの枠の中。**本物のアプリの部品**に見本のデータを渡して描く）。
+  iframe にしているのは、アプリの部品の `position: fixed` と `createPortal(…, document.body)`（シート・トースト・ストーリー）を
+  スマホの枠の中に収めるため。普通の div の枠だとページ全体を覆ってしまう
+- **ビルドは別の設定**（`vite.guide.config.ts`）。`npm run build` の最後に足してある。作ったファイルは `dist/guide/` の下に出る
+  （Service Worker の先読みからは `globIgnores` の `guide/**` で外れている）
+- **ログイン・Supabase・API にはつながない**。体験ページのビルドでだけ `src/lib/supabase.ts` を
+  何も通信しないダミー（`src/guide/stubs/supabase.ts`）に差し替える。アプリのビルドには影響しない。
+  例外は計測（`lp_track`）と推しの名前（`guide_oshi_submit`）だけで、どちらも外枠から素の fetch で送る
+- iframe の中の localStorage・sessionStorage はメモリだけのものに置き換えてある（`src/guide/memoryStorage.ts`。`main.tsx` の1行目）。
+  同じ fanhive.jp なので、置き換えないと Web 版を使っている人の印（見た・非表示・フォローなど）を汚す
+- **手元で見るときは `npm run dev:guide`**（http://localhost:5174/guide.html）。`npm run dev` で /guide.html を開くと、
+  ダミーに差し替わらないまま本物の Supabase につながる
+- `?debug=1` を付けると、置き換えが効いているか・外への通信が無いかを画面に出す（試作の確認用）
+- **計測**: LP と同じ表（`lp_daily`）に送る。閲覧は placement `guide`、ストアのボタンは `guide`（下の帯）と `guide_end`（おわりの画面）、
+  どの場面まで進んだかは指標 `guide_steps`（`sql/2026-12-04-guide-steps.sql`）。ダッシュボードはページごと（LP・共有ページ・体験ページ）に分けて出す。
+  場面を足したら、ダッシュボードの `GUIDE_STEPS`（`api/_dashboard-html.ts`）にも足す
+- **推しの名前**: 場面1で入れた名前を `guide_oshi_names` に送る（`sql/2026-12-04-guide-oshi-names.sql`）。
+  残すのは名前・日時・src だけで、誰が入れたかは記録しない。1回の体験で1回だけ・空欄や飛ばしたときは送らない。
+  1年より古い行は pg_cron が毎日消す。**残すものを変えたら `public/privacy.html` と場面1の説明文も直す**
+- 色・書体の決まりは LP と同じ（上の「LP」の項目）。見本の予定の日付は開いた日から数える（`ItemCard` は本当の今日で「あと○日」を出すため）
+- 通知の文言は `src/lib/notifications.ts` に合わせてある（初期設定の「3日前」）。アプリの文言を変えたら体験ページも直す
+
 ## 困ったら
 
 - 仕組みのハマりどころ → `docs/GOTCHAS.md`
