@@ -5,7 +5,7 @@
 -- 流したあとの1つ目の select で報告の行、2つ目の select でお知らせの行が出れば送れている。
 --
 -- 適用：
---   本番……未（柴野が流す）
+--   本番……2026-12-04 11:10 柴野が流した（1件送れた）
 
 insert into notifications (user_id, kind, title, body, path)
 select f.user_id, 'support', 'ご報告いただいた不具合を修正しました',
