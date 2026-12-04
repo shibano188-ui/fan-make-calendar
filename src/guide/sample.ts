@@ -18,6 +18,7 @@ export function daysFromToday(n: number): string {
   return todayStr(d);
 }
 
+// ♡ の数は 0（見本の予定に作り物の人気の数字を出さない。2026-12-05）。払って追加すると、自分の分の 1 だけ増える
 function base(id: string): CalendarEvent {
   return { id, title: '', date: null, likes: 0, likedByMe: false, createdAt: new Date().toISOString() };
 }
@@ -65,7 +66,6 @@ export function sampleNewItems(work: string, deadlineDays = SCENE3_DEADLINE_DAYS
       date: daysFromToday(60),
       preorderStart: daysFromToday(-1),
       preorderEnd: daysFromToday(deadlineDays),
-      likes: 128,
     },
     {
       ...base('guide-event-1'),
@@ -77,7 +77,6 @@ export function sampleNewItems(work: string, deadlineDays = SCENE3_DEADLINE_DAYS
       date: daysFromToday(21),
       endDate: daysFromToday(34),
       prefecture: '東京都',
-      likes: 342,
     },
     {
       ...base('guide-goods-2'),
@@ -90,7 +89,6 @@ export function sampleNewItems(work: string, deadlineDays = SCENE3_DEADLINE_DAYS
       date: daysFromToday(45),
       preorderStart: daysFromToday(-2),
       preorderEnd: daysFromToday(deadlineDays + 5),
-      likes: 76,
     },
   ];
 }
@@ -102,5 +100,6 @@ export function sampleNewItems(work: string, deadlineDays = SCENE3_DEADLINE_DAYS
 export function deadlineItem(work: string, addedIds: string[]): CalendarEvent {
   const items = sampleNewItems(work, LEAD_DAYS);
   const hit = items.find((e) => addedIds.includes(e.id) && e.preorderEnd) ?? items[0];
-  return { ...hit, preorderEnd: daysFromToday(LEAD_DAYS), likedByMe: true };
+  // カレンダーに追加した（♡ を付けた）予定なので、♡ は自分の分の 1
+  return { ...hit, preorderEnd: daysFromToday(LEAD_DAYS), likedByMe: true, likes: 1 };
 }

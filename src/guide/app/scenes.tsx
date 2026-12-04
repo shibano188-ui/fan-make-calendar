@@ -16,6 +16,9 @@ import { LEAD_DAYS, sampleNewItems, sampleWorkId } from '../sample';
 // 部品の外側（見出し・「N 件の新着」・ロック画面）はアプリの画面（Home.tsx・Explore.tsx）から写したもの。
 // アプリの画面を変えたら、ここも見直す。見た目は仮（デザインはあとでやり直す）。
 
+// 予定のカードの右の余白（体験ページの中だけ）。カードの右端のベルが、スマホの枠の縁に付いて切れて見えていた（2026-12-05）
+const CARD_RIGHT_GAP = 12;
+
 const FREE_FOLLOW_LIMIT = 1; // 無料のフォローは1作品まで（src/lib/premium.ts の FREE_FOLLOW_LIMIT_NEW）
 
 /** 場面1の間。アプリを開く前の画面 */
@@ -117,7 +120,7 @@ export function ExploreScene({ work, onSwiped }: { work: string; onSwiped: (dir:
   };
   const onSwipeLike = (e: CalendarEvent) => {
     if (isLiked(e)) { toast('もうカレンダーに入っています'); return; }
-    setLike(e.id, { liked: true, count: (getLike(e.id)?.count ?? e.likes) + 1 });
+    setLike(e.id, { liked: true, count: (getLike(e.id)?.count ?? e.likes) + 1 }); // 見本は 0 なので、自分の分の 1 になる
     setTick((n) => n + 1);
     toast('カレンダーに追加しました');
     onSwiped('right', e);
@@ -131,7 +134,7 @@ export function ExploreScene({ work, onSwiped }: { work: string; onSwiped: (dir:
           <span className="text-[13px] text-label-secondary truncate">{work}の新着</span>
         </div>
       </div>
-      <div className="flex flex-col">
+      <div className="flex flex-col" style={{ paddingRight: CARD_RIGHT_GAP }}>
         {items.map((e) => (
           <div key={e.id}>
             {/* 左へ払うと非表示、右へ払うと ♡（カレンダーに追加） */}
@@ -183,7 +186,9 @@ export function CardScene({ item }: { item: CalendarEvent }) {
       <div className="px-4 pb-2" style={{ paddingTop: 8 }}>
         <div className="flex items-center h-11"><h1 className="text-[20px] font-extrabold">カレンダーに追加した予定</h1></div>
       </div>
-      <ItemCard event={item} layout="wide" likedInit workColor="var(--accent-color)" />
+      <div style={{ paddingRight: CARD_RIGHT_GAP }}>
+        <ItemCard event={item} layout="wide" likedInit workColor="var(--accent-color)" />
+      </div>
     </div>
   );
 }
