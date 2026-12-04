@@ -201,14 +201,32 @@ var BOXES = [
 
   { title:'LPを見た人とダウンロードボタン',
     note:'縦軸＝その日1日の回数。横軸＝日付。fanhive.jp/lp.html の閲覧（同じタブで開き直しても1回）と、' +
-         'App Store・Google Play のボタンが押された回数。動作確認の分（src=test）は除いている。',
+         'LPの App Store・Google Play のボタン（上・中・下）が押された回数。動作確認の分（src=test）は除いている。' +
+         '共有ページ・体験ページの分は入れていない（2026-12-04 までは閲覧に共有ページの分が混ざっていた）。',
     kind:'bar', keys:[{k:'lp_page_views', name:'閲覧', c:'#7fb6d9'},
                       {k:'lp_download_clicks', name:'ボタンを押した', c:'#d0a24a'}], fmt:NUM },
 
-  { title:'LPはどこから来たか・どのボタンが押されたか',
-    note:'表示している期間の合計。経路＝LPのURLに付けた ?src= の値（付いていなければ direct）。' +
-         '押された率＝ボタンを押した回数 ÷ 閲覧。',
+  { title:'ページごとの閲覧',
+    note:'縦軸＝その日1日の閲覧。横軸＝日付。LP＝fanhive.jp/lp.html、共有ページ＝Xなどで共有された予定（/e/…）、' +
+         '体験ページ＝fanhive.jp/guide.html。どれも同じタブで開き直しても1回。',
+    kind:'bar', keys:[{k:'lp_page_views', name:'LP', c:'#7fb6d9'},
+                      {k:'share_page_views', name:'共有ページ', c:'#4ea87a'},
+                      {k:'guide_page_views', name:'体験ページ', c:'#d0a24a'}], fmt:NUM },
+
+  { title:'どのページから・どのボタンが押されたか',
+    note:'表示している期間の合計。ページ別の押された率＝そのページのボタンを押した回数 ÷ そのページの閲覧。' +
+         '経路別はLPだけ（経路＝LPのURLに付けた ?src= の値。付いていなければ direct）。',
     kind:'table', render:lpTables },
+
+  { title:'体験ページはどこまで進んだか',
+    note:'表示している期間の合計。その場面まで進んだ回数（同じタブの中では1回ずつ）と、体験ページの閲覧に対する割合。' +
+         '場面1は「次へ」と「飛ばす」に分けて数えている。',
+    kind:'table', render:guideSteps },
+
+  { title:'体験ページで入力された推し',
+    note:'表示している期間に、体験ページの最初の場面で入力された名前。多い順に30件。' +
+         '名前だけを数えていて、誰が入れたかは記録していない。1年より古いものは自動で消える。',
+    kind:'table', render:oshiTable },
 
   { title:'iPhoneはどこから入れたか',
     note:'縦軸＝初回ダウンロードの累計（App Store Connect の App Analytics）。横軸＝日付。' +
@@ -282,8 +300,17 @@ var BOXES = [
 
 /* ---------- 描画 ---------- */
 
-var LP_PLACE = { hero:'上', mid:'中（料金の後）', footer:'下', get:'get.html（そのままストアへ）' };
+var LP_PLACE = { hero:'上', mid:'中（料金の後）', footer:'下', get:'get.html（そのままストアへ）',
+                 guide:'体験ページの下の帯', guide_end:'体験ページのおわり' };
 var LP_STORE = { app_store:'App Store', google_play:'Google Play' };
+// placement がどのページの数字か（api/metrics.ts の lpPage と同じ分け方）
+var LP_PAGES = [['lp', 'LP'], ['share', '共有ページ'], ['guide', '体験ページ']];
+function lpPage(p){
+  if(p === '' || p === 'hero' || p === 'mid' || p === 'footer') return 'lp';
+  if(p === 'share' || p === 'get') return 'share';
+  if(p === 'guide' || p === 'guide_end') return 'guide';
+  return null;
+}
 function esc(t){ return String(t).replace(/[&<>"]/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]; }); }
 function pct(a, b){ return b ? (a / b * 100).toFixed(1) + '%' : '—'; }
 
@@ -292,16 +319,28 @@ function lpTables(days){
   var rows = (DATA.lp || []).filter(function(r){ return r.day >= from; });
   if(!rows.length) return '<div class="note">この期間の記録はまだありません。</div>';
 
-  var bySrc = {}, byBtn = {};
+  var bySrc = {}, byBtn = {}, byPage = {};
+  LP_PAGES.forEach(function(p){ byPage[p[0]] = { v:0, c:0 }; });
   rows.forEach(function(r){
-    var s = bySrc[r.src] || (bySrc[r.src] = { v:0, c:0 });
-    if(r.metric === 'page_views') s.v += r.value;
+    var page = lpPage(r.placement);
+    if(page && (r.metric === 'page_views' || r.metric === 'download_clicks')){
+      byPage[page][r.metric === 'page_views' ? 'v' : 'c'] += r.value;
+    }
     if(r.metric === 'download_clicks'){
-      s.c += r.value;
       var k = (LP_PLACE[r.placement] || r.placement || '—') + 'の ' + (LP_STORE[r.store] || r.store || '—');
       byBtn[k] = (byBtn[k] || 0) + r.value;
     }
+    // 経路別は LP 本体の分だけ（共有ページ・体験ページの閲覧を混ぜると、押された率が下がって見える）
+    if(page !== 'lp') return;
+    var s = bySrc[r.src] || (bySrc[r.src] = { v:0, c:0 });
+    if(r.metric === 'page_views') s.v += r.value;
+    if(r.metric === 'download_clicks') s.c += r.value;
   });
+
+  var t0 = table(['ページ', '閲覧', 'ボタン', '押された率'], LP_PAGES.map(function(p){
+    var s = byPage[p[0]];
+    return [p[1], NUM(s.v), NUM(s.c), pct(s.c, s.v)];
+  }));
 
   var srcs = Object.keys(bySrc).sort(function(a, b){ return bySrc[b].v - bySrc[a].v; });
   var tv = 0, tc = 0;
@@ -318,7 +357,46 @@ function lpTables(days){
     (btns.length ? btns.map(function(k){ return '<tr><td>' + esc(k) + '</td><td>' + NUM(byBtn[k]) + '</td></tr>'; }).join('')
                  : '<tr><td>—</td><td>0</td></tr>') + '</table>';
 
-  return '<div class="tables"><div><h3>経路別</h3>' + t1 + '</div><div><h3>ボタン別</h3>' + t2 + '</div></div>';
+  return '<div class="tables"><div><h3>ページ別</h3>' + t0 + '</div><div><h3>経路別（LP）</h3>' + t1 +
+         '</div><div><h3>ボタン別</h3>' + t2 + '</div></div>';
+}
+
+// 体験ページの場面（sql/2026-12-04-guide-steps.sql・src/guide/track.ts）。並びは体験の順
+var GUIDE_STEPS = [
+  ['s1_next', '1 推しの名前を入れて次へ'], ['s1_skip', '1 名前を飛ばした'],
+  ['s2_follow', '2 推しをフォローした'],
+  ['s3_open', '3「翌朝9時」を押した'], ['s3_new', '3 新着を開いた'], ['s3_swipe', '3 カードを払った'],
+  ['s4_open', '4「締切の3日前」を押した'], ['s4_tap', '4 通知をタップした'],
+  ['s6_end', '6 おわりまで来た']
+];
+function guideSteps(days){
+  var from = days[0], views = 0, by = {};
+  (DATA.lp || []).forEach(function(r){
+    if(r.day < from) return;
+    if(r.metric === 'page_views' && r.placement === 'guide') views += r.value;
+    if(r.metric === 'guide_steps') by[r.placement] = (by[r.placement] || 0) + r.value;
+  });
+  if(!views && !Object.keys(by).length) return '<div class="note">この期間の記録はまだありません。</div>';
+  return table(['場面', '回数', '閲覧に対する割合'],
+    [['体験ページを開いた', NUM(views), '']].concat(GUIDE_STEPS.map(function(s){
+      var n = by[s[0]] || 0;
+      return [s[1], NUM(n), pct(n, views)];
+    })));
+}
+
+// 体験ページで入力された推しの名前（多い順）。名前は匿名の人が書いた文字なので必ず esc() を通す
+var OSHI_SHOW = 30;
+function oshiTable(days){
+  var from = days[0], by = {}, total = 0;
+  (DATA.oshi || []).forEach(function(r){
+    if(r.day < from) return;
+    by[r.name] = (by[r.name] || 0) + r.value;
+    total += r.value;
+  });
+  var names = Object.keys(by).sort(function(a, b){ return by[b] - by[a] || (a < b ? -1 : 1); });
+  if(!names.length) return '<div class="note">この期間の記録はまだありません。</div>';
+  return '<div class="note">' + NUM(total) + '件・' + NUM(names.length) + '種類</div>' +
+    table(['', '名前', '件数'], names.slice(0, OSHI_SHOW).map(function(k, i){ return [String(i + 1), esc(k), NUM(by[k])]; }));
 }
 
 // 表示している期間の合計（days は画面で選んだ期間の日付）
