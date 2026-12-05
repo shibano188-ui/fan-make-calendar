@@ -6,9 +6,14 @@ import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import type { CalendarEvent } from '../types';
 import { deriveItemType, datePeriod } from '../design/tokens';
-import { isNotifyOn, loadBellPrefs, loadNotifyEventIds, loadNotifyLeadDays, setNotifyOn } from './constants';
+import { isNotifyOn, loadBellPrefs, loadMutedEventIds, loadNotifyEventIds, loadNotifyLeadDays, setMutedEventId, setNotifyOn } from './constants';
 import { waitForTrackingDialog } from './att';
 import { isPremiumCached } from './premium';
+import { pushReady } from './push';
+
+/** サーバーが同じ通知をプッシュで送るか（プレミアム かつ この端末に届く見込みがある）。
+ *  そのときだけ端末からは出さない（二重に鳴らさない）。届かない端末では端末から出す（2026-12-05） */
+const serverSends = (): boolean => isPremiumCached() && pushReady();
 
 // ローカル通知が使えるか（ネイティブ かつ プラグイン同梱の新APK）。
 // 旧APK/PWAでは false になり、機能ごと無効化される。
@@ -88,7 +93,7 @@ function triggersFor(e: CalendarEvent): Trigger[] {
   if (e.preorderStart && !hasPreorder) {
     if (lead > 0) out.push({ kind: 'pstart', at: morningOf(e.preorderStart, -lead), title: `${tag}受付開始まであと${lead}日`, body: `「${e.title}」の予約受付がもうすぐ始まります` });
     // プレミアムで時刻の無い予定は、サーバーが同じ朝9時に「受付が始まりました」を送るので、端末からは出さない
-    if (e.preorderStartTime || !isPremiumCached()) out.push({ kind: 'pstart0', at: morningOf(e.preorderStart), title: `${tag}本日受付開始${e.preorderStartTime ? `（${hm(e.preorderStartTime)}〜）` : ''}`, body: `「${e.title}」の予約受付が本日始まります` });
+    if (e.preorderStartTime || !serverSends()) out.push({ kind: 'pstart0', at: morningOf(e.preorderStart), title: `${tag}本日受付開始${e.preorderStartTime ? `（${hm(e.preorderStartTime)}〜）` : ''}`, body: `「${e.title}」の予約受付が本日始まります` });
     // 時刻が分かっていれば1時間前にも（人気のグッズは開始から数分で売り切れる）
     if (e.preorderStartTime) out.push({ kind: 'pstartT', at: beforeTime(e.preorderStart, e.preorderStartTime, BEFORE_MIN), title: `${tag}まもなく受付開始（${hm(e.preorderStartTime)}〜）`, body: `「${e.title}」の予約受付がまもなく始まります` });
   }
@@ -96,7 +101,7 @@ function triggersFor(e: CalendarEvent): Trigger[] {
     if (lead > 0) out.push({ kind: 'pend1', at: morningOf(e.preorderEnd, -lead), title: `${tag}予約締切まであと${lead}日`, body: `「${e.title}」の予約締切が近づいています` });
     out.push({ kind: 'pend0', at: morningOf(e.preorderEnd), title: `${tag}本日が予約締切${e.preorderEndTime ? `（${hm(e.preorderEndTime)}まで）` : ''}`, body: `「${e.title}」の予約は本日までです` });
     // 締切は買う時間が要るので1時間前。プレミアムはサーバーが同じ時刻に送る（早期終了なら送らない）ので、端末からは出さない
-    if (e.preorderEndTime && !isPremiumCached()) out.push({ kind: 'pendT', at: beforeTime(e.preorderEnd, e.preorderEndTime, BEFORE_MIN), title: `${tag}まもなく予約締切（${hm(e.preorderEndTime)}まで）`, body: `「${e.title}」の予約は${hm(e.preorderEndTime)}までです` });
+    if (e.preorderEndTime && !serverSends()) out.push({ kind: 'pendT', at: beforeTime(e.preorderEnd, e.preorderEndTime, BEFORE_MIN), title: `${tag}まもなく予約締切（${hm(e.preorderEndTime)}まで）`, body: `「${e.title}」の予約は${hm(e.preorderEndTime)}までです` });
   }
   // 開催の回が登録されていれば、本体の日付の通知は回の通知と重なるので出さない
   if (hasSession) return out;
@@ -172,16 +177,20 @@ export async function scheduleForEvent(e: CalendarEvent): Promise<void> {
   if (notifications.length) await LocalNotifications.schedule({ notifications });
 }
 
-/** ♡に通知をそろえる（2026-10-31 柴野）。♡を外したら OFF。♡で ON にするのは、通知の設定で「♡を押したら通知もONにする」を
- *  選んだ人だけ（2026-11-07 から既定 OFF）。許可がまだならここで聞く。断られたら OFF のまま。
- *  案内の間はベルの段階で聞くので、♡では何もしない。 */
+/** ♡に通知をそろえる（2026-10-31 柴野）。♡を外したら OFF。♡で ON にするのは、プレミアムの人と、通知の設定で
+ *  「♡を押したら通知もONにする」を選んだ人（無料は 2026-11-07 から既定 OFF・プレミアムは 2026-12-05 から必ず）。
+ *  許可がまだならここで聞く。断られたら OFF のまま。案内の間はベルの段階で聞くので、♡では何もしない。 */
 export async function syncNotifyWithLike(e: CalendarEvent, liked: boolean): Promise<void> {
   if (!liked) {
-    if (isNotifyOn(e.id)) { setNotifyOn(e.id, false); await cancelForEvent(e.id, e.schedules?.map((s) => s.id)); }
+    if (isNotifyOn(e.id)) setNotifyOn(e.id, false);
+    await cancelForEvent(e.id, e.schedules?.map((s) => s.id));
+    // ベルで止めた印も外す（♡を付け直したら、また届くように）
+    setMutedEventId(e.id, false);
     return;
   }
   const prefs = loadBellPrefs();
-  if (!native() || document.body.dataset.tourStep || !prefs.reminder || !prefs.onLike) return;
+  const premium = isPremiumCached();
+  if (!native() || document.body.dataset.tourStep || !prefs.reminder || !(prefs.onLike || premium)) return;
   if (!(await ensurePermission())) return;
   setNotifyOn(e.id, true);
   await scheduleForEvent(e);
@@ -232,7 +241,14 @@ export async function rescheduleAll(events: CalendarEvent[]): Promise<void> {
   if (pending.notifications.length) await LocalNotifications.cancel(pending);
 
   const notifyIds = loadNotifyEventIds();
-  const targets = events.filter((e) => e.likedByMe && notifyIds.has(e.id));
+  // プレミアムは♡しただけで対象（ベルで止めたものと、「ベルを押したときにONにするもの」で端末の通知を外した人は除く）。
+  // 無料はベルを押したものだけ（constants.ts の isNotifyActive と同じ決め方）
+  const premium = isPremiumCached();
+  const muted = loadMutedEventIds();
+  const reminderOn = loadBellPrefs().reminder;
+  const targets = events.filter((e) => e.likedByMe && (premium
+    ? !muted.has(e.id) && (reminderOn || notifyIds.has(e.id))
+    : notifyIds.has(e.id)));
   const now = Date.now();
 
   // 予定ごとに登録すると、上限に当たったとき「先に処理した予定だけ入る」＝

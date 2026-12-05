@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Bell, BellRing } from 'lucide-react';
 import type { CalendarEvent } from '../../types';
-import { BELL_EVENT, NOTIFY_CHANGE_EVENT, isNotifyOn, setNotifyOn, loadNotifyLeadDays, loadMutedEventIds, toggleMutedEventId, loadBellPrefs, takePriceHint, takeInstantHint } from '../../lib/constants';
+import { BELL_EVENT, NOTIFY_CHANGE_EVENT, isNotifyOn, setNotifyOn, loadNotifyLeadDays, loadMutedEventIds, setMutedEventId, loadBellPrefs, takePriceHint, takeInstantHint } from '../../lib/constants';
 import { ensurePermission, scheduleForEvent, cancelForEvent, notificationsSupported } from '../../lib/notifications';
 import { useToast } from '../ui/Toast';
 import { haptic } from '../../lib/haptics';
@@ -9,9 +9,10 @@ import { useFeature, isPreorderSoon } from '../../lib/premium';
 import { todayStr } from '../../design/tokens';
 
 /** 予定ごとの通知ベル。押すたびに ON／OFF が切り替わる（前はシートを開いてトグルを押す2段階だった）。
- *  ON にするもの（通知の設定ページで選べる・既定はどちらも）:
+ *  ON にするもの:
  *   - 発売日・締切のリマインダー（ローカル通知をスケジュールする）
- *   - 値下げ・再入荷アラート（**プレミアム限定**・グッズのみ。配信側 api/_alerts.ts は「いいね済みかつミュートでない」を送る）
+ *   - **プレミアム**: 受付開始の瞬間・締切の直前・値下げ・再入荷（サーバーのプッシュ。api/_alerts.ts は「♡済みで止めていない」に送る）
+ *  プレミアムは♡しただけで ON（2026-12-05 柴野）。ベルで OFF にすると止めた印（muted_event_ids）が付く。
  *  保存していない予定でも押せて、押したら保存（いいね）も同時にする。
  *  ♡を外すと OFF（♡で ON は設定で選んだ人だけ）は syncNotifyWithLike。ここで liked を見て消すと、♡の状態が届く前の一瞬で設定が消える。 */
 export default function NotifyBell({ event, liked, onSave, size = 18, variant = 'icon' }: {
@@ -48,40 +49,40 @@ export function useEventNotify(event: CalendarEvent, liked: boolean, onSave?: ()
   const priceAlerts = useFeature('priceAlerts');
   const instantAlerts = useFeature('instantAlerts');
   const isGoods = event.type === 'goods';
-  const [reminder, setReminder] = useState(false);
-  const [priceMuted, setPriceMuted] = useState(false);
+  const [bell, setBell] = useState(false);
+  const [muted, setMuted] = useState(false);
 
   useEffect(() => {
-    const sync = () => setReminder(liked && isNotifyOn(event.id));
+    const sync = () => { setBell(isNotifyOn(event.id)); setMuted(loadMutedEventIds().has(event.id)); };
     sync();
-    setPriceMuted(loadMutedEventIds().has(event.id));
     window.addEventListener(NOTIFY_CHANGE_EVENT, sync);
     return () => window.removeEventListener(NOTIFY_CHANGE_EVENT, sync);
   }, [liked, event.id]);
 
-  // 値下げ・再入荷が実際に届く状態か（プレミアム・グッズ・保存済み・ミュートしていない）
-  const priceOn = priceAlerts && isGoods && liked && !priceMuted;
-  const on = reminder || priceOn;
+  // プレミアム（受付開始の即時通知がある人）は♡して止めていなければ ON。無料はベルを押したものだけ（lib/constants の isNotifyActive）
+  const on = liked && (instantAlerts ? !muted : bell);
 
   const turnOn = async () => {
     const prefs = loadBellPrefs();
     if (!liked) await onSave?.();
     let msg = '';
+    const supported = notificationsSupported();
+    // 許可が無いと、端末の通知もプッシュも出ない
+    if ((prefs.reminder || instantAlerts) && supported && !(await ensurePermission())) {
+      // 案内中は「通知はあとからONにできます」で説明するので出さない
+      if (!document.body.dataset.tourStep) toast('通知が許可されていません。端末の設定から許可してください', 'error');
+      return;
+    }
+    if (instantAlerts) { setMutedEventId(event.id, false); setMuted(false); }
     if (prefs.reminder) {
-      const supported = notificationsSupported();
-      if (supported && !(await ensurePermission())) {
-        // 案内中は「通知はあとからONにできます」で説明するので出さない
-        if (!document.body.dataset.tourStep) toast('通知が許可されていません。端末の設定から許可してください', 'error');
-        return;
-      }
       setNotifyOn(event.id, true);
-      setReminder(true);
+      setBell(true);
       if (supported) { await scheduleForEvent(event); const lead = loadNotifyLeadDays(); msg = lead > 0 ? `${lead}日前と当日の朝にお知らせします` : '当日の朝にお知らせします'; }
       else msg = '保存しました。通知の配信はアプリ版のみです';
     }
-    if (isGoods && priceAlerts && prefs.price) {
-      if (priceMuted) { toggleMutedEventId(event.id); setPriceMuted(false); }
-      msg = msg ? `${msg}。値下げ・再入荷も` : '値下げ・再入荷をお知らせします';
+    if (instantAlerts) {
+      const what = isGoods && priceAlerts ? '受付開始・締切・値下げ・再入荷' : '受付開始・締切';
+      msg = msg ? `${msg}。${what}もすぐお知らせします` : `${what}をすぐお知らせします`;
     }
     if (!msg) { toast('通知の設定で、ベルでONにするものを選んでください'); return; }
     // オンボーディングの案内中は出さない（すぐ後に「これで通知が届きます！」で同じことを説明する）
@@ -93,8 +94,10 @@ export function useEventNotify(event: CalendarEvent, liked: boolean, onSave?: ()
   };
 
   const turnOff = async () => {
-    if (reminder) { setNotifyOn(event.id, false); setReminder(false); await cancelForEvent(event.id, event.schedules?.map((s) => s.id)); }
-    if (priceOn) { toggleMutedEventId(event.id); setPriceMuted(true); }
+    if (bell) { setNotifyOn(event.id, false); setBell(false); }
+    // プレミアムは♡だけでも端末の通知が入っているので、ベルの印が無くても消す
+    await cancelForEvent(event.id, event.schedules?.map((s) => s.id));
+    if (instantAlerts) { setMutedEventId(event.id, true); setMuted(true); }
     toast('この予定の通知を止めました');
   };
 

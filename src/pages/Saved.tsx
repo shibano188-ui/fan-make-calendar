@@ -18,7 +18,7 @@ import { loadWorkImages } from '../lib/workImages';
 import { useTheme } from '../contexts/ThemeContext';
 import { EventStyleSheet } from '../components/item/EventStylePicker';
 import { peekSaved, loadSaved, updateSaved } from '../lib/savedStore';
-import { parseCategories, isNotifyOn, setNotifyOn, FEATURE_PREMIUM } from '../lib/constants';
+import { parseCategories, isNotifyOn, setNotifyOn, isNotifyActive, loadMutedEventIds, setMutedEventId, FEATURE_PREMIUM } from '../lib/constants';
 
 import { buildWorkColorMap } from '../lib/workColors';
 import { logSearch } from '../lib/dataLogs';
@@ -181,12 +181,14 @@ export default function Saved() {
     if (!user) return;
     // 元に戻したとき、通知も外す前の状態に戻す（♡で通知ONは既定OFFなので、付け直すだけでは戻らない）
     const notifyWas = isNotifyOn(e.id);
+    const mutedWas = loadMutedEventIds().has(e.id);
     const putBack = (likes?: number) => {
       const restored = { ...e, likedByMe: true, ...(likes != null ? { likes } : {}) };
       const add = (list: CalendarEvent[]) => (list.some((it) => it.id === e.id) ? list : [...list, restored]);
       setItems((prev) => (prev ? add(prev) : prev));
       updateSaved(user.id, add);
-      if (notifyWas) { setNotifyOn(e.id, true); void scheduleForEvent(e).catch(() => {}); }
+      if (mutedWas) setMutedEventId(e.id, true);
+      if (notifyWas || (isPremiumCached() && !mutedWas)) { if (notifyWas) setNotifyOn(e.id, true); void scheduleForEvent(e).catch(() => {}); }
     };
     setItems((prev) => (prev ? prev.filter((it) => it.id !== e.id) : prev));
     updateSaved(user.id, (list) => list.filter((it) => it.id !== e.id));
@@ -235,12 +237,12 @@ export default function Saved() {
   const scopeItems = useMemo(() => {
     let list = (items ?? []).filter((e) => !isHidden(e));
     if (tab === 'mine') list = list.filter((e) => e.authorId === user?.id);
-    if (tab === 'notify') list = list.filter((e) => isNotifyOn(e.id));
+    if (tab === 'notify') list = list.filter((e) => isNotifyActive(e.id, premium));
     // かなのまま（変換の前）でも当たるように、ひらがな・カタカナをそろえ、作品の読みも見る（2026-11-07）
     const q = normalizeSearch(query);
     if (q) { const byReading = namesByReading(q); list = list.filter((e) => matchesSearch(e, q, byReading)); }
     return list;
-  }, [items, tab, user?.id, query, isHidden]);
+  }, [items, tab, user?.id, query, isHidden, premium]);
 
   // 検索クエリログ（データ資産化②の素材）
   const queryCountRef = useRef(0);

@@ -27,6 +27,10 @@ export const pushSupported = (): boolean =>
   Capacitor.isPluginAvailable(isIOS() ? 'FirebaseMessaging' : 'PushNotifications');
 
 const TOKEN_KEY = 'fan_push_token';
+/** 宛先をサーバーに登録できた時刻。これがある端末だけ、サーバーが送る通知を端末から出さない（notifications.ts） */
+const READY_KEY = 'fan_push_ready_at';
+/** 起動のたびに登録し直すので、これより古ければ届かないものとして扱う */
+const READY_TTL_MS = 14 * 86400000;
 
 // リスナーの二重登録を防ぐフラグ（同じ通知で2回遷移させない）
 let registered = false;
@@ -39,8 +43,15 @@ const CHANNEL_ID = 'fanhive_default';
 function rememberToken(token: string | null): void {
   try {
     if (token) localStorage.setItem(TOKEN_KEY, token);
-    else localStorage.removeItem(TOKEN_KEY);
+    else { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(READY_KEY); }
   } catch { /* noop */ }
+}
+
+/** この端末に、サーバーからのプッシュが届く見込みがあるか（宛先を最近サーバーに登録できた）。
+ *  届かない端末（通知の宛先が取れない・登録に失敗した）では、プレミアムでも端末の通知を全部出す。
+ *  前は「プレミアムならサーバーが送る」として端末から出さず、宛先の無い人には何も届かなかった（2026-12-05） */
+export function pushReady(): boolean {
+  try { return Date.now() - Number(localStorage.getItem(READY_KEY) ?? 0) < READY_TTL_MS; } catch { return false; }
 }
 
 function lastToken(): string | null {
@@ -48,11 +59,15 @@ function lastToken(): string | null {
 }
 
 async function saveToken(userId: string, token: string): Promise<void> {
-  await supabase.from('push_tokens').upsert(
+  const { error } = await supabase.from('push_tokens').upsert(
     { user_id: userId, token, platform: Capacitor.getPlatform() === 'ios' ? 'ios' : 'android', updated_at: new Date().toISOString() },
     { onConflict: 'user_id,token' },
   );
   rememberToken(token);
+  try {
+    if (error) localStorage.removeItem(READY_KEY);
+    else localStorage.setItem(READY_KEY, String(Date.now()));
+  } catch { /* noop */ }
 }
 
 /** 宛先を登録する。起動時とログイン直後、通知が許可された直後に呼ぶ（同じトークンでも upsert で updated_at が延びる）。
