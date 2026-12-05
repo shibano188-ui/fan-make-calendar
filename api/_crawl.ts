@@ -194,9 +194,15 @@ export async function crawlNext(db: Db): Promise<{ sources: string[]; added: num
   const seen = { ...(((st?.value ?? {}) as { seen?: Record<string, string> }).seen ?? {}) };
   const sources = listSources();
   // フォロワーが0の作品は検索しない（店の全商品を読む公式ストアなどは作品を問わないので残す。2026-11-21）
-  const { data: fixedRows } = await db.from('works').select('name, participant_count').in('name', FIXED_WORKS);
+  const { data: fixedRows } = await db.from('works').select('id, name, participant_count').in('name', FIXED_WORKS);
   const followedNames = new Set((fixedRows ?? []).filter((w) => Number(w.participant_count) >= 1).map((w) => String(w.name)));
   const existingNames = new Set((fixedRows ?? []).map((w) => String(w.name)));
+  // フォロワーが0で、予定がまだ1件も無い作品（依頼で足したばかりで、店にまだ予約品が無いなど）
+  const emptyNames = new Set<string>();
+  await Promise.all((fixedRows ?? []).filter((w) => !followedNames.has(String(w.name))).map(async (w) => {
+    const { count } = await db.from('events').select('id', { count: 'exact', head: true }).eq('work_id', w.id).eq('pool', 0);
+    if (count === 0) emptyNames.add(String(w.name));
+  }));
   // まだ見ていないもの（新しくフォローされた作品）→ 前回見たのが古いもの の順に2か所
   // 同じ場所は1日1回まで（相手のサイトに負担をかけない。柴野の判断・2026-09-28）。ちいかわマーケットだけ6時間に1回。全部見終わったら次まで何もしない
   // ちいかわマーケット（新商品・再入荷）は6時間に1回（ちいかわを優先する。柴野・2026-12-02）。
@@ -204,10 +210,12 @@ export async function crawlNext(db: Db): Promise<{ sources: string[]; added: num
   const gapOf = (key: string) => (key.startsWith('chiikawamarket') ? 6 : 24) * 3600_000;
   const due = (x: Source) => (seen[x.key] ?? '') < new Date(Date.now() - gapOf(x.key)).toISOString();
   const picks = [...sources].filter(due)
-    // 足したばかりでまだフォロワーがいない作品も、最初の1回は見る（2026-12-05）。見ないと予定が入らず、
+    // フォロワーが0の作品も、最初の1回と、予定がまだ1件も無いうちは（1日1回）見る（2026-12-05）。見ないと予定が入らず、
     // 依頼した人に「追加しました」と知らせられない（知らせないとフォローもされず、ずっと見ないまま）。
+    // 入間くんは店に商品があっても発売済みばかりで、最初の1回では何も入らなかった。予約品が出たときに拾えるよう見続ける。
     // 作品がまだ DB に無いうちは見ない（見たことにすると、作品ができてもう一度見に行かなくなる）
-    .filter((x) => !FIXED_WORKS.includes(x.work) || followedNames.has(x.work) || (!seen[x.key] && existingNames.has(x.work)))
+    .filter((x) => !FIXED_WORKS.includes(x.work) || followedNames.has(x.work)
+      || (existingNames.has(x.work) && (!seen[x.key] || emptyNames.has(x.work))))
     .filter((x) => !x.key.startsWith('animate:') || botCanFetch('www.animate-onlineshop.jp', 40 * 60_000))
     // 見に行く時期が来ていれば、ちいかわマーケットを先に
     .sort((a, b) => Number(!a.key.startsWith('chiikawamarket')) - Number(!b.key.startsWith('chiikawamarket')) || (seen[a.key] ?? '').localeCompare(seen[b.key] ?? '')).slice(0, 2);
