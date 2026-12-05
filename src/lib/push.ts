@@ -89,6 +89,8 @@ async function showWhileOpen(title?: string, body?: string, data?: Record<string
         title: title ?? 'FanHive',
         body: body ?? '',
         extra: { ...(data ?? {}) },
+        // サーバーからの通知と同じチャンネル（重要度が高い＝画面の上に出る）。registerPush で先に作ってある
+        channelId: CHANNEL_ID,
       }],
     });
   } catch { /* 出せなくてもアプリは動く */ }
