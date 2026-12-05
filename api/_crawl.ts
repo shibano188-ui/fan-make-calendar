@@ -25,7 +25,9 @@ const FIXED_WORKS = ['葬送のフリーレン', '呪術廻戦', 'ハイキュ�
   // 2回目の依頼（柴野・2026-11-05）。嘘喰いは店に商品が無いので作品だけ作り、巡回はしない
   'TRIGUN', 'とんがり帽子のアトリエ',
   // 3回目の依頼（2026-11-14）。メルクストーリア・終末なにしてますか？は店に商品が無いので作品だけ作り、巡回はしない
-  '魔入りました！入間くん', 'Re:ゼロから始める異世界生活', '桃源暗鬼'];
+  '魔入りました！入間くん', 'Re:ゼロから始める異世界生活', '桃源暗鬼',
+  // 5回目の依頼（2026-12-05）。Free!・おぱんちゅうさぎ・んぽちゃむはムービックに商品が無いので作品だけ作り、巡回はしない
+  'ALIEN STAGE', '魔法使いの夜'];
 // 店の検索に使う語が作品名と違うもの。正式名のままだと長すぎて、商品名の短い表記に当たらない
 const SEARCH_WORDS: Record<string, string> = {
   'プロジェクトセカイ カラフルステージ! feat. 初音ミク': 'プロジェクトセカイ',
@@ -192,8 +194,9 @@ export async function crawlNext(db: Db): Promise<{ sources: string[]; added: num
   const seen = { ...(((st?.value ?? {}) as { seen?: Record<string, string> }).seen ?? {}) };
   const sources = listSources();
   // フォロワーが0の作品は検索しない（店の全商品を読む公式ストアなどは作品を問わないので残す。2026-11-21）
-  const { data: followed } = await db.from('works').select('name').in('name', FIXED_WORKS).gte('participant_count', 1);
-  const followedNames = new Set((followed ?? []).map((w) => String(w.name)));
+  const { data: fixedRows } = await db.from('works').select('name, participant_count').in('name', FIXED_WORKS);
+  const followedNames = new Set((fixedRows ?? []).filter((w) => Number(w.participant_count) >= 1).map((w) => String(w.name)));
+  const existingNames = new Set((fixedRows ?? []).map((w) => String(w.name)));
   // まだ見ていないもの（新しくフォローされた作品）→ 前回見たのが古いもの の順に2か所
   // 同じ場所は1日1回まで（相手のサイトに負担をかけない。柴野の判断・2026-09-28）。ちいかわマーケットだけ6時間に1回。全部見終わったら次まで何もしない
   // ちいかわマーケット（新商品・再入荷）は6時間に1回（ちいかわを優先する。柴野・2026-12-02）。
@@ -201,7 +204,10 @@ export async function crawlNext(db: Db): Promise<{ sources: string[]; added: num
   const gapOf = (key: string) => (key.startsWith('chiikawamarket') ? 6 : 24) * 3600_000;
   const due = (x: Source) => (seen[x.key] ?? '') < new Date(Date.now() - gapOf(x.key)).toISOString();
   const picks = [...sources].filter(due)
-    .filter((x) => !FIXED_WORKS.includes(x.work) || followedNames.has(x.work))
+    // 足したばかりでまだフォロワーがいない作品も、最初の1回は見る（2026-12-05）。見ないと予定が入らず、
+    // 依頼した人に「追加しました」と知らせられない（知らせないとフォローもされず、ずっと見ないまま）。
+    // 作品がまだ DB に無いうちは見ない（見たことにすると、作品ができてもう一度見に行かなくなる）
+    .filter((x) => !FIXED_WORKS.includes(x.work) || followedNames.has(x.work) || (!seen[x.key] && existingNames.has(x.work)))
     .filter((x) => !x.key.startsWith('animate:') || botCanFetch('www.animate-onlineshop.jp', 40 * 60_000))
     // 見に行く時期が来ていれば、ちいかわマーケットを先に
     .sort((a, b) => Number(!a.key.startsWith('chiikawamarket')) - Number(!b.key.startsWith('chiikawamarket')) || (seen[a.key] ?? '').localeCompare(seen[b.key] ?? '')).slice(0, 2);
