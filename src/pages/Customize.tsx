@@ -2,7 +2,7 @@ import { useRef, useState, useEffect } from 'react';
 import { Upload, ChevronDown, GripVertical, ImagePlus, X, Check, Plus } from 'lucide-react';
 import { getContrastText } from '../lib/color';
 import Layout from '../components/Layout';
-import Header from '../components/Header';
+import SubPageHeader from '../components/SubPageHeader';
 import { useTheme, COMMUNITY_THEMES, resolveTheme, type UserSettings } from '../contexts/ThemeContext';
 import { listAllParticipatedWorks, type Work } from '../lib/api';
 import { loadWorkImages, setWorkImage, toWorkImage, fileToDataUrl } from '../lib/workImages';
@@ -469,10 +469,8 @@ export default function Customize() {
 
   return (
     <Layout hideBottomTab>
-      <Header
-        title="カスタマイズ"
-        subtitle={currentWorkId && currentWorkName ? `「${currentWorkName}」の設定` : undefined}
-      />
+      {/* マイページの「テーマ・見た目」から開く。ほかのマイページの先と同じ見出しにそろえた（2026-12-05） */}
+      <SubPageHeader title="テーマ・見た目" subtitle={currentWorkId && currentWorkName ? `「${currentWorkName}」の設定` : undefined} />
 
       <div ref={rootRef} className="px-4 pt-4 pb-8 flex flex-col gap-6">
 
@@ -667,12 +665,41 @@ export default function Customize() {
           )}
         </section>
 
+        {/* カラーモード（旧「明るさ」。マイページから移した）。テーマは明暗2組の色を持つので、この選択とは独立して効く */}
+        <section>
+          <p className="text-label-tertiary text-xs mb-3">カラーモード</p>
+          <div className="grid grid-cols-3 gap-2">
+            <button onClick={() => updateSettings({ theme: 'system', communityThemeId: '' })}
+              aria-pressed={settings.theme === 'system' && !isCommunityActive}
+              className={themeButtonClass(settings.theme === 'system' && !isCommunityActive)} style={themeButtonStyle(settings.theme === 'system' && !isCommunityActive)}>
+              <div className="h-12 flex">
+                <div className="flex-1 bg-[#f5f5f5]" />
+                <div className="flex-1 bg-[#1a1a1a]" />
+              </div>
+              <div className="bg-bg-secondary py-1.5"><p className="text-xs text-label-primary text-center">システム</p></div>
+            </button>
+            <button onClick={() => updateSettings({ theme: 'simple', communityThemeId: '' })}
+              aria-pressed={settings.theme === 'simple' && !isCommunityActive}
+              className={themeButtonClass(settings.theme === 'simple' && !isCommunityActive)} style={themeButtonStyle(settings.theme === 'simple' && !isCommunityActive)}>
+              <div className="h-12 bg-[#f5f5f5]" />
+              <div className="bg-bg-secondary py-1.5"><p className="text-xs text-label-primary text-center">ライト</p></div>
+            </button>
+            <button onClick={() => updateSettings({ theme: 'dark', communityThemeId: '' })}
+              aria-pressed={settings.theme === 'dark' && !isCommunityActive}
+              className={themeButtonClass(settings.theme === 'dark' && !isCommunityActive)} style={themeButtonStyle(settings.theme === 'dark' && !isCommunityActive)}>
+              <div className="h-12 bg-[#1a1a1a]" />
+              <div className="bg-bg-secondary py-1.5"><p className="text-xs text-label-primary text-center">ダーク</p></div>
+            </button>
+          </div>
+        </section>
+
         {/* カラー・背景画像の設定。タブで「どのカレンダーの見た目か」を選ぶ。
             選んでいるタブの見た目が、そのままカレンダーの画面で使われる。 */}
         <section>
-          <p className="text-label-tertiary text-xs mb-2">カラー・背景画像の設定</p>
+          {/* 2026-12-05「カラー・背景画像の設定」→「カレンダーの見た目」。タブで、どのカレンダーを変えるかを選ぶ */}
+          <p className="text-label-tertiary text-xs mb-2">カレンダーの見た目</p>
           <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
-            <LookTab active={!lookWorkId} onClick={() => setLookWorkId('')}>デフォルト</LookTab>
+            <LookTab active={!lookWorkId} onClick={() => setLookWorkId('')}>基本</LookTab>
             {participatedWorks.map((w) => (
               <LookTab key={w.id} active={lookWorkId === w.id} onClick={() => setLookWorkId(w.id)}
                 dot={Object.keys(workLooks[w.id] ?? {}).length > 0}>
@@ -884,33 +911,6 @@ export default function Customize() {
           )}
         </section>
 
-        {/* カラーモード（旧「明るさ」。マイページから移した）。テーマは明暗2組の色を持つので、この選択とは独立して効く */}
-        <section>
-          <p className="text-label-tertiary text-xs mb-3">カラーモード</p>
-          <div className="grid grid-cols-3 gap-2">
-            <button onClick={() => updateSettings({ theme: 'system', communityThemeId: '' })}
-              aria-pressed={settings.theme === 'system' && !isCommunityActive}
-              className={themeButtonClass(settings.theme === 'system' && !isCommunityActive)} style={themeButtonStyle(settings.theme === 'system' && !isCommunityActive)}>
-              <div className="h-12 flex">
-                <div className="flex-1 bg-[#f5f5f5]" />
-                <div className="flex-1 bg-[#1a1a1a]" />
-              </div>
-              <div className="bg-bg-secondary py-1.5"><p className="text-xs text-label-primary text-center">システム</p></div>
-            </button>
-            <button onClick={() => updateSettings({ theme: 'simple', communityThemeId: '' })}
-              aria-pressed={settings.theme === 'simple' && !isCommunityActive}
-              className={themeButtonClass(settings.theme === 'simple' && !isCommunityActive)} style={themeButtonStyle(settings.theme === 'simple' && !isCommunityActive)}>
-              <div className="h-12 bg-[#f5f5f5]" />
-              <div className="bg-bg-secondary py-1.5"><p className="text-xs text-label-primary text-center">ライト</p></div>
-            </button>
-            <button onClick={() => updateSettings({ theme: 'dark', communityThemeId: '' })}
-              aria-pressed={settings.theme === 'dark' && !isCommunityActive}
-              className={themeButtonClass(settings.theme === 'dark' && !isCommunityActive)} style={themeButtonStyle(settings.theme === 'dark' && !isCommunityActive)}>
-              <div className="h-12 bg-[#1a1a1a]" />
-              <div className="bg-bg-secondary py-1.5"><p className="text-xs text-label-primary text-center">ダーク</p></div>
-            </button>
-          </div>
-        </section>
           </div>
         </section>
 

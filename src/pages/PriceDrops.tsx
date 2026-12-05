@@ -109,20 +109,15 @@ export default function PriceDrops() {
       <div className="mx-auto w-full max-w-app flex-1 flex flex-col">
         <div className="sticky top-0 z-20 flex items-center gap-1 px-2 py-2 material-bar scroll-edge" style={{ paddingTop: 'calc(var(--sat) + 8px)' }}>
           <button onClick={() => { haptic.select(); navigate(-1); }} aria-label="戻る" className="pressable tap-44 p-2"><ArrowLeft size={22} /></button>
-          <span className="text-[16px] font-bold">値下がり・再入荷</span>
+          <span className="text-[16px] font-bold">値下げ・再入荷</span>
           <span className="text-[10px] font-bold px-1.5 py-0.5 rounded" style={{ color: 'var(--accent-text)', background: 'var(--fill-secondary, rgba(120,120,128,0.16))' }}>ベータ</span>
         </div>
 
         <div className="px-3 pb-8">
-          <div className="text-[12px] text-label-secondary mt-1 mb-1">いいねしたグッズが、これまでで一番安くなったとき・在庫が戻ったときに出ます（毎日1回チェック）</div>
-          {/* 対象が全グッズではない（限定・イベント・プライズ品は価格が取れない）ことを先に言っておく。
-              「いいねしたのに来なかった」を不具合だと思われないように。 */}
-          <div className="text-[11px] text-label-tertiary mb-3">
-            ベータ機能です。通販サイトで価格を取得できるグッズだけが対象で、
-            会場限定・イベント限定・プライズ品などはお知らせできません。作品ごとの通知は
-            <button onClick={() => { haptic.select(); navigate('/follows'); }} className="pressable underline" style={{ color: 'var(--accent-text)' }}>フォロー中の作品</button>
-            から止められます。
-          </div>
+          {/* 2026-12-05 短く（柴野「文字を多くしすぎず」）。対象が全グッズではない（限定・イベント・プライズ品は値段が取れない）
+              ことだけは残す。「♡したのに来なかった」を不具合だと思われないように */}
+          <div className="text-[12px] text-label-secondary mt-1">♡したグッズが最安になったとき・在庫が戻ったときに届きます</div>
+          <div className="text-[11px] text-label-tertiary mb-3">通販サイトで値段が分かるグッズだけです</div>
           {changes === null ? (
             <SkeletonList />
           ) : changes.length === 0 ? (
