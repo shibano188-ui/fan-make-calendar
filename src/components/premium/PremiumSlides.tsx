@@ -154,17 +154,113 @@ function ThemeArt() {
   );
 }
 
-export function PremiumSlides() {
-  const slides: { art: JSX.Element; line: string; note?: string }[] = [
-    { art: <FollowArt />, line: '推しを、いくつでも' },
-    { art: <NoAdsArt />, line: '広告なし' },
-    { art: <AlertArt />, line: '受付開始の瞬間に通知' },
-    { art: <PriceArt />, line: '値下げ・再入荷も通知' },
+/** 8. カレンダーを自分好みに（並び替え・背景画像・文字色・予定の色とアイコン）: 背景が敷かれ、予定の丸に色とアイコンが付く */
+function LookArt() {
+  const marks: [number, number, string, string][] = [[1, 0, '#4FC3F7', '★'], [4, 1, '#F06292', '♥'], [2, 2, '#81C784', '♪']];
+  return (
+    <svg viewBox="0 0 320 220" className="w-full h-full" aria-hidden="true">
+      <defs>
+        <linearGradient id="pwLookBg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#BA68C8" /><stop offset="1" stopColor="#4FC3F7" />
+        </linearGradient>
+        <clipPath id="pwLookClip"><rect x="80" y="14" width="160" height="192" rx="18" /></clipPath>
+      </defs>
+      <rect x="80" y="14" width="160" height="192" rx="18" fill="var(--bg-primary)" />
+      <g clipPath="url(#pwLookClip)" style={{ animation: 'pwNew 2.6s ease-in-out infinite' }}>
+        <rect x="80" y="14" width="160" height="192" fill="url(#pwLookBg)" opacity="0.55" />
+        <circle cx="210" cy="60" r="40" fill="#fff" opacity="0.25" />
+        <circle cx="110" cy="180" r="50" fill="#fff" opacity="0.18" />
+      </g>
+      {Array.from({ length: 15 }, (_, i) => (
+        <rect key={i} x={96 + (i % 5) * 26} y={52 + Math.floor(i / 5) * 46} width="20" height="20" rx="5" fill="var(--bg-primary)" opacity="0.8" />
+      ))}
+      {marks.map(([c, r, color, m], i) => (
+        <g key={i} style={{ animation: `pwPop 2.6s ${(0.9 + i * 0.15).toFixed(2)}s both infinite`, transformBox: 'fill-box', transformOrigin: 'center' }}>
+          <circle cx={106 + c * 26} cy={62 + r * 46} r="13" fill={color} stroke="var(--bg-primary)" strokeWidth="2" />
+          <text x={106 + c * 26} y={67 + r * 46} textAnchor="middle" fontSize="13" fontWeight="800" fill="#141414">{m}</text>
+        </g>
+      ))}
+      <rect x="80" y="14" width="160" height="192" rx="18" fill="none" stroke="var(--label-primary)" strokeWidth="3" />
+    </svg>
+  );
+}
+
+/** 9. 行く日: 会期の帯の上で、行く日のマスが光る */
+function VisitArt() {
+  return (
+    <svg viewBox="0 0 320 220" className="w-full h-full" aria-hidden="true">
+      <rect x="40" y="30" width="240" height="160" rx="16" fill="var(--bg-primary)" stroke="var(--label-primary)" strokeWidth="3" />
+      {Array.from({ length: 21 }, (_, i) => (
+        <rect key={i} x={56 + (i % 7) * 31} y={50 + Math.floor(i / 7) * 46} width="25" height="34" rx="6" fill="var(--fill-tertiary)" />
+      ))}
+      {/* 会期 */}
+      <rect x="87" y="111" width="180" height="6" rx="3" fill="#9B6BD6" opacity="0.8" />
+      {[[2, 1], [5, 1]].map(([c, r], i) => (
+        <g key={i} style={{ animation: `pwPop 2.6s ${(0.3 + i * 0.25).toFixed(2)}s both infinite`, transformBox: 'fill-box', transformOrigin: 'center' }}>
+          <rect x={56 + c * 31} y={50 + r * 46} width="25" height="34" rx="6" fill={HONEY} stroke={INK} strokeWidth="2" />
+          <text x={68.5 + c * 31} y={73 + r * 46} textAnchor="middle" fontSize="14" fontWeight="800" fill={INK}>行</text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+/** 10. 絞り込み: 条件のボタンが付き、合わない予定が薄くなる */
+function FilterArt() {
+  return (
+    <svg viewBox="0 0 320 220" className="w-full h-full" aria-hidden="true">
+      {[['受付中', 40], ['東京', 116], ['グッズ', 178]].map(([t, x], i) => {
+        const w = (t as string).length * 15 + 26;
+        return (
+          <g key={t as string}>
+            <rect x={x as number} y="20" width={w} height="30" rx="15" fill="var(--fill-tertiary)" />
+            <g style={{ animation: `pwNew 2.6s ${(i * 0.12).toFixed(2)}s ease-in-out infinite` }}>
+              <rect x={x as number} y="20" width={w} height="30" rx="15" fill={HONEY} stroke={INK} strokeWidth="2" />
+            </g>
+            <text x={(x as number) + w / 2} y="40" textAnchor="middle" fontSize="13" fontWeight="800" fill={INK}>{t}</text>
+          </g>
+        );
+      })}
+      {[0, 1, 2, 3].map((i) => (
+        <g key={i} style={i % 2 ? { animation: 'pwOld 2.6s ease-in-out infinite' } : undefined}>
+          <rect x="40" y={66 + i * 38} width="240" height="30" rx="8" fill="var(--bg-secondary)" stroke="var(--separator)" strokeWidth="1.5" />
+          <rect x="48" y={71 + i * 38} width="20" height="20" rx="5" fill={COLORS[i * 2]} />
+          <rect x="76" y={77 + i * 38} width={120 - i * 12} height="8" rx="4" fill="var(--label-primary)" opacity="0.6" />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+type Slide = { key: string; art: JSX.Element; line: string; note?: string };
+
+const LOOK: Slide = { key: 'look', art: <LookArt />, line: 'カレンダーを自分好みに', note: '背景画像・文字色・並び替え・予定の色とアイコン' };
+// 押した機能の絵から見せる（2026-12-05: 押した機能に合わせた案内のほうが効く）。ふだんの並びには入れない（長くしない）
+const FIRST: Record<string, Slide | string> = {
+  follow: 'follow',
+  themes: 'theme',
+  customLook: LOOK,
+  eventStyle: LOOK,
+  visits: { key: 'visits', art: <VisitArt />, line: '行く日だけカレンダーに', note: '会期のあるイベントで、行く日を選べます' },
+  filters: { key: 'filters', art: <FilterArt />, line: '受付中・地域などで絞り込み' },
+};
+
+/** from: どこから来たか（/premium?from=…）。その機能の一枚を先頭にする */
+export function PremiumSlides({ from }: { from?: string | null }) {
+  const base: Slide[] = [
+    { key: 'follow', art: <FollowArt />, line: '推しを、いくつでも' },
+    { key: 'noads', art: <NoAdsArt />, line: '広告なし' },
+    { key: 'alert', art: <AlertArt />, line: '受付開始の瞬間に通知' },
+    { key: 'price', art: <PriceArt />, line: '値下げ・再入荷も通知' },
     // 分かりにくい3つだけ、短い補足を1行（2026-11-26 柴野「そもそもどういうこと？ってなりそう」）
-    { art: <NewArt />, line: 'グッズやイベントの新着をすぐに確認' },
-    { art: <SyncArt />, line: 'いつものカレンダーに自動で', note: 'Apple・Google・Outlook と同期' },
-    { art: <ThemeArt />, line: '推しのテーマを好きなだけ保存', note: 'アプリ全体の見た目を、あなたが伝えたイメージに合わせてAIが生成します' },
+    { key: 'new', art: <NewArt />, line: 'グッズやイベントの新着をすぐに確認' },
+    { key: 'sync', art: <SyncArt />, line: 'いつものカレンダーに自動で', note: 'Apple・Google・Outlook と同期' },
+    { key: 'theme', art: <ThemeArt />, line: '推しのテーマを好きなだけ保存', note: 'アプリ全体の見た目を、あなたが伝えたイメージに合わせてAIが生成します' },
   ];
+  const first = from ? FIRST[from] : undefined;
+  const slides: Slide[] = !first ? base
+    : typeof first === 'string' ? [...base.filter((x) => x.key === first), ...base.filter((x) => x.key !== first)]
+    : [first, ...base];
   const [at, setAt] = useState(0);
   const boxRef = useRef<HTMLDivElement>(null);
   const touched = useRef(false);
@@ -187,7 +283,7 @@ export function PremiumSlides() {
         onPointerDown={() => { touched.current = true; }}
         onScroll={(e) => { const el = e.currentTarget; const i = Math.round(el.scrollLeft / el.clientWidth); if (i !== at) { setAt(i); if (touched.current) haptic.select(); } }}>
         {slides.map((s) => (
-          <div key={s.line} className="snap-center flex-shrink-0 w-full flex flex-col items-center px-6">
+          <div key={s.key} className="snap-center flex-shrink-0 w-full flex flex-col items-center px-6">
             <div className="w-full max-w-[320px] aspect-[32/22]">{s.art}</div>
             {/* 長い一言は少し小さくして1行に収める（スライドごとに高さが変わって絵が跳ねないように） */}
             <p className={`${s.line.length > 14 ? 'text-[20px]' : 'text-[24px]'} font-extrabold mt-3 text-center leading-tight whitespace-nowrap`}>{s.line}</p>
@@ -197,7 +293,7 @@ export function PremiumSlides() {
       </div>
       <div className="flex justify-center gap-1.5 mt-3" aria-hidden="true">
         {slides.map((s, i) => (
-          <span key={s.line} className="h-1.5 rounded-full transition-all"
+          <span key={s.key} className="h-1.5 rounded-full transition-all"
             style={{ width: i === at ? 18 : 6, backgroundColor: i === at ? 'var(--label-primary)' : 'var(--fill-secondary)' }} />
         ))}
       </div>

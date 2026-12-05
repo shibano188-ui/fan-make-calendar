@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -30,6 +30,8 @@ import Sheet from '../components/ui/Sheet';
 
 export default function Premium() {
   const navigate = useNavigate();
+  // どの機能から来たか。その機能の絵から見せる（PremiumSlides）
+  const from = useSearchParams()[0].get('from');
   const { user } = useAuth();
   const toast = useToast();
   const premium = usePremium();
@@ -154,7 +156,7 @@ export default function Premium() {
 
         {premium ? (
           <div className="px-5 pb-6">
-            <PremiumSlides />
+            <PremiumSlides from={from} />
             <div className="mt-8 border-t border-subtle pt-4">
               <p className="text-[15px] font-semibold">プレミアムを利用中です</p>
               <p className="text-[12px] text-label-secondary mt-1 leading-relaxed">
@@ -173,7 +175,7 @@ export default function Premium() {
           <>
             {/* 説明は絵のスライドだけ。1枚に一言 */}
             <div className="flex-1 flex flex-col justify-center pb-2">
-              <PremiumSlides />
+              <PremiumSlides from={from} />
             </div>
 
             {/* 購入。プラン・金額・期間・規約はボタンのすぐそばに置く（別画面に逃がすと審査で落ちる） */}
