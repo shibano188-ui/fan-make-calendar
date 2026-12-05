@@ -82,6 +82,15 @@ const HEAD = `<!doctype html>
   .tag{padding:0 7px;border-radius:5px;border:1px solid var(--line);font-size:11px}
   .tag.bug{color:var(--down);border-color:var(--down)}
   details summary{cursor:pointer;color:var(--accent);font-size:13px;padding:10px 0}
+  .sv h3{font-size:14px;margin:14px 0 2px;font-weight:700}
+  .sv h4{font-size:13px;margin:14px 0 4px;font-weight:700}
+  .sv h4 span{color:var(--dim);font-weight:400;font-size:12px;margin-left:6px}
+  .sv-row{display:grid;grid-template-columns:minmax(140px,320px) minmax(60px,1fr) 80px;gap:10px;align-items:center;font-size:13px;padding:3px 0}
+  .sv-track{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+  .sv-bar{height:100%;border-radius:4px;background:var(--accent)}
+  .sv-n{text-align:right;color:var(--sub);font-variant-numeric:tabular-nums}
+  .sv-nps{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--sub);margin:2px 0 6px}
+  .sv-nps b{color:var(--ink);font-size:16px}
 </style>
 </head>
 `;
@@ -170,6 +179,12 @@ var BOXES = [
     note:'マイページの「バグ・改善の報告」から届いたもの。新しい順に最大100件（期間の切り替えに関係なく出す）。' +
          'contact@fanhive.jp へのメールはここには出ない。',
     kind:'table', render:fbList },
+
+  { title:'アンケート',
+    note:'アプリの中のアンケートの集計（期間の切り替えに関係なく全部）。同じ人が2回答えていたら新しい方だけ数える。' +
+         '割合＝その質問に答えた人のうち、それを選んだ人の割合（いくつでも選べる質問は合計が100%を超える）。' +
+         'すすめたい（0〜10）のNPS＝9〜10を付けた人の割合 − 0〜6を付けた人の割合。',
+    kind:'table', render:surveyBox },
 
   { title:'どこから来たか',
     note:'表示している期間に新しく来た人の内訳。来た人＝アプリかWebで初めて開かれたアカウント（テスト・ボットは除く）。' +
@@ -387,6 +402,42 @@ function fbList(){
   var head = rows.slice(0, FB_SHOW).map(item).join('');
   var rest = rows.slice(FB_SHOW);
   return head + (rest.length ? '<details><summary>残り' + rest.length + '件を見る</summary>' + rest.map(item).join('') + '</details>' : '');
+}
+
+function surveyBox(){
+  var list = DATA.surveys || [];
+  if(!list.length) return '<div class="note">まだ届いていません。</div>';
+  var pct = function(n, d){ return d ? Math.round(n * 100 / d) + '%' : '-'; };
+  var one = function(sv){
+    var html = '<h3>' + esc(sv.id) + '（' + NUM(sv.n) + '人）</h3>';
+    sv.questions.forEach(function(q){
+      html += '<h4>' + esc(q.title) + '<span>答えた人 ' + NUM(q.answered) + '</span></h4>';
+      if(q.nums && q.nums.length){
+        var n = q.nums.length, pro = 0, det = 0, total = 0, dist = [0,0,0,0,0,0,0,0,0,0,0];
+        q.nums.forEach(function(v){ total += v; if(v >= 9) pro++; else if(v <= 6) det++; if(v >= 0 && v <= 10) dist[v]++; });
+        var nps = Math.round((pro - det) * 100 / n);
+        html += '<div class="sv-nps"><span>NPS <b>' + (nps > 0 ? '+' : '') + nps + '</b></span><span>平均 <b>' + (total / n).toFixed(1) + '</b></span>' +
+                '<span>9〜10 ' + pct(pro, n) + '・7〜8 ' + pct(n - pro - det, n) + '・0〜6 ' + pct(det, n) + '</span></div>';
+        html += table(['点'].concat(dist.map(function(_, i){ return String(i); })), [['人数'].concat(dist.map(NUM))]);
+      }
+      var max = q.counts.length ? q.counts[0][1] : 1;
+      q.counts.forEach(function(c){
+        html += '<div class="sv-row"><span>' + esc(c[0]) + '</span><div class="sv-track"><div class="sv-bar" style="width:' + (c[1] * 100 / max) + '%"></div></div>' +
+                '<span class="sv-n">' + NUM(c[1]) + '・' + pct(c[1], q.answered) + '</span></div>';
+      });
+    });
+    if(sv.comments.length){
+      html += '<details><summary>ひとこと（' + sv.comments.length + '件）</summary>' + sv.comments.map(function(c){
+        var t = new Date(c.at);
+        return '<div class="fb"><div class="fb-h"><b>' + (t.getMonth() + 1) + '/' + t.getDate() + '</b><span class="fb-m">' + esc(c.platform || '') + '</span></div>' +
+               '<div class="fb-b">' + esc(c.text) + '</div></div>';
+      }).join('') + '</details>';
+    }
+    return html;
+  };
+  var head = one(list[0]);
+  var rest = list.slice(1);
+  return '<div class="sv">' + head + (rest.length ? '<details><summary>前のアンケート（' + rest.length + '回）</summary>' + rest.map(one).join('') + '</details>' : '') + '</div>';
 }
 
 function slice(arr, n){ return n > 0 ? arr.slice(Math.max(0, arr.length - n)) : arr.slice(); }
