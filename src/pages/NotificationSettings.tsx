@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Bell, BellRing, ChevronRight, Heart, TrendingDown } from 'lucide-react';
+import { ArrowLeft, Bell, BellOff, Check, ChevronRight, Crown, Heart, Sparkles, TrendingDown, Zap } from 'lucide-react';
 import { App } from '@capacitor/app';
 import { listSavedEvents, listAllParticipatedWorks, type Work } from '../lib/api';
 import { getCached, setCached } from '../lib/swrCache';
 import { buildWorkColorMap } from '../lib/workColors';
 import { loadWorkImages } from '../lib/workImages';
 import { loadNotifyLeadDays, saveNotifyLeadDays, loadBellPrefs, saveBellPrefs, type BellPrefs, loadMutedWorkIds, toggleMutedWorkId } from '../lib/constants';
-import { ensurePermission, notificationPermission, notificationsSupported, rescheduleAll } from '../lib/notifications';
+import { ensurePermission, notificationPermission, rescheduleAll } from '../lib/notifications';
 import { pushSupported, isDigestOn, setDigestOn, getNotifyMode, setNotifyMode, getWorkNotifyModes, setWorkNotifyMode, registerPush, type NotifyMode } from '../lib/push';
 import { authHeaders } from '../lib/apiAuth';
 import { useFeature, usePremium } from '../lib/premium';
@@ -20,8 +20,13 @@ import { haptic } from '../lib/haptics';
 // 通知の設定をまとめたページ。マイページから開く。
 //
 // バラバラにあると「通知が来ない」ときに見る場所が分からないので1枚にまとめた。
-// 一番上は**許可の状態**。ここが断られていると下の設定は全部意味を持たないため、
-// 最初に出して、その場で直せるなら直せるようにしている。
+// 2026-12-05 作り直し（柴野「分かりにくい・文字を多くしすぎず直感的に」）: 「何が届くか」で3つに分ける
+//   1. この端末に届くか（許可の状態・テスト通知）。ここが OFF だと下は全部効かない
+//   2. ♡した予定に届くもの。無料はベルを押した予定に前もって・当日の朝。プレミアムは♡だけで、受付開始の瞬間・値下げ・再入荷も
+//      （プレミアムの分は無料の人にも王冠つきで見せる。押すと案内へ）
+//   3. フォロー中の作品の新着（届き方・作品ごと）
+// 「ベルを押したときにONにするもの」（端末の通知・値下げの2つのスイッチ）は無くした（いちばん分かりにくかった）。
+// 前に OFF にしていた人も、ベルを押した予定には届く（lib/constants の loadBellPrefs）
 
 const MODE_LABEL: Record<NotifyMode, string> = { instant: 'すぐ', thrice: '1日3回', daily: '1日1回' };
 
@@ -41,6 +46,7 @@ export default function NotificationSettings() {
   const premium = usePremium();
   const [notifyMode, setNotifyModeState] = useState<NotifyMode>(getNotifyMode());
   const [bell, setBell] = useState<BellPrefs>(loadBellPrefs());
+  const [worksOpen, setWorksOpen] = useState(false);
   // 作品ごとの通知（値下げ・再入荷と新着のまとめ）。フォロー中の作品を並べて、ここで切り替える
   const [works, setWorks] = useState<Work[]>(() => (user ? getCached<Work[]>(`follows:${user.id}`) ?? [] : []));
   const [mutedWorks, setMutedWorks] = useState<Set<string>>(() => loadMutedWorkIds());
@@ -148,7 +154,17 @@ export default function NotificationSettings() {
     }
   };
 
-  const row = 'px-3 py-2.5 border-b border-subtle';
+  const goPremium = () => { haptic.select(); navigate('/premium'); };
+  const card = 'rounded-[12px] overflow-hidden';
+  const cardBg = { backgroundColor: 'var(--bg-secondary)' };
+  const row = 'flex items-center gap-2.5 px-3 py-3';
+  const line = { borderTop: '0.5px solid var(--separator)' };
+  const label = 'text-[12px] font-semibold text-label-secondary px-1 mt-5 mb-1.5';
+  const icon = 'text-label-secondary flex-shrink-0';
+  /** プレミアムの分の右端: 会員はチェック、無料は王冠（押すと案内へ） */
+  const premiumMark = instantAlerts
+    ? <Check size={17} style={{ color: 'var(--accent-text)' }} />
+    : <Crown size={15} style={{ color: 'var(--accent-color)' }} />;
 
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
@@ -158,192 +174,114 @@ export default function NotificationSettings() {
           <span className="text-[16px] font-bold flex-1">通知</span>
         </div>
 
-        <div className="px-3 pt-2 pb-8">
-          {/* 許可の状態。ここが断られていると下の設定は全部効かない */}
-          {perm !== null && perm !== 'unsupported' && perm !== 'granted' && (
-            <div className="rounded-[12px] p-3 mb-3" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
-              <p className="text-[14px] font-semibold mb-1">通知が許可されていません</p>
-              {perm === 'prompt' ? (
-                <>
-                  <p className="text-[12px] text-label-secondary mb-2.5">
-                    許可すると、発売日や締切の前にお知らせできます。
-                  </p>
-                  <button onClick={askPermission}
-                    className="pressable text-[13px] font-semibold px-4 py-2 rounded-full"
-                    style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
-                    通知を許可する
-                  </button>
-                </>
-              ) : (
-                <p className="text-[12px] text-label-secondary">
-                  一度断ると、アプリからは聞き直せません。端末の「設定」→「アプリ」→「FanHive」→「通知」からONにしてください。
-                  ONにしてこの画面に戻ると、表示が切り替わります。
-                </p>
+        <div className="px-3 pt-2 pb-10">
+          {/* 1. この端末に届くか。OFF のときは、その場で直せるならボタンを出す */}
+          {perm !== null && (
+            <div className={`${card} ${row}`} style={cardBg}>
+              {perm === 'granted'
+                ? <Bell size={18} style={{ color: 'var(--accent-text)' }} className="flex-shrink-0" />
+                : <BellOff size={18} className={icon} />}
+              <div className="flex-1 min-w-0">
+                <div className="text-[14px] font-semibold">
+                  {perm === 'granted' ? 'この端末に届きます' : perm === 'unsupported' ? '通知はアプリで届きます' : '通知がOFFです'}
+                </div>
+                {perm === 'denied' && <div className="text-[11px] text-label-secondary mt-0.5">端末の「設定」→ FanHive → 通知 でONにできます</div>}
+              </div>
+              {perm === 'prompt' && (
+                <button onClick={askPermission} className="pressable text-[13px] font-semibold px-3.5 py-1.5 rounded-full flex-shrink-0"
+                  style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>ONにする</button>
+              )}
+              {perm === 'granted' && pushSupported() && (
+                <button onClick={() => void sendTest()} disabled={testing}
+                  className="pressable text-[12px] font-semibold px-3 py-1.5 rounded-full flex-shrink-0"
+                  style={{ backgroundColor: 'var(--fill-tertiary)', opacity: testing ? 0.5 : 1 }}>
+                  {testing ? '送信中…' : 'テスト通知'}
+                </button>
               )}
             </div>
           )}
-          {perm === 'unsupported' && (
-            <div className="rounded-[12px] p-3 mb-3" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
-              <p className="text-[12px] text-label-secondary">
-                ブラウザ版では通知を出せません。アプリ版をお使いください。
-              </p>
-            </div>
-          )}
 
-          {/* 無料プランだと、この画面から3つの項目が丸ごと消えている。
-              何も言わずに消すと「機能が無い」と読まれるので、ここで違いを出して案内へ送る。
-              通知を見に来ている＝取りこぼしを気にしている人なので、一番刺さる位置 */}
-          {!instantAlerts && (
-            <button onClick={() => { haptic.select(); navigate('/premium'); }}
-              className="pressable w-full text-left rounded-[12px] p-3 mb-3"
-              style={{ border: '1.5px solid var(--accent-color)' }}>
-              {/* 2026-10-05 に今の動きに合わせて直した。前は「無料プランのお知らせは翌朝のまとめ」と書いていたが、
-                  無料の人に届くのは、ベルを押した予定の端末の通知（◯日前・当日の朝）だけで、受付開始のまとめは無い */}
-              <p className="text-[14px] font-semibold">プレミアムなら、受付開始の瞬間に届く</p>
-              <p className="text-[11px] text-label-secondary mt-1 leading-relaxed">
-                無料プランでは、ベルを押した予定を前もって・当日の朝にお知らせします。
-                プレミアムなら、予約受付が始まった瞬間・締切の直前と、値下げ・再入荷があったときにもお知らせします。
-                新着も朝を待たずに、作品ごとに届き方を選べます。
-              </p>
+          {/* 2. ♡した予定に届くもの */}
+          <p className={label}>♡した予定</p>
+          <div className={card} style={cardBg}>
+            {/* 無料はベルを押した予定だけ。♡でベルもONにするかを選べる。プレミアムは♡だけで届く（2026-12-05） */}
+            {instantAlerts ? (
+              <div className={row}>
+                <Heart size={17} className={icon} />
+                <span className="text-[14px] flex-1">♡するだけで届く</span>
+                <Check size={17} style={{ color: 'var(--accent-text)' }} />
+              </div>
+            ) : (
+              <div className={row}>
+                <Heart size={17} className={icon} />
+                <span className="text-[14px] flex-1">♡でベルもON</span>
+                <Toggle checked={bell.onLike} onChange={(v) => onToggleBell('onLike', v)} />
+              </div>
+            )}
+            <div className={row} style={line}>
+              <Bell size={17} className={icon} />
+              <span className="text-[14px] flex-1">受付・締切・発売の前</span>
+              <select value={leadDays} onChange={(e) => onChangeLead(Number(e.target.value))} aria-label="何日前に知らせるか"
+                className="bg-transparent text-[14px] outline-none text-right" style={{ color: 'var(--input-text)' }}>
+                {[0, 1, 2, 3, 5, 7].map((d) => <option key={d} value={d}>{d === 0 ? '当日の朝' : `${d}日前と当日`}</option>)}
+              </select>
+            </div>
+            <button onClick={instantAlerts ? undefined : goPremium} className={`${row} w-full text-left ${instantAlerts ? '' : 'pressable'}`} style={line}>
+              <Zap size={17} className={icon} />
+              <span className="text-[14px] flex-1">受付開始の瞬間</span>
+              {premiumMark}
             </button>
-          )}
+            <button onClick={() => (priceAlerts ? (haptic.select(), navigate('/price-drops')) : goPremium())} className={`${row} w-full text-left pressable`} style={line}>
+              <TrendingDown size={17} className={icon} />
+              <span className="text-[14px] flex-1">値下げ・再入荷</span>
+              {priceAlerts ? <ChevronRight size={16} className="text-label-tertiary" /> : premiumMark}
+            </button>
+          </div>
+          <p className="text-[11px] text-label-tertiary px-1 mt-1.5">
+            {instantAlerts ? '止めたい予定は、ベルをOFFに' : 'ベルを押した予定に届きます'}
+          </p>
 
-
-          {/* ♡で通知もONにするか（2026-11-07 から既定OFF。ふだんはベルか、カレンダーで右へ払って ON にする）。
-              プレミアムは♡だけで通知が ON になる（2026-12-05 柴野）ので、選ぶところは出さずに説明だけ */}
-          <div className="rounded-[12px] overflow-hidden mb-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-            <div className="px-3 py-2.5">
-              {instantAlerts ? (
-                <>
-                  <div className="flex items-center gap-2">
-                    <Heart size={16} className="text-label-secondary" />
-                    <span className="text-[14px] flex-1">♡した予定は通知ON</span>
-                  </div>
-                  <p className="text-[11px] text-label-secondary mt-1 ml-6">
-                    プレミアムでは、♡しただけで通知が届きます。止めたい予定は、その予定のベルを押してOFFにします。
-                  </p>
-                </>
+          {/* 3. フォロー中の作品の新着（2026-10-04 から無料も毎朝9時。プレミアムは届き方を選べる） */}
+          <p className={label}>フォロー中の作品</p>
+          <div className={card} style={cardBg}>
+            <div className={row}>
+              <Sparkles size={17} className={icon} />
+              <span className="text-[14px] flex-1">新着</span>
+              <Toggle checked={digestOn} onChange={onToggleDigest} />
+            </div>
+            {digestOn && (
+              premium ? (
+                <div className={row} style={line}>
+                  <span className="w-[17px] flex-shrink-0" />
+                  <span className="text-[14px] flex-1 text-label-secondary">届き方</span>
+                  <select value={notifyMode} onChange={(e) => void onChangeMode(e.target.value as NotifyMode)} aria-label="新着の届き方"
+                    className="bg-transparent text-[14px] outline-none text-right" style={{ color: 'var(--input-text)' }}>
+                    <option value="instant">すぐ</option>
+                    <option value="thrice">1日3回</option>
+                    <option value="daily">毎朝9時</option>
+                  </select>
+                </div>
               ) : (
-                <div className="flex items-center gap-2">
-                  <Heart size={16} className="text-label-secondary" />
-                  <span className="text-[14px] flex-1">♡を押したら通知もONにする</span>
-                  <Toggle checked={bell.onLike} onChange={(v) => onToggleBell('onLike', v)} />
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* 予定のベルを押したときに何をONにするか。ベルは1回押すだけにしたので、細かい選択はここで */}
-          <p className="text-[12px] text-label-secondary px-1 mb-1.5">予定のベルを押したときにONにするもの</p>
-          <div className="rounded-[12px] overflow-hidden mb-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-            <div className={row}>
-              <div className="flex items-center gap-2">
-                <Bell size={16} className="text-label-secondary" />
-                <span className="text-[14px] flex-1">受付開始・締切・発売の前</span>
-                <Toggle checked={bell.reminder} onChange={(v) => onToggleBell('reminder', v)} />
-              </div>
-            </div>
-            <div className="px-3 py-2.5">
-              <div className="flex items-center gap-2">
-                <TrendingDown size={16} className="text-label-secondary" />
-                <span className="text-[14px] flex-1">値下げ・再入荷（グッズ）</span>
-                {priceAlerts
-                  ? <Toggle checked={bell.price} onChange={(v) => onToggleBell('price', v)} />
-                  : <button onClick={() => { haptic.select(); navigate('/premium'); }}
-                      className="pressable text-[10px] font-bold px-1.5 py-0.5 rounded"
-                      style={{ color: 'var(--accent-on)', backgroundColor: 'var(--accent-color)' }}>プレミアム</button>}
-              </div>
-            </div>
-          </div>
-
-          <div className="rounded-[12px] overflow-hidden" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-            {/* 予定のリマインダー（端末で組む・無料） */}
-            <div className={row}>
-              <div className="flex items-center gap-2">
-                <Bell size={16} className="text-label-secondary" />
-                <span className="text-[14px] flex-1">受付開始・締切・発売の前に</span>
-                <select value={leadDays} onChange={(e) => onChangeLead(Number(e.target.value))}
-                  className="bg-transparent text-[14px] outline-none" style={{ color: 'var(--input-text)' }}>
-                  {[0, 1, 2, 3, 5, 7].map((d) => <option key={d} value={d}>{d === 0 ? '当日のみ' : `${d}日前`}</option>)}
-                </select>
-              </div>
-              <p className="text-[11px] text-label-secondary mt-1 ml-6">
-                ベルをONにした予定が対象です。{leadDays > 0 ? '当日の朝にもお知らせします。' : '当日の朝にだけお知らせします。'}
-              </p>
-            </div>
-
-            {/* フォロー作品の新着まとめ（既定ON）。2026-10-04 から無料の人にも毎朝9時に送る。
-                課金の人は届き方を選べる（すぐ／1日3回／1日1回） */}
-            {pushSupported() && (
-              <div className={row}>
-                <div className="flex items-center gap-2">
-                  <BellRing size={16} className="text-label-secondary" />
-                  <span className="text-[14px] flex-1">フォロー作品の新着</span>
-                  <Toggle checked={digestOn} onChange={onToggleDigest} />
-                </div>
-                {digestOn && premium && (
-                  <div className="flex items-center gap-2 mt-2 ml-6">
-                    <span className="text-[13px] text-label-secondary flex-1">届き方</span>
-                    <select value={notifyMode} onChange={(e) => void onChangeMode(e.target.value as NotifyMode)}
-                      className="bg-transparent text-[14px] outline-none" style={{ color: 'var(--input-text)' }}>
-                      <option value="instant">すぐ（30分ごとにまとめて）</option>
-                      <option value="thrice">1日3回（9時・13時・19時）</option>
-                      <option value="daily">1日1回（9時）</option>
-                    </select>
-                  </div>
-                )}
-                <p className="text-[11px] text-label-secondary mt-1 ml-6">
-                  {premium
-                    ? 'フォロー中の作品に追加された予定をお知らせします。押すと、新着を1件ずつ見られます。'
-                    : 'フォロー中の作品に追加された予定を、毎朝9時に1通でお知らせします。押すと、新着を1件ずつ見られます。'}
-                  {!premium && FEATURE_PREMIUM && ' プレミアムなら「すぐ」「1日3回」も選べます。'}
-                </p>
-              </div>
+                <button onClick={FEATURE_PREMIUM ? goPremium : undefined} className={`${row} w-full text-left ${FEATURE_PREMIUM ? 'pressable' : ''}`} style={line}>
+                  <span className="w-[17px] flex-shrink-0" />
+                  <span className="text-[14px] flex-1 text-label-secondary">届き方</span>
+                  <span className="text-[14px] text-label-secondary">毎朝9時</span>
+                  {FEATURE_PREMIUM && <><span className="text-[11px] text-label-tertiary ml-1">すぐ</span>{premiumMark}</>}
+                </button>
+              )
             )}
-
-            {/* 値下げ・再入荷（プレミアム・既定ONのオプトアウト） */}
-            {priceAlerts && (
-              <button onClick={() => { haptic.select(); navigate('/price-drops'); }} className={`pressable w-full text-left ${row}`}>
-                <div className="flex items-center gap-2">
-                  <TrendingDown size={16} className="text-label-secondary" />
-                  <span className="text-[14px] flex-1">値下げ・再入荷</span>
-                  <ChevronRight size={16} className="text-label-tertiary" />
-                </div>
-                <p className="text-[11px] text-label-secondary mt-1 ml-6">
-                  ♡したグッズが安くなったとき、在庫が戻ったときにお知らせします。
-                  止めたいものは、そのグッズのベルを押してOFFにします。
-                </p>
-              </button>
-            )}
-
-            {/* 受付開始・予約締切の即時通知（プレミアム・設定項目は無い＝説明だけ） */}
-            {instantAlerts && (
-              <div className={row}>
-                <div className="flex items-center gap-2">
-                  <BellRing size={16} className="text-label-secondary" />
-                  <span className="text-[14px] flex-1">受付開始・締切のお知らせ</span>
-                </div>
-                <p className="text-[11px] text-label-secondary mt-1 ml-6">
-                  ♡した予定の予約受付が始まったら、その時点でお知らせします。締切の時刻が分かっているものは、その1時間前にもお知らせします。早く受付が終わったものには届きません。
-                </p>
-              </div>
-            )}
-
-          </div>
-
-          {/* 作品ごとに止める。フォロー中の作品ページから飛ばずに、ここで切り替える */}
-          {works.length > 0 && (
-            <>
-              {/* 課金の人は、作品ごとに新着の届き方を選べる（2026-10-05）。無料の人は止めるか（毎朝9時）だけなのでトグル */}
-              <p className="text-[12px] text-label-secondary px-1 mt-4 mb-0.5">{premium ? '作品ごとの届き方' : '作品ごとに通知を止める'}</p>
-              <p className="text-[11px] text-label-tertiary px-1 mb-1.5">
-                {premium
-                  ? '新着の届き方を作品ごとに選べます。「通知しない」にすると、その作品の受付開始・締切・値下げ・再入荷も止めます'
-                  : 'OFFにすると、その作品の新着のお知らせ（毎朝9時）を止めます'}
-              </p>
-              <div className="rounded-[12px] overflow-hidden" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                {works.map((w, i) => (
-                  <div key={w.id} className={`flex items-center gap-2 px-3 py-2.5 ${i < works.length - 1 ? 'border-b border-subtle' : ''}`}>
+            {/* 作品ごと（止める・届き方）。作品が多いと長くなるので、押して開く */}
+            {works.length > 0 && (
+              <>
+                <button onClick={() => { haptic.select(); setWorksOpen((v) => !v); }} aria-expanded={worksOpen}
+                  className={`${row} w-full text-left pressable`} style={line}>
+                  <span className="w-[17px] flex-shrink-0" />
+                  <span className="text-[14px] flex-1 text-label-secondary">作品ごと</span>
+                  <span className="text-[13px] text-label-tertiary">{works.length}作品</span>
+                  <ChevronRight size={16} className="text-label-tertiary" style={{ transform: worksOpen ? 'rotate(90deg)' : undefined }} />
+                </button>
+                {worksOpen && works.map((w) => (
+                  <div key={w.id} className="flex items-center gap-2.5 pl-[38px] pr-3 py-2.5" style={line}>
                     {workImages[w.id]
                       ? <img src={workImages[w.id]} alt="" className="w-5 h-5 rounded-[5px] object-cover flex-shrink-0" />
                       : <span className="w-5 h-5 rounded-[5px] flex-shrink-0" style={{ backgroundColor: workColors.get(w.id) ?? 'var(--accent-color)' }} />}
@@ -351,7 +289,7 @@ export default function NotificationSettings() {
                     {premium ? (
                       <select value={workChoice(w)} onChange={(e) => void onChangeWorkMode(w, e.target.value as NotifyMode | 'off' | 'default')}
                         className="bg-transparent text-[13px] outline-none text-right" style={{ color: 'var(--input-text)' }}>
-                        <option value="default">全体の設定（{MODE_LABEL[notifyMode]}）</option>
+                        <option value="default">いつもどおり</option>
                         <option value="instant">{MODE_LABEL.instant}</option>
                         <option value="thrice">{MODE_LABEL.thrice}</option>
                         <option value="daily">{MODE_LABEL.daily}</option>
@@ -362,29 +300,9 @@ export default function NotificationSettings() {
                     )}
                   </div>
                 ))}
-              </div>
-            </>
-          )}
-
-          {/* テスト通知（アプリ版だけ）。届けば、サーバーから端末までつながっている */}
-          {pushSupported() && perm === 'granted' && (
-            <div className="mt-4">
-              <button onClick={() => void sendTest()} disabled={testing}
-                className="pressable w-full rounded-[12px] px-3 py-3 text-[14px] font-semibold text-center"
-                style={{ backgroundColor: 'var(--bg-secondary)', opacity: testing ? 0.5 : 1 }}>
-                {testing ? '送っています…' : 'テスト通知を送る'}
-              </button>
-              <p className="text-[11px] text-label-tertiary mt-1.5 px-1">
-                通知が届かないときに押してください。この端末に「テスト通知」が届けば、FanHive からの通知は届きます。
-              </p>
-            </div>
-          )}
-
-          {!notificationsSupported() && (
-            <p className="text-[11px] text-label-tertiary mt-3 px-1">
-              予定のリマインダーはアプリ版のみで動きます。
-            </p>
-          )}
+              </>
+            )}
+          </div>
         </div>
       </div>
     </div>

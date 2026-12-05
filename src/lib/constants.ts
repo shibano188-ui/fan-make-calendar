@@ -439,7 +439,9 @@ type StoredBellPrefs = Partial<BellPrefs> & { onLikeChosen?: boolean };
 export function loadBellPrefs(): BellPrefs {
   try {
     const st = JSON.parse(localStorage.getItem(BELL_PREFS_KEY) ?? '{}') as StoredBellPrefs;
-    return { reminder: st.reminder ?? true, price: st.price ?? true, onLike: st.onLikeChosen ? st.onLike ?? false : false };
+    // reminder・price（ベルを押したときに端末の通知・値下げを ON にするか）は、2026-12-05 に通知の設定から選ぶところを無くした。
+    // 前に OFF にしていた人も戻せなくならないよう、どちらも ON として読む
+    return { reminder: true, price: true, onLike: st.onLikeChosen ? st.onLike ?? false : false };
   } catch { return { reminder: true, price: true, onLike: false }; }
 }
 export function saveBellPrefs(p: BellPrefs, choseOnLike = false): void {

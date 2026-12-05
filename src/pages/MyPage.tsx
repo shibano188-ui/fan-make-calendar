@@ -32,6 +32,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/ui/Toast';
 import { openExternal } from '../lib/openExternal';
 import { haptic, hapticsDebug } from '../lib/haptics';
+import { notificationPermission } from '../lib/notifications';
 
 const ALL_PREFS = REGIONS.flatMap((r) => r.prefectures);
 
@@ -64,6 +65,9 @@ export default function MyPage() {
   const [oshi, setOshi] = useState('');
   const [favWorks, setFavWorks] = useState('');
   const [works, setWorks] = useState<Work[]>([]);
+  // 通知の許可（マイページの「通知」の行に、届かない状態のときだけ OFF を出す）
+  const [notifPerm, setNotifPerm] = useState<'granted' | 'denied' | 'prompt' | 'unsupported' | null>(null);
+  useEffect(() => { notificationPermission().then(setNotifPerm).catch(() => {}); }, []);
   const [blockedUsers, setBlockedUsers] = useState<{ userId: string; displayName: string | null }[]>([]);
   const [blocksOpen, setBlocksOpen] = useState(false);
   const [avatarOpen, setAvatarOpen] = useState(false);
@@ -335,22 +339,21 @@ export default function MyPage() {
             </div>
             {/* 日本語は単語の区切りが無いので、CSSは文字数で機械的に折り返す＝句の途中で切れる。
                 2文に分けて <br> で確実に切り、各行の中は inline-block で句のまとまりを守る。 */}
+            {/* 2026-12-05 今の中身に合わせて短く（前の「新着は毎朝まとめて」は無料と同じになっていた） */}
             <p className="text-[11px] text-label-secondary mt-1 ml-6 leading-relaxed">
-              <span className="inline-block">受付開始と値下げはその場で、</span>
-              <span className="inline-block">新着は毎朝まとめて。</span>
-              <br />
-              <span className="inline-block">広告なし・</span>
-              <span className="inline-block">カレンダー自動同期・</span>
-              <span className="inline-block">フォロー無制限。</span>
+              <span className="inline-block">フォロー無制限・</span>
+              <span className="inline-block">受付開始をすぐ通知・</span>
+              <span className="inline-block">広告なし など</span>
             </p>
           </button>
         )
       )}
 
 
-      {/* 設定 */}
-      <div className="mt-5 text-[12px] text-label-secondary mb-1">設定</div>
-      <div className="rounded-[14px] overflow-hidden divide-y" style={{ backgroundColor: 'var(--bg-secondary)', borderColor: 'var(--separator)' }}>
+      {/* 2026-12-05 作り直し（柴野「マイページは改善されていない・文字を多くしすぎず直感的に」）。
+          「設定」の見出しの下に9つが同じ並びだったのを、意味のまとまりごとの箱に分けた（見出しは付けない）:
+          報告（声を集めたいのでいちばん上・柴野）／自分のもの（作品・お知らせ・まとめ画像）／アプリの設定（通知・見た目・連携）／アカウント */}
+      <div className="mt-5 rounded-[14px] overflow-hidden divide-y" style={{ backgroundColor: 'var(--bg-secondary)', borderColor: 'var(--separator)' }}>
         {/* バグ・改善の報告（2026-09-30）。何でも自由に書いてもらい、運営だけが読む。
             今は声を集めたい時期なので設定の一番上に置く（柴野） */}
         <button onClick={() => { haptic.select(); navigate('/feedback'); }}
@@ -359,10 +362,27 @@ export default function MyPage() {
           <span className="text-[14px] flex-1">バグ・改善の報告</span>
           <ChevronRight size={16} className="text-label-tertiary" />
         </button>
-        {/* テーマ・カレンダーの配色（カスタマイズ）。カラーモードとアクセントカラーもこの先に移した */}
-        <button onClick={() => { haptic.select(); navigate('/customize'); }} className="w-full flex items-center gap-2 px-3 py-2.5 pressable text-left">
-          <Palette size={16} className="text-label-secondary" />
-          <span className="text-[14px] flex-1">テーマ・カレンダーの配色</span>
+      </div>
+      <div className="mt-4 rounded-[14px] overflow-hidden divide-y" style={{ backgroundColor: 'var(--bg-secondary)', borderColor: 'var(--separator)' }}>
+        {/* フォロー中の作品（フォロー解除・作品ごとの通知はここから） */}
+        <button onClick={() => { haptic.select(); navigate('/follows'); }} className="w-full flex items-center gap-2 px-3 py-2.5 pressable text-left">
+          <Star size={16} className="text-label-secondary" />
+          <span className="text-[14px] flex-1">フォロー中の作品</span>
+          <span className="text-[13px] text-label-tertiary">{works.length}作品</span>
+          <ChevronRight size={16} className="text-label-tertiary" />
+        </button>
+        {/* 届いたお知らせの履歴。端末の通知欄は消えると戻せないので、見返す場所をここに置く */}
+        <button onClick={() => { haptic.select(); navigate('/notices'); }}
+          className="pressable w-full flex items-center gap-2 px-3 py-2.5 text-left">
+          {/* 通知の設定（ベル）と見分けるため、お知らせは吹き出し */}
+          <MessageSquareText size={16} className="text-label-secondary" />
+          <span className="text-[14px] flex-1">お知らせ</span>
+          {unreadNotices > 0 && (
+            <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-full"
+              style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
+              {unreadNotices}
+            </span>
+          )}
           <ChevronRight size={16} className="text-label-tertiary" />
         </button>
         {/* 今月のまとめ画像 */}
@@ -371,13 +391,63 @@ export default function MyPage() {
           <span className="text-[14px] flex-1">今月のまとめ画像</span>
           <ChevronRight size={16} className="text-label-tertiary" />
         </button>
-        {/* フォロー中の作品（フォロー解除・作品ごとの通知はここから） */}
-        <button onClick={() => { haptic.select(); navigate('/follows'); }} className="w-full flex items-center gap-2 px-3 py-2.5 pressable text-left">
-          <Star size={16} className="text-label-secondary" />
-          <span className="text-[14px] flex-1">フォロー中の作品</span>
-          <span className="text-[13px] text-label-tertiary">{works.length}作品</span>
+      </div>
+      <div className="mt-4 rounded-[14px] overflow-hidden divide-y" style={{ backgroundColor: 'var(--bg-secondary)', borderColor: 'var(--separator)' }}>
+        {/* 通知の設定（許可の状態・リマインダー・まとめ・値下げ）は1ページにまとめてある。
+            「通知が来ない」ときに見る場所が分かれていると直せないため。 */}
+        <button onClick={() => { haptic.select(); navigate('/notifications'); }}
+          className="pressable w-full flex items-center gap-2 px-3 py-2.5 text-left">
+          <Bell size={16} className="text-label-secondary" />
+          <span className="text-[14px] flex-1">通知</span>
+          {/* 届かない状態（許可が無い）だけ目立たせる。届くときは何も出さない */}
+          {(notifPerm === 'denied' || notifPerm === 'prompt') && (
+            <span className="text-[12px] font-semibold" style={{ color: 'var(--color-destructive)' }}>OFF</span>
+          )}
           <ChevronRight size={16} className="text-label-tertiary" />
         </button>
+        {/* テーマ・カレンダーの配色（カスタマイズ）。カラーモードとアクセントカラーもこの先に移した */}
+        <button onClick={() => { haptic.select(); navigate('/customize'); }} className="w-full flex items-center gap-2 px-3 py-2.5 pressable text-left">
+          <Palette size={16} className="text-label-secondary" />
+          <span className="text-[14px] flex-1">テーマ・見た目</span>
+          <ChevronRight size={16} className="text-label-tertiary" />
+        </button>
+        {/* 外部カレンダー連携（プレミアム）。購読URLだけで Apple / Google / Outlook に入れる */}
+        {calendarSync && user && (
+          <div className="px-3 py-2.5">
+            <button data-hint="my-sync" onClick={() => { haptic.select(); setIcsOpen((v) => !v); }} className="pressable w-full flex items-center gap-2 text-left">
+              <CalendarSync size={16} className="text-label-secondary" />
+              <span className="text-[14px] flex-1">カレンダー連携</span>
+              <ChevronRight size={16} className="text-label-tertiary" style={{ transform: icsOpen ? 'rotate(90deg)' : undefined }} />
+            </button>
+            {icsOpen && <div className="mt-2 ml-6"><CalendarSubscribe userId={user.id} /></div>}
+          </div>
+        )}
+        {/* 無料の人にも行だけ見せて、押したらプレミアムの案内へ（あること自体が見えないと選ばれない。2026-10-05 柴野） */}
+        {!calendarSync && FEATURE_PREMIUM && (
+          <button onClick={() => { haptic.select(); navigate('/premium'); }}
+            className="pressable w-full flex items-center gap-2 px-3 py-2.5 text-left">
+            <CalendarSync size={16} className="text-label-secondary" />
+            <span className="text-[14px] flex-1">カレンダー連携</span>
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded"
+              style={{ color: 'var(--accent-on)', backgroundColor: 'var(--accent-color)' }}>プレミアム</span>
+          </button>
+        )}
+        {/* Googleカレンダー連携。フラグが立つまで**何も出さない**。
+            「外部カレンダー連携（近日）」を出していたが、そのすぐ上にある
+            「端末のカレンダーに書き込む」「カレンダー自動同期」で既に連携できるので矛盾する。
+            再開するときは FEATURE_GOOGLE_CALENDAR を true にすれば元の行が戻る。 */}
+        {FEATURE_GOOGLE_CALENDAR && isGoogleConfigured() ? (
+          <div className="flex items-center gap-2 px-3 py-2.5">
+            <CalendarSync size={16} className="text-label-secondary" />
+            <span className="text-[14px] flex-1">Googleカレンダー連携</span>
+            <button onClick={onLinkGoogle} className="pressable text-[12px] font-semibold px-3 py-1 rounded-full"
+              style={gcalLinked ? { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' } : { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
+              {gcalLinked ? '連携済み（解除）' : '連携する'}
+            </button>
+          </div>
+        ) : null}
+      </div>
+      <div className="mt-4 rounded-[14px] overflow-hidden divide-y" style={{ backgroundColor: 'var(--bg-secondary)', borderColor: 'var(--separator)' }}>
         {/* アカウント（デバイス間のデータ引き継ぎ） */}
         {acctState === 'email' ? (
           <div className="px-3 py-2.5">
@@ -428,63 +498,6 @@ export default function MyPage() {
             </button>
           </div>
         )}
-        {/* 届いたお知らせの履歴。端末の通知欄は消えると戻せないので、見返す場所をここに置く */}
-        <button onClick={() => { haptic.select(); navigate('/notices'); }}
-          className="pressable w-full flex items-center gap-2 px-3 py-2.5 text-left">
-          {/* 通知の設定（ベル）と見分けるため、お知らせは吹き出し */}
-          <MessageSquareText size={16} className="text-label-secondary" />
-          <span className="text-[14px] flex-1">お知らせ</span>
-          {unreadNotices > 0 && (
-            <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-full"
-              style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
-              {unreadNotices}
-            </span>
-          )}
-          <ChevronRight size={16} className="text-label-tertiary" />
-        </button>
-        {/* 通知の設定（許可の状態・リマインダー・まとめ・値下げ）は1ページにまとめてある。
-            「通知が来ない」ときに見る場所が分かれていると直せないため。 */}
-        <button onClick={() => { haptic.select(); navigate('/notifications'); }}
-          className="pressable w-full flex items-center gap-2 px-3 py-2.5 text-left">
-          <Bell size={16} className="text-label-secondary" />
-          <span className="text-[14px] flex-1">通知の設定</span>
-          <ChevronRight size={16} className="text-label-tertiary" />
-        </button>
-        {/* 外部カレンダー連携（プレミアム）。購読URLだけで Apple / Google / Outlook に入れる */}
-        {calendarSync && user && (
-          <div className="px-3 py-2.5">
-            <button data-hint="my-sync" onClick={() => { haptic.select(); setIcsOpen((v) => !v); }} className="pressable w-full flex items-center gap-2 text-left">
-              <CalendarSync size={16} className="text-label-secondary" />
-              <span className="text-[14px] flex-1">カレンダー連携</span>
-              <ChevronRight size={16} className="text-label-tertiary" style={{ transform: icsOpen ? 'rotate(90deg)' : undefined }} />
-            </button>
-            {icsOpen && <div className="mt-2 ml-6"><CalendarSubscribe userId={user.id} /></div>}
-          </div>
-        )}
-        {/* 無料の人にも行だけ見せて、押したらプレミアムの案内へ（あること自体が見えないと選ばれない。2026-10-05 柴野） */}
-        {!calendarSync && FEATURE_PREMIUM && (
-          <button onClick={() => { haptic.select(); navigate('/premium'); }}
-            className="pressable w-full flex items-center gap-2 px-3 py-2.5 text-left">
-            <CalendarSync size={16} className="text-label-secondary" />
-            <span className="text-[14px] flex-1">カレンダー連携</span>
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded"
-              style={{ color: 'var(--accent-on)', backgroundColor: 'var(--accent-color)' }}>プレミアム</span>
-          </button>
-        )}
-        {/* Googleカレンダー連携。フラグが立つまで**何も出さない**。
-            「外部カレンダー連携（近日）」を出していたが、そのすぐ上にある
-            「端末のカレンダーに書き込む」「カレンダー自動同期」で既に連携できるので矛盾する。
-            再開するときは FEATURE_GOOGLE_CALENDAR を true にすれば元の行が戻る。 */}
-        {FEATURE_GOOGLE_CALENDAR && isGoogleConfigured() ? (
-          <div className="flex items-center gap-2 px-3 py-2.5">
-            <CalendarSync size={16} className="text-label-secondary" />
-            <span className="text-[14px] flex-1">Googleカレンダー連携</span>
-            <button onClick={onLinkGoogle} className="pressable text-[12px] font-semibold px-3 py-1 rounded-full"
-              style={gcalLinked ? { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' } : { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
-              {gcalLinked ? '連携済み（解除）' : '連携する'}
-            </button>
-          </div>
-        ) : null}
         {/* アカウント削除。設定リストの最終行に置く（Appleの5.1.1(v)は「見つけやすい場所」を求める）。
             誤爆しないよう2段階にする。処理は lib/account.ts に1つだけ置いてある。 */}
         {!delConfirm ? (
