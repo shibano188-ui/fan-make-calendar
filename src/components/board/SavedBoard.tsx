@@ -24,7 +24,6 @@ import { useCalDotImages } from '../../lib/calDotImages';
 import { useBeta } from '../../lib/beta';
 import { useMyRecords, type MyRecord } from '../../lib/records';
 import { RecordStack, RecordMonthSheet } from '../record/RecordCell';
-import { usePremiumGate } from '../../hooks/usePremiumGate';
 
 // カレンダーの「ボード」表示（2026-11-06 柴野と試作 → 表示の切り替えに「ボード」として足した）。
 // 上に月のカレンダー（下へスクロールすると上部バーの下へ滑り込み、今見ている週の帯だけが残る）、下に「あと○日」で並べた日ごとの予定。
@@ -471,11 +470,11 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
     try { localStorage.setItem(EVENTS_FOLD_KEY, next ? '1' : '0'); } catch { /* noop */ }
   };
   // イベントの行を押したら、行く日を選ぶシート（ログイン前は詳細へ）。
-  // 行く日はプレミアム（2026-12-05）。無料の人は案内を出す（前に選んだ日を外すときは、詳細から外せる）
-  const visitGate = usePremiumGate();
-  const pickVisit = async (e: CalendarEvent) => {
-    if (!userId) { onOpen(e); return; }
-    if (!(e.visits ?? []).length && await visitGate('visits')) return;
+  // 行く日はプレミアム（2026-12-05）。いつもの流れの中では案内を出さない（柴野「ずっと見えているのに押すと誘導は鬱陶しい」）。
+  // 無料の人は詳細が開くだけ。行く日を選んだことがある人は、外せるようにシートを開く
+  const canVisit = premium;
+  const pickVisit = (e: CalendarEvent) => {
+    if (!userId || (!canVisit && !(e.visits ?? []).length)) { onOpen(e); return; }
     setSheet({ kind: 'visit', id: e.id });
   };
   const visitEvent = sheet?.kind === 'visit' ? events.find((e) => e.id === sheet.id) : undefined;
@@ -554,8 +553,8 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
       <div className="flex items-baseline gap-1.5 pt-4 pb-1 text-[13px] font-extrabold">
         これから7日<span className="num text-[12px] font-bold text-label-tertiary">{md(today)}–{md(addDays(today, 6))}</span>
       </div>
-      <div className="grid grid-cols-4 -mx-1">
-        {(['〆', '発', '受', '行'] as Mark[]).map((k) => {
+      <div className={`grid ${canVisit ? 'grid-cols-4' : 'grid-cols-3'} -mx-1`}>
+        {((canVisit ? ['〆', '発', '受', '行'] : ['〆', '発', '受']) as Mark[]).map((k) => {
           const on = onlyMarks.has(k);
           const n = week7[k] ?? 0;
           return (
@@ -610,7 +609,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
             <button className={`pressable w-full flex items-center gap-2 px-3 text-left ${evFolded ? 'py-2' : 'pt-2.5 pb-1.5'}`} aria-expanded={!evFolded}
               onClick={toggleEvents}>
               <span className="text-[13px] font-bold whitespace-nowrap">イベント</span>
-              <span className="text-[11px] text-label-secondary whitespace-nowrap">{ganttList.length}件・行く日 {goingEvents.reduce((n, e) => n + (e.visits ?? []).filter((v) => v.end >= today).length, 0)}日</span>
+              <span className="text-[11px] text-label-secondary whitespace-nowrap">{ganttList.length}件{canVisit && `・行く日 ${goingEvents.reduce((n, e) => n + (e.visits ?? []).filter((v) => v.end >= today).length, 0)}日`}</span>
               {evFolded && (
                 <span className="flex ml-1 min-w-0 overflow-hidden">
                   {ganttList.slice(0, 6).map((e, k) => <span key={e.id} className="rounded-[7px] overflow-hidden flex-shrink-0" style={{ marginLeft: k ? -6 : 0, boxShadow: '0 0 0 1.5px var(--bg-secondary)' }}><Pic e={e} size={26} /></span>)}
@@ -620,11 +619,11 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
             </button>
             {evFolded ? null : evOpen ? (
               <>
-                <Gantt list={ganttList} today={today} colors={colors} dot={dot} onDetail={onOpen} onVisit={pickVisit} onRemove={onRemove} />
+                <Gantt list={ganttList} today={today} colors={colors} dot={dot} canVisit={canVisit} onDetail={onOpen} onVisit={pickVisit} onRemove={onRemove} />
               </>
             ) : (
               <>
-                <Gantt list={evPreview} today={today} colors={colors} dot={dot} onDetail={onOpen} onVisit={pickVisit} onRemove={onRemove} />
+                <Gantt list={evPreview} today={today} colors={colors} dot={dot} canVisit={canVisit} onDetail={onOpen} onVisit={pickVisit} onRemove={onRemove} />
                 {evRest > 0 && (
                   <FootButton onClick={() => setEvOpen(true)}>{goingEvents.length ? `ほかのイベント ${evRest}件を見る` : `イベント ${ganttList.length}件をすべて見る`}</FootButton>
                 )}
@@ -1062,8 +1061,8 @@ const deriveIsGoods = (e: CalendarEvent) => deriveItemType(e) === 'goods';
 
 /** 会期の帯。全部のイベントを同じ目盛りで並べ、今日の線と行く日の点を重ねる。
  *  画像とイベント名を押すと詳細、帯と「行く日を選ぶ」を押すと行く日のカレンダー（2026-11-07 柴野） */
-function Gantt({ list, today, colors, dot, onDetail, onVisit, onRemove }: {
-  list: CalendarEvent[]; today: string; colors: Map<string, string>; dot: DotFn; onDetail: (e: CalendarEvent) => void; onVisit: (e: CalendarEvent) => void;
+function Gantt({ list, today, colors, dot, canVisit, onDetail, onVisit, onRemove }: {
+  list: CalendarEvent[]; today: string; colors: Map<string, string>; dot: DotFn; canVisit: boolean; onDetail: (e: CalendarEvent) => void; onVisit: (e: CalendarEvent) => void;
   onRemove: (e: CalendarEvent) => void;
 }) {
   const g0 = addDays(today, -7), g1 = addDays(today, 75);
@@ -1095,7 +1094,7 @@ function Gantt({ list, today, colors, dot, onDetail, onVisit, onRemove }: {
                 <span className="flex-1 min-w-0 truncate text-[12px] font-semibold">{stripWorkName(e.title, e.workName)}</span>
                 <span className="text-[11px] text-label-secondary whitespace-nowrap tabular-nums">{rest}</span>
               </button>
-              <button data-hint="cal-visit" className="pressable block w-full text-left" onClick={() => { haptic.select(); onVisit(e); }}>
+              <button data-hint={canVisit ? 'cal-visit' : undefined} className="pressable block w-full text-left" onClick={() => { haptic.select(); onVisit(e); }}>
                 <span className="relative block h-3.5 mt-1.5">
                   <span className="absolute inset-x-0 top-[6px] h-[2px]" style={{ backgroundColor: 'var(--fill-tertiary)' }} />
                   {months.map((m) => <span key={m} className="absolute inset-y-0 w-px" style={{ left: `${x(m)}%`, backgroundColor: 'var(--separator)' }} />)}
@@ -1109,7 +1108,7 @@ function Gantt({ list, today, colors, dot, onDetail, onVisit, onRemove }: {
                 <span className="block mt-1 text-[11px]" style={{ color: visits.length ? '#a07800' : 'var(--label-secondary)', fontWeight: visits.length ? 600 : 400 }}>
                   {visits.length
                     ? `行く日 ${visits.map((v) => `${md(v.start)}（${WEEKDAYS[dowOf(v.start)]}）`).join('・')} ›`
-                    : `会期 ${mdy(e.date!, today)}〜${mdy(e.endDate!, today)}・行く日を選ぶ ›`}
+                    : `会期 ${mdy(e.date!, today)}〜${mdy(e.endDate!, today)}${canVisit ? '・行く日を選ぶ ›' : ''}`}
                 </span>
               </button>
             </div>
