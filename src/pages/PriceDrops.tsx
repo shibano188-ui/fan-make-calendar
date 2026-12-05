@@ -123,7 +123,7 @@ export default function PriceDrops() {
           ) : changes.length === 0 ? (
             <div className="text-center text-[13px] text-label-secondary py-16">
               値下がり・再入荷はまだありません<br />
-              <span className="text-[12px] text-label-tertiary">気になるグッズにいいねしておくと、ここに出ます</span>
+              <span className="text-[12px] text-label-tertiary">気になるグッズを♡しておくと、ここに出ます</span>
             </div>
           ) : (
             <div className="flex flex-col gap-2">
