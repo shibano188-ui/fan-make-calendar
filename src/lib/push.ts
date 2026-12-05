@@ -10,6 +10,7 @@
 // 送ってから捨てることになり通知が漏れる／二重になる。
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
+import { LocalNotifications } from '@capacitor/local-notifications';
 import { supabase } from './supabase';
 
 // iOS だけ別のプラグインを使う理由:
@@ -70,6 +71,31 @@ async function saveToken(userId: string, token: string): Promise<void> {
   } catch { /* noop */ }
 }
 
+/** アプリを開いている間に届いたプッシュの通知ID（予定の通知・お試しの終わりの通知と重ならない範囲。Java の int に収まる） */
+const FOREGROUND_ID_BASE = 2_100_000_000;
+
+/** アプリを開いている間に届いたプッシュを、端末の通知として出す（Android・2026-12-05）。
+ *  Android はアプリが前にあるとき FCM の通知を表示せず、pushNotificationReceived を渡すだけ。
+ *  アプリの中で「テスト通知」を押しても何も出ず、受付開始などもアプリを開いている間に届くと消えていた。
+ *  押したときの行き先は data（eventId・path）をそのまま渡す（useNotificationScheduler のタップの処理）。
+ *  ⚠️ capacitor.config の PushNotifications.presentationOptions に alert を足すと、Android が自分でも出して二重になる。
+ *  iOS は @capacitor-firebase/messaging が既定で前でも出す（presentationOptions の既定が alert・badge・sound）ので何もしない */
+async function showWhileOpen(title?: string, body?: string, data?: Record<string, unknown>): Promise<void> {
+  if (!title && !body) return;
+  try {
+    await LocalNotifications.schedule({
+      notifications: [{
+        id: FOREGROUND_ID_BASE + (Date.now() % 1_000_000),
+        title: title ?? 'FanHive',
+        body: body ?? '',
+        extra: { ...(data ?? {}) },
+        // サーバーからの通知と同じチャンネル（重要度が高い＝画面の上に出る）。registerPush で先に作ってある
+        channelId: CHANNEL_ID,
+      }],
+    });
+  } catch { /* 出せなくてもアプリは動く */ }
+}
+
 /** 宛先を登録する。起動時とログイン直後、通知が許可された直後に呼ぶ（同じトークンでも upsert で updated_at が延びる）。
  *
  *  **ここでは通知の許可を聞かない**。許可を聞くのはベルなどを押したとき（notifications.ts の ensurePermission）だけ。
@@ -118,6 +144,7 @@ export async function registerPush(userId: string): Promise<void> {
     if (!registered) {
       registered = true;
       await PushNotifications.addListener('registration', (t) => { void saveToken(userId, t.value); });
+      await PushNotifications.addListener('pushNotificationReceived', (n) => { void showWhileOpen(n.title, n.body, n.data as Record<string, unknown> | undefined); });
       // 失敗しても再試行はしない（次の起動でまた register される）
       await PushNotifications.addListener('registrationError', () => { /* noop */ });
     }
