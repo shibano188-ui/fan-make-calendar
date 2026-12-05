@@ -1,0 +1,20 @@
+import type { ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
+import { haptic } from '../lib/haptics';
+
+/** マイページから開く先の見出し（左に ← と題名）。通知・フォロー中・お知らせ・値下げと同じ形。
+ *  2026-12-05 柴野「直感的に」: 前はページごとに ← ‹ 黄色い‹ がばらばらだったのでそろえた */
+export default function SubPageHeader({ title, subtitle, right }: { title: string; subtitle?: string; right?: ReactNode }) {
+  const navigate = useNavigate();
+  return (
+    <div className="sticky top-0 z-20 flex items-center gap-1 px-2 py-2 material-bar scroll-edge" style={{ paddingTop: 'calc(var(--sat) + 8px)' }}>
+      <button onClick={() => { haptic.select(); navigate(-1); }} aria-label="戻る" className="pressable tap-44 p-2"><ArrowLeft size={22} /></button>
+      <div className="flex-1 min-w-0">
+        <div className="text-[16px] font-bold truncate">{title}</div>
+        {subtitle && <div className="text-[11px] text-label-secondary truncate">{subtitle}</div>}
+      </div>
+      {right}
+    </div>
+  );
+}

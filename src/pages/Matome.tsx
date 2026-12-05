@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronLeft } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import SubPageHeader from '../components/SubPageHeader';
 import { useAuth } from '../contexts/AuthContext';
 import { loadMyGot, loadSampleGot, imageOf, canvasSafe, type MyGot } from '../lib/gotItems';
 import { shareImage, saveImage, canShareImage } from '../lib/shareImage';
@@ -115,7 +115,6 @@ function linkFonts() {
 }
 
 export default function Matome() {
-  const navigate = useNavigate();
   const { user } = useAuth();
   const [params] = useSearchParams();
   const m = /^(\d{4})-(\d{1,2})$/.exec(params.get('m') ?? '');
@@ -152,11 +151,8 @@ export default function Matome() {
 
   const empty = useMemo(() => items !== null && items.length === 0, [items]);
   return (
-    <div className="min-h-[100dvh] pb-10" style={{ backgroundColor: 'var(--bg-primary)', paddingTop: 'var(--sat)' }}>
-      <div className="flex items-center gap-2 px-2 h-12">
-        <button onClick={() => navigate(-1)} aria-label="もどる" className="pressable tap-44 flex items-center justify-center"><ChevronLeft size={24} /></button>
-        <h1 className="text-[17px] font-bold">{month}月のまとめ</h1>
-      </div>
+    <div className="min-h-[100dvh] pb-10" style={{ backgroundColor: 'var(--bg-primary)' }}>
+      <SubPageHeader title={`${month}月のまとめ`} />
       {items === null && <p className="px-4 pt-10 text-center text-[14px] text-label-tertiary">作っています…</p>}
       {empty && <p className="px-4 pt-10 text-center text-[14px] text-label-secondary">今月はまだ「買った」「行った」を押した予定がない</p>}
       {!!items?.length && (

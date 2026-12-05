@@ -91,7 +91,7 @@ export default function Feedback() {
               FanHive をさらに使いやすくするために、皆様のご意見をどんどん募集しています！
             </p>
             <div className={`text-[12px] mb-1 mt-4 ${needKind ? 'text-red-400 font-semibold' : 'text-label-secondary'}`}>
-              {needKind ? '種類を選んでください（いくつでも）' : '種類（いくつでも）'}
+              {needKind ? '種類を選んでください（複数選択可）' : '種類（複数選択可）'}
             </div>
             <div className="flex flex-wrap gap-1.5">
               {KINDS.map((k) => <Chip key={k.key} active={kinds.has(k.key)} onClick={() => toggleKind(k.key)}>{k.label}</Chip>)}
