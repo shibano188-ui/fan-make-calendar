@@ -6,6 +6,7 @@ import { useToast } from '../ui/Toast';
 import { useConfirm } from '../ui/ConfirmDialog';
 import SpecPreview from './SpecPreview';
 import { deleteUserTheme } from '../../lib/userThemes';
+import { usePremiumGate } from '../../hooks/usePremiumGate';
 
 // 作ったテーマの札。カスタマイズ画面の「テーマ」の並びに、デフォルトと一緒に並べる。
 // 作る枚数や手直しの回数の案内は、作る画面（/customize/theme）側に書く。
@@ -15,6 +16,8 @@ export default function ThemeList() {
   const toast = useToast();
   const confirmDialog = useConfirm();
   const navigate = useNavigate();
+  // 作ったテーマを言葉で直すのも作り直し。無料プランは最初の1回だけ（2026-12-05）
+  const gate = usePremiumGate();
   const dark = resolveTheme(settings.theme) === 'dark';
 
   const remove = useCallback(async (id: string) => {
@@ -49,7 +52,7 @@ export default function ThemeList() {
               </div>
             </button>
             <div className="flex justify-center gap-3 pt-1">
-              <button onClick={() => navigate(`/customize/theme?edit=${t.id}`)} className="text-[11px] text-label-secondary pressable">
+              <button onClick={async () => { if (await gate('themes')) return; navigate(`/customize/theme?edit=${t.id}`); }} className="text-[11px] text-label-secondary pressable">
                 手直し
               </button>
               <button onClick={() => remove(t.id)} className="text-[11px] text-label-tertiary pressable" aria-label="削除">

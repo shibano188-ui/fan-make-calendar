@@ -29,7 +29,8 @@ import { useHiddenContent } from '../hooks/useHiddenContent';
 import { useToast } from '../components/ui/Toast';
 import { REGIONS, ADJACENT } from '../lib/prefectures';
 import { haptic } from '../lib/haptics';
-import { usePremium } from '../lib/premium';
+import { usePremium, isPremiumCached } from '../lib/premium';
+import { usePremiumGate } from '../hooks/usePremiumGate';
 import { useTourStep, tourEventId, tourLikedEvent } from '../components/OnboardingTour';
 import { useBackToClose } from '../lib/backStack';
 import { useSearchSuggest, SuggestList, normalizeSearch, namesByReading, matchesSearch } from '../components/ui/SearchSuggest';
@@ -54,11 +55,14 @@ export default function Saved() {
   const { isHidden } = useHiddenContent(user?.id);
   const toast = useToast();
   // 作品・状態・カテゴリ・地域・近くの は、ホーム・探す・カレンダーで共通（lib/sharedFilters.ts）
-  const _sf = loadSharedFilters();
+  // 絞り込みはプレミアム（2026-12-05 柴野・今いる人も）。無料の人には前に選んだ条件も当てない
+  // （上の作品の並びで隠すのは無料のまま）
+  const filterOk = isPremiumCached();
+  const _sf = filterOk ? loadSharedFilters() : { ...loadSharedFilters(), statuses: [], categories: [], prefs: [], regions: [], neighborActive: false };
   const _ss = loadSavedSession();
   // 覚えている予定があれば最初の描画から出す（詳細から戻ったときに読み込み表示を挟まない）
   const [items, setItems] = useState<CalendarEvent[] | null>(() => (user ? peekSaved(user.id) : null));
-  const [tab, setTab] = useState<Tab>(['all', 'mine', 'notify'].includes(_ss.tab) ? _ss.tab : 'all');
+  const [tab, setTab] = useState<Tab>(filterOk && ['all', 'mine', 'notify'].includes(_ss.tab) ? _ss.tab : 'all');
   // 最初に開く表示はボード（2026-11-07 からボードを主にする）。
   // 前に選んだ表示を戻すのは、詳細から戻ってきたとき（POP）だけ。タブから開いたときはいつもボード
   // （前は同じ起動の間ずっと前の表示を覚えていて、一度月にするとボードで開かなくなっていた・柴野）
@@ -74,7 +78,8 @@ export default function Saved() {
   // 探すと同じ絞り込み
   const [query, setQuery] = useState<string>(_ss.query ?? '');
   const sideRef = useRef<HTMLDivElement>(null);
-  const [filterOpen, setFilterOpen] = useState<boolean>(_ss.filterOpen ?? false);
+  const [filterOpen, setFilterOpen] = useState<boolean>(filterOk && (_ss.filterOpen ?? false));
+  const gate = usePremiumGate();
   // Android の戻るで閉じる（前は、ホーム・探す・カレンダー・マイページの上で開いているとアプリごと終わっていた）
   useBackToClose(filterOpen, () => setFilterOpen(false));
   // 上部の作品の並び（TimeTree 風）。フォロー中の作品だけを出し、押すとその作品を隠す（もう一度で戻す）
@@ -432,7 +437,7 @@ export default function Saved() {
 
           <SearchSideButtons ref={sideRef} gap={2}>
           <IconButton label="絞り込み" pressed={filterOpen} active={activeCount > 0}
-            onClick={() => setFilterOpen((v) => !v)}>
+            onClick={async () => { if (!filterOpen && activeCount === 0 && await gate('filters')) return; setFilterOpen((v) => !v); }}>
             <SlidersHorizontal size={20} aria-hidden />
             {activeCount > 0 && (
               <span className="num absolute top-0.5 right-0.5 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold leading-4 text-center"

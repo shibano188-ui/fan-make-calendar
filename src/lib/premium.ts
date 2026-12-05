@@ -45,8 +45,18 @@ export const PREMIUM_FEATURES = {
   calendarAutoSync: 'カレンダー自動同期',
   /** フォロー数の上限なし */
   unlimitedFollow: '無制限フォロー',
-  /** 言葉から作るテーマを、いくつでも保存して切り替えられる（2026-08-23 追加） */
-  themes: 'テーマを何個でも',
+  /** 言葉から作るテーマを、いくつでも作って切り替えられる（2026-08-23 追加。2026-12-05 無料は最初の1回だけに） */
+  themes: 'AIテーマを何個でも',
+  // ── 2026-12-05 柴野: 機能が多すぎて分かりにくいと言われたので、無料は「予定を見る・入れる・通知」に絞り、
+  //    自分の好みに合わせる機能は課金者向けにした（全員に当てる。今いる人も）→ [[2026-12-05-fanhive-premium-reorg]]
+  /** 探す・カレンダーの絞り込み（無料は1作品しかフォローできないので要らない） */
+  filters: '絞り込み',
+  /** 会期のあるイベントで、行く日を選ぶ */
+  visits: '行く日',
+  /** カスタマイズの 作品の並び替え・カレンダーの背景画像・カレンダーの文字色 */
+  customLook: '並び替え・背景画像・文字色',
+  /** 予定ごとの色とアイコン */
+  eventStyle: '予定の色とアイコン',
 } as const;
 
 export type PremiumFeature = keyof typeof PREMIUM_FEATURES;
@@ -83,8 +93,8 @@ export function followLimitTitle(): string {
 /** 案内画面に出す並び順。効き目の大きい順に置く（上から読まれて途中でやめられる前提）。
  *  PREMIUM_FEATURES に足したらここにも足す（漏れると案内に出ない）。 */
 export const PREMIUM_FEATURE_ORDER: PremiumFeature[] = [
-  'instantAlerts', 'priceAlerts', 'themes', 'newEventDigest', 'noAds',
-  'calendarAutoSync', 'unlimitedFollow',
+  'instantAlerts', 'priceAlerts', 'unlimitedFollow', 'noAds', 'newEventDigest',
+  'calendarAutoSync', 'filters', 'visits', 'themes', 'customLook', 'eventStyle',
 ];
 
 /** 案内画面に出す一行説明。使う人の言葉で書く（機能名だけでは何が嬉しいか伝わらない）。
@@ -96,7 +106,20 @@ export const PREMIUM_FEATURE_NOTES: Record<PremiumFeature, string> = {
   noAds: 'アプリの下に出る広告が消えます。',
   calendarAutoSync: 'いいねした予定と自分の投稿が、Apple・Google・Outlookのカレンダーに自動で入ります。',
   unlimitedFollow: 'フォローできる作品の数が無制限になります。',
-  themes: '好きな雰囲気を言葉で伝えると、色・形・書体をまとめて作ります。作ったテーマを何個でも保存して切り替えられます（無料プランは1つまで）。',
+  themes: '好きな雰囲気を言葉で伝えると、色・形・書体をまとめて作ります。何個でも作って切り替えられます（無料プランは最初の1回だけ）。',
+  filters: '受付中・カテゴリ・地域などで、予定を絞り込めます。',
+  visits: '会期のあるイベントで行く日を選ぶと、その日だけがカレンダーに入ります。',
+  customLook: '作品の並び替え、カレンダーの背景画像と文字色を変えられます。',
+  eventStyle: '予定ごとに色とアイコンを付けて、カレンダーで見分けられます。',
+};
+
+/** 無料の人が課金者向けの機能を押したときの案内（usePremiumGate）。見出しだけで分かるくらい短く */
+export const PREMIUM_GATE_TITLES: Partial<Record<PremiumFeature, string>> = {
+  filters: '絞り込みはプレミアムの機能です',
+  visits: '行く日を選ぶのはプレミアムの機能です',
+  customLook: 'この設定はプレミアムの機能です',
+  eventStyle: '予定の色とアイコンはプレミアムの機能です',
+  themes: 'AIテーマは2つ目からプレミアムの機能です',
 };
 
 /** もう1作品フォローできるか。`count` は今フォローしている数。 */

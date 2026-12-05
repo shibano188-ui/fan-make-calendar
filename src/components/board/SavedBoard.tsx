@@ -10,7 +10,8 @@ import { haptic } from '../../lib/haptics';
 import { parseImageUrls } from '../../lib/constants';
 import { priceSpan } from '../../lib/affiliate';
 import { stripWorkName } from '../../lib/stripWorkName';
-import { buildWorkColorMap } from '../../lib/workColors';
+import { buildWorkColorMap, eventStyleOf } from '../../lib/workColors';
+import { usePremium } from '../../lib/premium';
 import { MARKS, buildDays, longEvents, undatedMoments, splitTentative, type Mark, type Moment } from './boardModel';
 import WorkIconSheet, { type BoardWork } from './WorkIconSheet';
 import { useWorkIcons, WorkDot } from './WorkDot';
@@ -23,6 +24,7 @@ import { useCalDotImages } from '../../lib/calDotImages';
 import { useBeta } from '../../lib/beta';
 import { useMyRecords, type MyRecord } from '../../lib/records';
 import { RecordStack, RecordMonthSheet } from '../record/RecordCell';
+import { usePremiumGate } from '../../hooks/usePremiumGate';
 
 // カレンダーの「ボード」表示（2026-11-06 柴野と試作 → 表示の切り替えに「ボード」として足した）。
 // 上に月のカレンダー（下へスクロールすると上部バーの下へ滑り込み、今見ている週の帯だけが残る）、下に「あと○日」で並べた日ごとの予定。
@@ -127,7 +129,16 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
   // カレンダーの点の画像（作品のアイコンと同じ／点だけ別の写真／色の点）
   const dotImages = useCalDotImages(workImages);
   const icons = useWorkIcons(dotImages.images);
-  const dot = (workId: string | undefined, size: number) => <WorkDot workId={workId} size={size} color={workId ? colors.get(workId) : undefined} icons={icons} />;
+  // 予定の色とアイコン（プレミアム・2026-12-05）。選んだ予定は、作品の点の代わりにその色とアイコンの丸を出す
+  // （前は古いカレンダーの画面でしか出ていなかった）
+  const premium = usePremium();
+  const styleOf = (id?: string) => (premium && id ? eventStyleOf(colors, id) : null);
+  const styled = (id: string) => !!styleOf(id);
+  const dot: DotFn = (workId, size, eventId) => {
+    const st = styleOf(eventId);
+    if (st) return <StyleDot color={st.color ?? (workId ? colors.get(workId) : undefined)} mark={st.mark} size={size} />;
+    return <WorkDot workId={workId} size={size} color={workId ? colors.get(workId) : undefined} icons={icons} />;
+  };
 
   // ─ カレンダー（下へスクロールすると、すぐ今見ている週の帯だけにたたむ） ─
   // 2026-11-07 柴野と4回目。決めごと:
@@ -459,8 +470,14 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
     setEvOpen(false);
     try { localStorage.setItem(EVENTS_FOLD_KEY, next ? '1' : '0'); } catch { /* noop */ }
   };
-  // イベントの行を押したら、行く日を選ぶシート（ログイン前は詳細へ）
-  const pickVisit = (e: CalendarEvent) => (userId ? setSheet({ kind: 'visit', id: e.id }) : onOpen(e));
+  // イベントの行を押したら、行く日を選ぶシート（ログイン前は詳細へ）。
+  // 行く日はプレミアム（2026-12-05）。無料の人は案内を出す（前に選んだ日を外すときは、詳細から外せる）
+  const visitGate = usePremiumGate();
+  const pickVisit = async (e: CalendarEvent) => {
+    if (!userId) { onOpen(e); return; }
+    if (!(e.visits ?? []).length && await visitGate('visits')) return;
+    setSheet({ kind: 'visit', id: e.id });
+  };
   const visitEvent = sheet?.kind === 'visit' ? events.find((e) => e.id === sheet.id) : undefined;
   const deadlineDays = useMemo(() => {
     const s = new Set<string>();
@@ -470,7 +487,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
 
   const cell = (d: string, i: number, outside: boolean, compact?: boolean) => (
     <DayCell key={d} d={d} dow={i} today={today} list={days.get(d) ?? []} active={d === active} event={eventDays.has(d)}
-      outside={outside} compact={compact} dot={dot} onPick={jump}
+      outside={outside} compact={compact} dot={dot} styled={styled} onPick={jump}
       recs={outside ? undefined : recByDay.get(d)} onRecords={(x) => { haptic.select(); setRecDay(x); }} />
   );
   const handle = (label: string, onClick: () => void) => (
@@ -575,7 +592,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
                 {undated.map((m) => (
                   <LongPress key={m.e.id} onLong={(x, y, pid) => startDrag(m, x, y, pid)} onTap={() => onOpen(m.e)}
                     className="flex-shrink-0 w-[64px] text-left" style={{ opacity: drag?.m.e.id === m.e.id ? 0.3 : 1 }} label={m.e.title}>
-                    <span className="relative block"><Pic e={m.e} size={64} /><span className="absolute right-[2px] bottom-[2px]">{dot(m.e.workId, 13)}</span></span>
+                    <span className="relative block"><Pic e={m.e} size={64} /><span className="absolute right-[2px] bottom-[2px]">{dot(m.e.workId, 13, m.e.id)}</span></span>
                     <span className="block mt-1 text-[10px] font-bold leading-tight truncate">{m.label?.replace(/^(発売|開催) /, '')}</span>
                   </LongPress>
                 ))}
@@ -780,9 +797,9 @@ function LongPress({ onLong, onTap, className, style, label, children }: {
 // ─ カレンダーの部品 ─
 
 /** カレンダーの1日。作品の点（最大3つ）・締切の〆・イベントの紫の輪。compact は週の帯（曜日を中に書く） */
-function DayCell({ d, dow, today, list: all, active, event, outside, compact, dot, onPick, recs, onRecords }: {
+function DayCell({ d, dow, today, list: all, active, event, outside, compact, dot, styled, onPick, recs, onRecords }: {
   d: string; dow: number; today: string; list: Moment[]; active: boolean; event: boolean; outside: boolean; compact?: boolean;
-  dot: DotFn; onPick: (d: string) => void; recs?: MyRecord[]; onRecords?: (d: string) => void;
+  dot: DotFn; styled?: (eventId: string) => boolean; onPick: (d: string) => void; recs?: MyRecord[]; onRecords?: (d: string) => void;
 }) {
   if (outside) return <span className="h-[54px]" />;
   // 記録がある日（beta）: マスがその日の1枚になる。日付はマスの左上の小さな札。月を開くたびに日付の順に貼られる
@@ -801,7 +818,13 @@ function DayCell({ d, dow, today, list: all, active, event, outside, compact, do
     );
   }
   const list = all.filter((m) => m.mark !== '行');
-  const ws = [...new Set(list.map((m) => m.e.workId ?? ''))];
+  // 点は作品ごとに1つ。色とアイコンを選んだ予定だけは、その予定の丸を別に出す
+  const ws: { key: string; workId?: string; eventId?: string }[] = [];
+  for (const m of list) {
+    const own = styled?.(m.e.id);
+    const key = own ? `e:${m.e.id}` : (m.e.workId ?? '');
+    if (!ws.some((w) => w.key === key)) ws.push({ key, workId: m.e.workId, eventId: own ? m.e.id : undefined });
+  }
   const deadline = list.some((m) => m.mark === '〆');
   const isToday = d === today, past = d < today;
   return (
@@ -815,7 +838,7 @@ function DayCell({ d, dow, today, list: all, active, event, outside, compact, do
         {parse(d).getDate()}
       </span>
       <span className="flex items-center justify-center h-5" style={{ opacity: past ? 0.35 : 1 }}>
-        {ws.slice(0, 3).map((id, k) => <span key={id || k} style={{ marginLeft: k ? -3 : 0 }}>{dot(id || undefined, list.length >= 6 ? 20 : 18)}</span>)}
+        {ws.slice(0, 3).map((w, k) => <span key={w.key || k} style={{ marginLeft: k ? -3 : 0 }}>{dot(w.workId || undefined, list.length >= 6 ? 20 : 18, w.eventId)}</span>)}
         {ws.length > 3 && <span className="text-[10px] font-bold text-label-secondary ml-px">+</span>}
       </span>
       {deadline && (
@@ -881,7 +904,22 @@ function DayRow({ day, today, last, hot, guess, children }: { day: string | null
   );
 }
 
-type DotFn = (workId: string | undefined, size: number) => ReactNode;
+type DotFn = (workId: string | undefined, size: number, eventId?: string) => ReactNode;
+
+/** 予定の色とアイコンの丸（EventStylePicker の見本と同じ見た目）。アイコンが無ければ色の点だけ */
+function StyleDot({ color, mark, size }: { color?: string; mark: string; size: number }) {
+  if (!mark) {
+    const s = Math.round(size * 0.42);
+    return <span className="block rounded-full flex-shrink-0" style={{ width: s, height: s, margin: (size - s) / 2 - 1, backgroundColor: color ?? 'var(--label-tertiary)' }} />;
+  }
+  const s = Math.round(size * 0.9);
+  return (
+    <span className="flex items-center justify-center rounded-full flex-shrink-0 font-bold leading-none"
+      style={{ width: s, height: s, margin: (size - s) / 2, backgroundColor: color ?? 'var(--accent-color)', color: '#141414', fontSize: Math.round(s * 0.6), boxShadow: '0 0 0 1.5px var(--bg-primary)' }}>
+      {mark}
+    </span>
+  );
+}
 
 /** その日の予定。3件までは全部、4件目からは小さい画像で並べる */
 function Group({ list, today, dot, onOpen, onRemove, onAll, onDrag }: {
@@ -947,7 +985,7 @@ function Thumbs({ list, dot, onOpen, more }: { list: { e: CalendarEvent; mark?: 
         <button key={`${e.id}-${mark ?? ''}-${i}`} className="pressable relative" aria-label={e.title} onClick={() => { haptic.select(); onOpen(e); }}>
           <Pic e={e} />
           {mark && <span className="absolute left-[3px] top-[3px]"><MarkChip mark={mark} label={false} small /></span>}
-          <span className="absolute right-[2px] bottom-[2px]">{dot(e.workId, 14)}</span>
+          <span className="absolute right-[2px] bottom-[2px]">{dot(e.workId, 14, e.id)}</span>
         </button>
       ))}
       {list.length > cut && (
@@ -979,7 +1017,7 @@ function ItemRow({ m, today, dot, onOpen, onRemove, hideMark, onDrag }: {
               <b className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-[5px] text-[11px]" style={{ border: '1.5px dashed var(--label-secondary)', color: 'var(--label-primary)' }}>仮</b>
               <MarkChip mark={m.mark} label={false} />
               <span className="font-semibold text-label-primary truncate flex-shrink-0 max-w-[40%]">{m.label?.replace(/^(発売|開催) /, '')}</span>
-              <span className="flex items-center gap-1 min-w-0">{dot(e.workId, 15)}<span className="truncate">{e.workName}</span></span>
+              <span className="flex items-center gap-1 min-w-0">{dot(e.workId, 15, e.id)}<span className="truncate">{e.workName}</span></span>
             </span>
             <span className="text-[13px] font-semibold leading-snug line-clamp-2">
               {notify && <BellRing aria-label="通知ON" size={13} className="inline -mt-0.5 mr-1" style={{ color: 'var(--accent-color)' }} />}{stripWorkName(e.title, e.workName)}
@@ -1004,7 +1042,7 @@ function ItemRow({ m, today, dot, onOpen, onRemove, hideMark, onDrag }: {
           <span className="flex items-center gap-1.5 min-w-0 text-[11px] text-label-secondary">
             {!hideMark && <MarkChip mark={m.mark} label={!m.label} />}
             {m.label && <span className="font-semibold text-label-primary truncate flex-shrink-0 max-w-[40%]">{m.label}</span>}
-            <span className="flex items-center gap-1 min-w-0">{dot(e.workId, 15)}<span className="truncate">{e.workName}</span></span>
+            <span className="flex items-center gap-1 min-w-0">{dot(e.workId, 15, e.id)}<span className="truncate">{e.workName}</span></span>
           </span>
           <span className="text-[14px] font-semibold leading-snug line-clamp-2">
             {notify && <BellRing aria-label="通知ON" size={13} className="inline -mt-0.5 mr-1" style={{ color: 'var(--accent-color)' }} />}{stripWorkName(e.title, e.workName)}
@@ -1053,7 +1091,7 @@ function Gantt({ list, today, colors, dot, onDetail, onVisit, onRemove }: {
             </button>
             <div className="flex-1 min-w-0">
               <button className="pressable w-full flex items-center gap-1.5 text-left" onClick={() => { haptic.select(); onDetail(e); }}>
-                {dot(e.workId, 15)}
+                {dot(e.workId, 15, e.id)}
                 <span className="flex-1 min-w-0 truncate text-[12px] font-semibold">{stripWorkName(e.title, e.workName)}</span>
                 <span className="text-[11px] text-label-secondary whitespace-nowrap tabular-nums">{rest}</span>
               </button>
