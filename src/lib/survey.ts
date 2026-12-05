@@ -123,7 +123,7 @@ export const SURVEY_QUESTIONS: SurveyQuestion[] = [
     ],
   },
   // 「お金を払ってでも」は踏み込みすぎなので、気になるものを1つ聞く（柴野 2026-12-05）。
-  // まだ無い機能（おまかせ登録・自分用に直す）は「準備中」と書いて混ぜる
+  // まだ無い機能（おまかせ登録・自分用に直す）は「開発中」と書いて混ぜる（柴野）
   {
     key: 'pay', short: '気になるプレミアムの機能', lead: '以下は、プレミアムプランに入ると使える機能です。',
     title: 'いちばん気になっているものは？', kind: 'single',
@@ -136,8 +136,8 @@ export const SURVEY_QUESTIONS: SurveyQuestion[] = [
       { code: 'sync', label: 'いつものカレンダー（Apple・Google など）に自動で入る' },
       { code: 'look', label: '見た目を変える（AIテーマ・背景画像・文字色・予定の色とアイコン）' },
       { code: 'plan', label: '絞り込み・行く日' },
-      { code: 'auto', label: '条件に合う予定が、自動でカレンダーに入る（準備中）' },
-      { code: 'mine', label: '予定を自分用に直す（写真・メモ・リンク）（準備中）' },
+      { code: 'auto', label: '条件に合う予定が、自動でカレンダーに入る（開発中）' },
+      { code: 'mine', label: '予定を自分用に直す（写真・メモ・リンク）（開発中）' },
       { code: 'none', label: '特にない' },
     ],
   },
