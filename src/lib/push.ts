@@ -78,8 +78,8 @@ const FOREGROUND_ID_BASE = 2_100_000_000;
  *  Android はアプリが前にあるとき FCM の通知を表示せず、アプリに渡すだけ（受け口は registerPush を参照）。
  *  アプリの中で「テスト通知」を押しても何も出ず、受付開始などもアプリを開いている間に届くと消えていた。
  *  押したときの行き先は data（eventId・path）をそのまま渡す（useNotificationScheduler のタップの処理）。
- *  ⚠️ capacitor.config の PushNotifications.presentationOptions に alert を足すと、Android が自分でも出して二重になる。
- *  iOS は @capacitor-firebase/messaging が既定で前でも出す（presentationOptions の既定が alert・badge・sound）ので何もしない */
+ *  iOS と、Android で push-notifications 側の受け口が受けたときは、capacitor.config の
+ *  PushNotifications.presentationOptions でプラグインが自分で出す。ここで出すのは Firebase 側が受けた Android だけ */
 let lastShown = { key: '', at: 0 };
 async function showWhileOpen(title?: string, body?: string, data?: Record<string, unknown>): Promise<void> {
   if (!title && !body) return;
@@ -149,10 +149,10 @@ export async function registerPush(userId: string): Promise<void> {
     if (!registered) {
       registered = true;
       await PushNotifications.addListener('registration', (t) => { void saveToken(userId, t.value); });
-      await PushNotifications.addListener('pushNotificationReceived', (n) => { void showWhileOpen(n.title, n.body, n.data as Record<string, unknown> | undefined); });
       // ⚠️ Android のアプリには @capacitor-firebase/messaging も入っていて、FCM の受け口が2つある。
       // Android は先に書かれた方（Firebase 側）にしか渡さないので、前にいるときの通知はこちらに来る。
-      // 上の pushNotificationReceived だけ聞いていたら何も出なかった（2026-12-05 柴野「やっぱり届かない」）
+      // push-notifications の pushNotificationReceived だけ聞いていたら何も出なかった（2026-12-05 柴野「やっぱり届かない」）。
+      // push-notifications 側が受けたときは capacitor.config の presentationOptions でプラグインが出すので、ここでは聞かない（二重になる）
       try {
         if (Capacitor.isPluginAvailable('FirebaseMessaging')) {
           const { FirebaseMessaging } = await import('@capacitor-firebase/messaging');
@@ -181,19 +181,23 @@ export async function onPushOpened(go: (path: string) => void): Promise<void> {
   openerBound = true;
   const toPath = (data: { eventId?: string; path?: string } | undefined): string | null =>
     data?.path ?? (data?.eventId ? `/item/${data.eventId}` : null);
+  // 押したときの知らせは、受け手になったプラグインからしか来ない。iOS は push-notifications 側が受け手になる
+  // （capacitor.config の PushNotifications を参照）ので、Firebase 側だけ聞いていると押しても予定が開かなかった。
+  // 両方で聞き、同じ行き先が続けて来たら1回だけ開く（2026-12-05）
+  let last = { path: '', at: 0 };
+  const open = (data: unknown) => {
+    const path = toPath(data as { eventId?: string; path?: string } | undefined);
+    if (!path || (path === last.path && Date.now() - last.at < 3000)) return;
+    last = { path, at: Date.now() };
+    go(path);
+  };
   try {
-    if (isIOS()) {
-      const { FirebaseMessaging } = await import('@capacitor-firebase/messaging');
-      await FirebaseMessaging.addListener('notificationActionPerformed', (a) => {
-        const path = toPath(a.notification.data as { eventId?: string; path?: string } | undefined);
-        if (path) go(path);
-      });
-      return;
-    }
-    await PushNotifications.addListener('pushNotificationActionPerformed', (a) => {
-      const path = toPath(a.notification.data as { eventId?: string; path?: string } | undefined);
-      if (path) go(path);
-    });
+    await PushNotifications.addListener('pushNotificationActionPerformed', (a) => open(a.notification.data));
+  } catch { /* noop */ }
+  if (!isIOS()) return;
+  try {
+    const { FirebaseMessaging } = await import('@capacitor-firebase/messaging');
+    await FirebaseMessaging.addListener('notificationActionPerformed', (a) => open(a.notification.data));
   } catch { /* noop */ }
 }
 
