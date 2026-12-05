@@ -23,7 +23,10 @@ export function useNotificationScheduler() {
     let handle: { remove: () => void } | undefined;
     LocalNotifications.addListener('localNotificationActionPerformed', (e) => {
       const id = e.notification.extra?.eventId as string | undefined;
+      // アプリを開いている間に届いたプッシュを出し直したもの（lib/push.ts の showWhileOpen）は path を持つことがある
+      const path = e.notification.extra?.path as string | undefined;
       if (id) { navigate(`/item/${id}`); askReviewLater(); }
+      else if (path) navigate(path);
     }).then((h) => { handle = h; });
     return () => { handle?.remove(); };
   }, [navigate]);
