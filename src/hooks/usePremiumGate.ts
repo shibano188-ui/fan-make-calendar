@@ -13,7 +13,7 @@ export function usePremiumGate(): (feature: PremiumFeature) => Promise<boolean> 
   return async (feature: PremiumFeature) => {
     if (premium) return false;
     const go = await confirm({
-      title: PREMIUM_GATE_TITLES[feature] ?? `${PREMIUM_FEATURES[feature]}はプレミアムの機能です`,
+      title: PREMIUM_GATE_TITLES[feature] ?? `${PREMIUM_FEATURES[feature]}はプレミアム`,
       message: PREMIUM_FEATURE_NOTES[feature],
       confirmLabel: 'プレミアムを見る',
     });

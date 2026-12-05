@@ -115,11 +115,11 @@ export const PREMIUM_FEATURE_NOTES: Record<PremiumFeature, string> = {
 
 /** 無料の人が課金者向けの機能を押したときの案内（usePremiumGate）。見出しだけで分かるくらい短く */
 export const PREMIUM_GATE_TITLES: Partial<Record<PremiumFeature, string>> = {
-  filters: '絞り込みはプレミアムの機能です',
-  visits: '行く日を選ぶのはプレミアムの機能です',
-  customLook: 'この設定はプレミアムの機能です',
-  eventStyle: '予定の色とアイコンはプレミアムの機能です',
-  themes: 'AIテーマは2つ目からプレミアムの機能です',
+  filters: '絞り込みはプレミアム',
+  visits: '行く日はプレミアム',
+  customLook: 'この設定はプレミアム',
+  eventStyle: '色とアイコンはプレミアム',
+  themes: 'AIテーマは無料で1回まで',
 };
 
 /** もう1作品フォローできるか。`count` は今フォローしている数。 */
