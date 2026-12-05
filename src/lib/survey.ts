@@ -3,8 +3,8 @@ import { ONBOARDING_KEY } from './constants';
 // アプリの中のアンケート。回答は feedbacks に page='survey:<SURVEY_ID>' で入り、ダッシュボードで集計して読める。
 // 2026-10-31 柴野: 1回目（4問・下からのカードで「あとで」も選べた）。
 // 2026-12-05 柴野: 2回目は**答えるまで閉じられない**全画面にした（ユーザーが増えたので、みんなに1回答えてほしい）。
-//   ストレスを減らすため、押すだけで答えられる形にして、自由記述は最後の1問だけ・空でもよい。
-// 使い始めて3日たった人に、開くたびに出す。答えたらもう出さない。覚えるのは端末だけ（入れ直すともう一度出るだけ）。
+//   ストレスを減らすため、ほとんど押すだけで答えられる形にして、書く欄は空でもよい。
+// アカウントを作って1日たった人に、開くたびに出す（柴野 2026-12-05: 3日→1日）。答えたらもう出さない。覚えるのは端末だけ（入れ直すともう一度出るだけ）。
 // 次のアンケートは SURVEY_ID を変える。
 
 export const SURVEY_ID = '2026-12';
@@ -13,7 +13,7 @@ const KEY = `fan_survey_${SURVEY_ID}`;
 /** 送れなかった回答。次に開いたときに送り直す（電波が無くても閉じ込めないため） */
 const PENDING_KEY = `fan_survey_pending_${SURVEY_ID}`;
 const DAY_MS = 86_400_000;
-const FIRST_WAIT_DAYS = 3;
+const FIRST_WAIT_DAYS = 1;
 
 type State = { shown: number; lastAt: number; answered: boolean };
 
@@ -62,13 +62,16 @@ export function clearPendingSurvey(): void {
 
 // ─── 質問 ────────────────────────────────────────────────
 
-export type SurveyOption = { code: string; label: string };
+/** free: 選ぶと、下に書く欄が出る（「そのほか」）。書いたものは本文の「ひとこと」に入る */
+export type SurveyOption = { code: string; label: string; free?: boolean };
 
 export type SurveyQuestion = {
   key: string;
   /** 本文とダッシュボードの見出し。短く */
   short: string;
   title: string;
+  /** 質問の上に出す前置き */
+  lead?: string;
   kind: 'single' | 'multi' | 'scale' | 'text';
   options?: SurveyOption[];
   /** 選ぶと、ほかの選択が外れる「特にない」 */
@@ -90,24 +93,18 @@ const PAIN: SurveyOption[] = [
   { code: 'none', label: '特にない' },
 ];
 
-const pains = (a: SurveyAnswers): string[] => (Array.isArray(a.pain) ? a.pain : []).filter((c) => c !== 'none');
-
 export const SURVEY_QUESTIONS: SurveyQuestion[] = [
+  // いちばんの悩みだけを聞く（柴野 2026-12-05: 1つ選ぶ形に）
   {
-    key: 'pain', short: '困っていること', title: '好きな作品を追いかけていて、困っていることは？', kind: 'multi', none: 'none',
+    key: 'pain', short: 'いちばん困っていること', title: '好きな作品を追いかけていて、いちばん困っていることは？', kind: 'single',
     options: PAIN,
-  },
-  {
-    key: 'painTop', short: 'いちばん困っていること', title: 'いちばん困っているのは？', kind: 'single',
-    when: (a) => pains(a).length >= 2,
-    optionsFrom: (a) => PAIN.filter((o) => pains(a).includes(o.code)),
   },
   {
     key: 'collect', short: '予定の集め方', title: '予定は、どう集めたい？', kind: 'single',
     options: [
       { code: 'self', label: '自分で探して選びたい' },
-      { code: 'suggest', label: 'おすすめを出してほしい（選ぶのは自分）' },
-      { code: 'auto', label: '好みに合うものを、自動で入れてほしい' },
+      { code: 'suggest', label: 'おすすめを出してほしい' },
+      { code: 'auto', label: '条件を決めておいて、自動で入れてほしい' },
     ],
   },
   {
@@ -125,19 +122,23 @@ export const SURVEY_QUESTIONS: SurveyQuestion[] = [
       { code: 'none', label: 'まだよく分からない' },
     ],
   },
+  // 「お金を払ってでも」は踏み込みすぎなので、気になるものを1つ聞く（柴野 2026-12-05）。
+  // まだ無い機能（おまかせ登録・自分用に直す）は「準備中」と書いて混ぜる
   {
-    key: 'pay', short: 'お金を払ってもいい機能', title: 'お金を払ってでも使いたい機能は？', kind: 'multi', none: 'none',
+    key: 'pay', short: '気になるプレミアムの機能', lead: '以下は、プレミアムプランに入ると使える機能です。',
+    title: 'いちばん気になっているものは？', kind: 'single',
     options: [
       { code: 'instant', label: '予約受付が始まった瞬間に通知' },
-      { code: 'price', label: '値下げ・再入荷のお知らせ' },
-      { code: 'auto', label: '好みの予定を、自動でカレンダーに入れる' },
-      { code: 'follow', label: 'たくさんの作品をフォロー' },
-      { code: 'noads', label: '広告を消す' },
-      { code: 'sync', label: 'スマホのカレンダーに自動で入る' },
-      { code: 'mine', label: '予定を自分用に直す（写真・メモ・リンク）' },
-      { code: 'look', label: '着せかえ（背景・文字色・AIテーマ）' },
-      { code: 'filter', label: '絞り込み・行く日' },
-      { code: 'none', label: '払ってまで欲しいものはない' },
+      { code: 'price', label: '値下げ・再入荷の通知' },
+      { code: 'new', label: 'グッズやイベントの新着をすぐに確認' },
+      { code: 'follow', label: 'フォローできる作品が無制限' },
+      { code: 'noads', label: '広告なし' },
+      { code: 'sync', label: 'いつものカレンダー（Apple・Google など）に自動で入る' },
+      { code: 'look', label: '見た目を変える（AIテーマ・背景画像・文字色・予定の色とアイコン）' },
+      { code: 'plan', label: '絞り込み・行く日' },
+      { code: 'auto', label: '条件に合う予定が、自動でカレンダーに入る（準備中）' },
+      { code: 'mine', label: '予定を自分用に直す（写真・メモ・リンク）（準備中）' },
+      { code: 'none', label: '特にない' },
     ],
   },
   {
@@ -168,11 +169,12 @@ export const SURVEY_QUESTIONS: SurveyQuestion[] = [
       { code: 'notify', label: '通知の量やタイミングが合わない' },
       { code: 'slow', label: '動きが重い' },
       { code: 'ads', label: '広告がじゃま' },
+      { code: 'other', label: 'そのほか', free: true },
       { code: 'none', label: '特にない' },
     ],
   },
   { key: 'nps', short: 'すすめたい', title: 'FanHive を友だちにすすめたい？', kind: 'scale' },
-  { key: 'free', short: 'ひとこと', title: 'ほかに、あればどうぞ', kind: 'text' },
+  { key: 'free', short: 'ひとこと', title: 'コメントや改善案など、何かあればお願いします！', kind: 'text' },
 ];
 
 export const SURVEY_TEXT_MAX = 400;
@@ -182,6 +184,9 @@ export function visibleQuestions(a: SurveyAnswers): SurveyQuestion[] {
   return SURVEY_QUESTIONS.filter((q) => !q.when || q.when(a));
 }
 
+/** 「そのほか」に書いたものを入れる場所 */
+export const otherKey = (q: SurveyQuestion): string => `${q.key}_other`;
+
 export function optionsOf(q: SurveyQuestion, a: SurveyAnswers): SurveyOption[] {
   return q.optionsFrom ? q.optionsFrom(a) : q.options ?? [];
 }
@@ -190,12 +195,14 @@ export function optionsOf(q: SurveyQuestion, a: SurveyAnswers): SurveyOption[] {
  * feedbacks の本文にする。上は人が読む行、`#data` の行はダッシュボードが集計に使う（見出し→選んだ文言）。
  * 文言をそのまま入れるので、ダッシュボードは質問の一覧を持たなくてよい（次のアンケートでも触らずに済む）。
  * 本文は2000字で切られるので、自由記述は一番下に置く（切れても集計の行は残る）。
+ * 「そのほか」に書いたものも「ひとこと」に入れる（ダッシュボードは「ひとこと: 」から下を読む）。
  */
 export function buildSurveyBody(a: SurveyAnswers): string {
   const qs = visibleQuestions(a);
   const data: Record<string, string | string[] | number> = {};
   const lines: string[] = [`【アンケート ${SURVEY_ID}】`];
   let free = '';
+  const others: string[] = [];
   for (const q of qs) {
     const v = a[q.key];
     if (q.kind === 'text') { free = typeof v === 'string' ? v.trim() : ''; continue; }
@@ -214,8 +221,14 @@ export function buildSurveyBody(a: SurveyAnswers): string {
       data[q.short] = v.map(labelOf);
       lines.push(`${q.short}: ${v.map(labelOf).join(' / ')}`);
     }
+    const chosen = Array.isArray(v) ? v : typeof v === 'string' ? [v] : [];
+    const other = a[otherKey(q)];
+    if (opts.some((o) => o.free && chosen.includes(o.code)) && typeof other === 'string' && other.trim()) {
+      others.push(`［${q.short}・そのほか］${other.trim().slice(0, SURVEY_TEXT_MAX)}`);
+    }
   }
   lines.push(`#data ${JSON.stringify(data)}`);
-  if (free) lines.push(`ひとこと: ${free.slice(0, SURVEY_TEXT_MAX)}`);
+  const tail = [...others, free.slice(0, SURVEY_TEXT_MAX)].filter(Boolean);
+  if (tail.length) lines.push(`ひとこと: ${tail.join('\n')}`);
   return lines.join('\n');
 }

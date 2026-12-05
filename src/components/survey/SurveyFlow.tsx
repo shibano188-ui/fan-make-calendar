@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
-import { Check, ChevronLeft, Heart, MessageCircle, X } from 'lucide-react';
+import { Check, ChevronLeft, MessageCircle, X } from 'lucide-react';
+import FanHiveMark from '../FanHiveMark';
 import { haptic } from '../../lib/haptics';
 import { sendFeedback } from '../../lib/api';
 import { useBackToClose } from '../../lib/backStack';
 import {
-  SURVEY_ID, SURVEY_TEXT_MAX, buildSurveyBody, clearPendingSurvey, markSurveyAnswered, optionsOf,
+  SURVEY_ID, SURVEY_TEXT_MAX, buildSurveyBody, clearPendingSurvey, markSurveyAnswered, optionsOf, otherKey,
   savePendingSurvey, visibleQuestions, type SurveyAnswers, type SurveyQuestion,
 } from '../../lib/survey';
 
-// アンケートの本体（2026-12-05 柴野）。1画面に1問。押すだけで答えられる形にして、
-// 1つ選ぶ質問は押したら次へ進む（「次へ」を押させない）。いくつでも選べる質問だけ下に「次へ」。
+// アンケートの本体（2026-12-05 柴野）。1画面に1問。ほとんど押すだけで答えられる形にして、
+// 1つ選ぶ質問は押したら次へ進む（「次へ」を押させない）。複数選べる質問だけ下に「次へ」。
+// 「いくつでも」は AI っぽいので「複数選択可」と書く（柴野）。
 // forced（開いたときに出る全画面）は閉じるボタンが無く、Android の戻るも前の質問へ戻るだけ。
 // マイページなどから /survey で開いたときは閉じられる。
 // 途中でアプリを閉じても続きから答えられるよう、答えは端末に置いておく（送ったら消す）。
@@ -162,6 +164,16 @@ export default function SurveyFlow({ forced, onFinish }: { forced: boolean; onFi
   const multiSel = q && Array.isArray(answers[q.key]) ? answers[q.key] as string[] : [];
   const canNext = q?.kind === 'multi' ? multiSel.length > 0 : true;
   const textValue = q?.kind === 'text' && typeof answers[q.key] === 'string' ? answers[q.key] as string : '';
+  // 「そのほか」を選んでいたら、下に書く欄を出す
+  const freeOpt = q ? optionsOf(q, answers).find((o) => o.free) : undefined;
+  const otherOpen = !!(q && freeOpt && (q.kind === 'multi' ? multiSel.includes(freeOpt.code) : answers[q.key] === freeOpt.code));
+  const otherValue = q && typeof answers[otherKey(q)] === 'string' ? answers[otherKey(q)] as string : '';
+  const textBox = (value: string, onChange: (v: string) => void, rows: number, label: string) => (
+    <textarea value={value} rows={rows} maxLength={SURVEY_TEXT_MAX} aria-label={label}
+      onChange={(e) => onChange(e.target.value.slice(0, SURVEY_TEXT_MAX))}
+      className="w-full rounded-[12px] px-3.5 py-3 text-[15px] outline-none resize-none"
+      style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--input-text)' }} />
+  );
 
   const primaryBtn = (label: string, onClick: () => void, enabled = true) => (
     <button onClick={onClick} disabled={!enabled}
@@ -175,13 +187,13 @@ export default function SurveyFlow({ forced, onFinish }: { forced: boolean; onFi
 
   if (done) {
     return (
-      <div className="min-h-full px-6 flex flex-col items-center text-center" style={{ paddingTop: 'calc(var(--sat) + 96px)', paddingBottom: 'calc(var(--sab) + 24px)' }}>
-        <div className="w-16 h-16 rounded-full flex items-center justify-center"
-          style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 16%, transparent)', color: 'var(--accent-text)' }}>
-          <Heart size={28} />
-        </div>
-        <p className="text-[18px] font-bold mt-4">ありがとうございました！</p>
-        <div className="w-full mt-8">{primaryBtn('閉じる', () => { haptic.select(); onFinish(); })}</div>
+      <div className="min-h-full px-6 flex flex-col items-center text-center" style={{ paddingTop: 'calc(var(--sat) + 88px)', paddingBottom: 'calc(var(--sab) + 24px)' }}>
+        <FanHiveMark size={76} animate />
+        <p className="text-[20px] font-bold mt-6">ご協力ありがとうございました！</p>
+        <p className="mt-2 text-[14px] text-label-secondary leading-relaxed">
+          いただいた声をもとに、改善していきます。<br />今後とも FanHive をよろしくお願いします。
+        </p>
+        <div className="w-full mt-10">{primaryBtn('閉じる', () => { haptic.select(); onFinish(); })}</div>
       </div>
     );
   }
@@ -214,43 +226,45 @@ export default function SurveyFlow({ forced, onFinish }: { forced: boolean; onFi
             <MessageCircle size={14} />
             運営から
           </div>
-          <h1 className="mt-2 text-[22px] font-bold leading-snug">アンケートにご協力ください</h1>
+          <h1 className="mt-2 text-[22px] font-bold leading-snug">アプリの改善にご協力ください！</h1>
           <p className="mt-3 text-[15px] text-label-secondary leading-relaxed">
-            押すだけで、1分ほどで終わります。
+            1分ほどで終わる簡単アンケートです。
           </p>
           <div className="mt-10">{primaryBtn('はじめる', () => { haptic.select(); go(qs[0].key); })}</div>
         </div>
       ) : (
         <>
           <div className="px-5 pt-6 pb-6 flex-1">
+            {q.lead && <p className="mb-1.5 text-[14px] text-label-secondary leading-snug">{q.lead}</p>}
             <h2 className="text-[20px] font-bold leading-snug">{q.title}</h2>
-            {q.kind === 'multi' && <p className="mt-1.5 text-[13px] text-label-tertiary">いくつでも</p>}
+            {q.kind === 'multi' && <p className="mt-1.5 text-[13px] text-label-tertiary">複数選択可</p>}
 
             <div className="mt-5">
               {(q.kind === 'single' || q.kind === 'multi') && (
                 <div className="flex flex-col gap-2">
                   {optionsOf(q, answers).map((o) => (
-                    <OptionButton key={o.code} label={o.label} multi={q.kind === 'multi'}
-                      on={q.kind === 'multi' ? multiSel.includes(o.code) : answers[q.key] === o.code}
-                      onClick={() => (q.kind === 'multi' ? toggleMulti(o.code) : pickSingle(o.code))} />
+                    <div key={o.code} className="flex flex-col gap-2">
+                      <OptionButton label={o.label} multi={q.kind === 'multi'}
+                        on={q.kind === 'multi' ? multiSel.includes(o.code) : answers[q.key] === o.code}
+                        onClick={() => (q.kind === 'multi' ? toggleMulti(o.code) : pickSingle(o.code))} />
+                      {/* 「そのほか」を選んだら、そのすぐ下に書く欄 */}
+                      {o.free && otherOpen && textBox(otherValue, (v) => setAnswers({ ...answers, [otherKey(q)]: v }), 3, `${q.short}（そのほか）`)}
+                    </div>
                   ))}
                 </div>
               )}
               {q.kind === 'scale' && <Scale value={typeof answers[q.key] === 'number' ? answers[q.key] as number : undefined} onPick={pickScale} />}
               {q.kind === 'text' && (
                 <>
-                  <textarea value={textValue} rows={4} maxLength={SURVEY_TEXT_MAX}
-                    onChange={(e) => setAnswers({ ...answers, [q.key]: e.target.value.slice(0, SURVEY_TEXT_MAX) })}
-                    placeholder="ほしい機能・作品、直してほしいところなど（なくても大丈夫です）"
-                    className="w-full rounded-[12px] px-3.5 py-3 text-[15px] outline-none resize-none"
-                    style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--input-text)' }} />
+                  {/* 箱の中には何も書かない（柴野） */}
+                  {textBox(textValue, (v) => setAnswers({ ...answers, [q.key]: v }), 4, q.title)}
                   <div className="mt-5">{primaryBtn(busy ? '送っています…' : '送る', send, !busy)}</div>
                 </>
               )}
             </div>
           </div>
 
-          {/* いくつでも選べる質問だけ「次へ」。下に貼りつける */}
+          {/* 複数選べる質問だけ「次へ」。下に貼りつける */}
           {q.kind === 'multi' && (
             <div className="sticky bottom-0 px-5 pt-3" style={{ backgroundColor: 'var(--bg-primary)', paddingBottom: 'calc(var(--sab) + 16px)' }}>
               {primaryBtn('次へ', () => { haptic.select(); next(); }, canNext)}
