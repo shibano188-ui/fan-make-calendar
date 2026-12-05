@@ -30,6 +30,7 @@ export type ThemeDraft = {
   nameLocked: boolean;
 };
 import { listUserThemes, loadActiveThemeId, saveActiveThemeId } from '../lib/userThemes';
+import { usePremium } from '../lib/premium';
 
 export type ThemeMode = 'simple' | 'dark' | 'system';
 export type FontFamily = 'system' | 'serif' | 'rounded' | 'custom';
@@ -676,9 +677,17 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   // カレンダー（とカスタマイズ）では、選んでいる作品の上書きを重ねた値を使う。
   // ほかの画面はデフォルトのまま＝作品の見た目はカレンダーの中だけで効く。
-  const effective = lookActive && lookWorkId
+  const merged = lookActive && lookWorkId
     ? mergeWorkLook(settings, workLooks[lookWorkId])
     : settings;
+  // 背景画像・カレンダーの文字色はプレミアム（2026-12-05 柴野・今いる人も）。無料の人は当てない。
+  // 保存した値は消さない（加入すればそのまま戻る）。カスタマイズの画面も既定の値で見える
+  const premium = usePremium();
+  const effective = premium ? merged : {
+    ...merged,
+    backgroundImageUrl: '', bgImageOffsetX: 50, bgImageOffsetY: 50,
+    calWeekday: '', calSaturday: '', calSunday: '', calOtherMonth: '', calGridColor: '',
+  };
 
   // テーマカラーを CSS 変数に反映（theme='system' のときは OS 設定変更にも追従）
   useEffect(() => {

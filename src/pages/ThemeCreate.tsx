@@ -16,7 +16,7 @@ import { hasNativePhotoPicker, pickPhoto } from '../lib/pickPhoto';
 import { shrinkImage } from '../lib/shrinkImage';
 import {
   generateTheme, createUserTheme, updateUserTheme,
-  ThemeLimitError, FREE_THEME_LIMIT, tweakLimit,
+  ThemeLimitError, FREE_THEME_LIMIT, tweakLimit, canMakeTheme, markThemeMade,
 } from '../lib/userThemes';
 
 // ═══════════════════════════════════════════════════════════════════
@@ -87,6 +87,8 @@ export default function ThemeCreate() {
 
   const spec = draft?.spec ?? null;
   const made = (draft?.versions.length ?? 0) > 0;
+  // 無料プランは最初の1回だけ（作りかけの手直しは続けられる）。保存したテーマを言葉で直すのも作り直しなのでプレミアム
+  const aiLocked = !premium && !!draft && (draft.editingId ? true : !made && !canMakeTheme(false, userThemes.length));
   const limit = tweakLimit(premium);
   const tweaksLeft = limit - (draft?.tweaks ?? 0);
   const fixedCount = report.filter(r => r.fixed).length;
@@ -142,7 +144,7 @@ export default function ThemeCreate() {
   // ── 作る／直す ───────────────────────────────────────────────
   const ask = useCallback(async () => {
     const wish = prompt.trim();
-    if (!draft || busy) return;
+    if (!draft || busy || aiLocked) return;
     if (!wish && refs.length === 0) return;
     setBusy(true);
     setError('');
@@ -161,6 +163,7 @@ export default function ThemeCreate() {
         // 最初の1回（作る）は手直しに数えない
         tweaks: made ? draft.tweaks + 1 : draft.tweaks,
       });
+      if (!draft.editingId && !made) markThemeMade();
       setReport(res.report);
       setPrompt('');
       setRefs([]);
@@ -173,7 +176,7 @@ export default function ThemeCreate() {
     } finally {
       setBusy(false);
     }
-  }, [prompt, refs, draft, busy, made, setDraft]);
+  }, [prompt, refs, draft, busy, made, aiLocked, setDraft]);
 
   // ── 保存・やめる ─────────────────────────────────────────────
   const save = useCallback(async () => {
@@ -268,7 +271,18 @@ export default function ThemeCreate() {
         )}
         {made && draft.note && <p className="text-label-tertiary text-xs leading-relaxed">{draft.note}</p>}
 
+        {aiLocked && (
+          <div className="rounded-xl border border-subtle px-3.5 py-3 flex flex-col gap-2">
+            <p className="text-[14px] font-medium">AIテーマは、無料プランでは最初の1回だけ作れます</p>
+            <button onClick={() => { haptic.select(); navigate('/premium?from=themes'); }}
+              className="self-start text-[13px] font-semibold pressable" style={{ color: 'var(--accent-text)' }}>
+              プレミアムを見る
+            </button>
+          </div>
+        )}
+
         {/* 書き込む欄。ここが主役 */}
+        {!aiLocked && <>
         <textarea
           value={prompt}
           onChange={e => setPrompt(e.target.value)}
@@ -319,8 +333,9 @@ export default function ThemeCreate() {
             {made ? '直す' : '作る'}
           </button>
         )}
+        </>}
         {error && <p className="text-xs" style={{ color: 'var(--color-destructive)' }}>{error}</p>}
-        {made && (
+        {made && !aiLocked && (
           <p className="text-label-tertiary text-xs leading-relaxed">
             {tweaksLeft > 0
               ? `手直しはあと${tweaksLeft}回（1つのテーマにつき${limit}回まで）。`

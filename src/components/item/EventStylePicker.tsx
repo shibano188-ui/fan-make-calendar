@@ -3,9 +3,12 @@ import { Check, ChevronRight } from 'lucide-react';
 import Sheet from '../ui/Sheet';
 import { EVENT_MARKS, WORK_COLORS, buildWorkColorMap, loadEventColor, loadEventMark, saveEventColor, saveEventMark } from '../../lib/workColors';
 import { haptic } from '../../lib/haptics';
+import { usePremium } from '../../lib/premium';
+import { usePremiumGate } from '../../hooks/usePremiumGate';
 
 // 予定ごとの色と、カレンダーの帯の先頭に付けるアイコンを選ぶ（2026-10-31 柴野）。
-// カレンダーのカードからも詳細ページからも、同じシートで選ぶ
+// カレンダーのカードからも詳細ページからも、同じシートで選ぶ。
+// 2026-12-05: プレミアムに。今のカレンダー（ボード）では、作品の点の代わりにこの色とアイコンの丸を出す（SavedBoard の dot）
 
 function Picker({ eventId, workId, onChange }: { eventId: string; workId?: string; onChange?: () => void }) {
   const [color, setColor] = useState(() => loadEventColor(eventId));
@@ -80,12 +83,15 @@ export function EventStyleSheet({ eventId, workId, onClose, onChange }: { eventI
 export default function EventStylePicker({ eventId, workId }: { eventId: string; workId?: string }) {
   const [open, setOpen] = useState(false);
   const [, setTick] = useState(0);
-  const color = loadEventColor(eventId);
-  const mark = loadEventMark(eventId);
+  // 予定の色とアイコンはプレミアム（2026-12-05 柴野・今いる人も）。無料の人には前に選んだものも出さない
+  const premium = usePremium();
+  const gate = usePremiumGate();
+  const color = premium ? loadEventColor(eventId) : null;
+  const mark = premium ? loadEventMark(eventId) : null;
   const workColor = workId ? buildWorkColorMap([{ id: workId }]).get(workId) : undefined;
   return (
     <div className="mt-2">
-      <button onClick={() => { haptic.select(); setOpen(true); }}
+      <button onClick={async () => { haptic.select(); if (await gate('eventStyle')) return; setOpen(true); }}
         className="pressable w-full flex items-center gap-2 min-h-[44px] text-[13px] font-semibold text-label-secondary">
         <span className="w-4 h-4 rounded-full flex items-center justify-center text-[10px] text-[#141414]" style={{ backgroundColor: color ?? workColor ?? 'var(--accent-color)' }}>{mark}</span>
         予定の色とアイコン

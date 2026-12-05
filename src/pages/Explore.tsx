@@ -22,7 +22,8 @@ import { REGIONS, ADJACENT } from '../lib/prefectures';
 import { useAuth } from '../contexts/AuthContext';
 import { useHiddenContent } from '../hooks/useHiddenContent';
 import { haptic } from '../lib/haptics';
-import { usePremium } from '../lib/premium';
+import { usePremium, isPremiumCached } from '../lib/premium';
+import { usePremiumGate } from '../hooks/usePremiumGate';
 import { useFollowGate } from '../hooks/useFollowGate';
 import { storySince, freeCutoff } from '../lib/story';
 import { useAdBanner } from '../lib/useAdBanner';
@@ -64,8 +65,12 @@ export default function Explore() {
   const premium = usePremium();
   const followGate = useFollowGate();
   // 作品・状態・カテゴリ・地域・近くの は、ホーム・探す・カレンダーで共通（lib/sharedFilters.ts）
-  const _sf = loadSharedFilters();
+  // 絞り込みはプレミアム（2026-12-05 柴野・今いる人も）。無料の人には前に選んだ条件も当てない
+  // （ホームの作品カードから「受付中」で来たときの条件と、作品の並びで隠すのは無料のまま）
+  const filterOk = isPremiumCached();
+  const _sf = filterOk ? loadSharedFilters() : { ...loadSharedFilters(), statuses: [], categories: [], prefs: [], regions: [], neighborActive: false };
   const _ss = loadExploreSession();
+  const gate = usePremiumGate();
   // ホームの作品カードから来たとき（2026-10-04）: ?work=<id> でその作品だけ、?new=1 でその作品の新着だけ、?mode= でグッズ/イベント。
   // 「新着」はホームの作品の丸と同じもの（数え始めたあとに投稿され、まだ見ていない予定）。探すの「未読」（見ていない予定すべて）とは別。
   // この間は絞り込みを保存しない（前は「新着を見る」で入れた未読が残り、普通に探すを開いても未読だけ・何も出ない、になっていた）
@@ -110,7 +115,7 @@ export default function Explore() {
   const [followSheetOpen, setFollowSheetOpen] = useState(false);
   const [workMatches, setWorkMatches] = useState<Work[]>([]);
   const [likedIds, setLikedIds] = useState<Set<string>>(new Set());
-  const [filterOpen, setFilterOpen] = useState<boolean>(_ss.filterOpen ?? false);
+  const [filterOpen, setFilterOpen] = useState<boolean>(filterOk && (_ss.filterOpen ?? false));
   // Android の戻るで閉じる（前は、ホーム・探す・カレンダー・マイページの上で開いているとアプリごと終わっていた）
   useBackToClose(filterOpen, () => setFilterOpen(false));
 
@@ -729,7 +734,7 @@ export default function Explore() {
               onEvent={(e) => { saveReturnPoint(e.id); navigate(`/item/${e.id}`); }}
               onAll={() => (document.activeElement as HTMLElement | null)?.blur()} />} />
           <SearchSideButtons ref={sideRef} gap={2}>
-          <button onClick={() => { haptic.select(); setFilterOpen((v) => !v); }}
+          <button onClick={async () => { haptic.select(); if (!filterOpen && activeCount === 0 && await gate('filters')) return; setFilterOpen((v) => !v); }}
             aria-label="絞り込み" aria-pressed={filterOpen}
             className="pressable relative w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
             style={activeCount > 0

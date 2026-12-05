@@ -17,7 +17,8 @@ import { SKINS, SKIN_IDS, type SkinDef } from '../design/skins';
 import ThemeList from '../components/theme/ThemeList';
 import { useNavigate, useNavigationType } from 'react-router-dom';
 import { usePremium } from '../lib/premium';
-import { FREE_THEME_LIMIT } from '../lib/userThemes';
+import { canMakeTheme } from '../lib/userThemes';
+import { usePremiumGate } from '../hooks/usePremiumGate';
 import { useBackToClose } from '../lib/backStack';
 
 /** 「カラー・背景画像の設定」のタブ。選んだものがカレンダーで使う見た目になる */
@@ -36,6 +37,11 @@ function LookTab({ active, onClick, children, dot }: {
       )}
     </button>
   );
+}
+
+/** 課金者向けの設定の見出しに添える札（2026-12-05）。無料の人にだけ出す */
+function PremiumTag() {
+  return <span className="ml-1.5 text-[10px] font-bold" style={{ color: 'var(--accent-text)' }}>プレミアム</span>;
 }
 
 const CAL_COLOR_FIELDS: { key: keyof UserSettings; label: string; cssVar: string }[] = [
@@ -289,8 +295,11 @@ export default function Customize() {
     return () => setLookActive(false);
   }, [setLookActive]);
   const premiumForThemes = usePremium();
-  // 無料の枠が埋まっているなら、作りに行かせる前に案内へ送る（ThemeList と同じ判断）
-  const themeCapped = !premiumForThemes && userThemes.length >= FREE_THEME_LIMIT;
+  // 無料プランのAIテーマは最初の1回だけ。作ったことがあれば、作りに行かせる前に案内を出す（2026-12-05）
+  const themeCapped = !canMakeTheme(premiumForThemes, userThemes.length);
+  // 並び替え・背景画像・文字色はプレミアム（2026-12-05 柴野）
+  const gate = usePremiumGate();
+  const lookLocked = !premiumForThemes;
   const { user } = useAuth();
   const confirmDialog = useConfirm();
   const currentWorkName = localStorage.getItem('last_calendar_work_name') ?? '';
@@ -427,6 +436,7 @@ export default function Customize() {
   // 背景画像を選ぶ。ネイティブは写真ライブラリを直接開く（iOSのファイル入力は
   // 「Take Photo」を必ず出してしまい、カメラを使わないアプリでは落ちる。src/lib/pickPhoto.ts 参照）
   const openBgPicker = async () => {
+    if (await gate('customLook')) return;
     if (!hasNativePhotoPicker()) { bgInputRef.current?.click(); return; }
     const res = await pickPhoto();
     if (res.status === 'denied') {
@@ -514,7 +524,14 @@ export default function Customize() {
                         <span className="flex-1 min-w-0 truncate text-label-secondary text-sm">{w.name}</span>
                         {/* 並び替えの取っ手。つまんで上下に動かす。
                             ここの並びが上の作品チップの並びになる */}
-                        {participatedWorks.length > 1 && (
+                        {/* 並び替えはプレミアム（2026-12-05）。無料の人は押すと案内 */}
+                        {participatedWorks.length > 1 && lookLocked && (
+                          <button aria-label={`${w.name}の並びを変える`} onClick={() => void gate('customLook')}
+                            className="flex-shrink-0 px-1 py-2 text-label-tertiary opacity-50">
+                            <GripVertical size={16} />
+                          </button>
+                        )}
+                        {participatedWorks.length > 1 && !lookLocked && (
                           <button aria-label={`${w.name}の並びを変える`}
                             onPointerDown={(e) => onGripDown(e, w.id, i)}
                             onPointerMove={onGripMove}
@@ -634,7 +651,7 @@ export default function Customize() {
             {/* 作ったテーマも同じ並びに出す（別の見出しを立てない） */}
             <ThemeList />
             {/* 作る入口はここ（テーマの並びの中）。無料の枠が埋まっていたら先に案内へ送る */}
-            <button onClick={() => navigate(themeCapped ? '/premium' : '/customize/theme')}
+            <button onClick={async () => { if (themeCapped && await gate('themes')) return; navigate('/customize/theme'); }}
               className="rounded-xl border-2 border-dashed border-subtle flex flex-col items-center justify-center gap-1 py-4">
               <Plus size={18} className="text-label-secondary" />
               <span className="text-[11px] text-label-secondary text-center leading-tight px-1">AIテーマ生成</span>
@@ -686,7 +703,7 @@ export default function Customize() {
 
         {/* 背景画像 */}
         <section>
-          <p className="text-label-tertiary text-xs mb-3">カレンダー背景画像</p>
+          <p className="text-label-tertiary text-xs mb-3">カレンダー背景画像{lookLocked && <PremiumTag />}</p>
           {!hasNativePhotoPicker() && (
             <input ref={bgInputRef} type="file" accept="image/*" onChange={handleBgUpload} className="hidden" />
           )}
@@ -705,7 +722,7 @@ export default function Customize() {
             <div className="flex gap-3 items-start">
               {/* サムネイルプレビュー */}
               <button
-                onClick={() => { setPendingImageUrl(settings.backgroundImageUrl); setShowCropModal(true); }}
+                onClick={async () => { if (await gate('customLook')) return; setPendingImageUrl(settings.backgroundImageUrl); setShowCropModal(true); }}
                 className="relative flex-shrink-0 rounded-xl overflow-hidden active:opacity-70"
                 style={{ width: 80, height: 68 }}
               >
@@ -743,10 +760,10 @@ export default function Customize() {
         {/* カレンダー文字色（折りたたみ） */}
         <section>
           <button
-            onClick={() => { setCalColorOpen(v => !v); setOpenCalKey(null); }}
+            onClick={async () => { if (!calColorOpen && await gate('customLook')) return; setCalColorOpen(v => !v); setOpenCalKey(null); }}
             className="w-full flex items-center justify-between mb-2"
           >
-            <p className="text-label-tertiary text-xs">カレンダー文字色</p>
+            <p className="text-label-tertiary text-xs">カレンダー文字色{lookLocked && <PremiumTag />}</p>
             <div className="flex items-center gap-2">
               {calColorPreviewDots.length > 0 && (
                 <div className="flex gap-1">

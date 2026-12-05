@@ -9,6 +9,7 @@ import { stripWorkName } from '../../lib/stripWorkName';
 import { addEventVisit, removeEventVisit } from '../../lib/api';
 import { useToast } from '../ui/Toast';
 import { MARKS } from './boardModel';
+import { usePremiumGate } from '../../hooks/usePremiumGate';
 
 // ボードのイベントの行を押すと出る「行く日を選ぶ」シート（2026-11-06 柴野: 試作の選び方にしたい）。
 // 会期のカレンダーで日付をタップするたびに、行く日を足す・外す（何日でも）。月は横にめくる。
@@ -66,6 +67,7 @@ type PickerProps = {
 export function VisitPicker({ eventId, date, endDate, visits, userId, deadlineDays, onChange, foldable }: PickerProps) {
   const today = todayStr();
   const toast = useToast();
+  const gate = usePremiumGate();
   const from = date && date > today ? date : today;
   const to = endDate ?? date ?? today;
   const [open, setOpen] = useState(!foldable);
@@ -111,9 +113,11 @@ export function VisitPicker({ eventId, date, endDate, visits, userId, deadlineDa
   const toggle = async (d: string) => {
     if (saving) return;
     haptic.select();
+    const hit = visits.find((v) => v.start <= d && d <= v.end);
+    // 行く日を足すのはプレミアム（2026-12-05 柴野・今いる人も）。前に選んだ日を外すのは無料でもできる
+    if (!hit && await gate('visits')) return;
     setSaving(true);
     try {
-      const hit = visits.find((v) => v.start <= d && d <= v.end);
       if (!hit) {
         const v = await addEventVisit(eventId, userId, d, d);
         if (!v) throw new Error('add');
@@ -147,7 +151,7 @@ export function VisitPicker({ eventId, date, endDate, visits, userId, deadlineDa
         <span className="text-[11px] text-label-secondary">{chosenList.length ? `${chosenList.length}日 選んでいます` : open ? 'タップで選ぶ（何日でも）' : '選んだ日だけカレンダーに出ます'}</span>
         {foldable && months.length > 0 && (
           <button className="pressable ml-auto flex items-center gap-0.5 text-[12px] font-semibold self-center" aria-expanded={open}
-            onClick={() => { haptic.select(); setOpen((v) => !v); }}>
+            onClick={async () => { haptic.select(); if (!open && !chosenList.length && await gate('visits')) return; setOpen((v) => !v); }}>
             {open ? 'たたむ' : chosenList.length ? '変える' : '選ぶ'}
             <ChevronDown size={16} className="text-label-secondary" style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform .25s' }} />
           </button>

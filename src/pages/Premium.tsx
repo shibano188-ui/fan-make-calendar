@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -30,6 +30,8 @@ import Sheet from '../components/ui/Sheet';
 
 export default function Premium() {
   const navigate = useNavigate();
+  // どの機能から来たか。その機能の絵から見せる（PremiumSlides）
+  const from = useSearchParams()[0].get('from');
   const { user } = useAuth();
   const toast = useToast();
   const premium = usePremium();
@@ -128,9 +130,13 @@ export default function Premium() {
     ['受付開始のお知らせ', '当日の朝', '始まった瞬間'],
     ['新着のお知らせ', '毎朝9時', 'すぐ・選べる'],
     ['値下げ・再入荷', 'なし', 'お知らせ'],
-    // 言葉から作るテーマ（2026-08-23）。無料でも作れるが、保存は1つまで
-    ['作れるテーマ', '1つまで', '何個でも'],
-    ['テーマを作れる回数', '1日3回', '1日20回'],
+    // 言葉から作るテーマ（2026-08-23）。2026-12-05 無料は最初の1回だけに
+    ['AIテーマ', '最初の1回', '何個でも'],
+    // 2026-12-05 柴野: 自分の好みに合わせる機能は課金者向けに（今いる人も）
+    ['絞り込み', 'なし', 'あり'],
+    ['行く日を選ぶ', 'なし', 'あり'],
+    ['並び替え・背景画像・文字色', 'なし', 'あり'],
+    ['予定の色とアイコン', 'なし', 'あり'],
     // 無料は「手動」ではなく「できない」。1件ずつ追加する導線は
     // ItemDetail の EXTERNAL_CALENDAR_ENABLED=false で今は出していない
     ['外部カレンダー連携', 'できない', '自動で同期'],
@@ -150,7 +156,7 @@ export default function Premium() {
 
         {premium ? (
           <div className="px-5 pb-6">
-            <PremiumSlides />
+            <PremiumSlides from={from} />
             <div className="mt-8 border-t border-subtle pt-4">
               <p className="text-[15px] font-semibold">プレミアムを利用中です</p>
               <p className="text-[12px] text-label-secondary mt-1 leading-relaxed">
@@ -169,7 +175,7 @@ export default function Premium() {
           <>
             {/* 説明は絵のスライドだけ。1枚に一言 */}
             <div className="flex-1 flex flex-col justify-center pb-2">
-              <PremiumSlides />
+              <PremiumSlides from={from} />
             </div>
 
             {/* 購入。プラン・金額・期間・規約はボタンのすぐそばに置く（別画面に逃がすと審査で落ちる） */}

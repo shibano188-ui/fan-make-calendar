@@ -21,6 +21,23 @@ export const TWEAK_LIMIT = 10;
 export const TWEAK_LIMIT_PREMIUM = 30;
 export const tweakLimit = (premium: boolean) => premium ? TWEAK_LIMIT_PREMIUM : TWEAK_LIMIT;
 
+// AIテーマは、無料プランでは最初の1回だけ作れる（2026-12-05 柴野）。作りかけを手直ししている間は続けられる。
+// 「作った」は端末に覚える（保存せずにやめても1回に数える）。保存したテーマがあれば、端末に関係なく作った扱い
+const MADE_KEY = 'fan_theme_made_v1';
+
+export function hasMadeTheme(): boolean {
+  try { return localStorage.getItem(MADE_KEY) === '1'; } catch { return false; }
+}
+
+export function markThemeMade(): void {
+  try { localStorage.setItem(MADE_KEY, '1'); } catch { /* 次も作れてしまうだけ */ }
+}
+
+/** AIで新しいテーマを作り始められるか。savedCount は保存してあるテーマの数 */
+export function canMakeTheme(premium: boolean, savedCount: number): boolean {
+  return premium || (savedCount === 0 && !hasMadeTheme());
+}
+
 export function loadActiveThemeId(): string | null {
   try { return localStorage.getItem(ACTIVE_KEY); } catch { return null; }
 }
