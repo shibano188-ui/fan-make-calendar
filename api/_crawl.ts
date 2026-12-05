@@ -14,6 +14,17 @@ import { listEvents, type ListEvent } from './_listgroup.js';
 import { representativePrice, type OfferRow } from './_offers.js';
 import { lookupByUrl } from './_product-search.js';
 import { botCanFetch } from './_pace.js';
+import { pushAlerts, type Alert } from './_alerts.js';
+
+/** 再入荷を♡した人（プレミアム）にすぐ知らせる（2026-12-05 柴野）。前は新着のまとめに「再入荷」で入るだけで、
+ *  値下げ・再入荷の通知（refresh-offers）はちいかわマーケット・ジャンプショップの再入荷を見ていなかった。
+ *  再入荷した時刻から半日以上たっていたら送らない（ちいかわは6時間おきに見るので、それより遅れることはふつう無い） */
+const RESTOCK_PUSH_MS = 12 * 3600_000;
+async function pushRestocks(db: Db, rows: { id: string; title: string; work_id: string | null; workName: string }[]): Promise<void> {
+  if (!rows.length) return;
+  const alerts: Alert[] = rows.map((r) => ({ eventId: r.id, workId: r.work_id, title: r.title, workName: r.workName, kind: 'restock' }));
+  await pushAlerts(db, alerts).catch((e: unknown) => console.error('[crawl] 再入荷の通知:', String(e)));
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = SupabaseClient<any>;
@@ -314,7 +325,8 @@ async function crawlChiikawaRestock(db: Db, authorId: string): Promise<{ added: 
   if (!wid) return out;
   const day = (n: number) => new Date(Date.now() + 9 * 3600_000 + n * 86400_000).toISOString().slice(0, 10).replace(/-/g, '');
   const cols = got.collections.filter((c) => { const d = c.handle.match(/^re(\d{8})$/)?.[1]; return !!d && d >= day(-2) && d <= day(7); });
-  const findRows = async (url: string) => (await db.from('events').select('id, restocked_at').eq('pool', 0).filter('offers', 'cs', JSON.stringify([{ url }])).limit(5)).data ?? [];
+  const findRows = async (url: string) => (await db.from('events').select('id, restocked_at, title, work_id').eq('pool', 0).filter('offers', 'cs', JSON.stringify([{ url }])).limit(5)).data ?? [];
+  const toPush: { id: string; title: string; work_id: string | null; workName: string }[] = [];
   for (const c of cols) {
     const list = await fetchProductList(`https://chiikawamarket.jp/collections/${c.handle}`).catch(() => null);
     if (!list) { out.failed++; continue; }
@@ -336,9 +348,14 @@ async function crawlChiikawaRestock(db: Db, authorId: string): Promise<{ added: 
         // 列がまだ無い（SQL 未適用）ときは error が返るだけ。巡回は止めない
         const { error } = await db.from('events').update({ restocked_at: at }).eq('id', row.id);
         if (!error) out.restocked++;
+        const atMs = Date.parse(at);
+        if (!error && atMs <= Date.now() && Date.now() - atMs < RESTOCK_PUSH_MS && p.inStock !== false) {
+          toPush.push({ id: row.id as string, title: (row.title as string) ?? '', work_id: (row.work_id as string | null) ?? null, workName: CHIIKAWA_RESTOCK.work });
+        }
       }
     }
   }
+  await pushRestocks(db, toPush);
   return out;
 }
 
@@ -633,10 +650,15 @@ async function crawlJumpShop(db: Db, authorId: string, mode: 'initial' | 'daily'
     const value = (st2?.value ?? {}) as Record<string, unknown>;
     const before = Array.isArray(value.restockSeen) ? new Set(value.restockSeen as string[]) : null;
     if (before) {
+      const toPush: { id: string; title: string; work_id: string | null; workName: string }[] = [];
       for (const p of restocked.filter((x) => x.inStock === true && !before.has(x.url))) {
-        const { data: rows } = await db.from('events').select('id').eq('pool', 0).filter('offers', 'cs', JSON.stringify([{ url: p.url }])).limit(5);
-        for (const r of rows ?? []) await db.from('events').update({ restocked_at: new Date().toISOString() }).eq('id', r.id);
+        const { data: rows } = await db.from('events').select('id, title, work_id, works(name)').eq('pool', 0).filter('offers', 'cs', JSON.stringify([{ url: p.url }])).limit(5);
+        for (const r of rows ?? []) {
+          const { error } = await db.from('events').update({ restocked_at: new Date().toISOString() }).eq('id', r.id);
+          if (!error) toPush.push({ id: r.id as string, title: (r.title as string) ?? '', work_id: (r.work_id as string | null) ?? null, workName: ((r.works as { name?: string } | null)?.name) ?? '' });
+        }
       }
+      await pushRestocks(db, toPush);
     }
     await db.from('bot_state').upsert({ key: 'jumpshop', value: { ...value, restockSeen: restocked.map((x) => x.url) }, updated_at: new Date().toISOString() });
   }

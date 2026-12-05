@@ -420,6 +420,15 @@ export function setNotifyOn(id: string, on: boolean): Set<string> {
   return new Set(set);
 }
 
+/** 予定の通知が ON か（♡していることが前提）。2026-12-05 柴野:
+ *   無料       … ベルを押した予定だけ（notify_event_ids）
+ *   プレミアム … ♡しただけで ON。ベルで止めた予定だけ OFF（muted_event_ids。値下げ・再入荷と同じ止め方）。
+ *               前は無料と同じくベルを押した予定だけで、♡だけの人には受付開始・締切が1通も届いていなかった。
+ *  サーバー（api/_alerts.ts の wants）も同じ決め方で、受付開始・締切・値下げ・再入荷を送る */
+export function isNotifyActive(id: string, premium: boolean): boolean {
+  return premium ? !loadMutedEventIds().has(id) : isNotifyOn(id);
+}
+
 // ─── ベルを押したときにONにするもの（通知の設定ページで選ぶ・既定はどちらもON）──────
 const BELL_PREFS_KEY = 'fan_bell_prefs';
 export interface BellPrefs { reminder: boolean; price: boolean; onLike: boolean; }
@@ -479,6 +488,15 @@ const MUTED_EVENTS_KEY = 'fan_muted_event_ids';
 export function loadMutedEventIds(): Set<string> {
   try { return new Set(JSON.parse(localStorage.getItem(MUTED_EVENTS_KEY) ?? '[]') as string[]); }
   catch { return new Set(); }
+}
+/** 止めた印を付ける・外す（プレミアムのベル）。ベルの表示をそろえるため NOTIFY_CHANGE_EVENT も出す */
+export function setMutedEventId(id: string, muted: boolean): void {
+  const set = loadMutedEventIds();
+  if (set.has(id) === muted) return;
+  if (muted) set.add(id); else set.delete(id);
+  localStorage.setItem(MUTED_EVENTS_KEY, JSON.stringify([...set]));
+  pushAppState('muted_event_ids', [...set]);
+  window.dispatchEvent(new Event(NOTIFY_CHANGE_EVENT));
 }
 export function toggleMutedEventId(id: string): Set<string> {
   const set = loadMutedEventIds();

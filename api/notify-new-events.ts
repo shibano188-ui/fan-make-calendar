@@ -1,7 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { sendPushes, fcmConfigured, type PushMessage } from './_fcm.js';
-import { activePremiumUsers, logNotifications, selectAll, writeSkippingBad } from './_alerts.js';
+import { activePremiumUsers, logNotifications, logPushRun, selectAll, writeSkippingBad } from './_alerts.js';
+import { rateLimited } from './_ratelimit.js';
 
 // フォロー作品の新着まとめ。
 //
@@ -47,6 +48,8 @@ function asIdSet(v: unknown): Set<string> {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  // 通知の設定の「テスト通知を送る」（?test=1・ログインの合言葉で本人を確かめ、本人の端末だけに送る）。関数を増やせないので相乗りする
+  if (req.query.test === '1') return sendTestPush(req, res);
   const secret = process.env.CRON_SECRET;
   const auth = req.headers.authorization ?? '';
   if (!secret || auth !== `Bearer ${secret}`) return res.status(401).json({ error: 'Unauthorized' });
@@ -235,5 +238,37 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const { sent, failed, deadTokens } = await sendPushes(messages);
   if (deadTokens.length) await db.from('push_tokens').delete().in('token', deadTokens);
+  await logPushRun(db, { kind: `new_events:${slot}`, users: targets.size, sent, failed, dead: deadTokens.length });
   return res.status(200).json({ slot, newEvents: newEvents.length, users: targets.size, skippedUsers, sent, failed });
+}
+
+/** テスト通知。本人の端末（push_tokens）に1通ずつ送り、何台に届けられたかを返す（2026-12-05）。
+ *  「通知が来ない」ときに、サーバーから端末までがつながっているかを本人が確かめられるようにする。
+ *  返す devices は宛先の数、sent は FCM が受け取った数。端末に出たかどうかはサーバーからは分からない */
+async function sendTestPush(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
+  if (await rateLimited('testPush', req, res)) return;
+  const supabaseUrl = process.env.VITE_SUPABASE_URL!;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
+  if (!supabaseUrl || !serviceKey) return res.status(500).json({ error: 'Server config error' });
+  const db = createClient(supabaseUrl, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
+  const header = req.headers.authorization ?? '';
+  const jwt = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  const { data: { user } } = jwt ? await db.auth.getUser(jwt) : { data: { user: null } };
+  if (!user) return res.status(401).json({ error: 'Unauthorized' });
+  if (!fcmConfigured()) return res.status(200).json({ devices: 0, sent: 0, failed: 0 });
+
+  const { data: rows, error } = await db.from('push_tokens').select('token, platform').eq('user_id', user.id);
+  if (error) return res.status(500).json({ error: error.message });
+  const messages: PushMessage[] = (rows ?? []).map((r) => ({
+    token: r.token as string,
+    title: 'テスト通知',
+    body: 'FanHive からの通知は、この端末に届きます',
+    data: { path: '/notifications' },
+  }));
+  if (!messages.length) return res.status(200).json({ devices: 0, sent: 0, failed: 0 });
+  const { sent, failed, deadTokens } = await sendPushes(messages);
+  if (deadTokens.length) await db.from('push_tokens').delete().in('token', deadTokens);
+  await logPushRun(db, { kind: 'test', users: 1, sent, failed, dead: deadTokens.length });
+  return res.status(200).json({ devices: messages.length, sent, failed, dead: deadTokens.length });
 }

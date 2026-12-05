@@ -35,6 +35,7 @@ const BUCKETS = {
   search: { min: 30, day: 300, globalDay: 5000 },  // 楽天/Yahoo API（投稿1件で複数回叩く）
   title:  { min: 10, day: 60,  globalDay: 1000 },  // events更新（重複時の地名付与のみ）
   delete: { min: 5,  day: 20,  globalDay: 200 },   // アカウント削除（破壊操作）
+  testPush: { min: 3, day: 20, globalDay: 2000 },  // 通知の設定の「テスト通知を送る」（自分の端末だけに送る）
 } as const;
 
 export type RateLimitBucket = keyof typeof BUCKETS;

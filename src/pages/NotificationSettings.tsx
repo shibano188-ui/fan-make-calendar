@@ -8,7 +8,8 @@ import { buildWorkColorMap } from '../lib/workColors';
 import { loadWorkImages } from '../lib/workImages';
 import { loadNotifyLeadDays, saveNotifyLeadDays, loadBellPrefs, saveBellPrefs, type BellPrefs, loadMutedWorkIds, toggleMutedWorkId } from '../lib/constants';
 import { ensurePermission, notificationPermission, notificationsSupported, rescheduleAll } from '../lib/notifications';
-import { pushSupported, isDigestOn, setDigestOn, getNotifyMode, setNotifyMode, getWorkNotifyModes, setWorkNotifyMode, type NotifyMode } from '../lib/push';
+import { pushSupported, isDigestOn, setDigestOn, getNotifyMode, setNotifyMode, getWorkNotifyModes, setWorkNotifyMode, registerPush, type NotifyMode } from '../lib/push';
+import { authHeaders } from '../lib/apiAuth';
 import { useFeature, usePremium } from '../lib/premium';
 import { FEATURE_PREMIUM } from '../lib/constants';
 import { useAuth } from '../contexts/AuthContext';
@@ -123,6 +124,30 @@ export default function NotificationSettings() {
     saveBellPrefs(p, key === 'onLike');
   };
 
+  // テスト通知（2026-12-05）。サーバーから自分の端末に1通送る。「通知が来ない」ときに、どこで止まっているかを分けるため
+  const [testing, setTesting] = useState(false);
+  const sendTest = async () => {
+    if (!user || testing) return;
+    haptic.select();
+    if (!(await ensurePermission())) { refreshPerm(); toast('通知が許可されていません。端末の設定から許可してください', 'error'); return; }
+    setTesting(true);
+    try {
+      await registerPush(user.id); // 宛先を登録し直してから送る（許可した直後でも届くように）
+      const apiBase = (import.meta.env.VITE_API_BASE as string | undefined) ?? '';
+      const r = await fetch(`${apiBase}/api/notify-new-events?test=1`, { method: 'POST', headers: await authHeaders() });
+      const j = (await r.json().catch(() => ({}))) as { devices?: number; sent?: number };
+      if (r.status === 429) toast('少し時間をおいてお試しください');
+      else if (!r.ok) toast('送れませんでした。時間をおいてお試しください', 'error');
+      else if (!j.devices) toast('この端末の宛先が登録できていません。アプリを開き直してから、もう一度お試しください', 'error');
+      else if (!j.sent) toast('送れませんでした。アプリを開き直してから、もう一度お試しください', 'error');
+      else toast(`テスト通知を送りました（${j.sent}台）。数秒で届かなければ、端末の通知の設定を確かめてください`);
+    } catch {
+      toast('送れませんでした。電波のよいところでお試しください', 'error');
+    } finally {
+      setTesting(false);
+    }
+  };
+
   const row = 'px-3 py-2.5 border-b border-subtle';
 
   return (
@@ -184,14 +209,27 @@ export default function NotificationSettings() {
           )}
 
 
-          {/* ♡で通知もONにするか（2026-11-07 から既定OFF。ふだんはベルか、カレンダーで右へ払って ON にする） */}
+          {/* ♡で通知もONにするか（2026-11-07 から既定OFF。ふだんはベルか、カレンダーで右へ払って ON にする）。
+              プレミアムは♡だけで通知が ON になる（2026-12-05 柴野）ので、選ぶところは出さずに説明だけ */}
           <div className="rounded-[12px] overflow-hidden mb-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
             <div className="px-3 py-2.5">
-              <div className="flex items-center gap-2">
-                <Heart size={16} className="text-label-secondary" />
-                <span className="text-[14px] flex-1">♡を押したら通知もONにする</span>
-                <Toggle checked={bell.onLike} onChange={(v) => onToggleBell('onLike', v)} />
-              </div>
+              {instantAlerts ? (
+                <>
+                  <div className="flex items-center gap-2">
+                    <Heart size={16} className="text-label-secondary" />
+                    <span className="text-[14px] flex-1">♡した予定は通知ON</span>
+                  </div>
+                  <p className="text-[11px] text-label-secondary mt-1 ml-6">
+                    プレミアムでは、♡しただけで通知が届きます。止めたい予定は、その予定のベルを押してOFFにします。
+                  </p>
+                </>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <Heart size={16} className="text-label-secondary" />
+                  <span className="text-[14px] flex-1">♡を押したら通知もONにする</span>
+                  <Toggle checked={bell.onLike} onChange={(v) => onToggleBell('onLike', v)} />
+                </div>
+              )}
             </div>
           </div>
 
@@ -272,8 +310,8 @@ export default function NotificationSettings() {
                   <ChevronRight size={16} className="text-label-tertiary" />
                 </div>
                 <p className="text-[11px] text-label-secondary mt-1 ml-6">
-                  いいねしたグッズが安くなったとき、在庫が戻ったときにお知らせします。
-                  ベルをONにしたグッズが対象です。止めたいものは、そのグッズのベルをもう一度押します。
+                  ♡したグッズが安くなったとき、在庫が戻ったときにお知らせします。
+                  止めたいものは、そのグッズのベルを押してOFFにします。
                 </p>
               </button>
             )}
@@ -286,7 +324,7 @@ export default function NotificationSettings() {
                   <span className="text-[14px] flex-1">受付開始・締切のお知らせ</span>
                 </div>
                 <p className="text-[11px] text-label-secondary mt-1 ml-6">
-                  いいねしてベルをONにしたグッズの予約受付が始まったら、その時点でお知らせします。締切の時刻が分かっているものは、その1時間前にもお知らせします。早く受付が終わったものには届きません。
+                  ♡した予定の予約受付が始まったら、その時点でお知らせします。締切の時刻が分かっているものは、その1時間前にもお知らせします。早く受付が終わったものには届きません。
                 </p>
               </div>
             )}
@@ -300,7 +338,7 @@ export default function NotificationSettings() {
               <p className="text-[12px] text-label-secondary px-1 mt-4 mb-0.5">{premium ? '作品ごとの届き方' : '作品ごとに通知を止める'}</p>
               <p className="text-[11px] text-label-tertiary px-1 mb-1.5">
                 {premium
-                  ? '新着の届き方を作品ごとに選べます。「通知しない」にすると、その作品の値下げ・再入荷も止めます'
+                  ? '新着の届き方を作品ごとに選べます。「通知しない」にすると、その作品の受付開始・締切・値下げ・再入荷も止めます'
                   : 'OFFにすると、その作品の新着のお知らせ（毎朝9時）を止めます'}
               </p>
               <div className="rounded-[12px] overflow-hidden" style={{ backgroundColor: 'var(--bg-secondary)' }}>
@@ -326,6 +364,20 @@ export default function NotificationSettings() {
                 ))}
               </div>
             </>
+          )}
+
+          {/* テスト通知（アプリ版だけ）。届けば、サーバーから端末までつながっている */}
+          {pushSupported() && perm === 'granted' && (
+            <div className="mt-4">
+              <button onClick={() => void sendTest()} disabled={testing}
+                className="pressable w-full rounded-[12px] px-3 py-3 text-[14px] font-semibold text-center"
+                style={{ backgroundColor: 'var(--bg-secondary)', opacity: testing ? 0.5 : 1 }}>
+                {testing ? '送っています…' : 'テスト通知を送る'}
+              </button>
+              <p className="text-[11px] text-label-tertiary mt-1.5 px-1">
+                通知が届かないときに押してください。この端末に「テスト通知」が届けば、FanHive からの通知は届きます。
+              </p>
+            </div>
           )}
 
           {!notificationsSupported() && (
