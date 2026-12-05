@@ -15,7 +15,8 @@
 --
 -- 適用：
 --   開発……2026-12-05 Claude（開発には feedbacks が無いので、仮の表を作って流し、取り消して確かめた。ヒロアカの1件だけ出て、予定の無い作品は送らないのを確認）
---   本番……
+--   本番……2026-12-05 柴野。送ったのは4人（ヒロアカ・ALIEN STAGE・リゼロ・魔法使いの夜）。
+--         入間くん・賢者の弟子・Free!・おぱんちゅうさぎ・んぽちゃむは予定が0件でまだ送っていない
 
 insert into notifications (user_id, kind, title, body, path)
 select u.user_id, 'support', v.title,
