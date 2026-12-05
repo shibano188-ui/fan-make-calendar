@@ -75,13 +75,18 @@ async function saveToken(userId: string, token: string): Promise<void> {
 const FOREGROUND_ID_BASE = 2_100_000_000;
 
 /** アプリを開いている間に届いたプッシュを、端末の通知として出す（Android・2026-12-05）。
- *  Android はアプリが前にあるとき FCM の通知を表示せず、pushNotificationReceived を渡すだけ。
+ *  Android はアプリが前にあるとき FCM の通知を表示せず、アプリに渡すだけ（受け口は registerPush を参照）。
  *  アプリの中で「テスト通知」を押しても何も出ず、受付開始などもアプリを開いている間に届くと消えていた。
  *  押したときの行き先は data（eventId・path）をそのまま渡す（useNotificationScheduler のタップの処理）。
  *  ⚠️ capacitor.config の PushNotifications.presentationOptions に alert を足すと、Android が自分でも出して二重になる。
  *  iOS は @capacitor-firebase/messaging が既定で前でも出す（presentationOptions の既定が alert・badge・sound）ので何もしない */
+let lastShown = { key: '', at: 0 };
 async function showWhileOpen(title?: string, body?: string, data?: Record<string, unknown>): Promise<void> {
   if (!title && !body) return;
+  // 受け口が2つある（下の registerPush）。同じものが両方から来ても1回だけ出す
+  const key = `${title ?? ''}\n${body ?? ''}`;
+  if (key === lastShown.key && Date.now() - lastShown.at < 3000) return;
+  lastShown = { key, at: Date.now() };
   try {
     await LocalNotifications.schedule({
       notifications: [{
@@ -145,6 +150,17 @@ export async function registerPush(userId: string): Promise<void> {
       registered = true;
       await PushNotifications.addListener('registration', (t) => { void saveToken(userId, t.value); });
       await PushNotifications.addListener('pushNotificationReceived', (n) => { void showWhileOpen(n.title, n.body, n.data as Record<string, unknown> | undefined); });
+      // ⚠️ Android のアプリには @capacitor-firebase/messaging も入っていて、FCM の受け口が2つある。
+      // Android は先に書かれた方（Firebase 側）にしか渡さないので、前にいるときの通知はこちらに来る。
+      // 上の pushNotificationReceived だけ聞いていたら何も出なかった（2026-12-05 柴野「やっぱり届かない」）
+      try {
+        if (Capacitor.isPluginAvailable('FirebaseMessaging')) {
+          const { FirebaseMessaging } = await import('@capacitor-firebase/messaging');
+          await FirebaseMessaging.addListener('notificationReceived', (e) => {
+            void showWhileOpen(e.notification.title, e.notification.body, e.notification.data as Record<string, unknown> | undefined);
+          });
+        }
+      } catch { /* Firebase の入っていない古いアプリ。上の受け口だけで動く */ }
       // 失敗しても再試行はしない（次の起動でまた register される）
       await PushNotifications.addListener('registrationError', () => { /* noop */ });
     }
