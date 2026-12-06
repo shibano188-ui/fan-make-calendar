@@ -5,6 +5,7 @@
 const IMAGE_HOSTS: [RegExp, string][] = [
   [/(^|\.)movic\.jp$/, 'ムービック'],
   [/(^|\.)animate(-onlineshop)?\.(co\.)?jp$/, 'アニメイト'],
+  [/^tc-animate\.techorus-cdn\.com$/, 'アニメイト'], // アニメイト通販の画像置き場
   [/\.yimg\.jp$/, 'Yahoo!ショッピング'],
   [/(^|\.)kadokawa\.co\.jp$/, 'カドカワストア'],
   [/(^|\.)collabo-cafe\.com$/, 'コラボカフェ'],
@@ -38,6 +39,10 @@ export function imageCredit(imageUrl: string | undefined, links: string[], sourc
   // X の画像は元のポストへ
   if (host.endsWith('twimg.com')) return { label: 'X', href: sourceUrl ?? null };
 
-  const same = links.find((l) => { const h = hostOf(l); return h && site(h) === site(host); });
-  return { label: nameOf(host, IMAGE_HOSTS) ?? host.replace(/^www\./, ''), href: same ?? `https://${host}/` };
+  const label = nameOf(host, IMAGE_HOSTS);
+  // 飛び先は、同じサイト（または同じ名前のお店）のリンク。無ければ画像のサイトの入口
+  const same = links.find((l) => { const h = hostOf(l); return h && (site(h) === site(host) || (label && nameOf(h, IMAGE_HOSTS) === label)); });
+  if (same) return { label: label ?? host.replace(/^www\./, ''), href: same };
+  if (host.startsWith('tc-animate.')) return { label: 'アニメイト', href: 'https://www.animate-onlineshop.jp/' };
+  return { label: label ?? host.replace(/^www\./, ''), href: `https://${host}/` };
 }
