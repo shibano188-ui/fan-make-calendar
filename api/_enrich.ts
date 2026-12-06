@@ -9,7 +9,7 @@
 // 管理画面（/api/metrics?enrich=1）で人が選んだものだけ applyEnrich で書く。
 // 下見から書き込みまでの間に予定が変わっていたら（hash が違えば）書かずに飛ばす。
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { lookupByUrl, unwrapProductUrl, searchCandidatesWithMeta, highConfidence, searchKeyword, matchBaseTitle, searchableTitle, isSetTitle, labelVariants, type Candidate, type UrlLookup } from './_product-search.js';
+import { lookupByUrl, unwrapProductUrl, searchCandidatesWithMeta, searchByJan, highConfidence, searchKeyword, matchBaseTitle, searchableTitle, isSetTitle, labelVariants, type Candidate, type UrlLookup } from './_product-search.js';
 import { isSearchPage, isAff, representativePrice, type OfferRow } from './_offers.js';
 import { isPlaceholderImage, firstImage } from './_image.js';
 
@@ -40,6 +40,8 @@ function rowHash(row: any): string {
   return (h >>> 0).toString(16);
 }
 
+// 表示が認められている画像（楽天・Yahoo! の API の画像と、ユーザーが上げた画像）。4.6 で差し替えない
+const LICENSED_IMAGE = /^https:\/\/([^/]+\.)?(yimg\.jp|rakuten\.co\.jp|supabase\.co)\//;
 const animateSearchUrl = (kw: string) => `https://www.animate-onlineshop.jp/products/list.php?smt=${encodeURIComponent(kw)}`;
 const offerName = (o: OfferRow) => o.label || o.shop || o.retailer || 'リンク';
 const yen = (n: number | null | undefined) => (n == null ? 'なし' : `¥${n.toLocaleString()}`);
@@ -204,6 +206,30 @@ async function planOne(row: any, removed: Set<string>, dateEdited: boolean): Pro
   if (!row.image_url || placeholder) {
     const img = [...hits.values()].find((h) => h.image && !isPlaceholderImage(h.image))?.image;
     if (img) { set.image_url = img; notes.push(placeholder ? '仮の画像（NO IMAGE）を本物の画像に差し替え' : '画像を追加'); }
+  }
+
+  // 4.6 画像を、表示が認められている楽天・Yahoo! の商品画像に差し替える（2026-12-06 柴野）。
+  // App Store で「権利が怪しい」というレビューが付いたため。店のサイトから取ってきた画像（ムービック・Shopify の店など）は
+  // 許可が無いが、楽天・Yahoo! の API の画像は規約で表示が認められている。同じ商品だと確かめられるよう JANコードで引く。
+  // Yahoo! は JANコードが一致したものだけ・大きい画像（600px）が取れるので先に使う。楽天は JAN を返さないので、名前も照らし合わせる
+  const curImg = firstImage((set.image_url as string | undefined) ?? (row.image_url as string | null));
+  const jan = offers.find((o) => o.jan)?.jan;
+  if (curImg && jan && !LICENSED_IMAGE.test(curImg)) {
+    const cands = (await searchByJan(jan).catch(() => [] as Candidate[])).filter((c) => c.image && c.inStock !== false);
+    await delay(1100);
+    const pick = cands.find((c) => c.retailer === 'Yahoo!') ?? highConfidence(title, cands.filter((c) => c.retailer === '楽天'), workName)[0];
+    if (pick) {
+      set.image_url = pick.retailer === '楽天' ? pick.image.replace(/\?.*$/, '') + '?_ex=600x600' : pick.image;
+      notes.push(`画像を${pick.retailer === '楽天' ? '楽天' : 'Yahoo!ショッピング'}の商品画像に差し替え（JANコード ${jan}）`);
+      // 画像の出典から商品ページへ飛べるように、その店のリンクが無ければ足す
+      if (!offers.some((o) => o.url === pick.url) && !live().some((o) => o.retailer === pick.retailer)) {
+        offers.push({
+          retailer: pick.retailer, shop: pick.shop || undefined, url: pick.url, affiliateUrl: pick.url, hasAffiliate: pick.hasAffiliate,
+          price: pick.price, fetchedAt: now, official: pick.official, isSet: isSetTitle(pick.title), inStock: pick.inStock, jan, pinned: true,
+        });
+        notes.push(`販売先を追加: ${pick.retailer}${pick.shop ? `（${pick.shop}）` : ''} ${yen(pick.price)}`);
+      }
+    }
   }
 
   // 5. 代表価格
