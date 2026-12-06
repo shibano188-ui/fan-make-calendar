@@ -232,7 +232,8 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
   const canFix = isAuthor || isStaff;
   const type = deriveItemType(eff);
   const images = parseImageUrls(event.imageUrl);
-  const credit = imageCredit(images[0], parseLinks(event.link), event.sourceUrl);
+  // 予定のリンクと購入リンクのどちらからでも、画像の元の商品ページを探す
+  const credit = imageCredit(images[0], [...parseLinks(event.link), ...getOffers(eff).map((o) => o.url)], event.sourceUrl);
   let cats = parseCategories(event.category);
   if (cats.length > 1) cats = cats.filter((c) => c !== 'グッズ');
   const catColor = getPrimaryCategoryColor(event.category);

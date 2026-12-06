@@ -5,7 +5,7 @@
     { "path": "/api/metrics", "schedule": "35 15 * * *" },
     { "path": "/api/google-sync-all", "schedule": "0 19 * * *" }
   ],
-  "functions": { "api/refresh-offers.ts": { "maxDuration": 300 }, "api/ics.ts": { "maxDuration": 300 } },
+  "functions": { "api/refresh-offers.ts": { "maxDuration": 300 }, "api/ics.ts": { "maxDuration": 300 }, "api/metrics.ts": { "maxDuration": 300 } },
   "images": {
     "sizes": [192, 384, 640, 828],
     "remotePatterns": [{ "protocol": "https", "hostname": "^.*$" }],
