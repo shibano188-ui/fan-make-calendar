@@ -328,6 +328,7 @@ type SurveyTally = { id: string; n: number; questions: SurveyQuestionTally[]; co
 /** アプリの中のアンケート（feedbacks の page='survey:<ID>'）をアンケートごとに集計する。
  *  本文の「#data {…}」の行（src/lib/survey.ts の buildSurveyBody）を読む。見出し→選んだ文言で入っているので、
  *  質問の一覧をここに持たなくてよい（次のアンケートでも触らずに済む）。同じ人が2回答えていたら新しい方だけ数える。
+ *  運営（app_roles の owner）の回答は外す。
  *  #data の行が無い古いアンケート（2026-11）は、本文をそのまま「ひとこと」に並べる */
 async function surveyTallies(client: NonNullable<ReturnType<typeof db>>): Promise<SurveyTally[]> {
   type Row = { user_id: string; page: string; body: string; platform: string | null; user_agent: string | null; created_at: string };
@@ -342,12 +343,16 @@ async function surveyTallies(client: NonNullable<ReturnType<typeof db>>): Promis
     rows.push(...(data as Row[]));
     if (data.length < 1000) break;
   }
+  // 運営（app_roles の owner）の回答は数えない。試しに答えたものが混ざるため
+  const { data: owners } = await client.from('app_roles').select('user_id').eq('role', 'owner');
+  const ownerIds = new Set((owners ?? []).map((o) => String(o.user_id)));
   type Acc = { n: number; q: Map<string, { answered: number; counts: Map<string, number>; nums: number[] }>; comments: SurveyTally['comments'] };
   const byId = new Map<string, Acc>();
   const seen = new Set<string>();
   for (const r of rows) {
     // Google Play のテスト端末（feedbacks の一覧と同じ）
     if (/OnePlus8Pro Build\/QKR1\.191246\.002/.test(String(r.user_agent ?? ''))) continue;
+    if (ownerIds.has(r.user_id)) continue;
     const id = r.page.slice('survey:'.length);
     if (seen.has(`${id}|${r.user_id}`)) continue;
     seen.add(`${id}|${r.user_id}`);
