@@ -8,7 +8,7 @@ import StaffEditPanel from '../components/item/StaffEditPanel';
 import { getEventById, getWorkById, getDisplayName, toggleLike, getCalendarAddData, toggleCalendarAdd, listOfferContribs, addOfferContrib, removeOfferContrib, listStockReports, addStockReport, removeStockReport, reportEvent, listEventEdits, addEventEdit, removeEventEdit, applyEdits, listAllParticipatedWorks, upsertParticipation, leaveCalendar, listEventVisits, listEventSchedules, addEventSchedules, removeEventSchedule, getMyStaffRole, getPersonalEvent, proposeEdit, listEditProposals, type EditProposal, type OfferContrib, type StockReport, type EventEdit, type EventPatch } from '../lib/api';
 import { addToCalendar } from '../lib/googleCalendar';
 import { useToast } from '../components/ui/Toast';
-import { parseImageUrls, parseCategories, getPrimaryCategoryColor, addSeenEventId, seenKeyOf, ANON_NAME, isOfficialUser, FEATURE_PREMIUM } from '../lib/constants';
+import { parseImageUrls, parseCategories, getPrimaryCategoryColor, addSeenEventId, seenKeyOf, ANON_NAME, isOfficialUser, FEATURE_PREMIUM, parseLinks } from '../lib/constants';
 import OfficialBadge from '../components/ui/OfficialBadge';
 import { deriveItemType, itemDateLines, todayStr, isDateUncertain, stageFlow } from '../design/tokens';
 import PrBadge from '../components/PrBadge';
@@ -26,6 +26,8 @@ import { likeEffect } from '../lib/likeEffect';
 import { useLike, setLike, getLike } from '../lib/likeStore';
 import { syncNotifyWithLike } from '../lib/notifications';
 import ImageCarousel from '../components/item/ImageCarousel';
+import { imageCredit } from '../lib/imageCredit';
+import { openExternal } from '../lib/openExternal';
 import BirthdayGallery from '../components/birthday/BirthdayGallery';
 import { buildWorkColorMap } from '../lib/workColors';
 import { isBirthdayEvent, birthdayName, birthdayWording } from '../lib/birthday';
@@ -230,6 +232,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
   const canFix = isAuthor || isStaff;
   const type = deriveItemType(eff);
   const images = parseImageUrls(event.imageUrl);
+  const credit = imageCredit(images[0], parseLinks(event.link), event.sourceUrl);
   let cats = parseCategories(event.category);
   if (cats.length > 1) cats = cats.filter((c) => c !== 'グッズ');
   const catColor = getPrimaryCategoryColor(event.category);
@@ -509,6 +512,14 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                 </div>
               )}
             </div>
+            )}
+            {/* 画像の出典（2026-12-06）。どこから取ってきた画像かを見せ、元のページへ飛べるようにする */}
+            {!isBirthdayEvent(event) && credit && (
+              <div className="mt-1 text-right text-[11px] text-label-tertiary">
+                {credit.href ? (
+                  <button onClick={() => openExternal(credit.href!)} className="pressable underline-offset-2 hover:underline">画像: {credit.label}</button>
+                ) : <span>画像: {credit.label}</span>}
+              </div>
             )}
           </div>
 
