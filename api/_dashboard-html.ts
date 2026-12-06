@@ -119,6 +119,8 @@ export function dashboardPage(dataJson: string): string {
     <div>
       <h1>ダッシュボード</h1>
       <div class="meta" id="meta"></div>
+      <!-- 手直しのページは住所を直に打たないと開けなかった（2026-12-06 柴野） -->
+      <div class="meta"><a href="/api/metrics?enrich=1" style="color:inherit">投稿済みグッズの手直し →</a></div>
     </div>
     <div class="range">
       <button data-d="30">30日</button>
@@ -650,7 +652,8 @@ export function enrichPage(): string {
   <header>
     <div>
       <h1>投稿済みグッズの手直し</h1>
-      <div class="meta">値段・在庫の取り直し／販売先・検索結果リンクの追加／リンクの名前／発売日・予約期間。下見では書き込みません</div>
+      <div class="meta">値段・在庫の取り直し／販売先・検索結果リンクの追加／リンクの名前／発売日・予約期間／画像を楽天・Yahoo! の商品画像に差し替え。下見では書き込みません</div>
+      <div class="meta"><a href="/api/metrics" style="color:inherit">← ダッシュボード</a></div>
     </div>
     <div class="range">
       <button id="plan">下見を作る</button>
