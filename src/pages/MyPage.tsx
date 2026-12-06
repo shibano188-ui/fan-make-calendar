@@ -577,8 +577,7 @@ export default function MyPage() {
 
       {/* 権利についての断り書き（2026-12-06。App Store で「権利が怪しい」というレビューが付いたため） */}
       <p className="mt-4 px-2 text-[11px] leading-relaxed text-label-tertiary">
-        FanHive はファンが作る非公式のアプリです。作品・商品の名前や画像の権利は、各権利者に帰属します。
-        掲載に問題がある場合は <a href="mailto:contact@fanhive.jp" className="underline">contact@fanhive.jp</a> までご連絡ください。すぐに対応します。
+        FanHive はファンが作る非公式のアプリです。作品・商品の名前や画像の権利は、各権利者に帰属します。掲載に問題がある場合は <a href="mailto:contact@fanhive.jp" className="underline">contact@fanhive.jp</a> までご連絡ください。すぐに対応します。
       </p>
 
       {/* ビルド刻印（キャッシュ判別用）。タップで隠しハプティクス診断（バイブしない端末の切り分け用） */}
