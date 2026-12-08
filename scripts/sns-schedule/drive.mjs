@@ -14,6 +14,8 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
 const ROOT_NAME = 'FanHive 予定表';
 const FOLDER = 'application/vnd.google-apps.folder';
 
+const MIME = { txt: 'text/plain; charset=UTF-8', jpg: 'image/jpeg', mp4: 'video/mp4', json: 'application/json' };
+
 export async function connect({ clientId, clientSecret, refreshToken }) {
   const r = await fetch(TOKEN_URL, {
     method: 'POST',
@@ -63,10 +65,10 @@ export async function connect({ clientId, clientSecret, refreshToken }) {
     },
     writeManifest: (m) => put(root, 'manifest.json', JSON.stringify(m, null, 2), 'application/json'),
     /** 作品のフォルダを、files（{名前: 中身の Buffer}）と同じ中身にする。要らなくなった月の画像はゴミ箱へ。
-     *  .txt は文字のファイル（直前ポストの購入リンクのまとめ）、それ以外は PNG として上げる */
+     *  .txt は文字のファイル（直前ポストの購入リンクのまとめ）。.jpg・.mp4 はインスタの素材（instagram.mjs）。それ以外は PNG として上げる */
     async syncWork(work, files) {
       const dir = await folder(work, root);
-      for (const [name, buf] of Object.entries(files)) await put(dir, name, buf, name.endsWith('.txt') ? 'text/plain; charset=UTF-8' : 'image/png');
+      for (const [name, buf] of Object.entries(files)) await put(dir, name, buf, MIME[name.split('.').pop()] ?? 'image/png');
       for (const f of await list(`'${dir}' in parents`)) {
         if (!(f.name in files)) await call(`${API}/files/${f.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) });
       }

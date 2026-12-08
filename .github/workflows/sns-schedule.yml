@@ -1,4 +1,4 @@
-# 毎朝、SNS 用の「作品ごとの予定表」と「直前の個別ポスト」の画像を作り、Google ドライブに同期する。
+# 毎朝、SNS 用の「作品ごとの予定表」と「直前の個別ポスト」の画像（とインスタの投稿の素材）を作り、Google ドライブに同期する。
 # 中身が前回と変わった作品だけ作り直す（scripts/sns-schedule/run.mjs）。本番の DB は読むだけ。
 # Secrets（GDRIVE_*）は scripts/sns-schedule/drive-auth.mjs で入れる。
 name: SNS 予定表
@@ -28,6 +28,22 @@ jobs:
           GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
       # 直前の個別ポスト（1予定1枚）。きょう・あすに節目がある予定を「直前 <日付>」のフォルダへ
       - run: node scripts/sns-schedule/spot.mjs --days 2 --drive
+        env:
+          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+          GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+      # インスタ（ハイキュー!! だけ）の投稿の素材。ドライブ「FanHive 予定表/インスタ <日付>」に、番号付きの JPEG と本文.txt を置く（柴野が選んで手で出す）
+      - run: node --experimental-strip-types scripts/sns-schedule/instagram.mjs spot --drive
+        env:
+          GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
+          GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
+          GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+      # 毎月1日（日本時間）は月のまとめ＋リールの動画（音なし）も
+      - run: |
+          if [ "$(TZ=Asia/Tokyo date +%d)" = "01" ]; then
+            command -v ffmpeg || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg)
+            node --experimental-strip-types scripts/sns-schedule/instagram.mjs monthly --drive
+          fi
         env:
           GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
           GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
