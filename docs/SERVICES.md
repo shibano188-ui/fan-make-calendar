@@ -64,6 +64,7 @@ fanhive.jp（Vercel）
 | **楽天・Yahoo のAPI** | 商品検索と購入リンク（アフィリエイト） | — |
 | **Upstash Redis** | AI・検索の回数制限の記録（プレビューと本番でキーを分けてある） | — |
 | **Apple Developer**（証明書・署名） | iOS のビルドに要る | — |
+| **Instagram・Meta for Developers** | ハイキュー!! の予定を毎朝自動で投稿（GitHub Actions「インスタ投稿」）。鍵は GitHub の Secrets | 投稿を止める・本文を変える。手順は `docs/INSTAGRAM.md` |
 
 ## 数字を見る
 
