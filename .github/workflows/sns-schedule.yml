@@ -7,6 +7,10 @@ on:
   schedule:
     - cron: '0 21 * * *'   # 毎朝 6:00（日本時間）
   workflow_dispatch:
+    inputs:
+      insta:
+        description: 'インスタの素材を作り直す日（例 2026-12-22）か monthly（月のまとめ）。空ならいつもどおり'
+        default: ''
 
 jobs:
   render:
@@ -33,14 +37,17 @@ jobs:
           GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
           GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
       # インスタ（ハイキュー!! だけ）の投稿の素材。ドライブ「FanHive 予定表/インスタ <日付>」に、番号付きの JPEG と本文.txt を置く（柴野が選んで手で出す）
-      - run: node --experimental-strip-types scripts/sns-schedule/instagram.mjs spot --drive
+      - run: |
+          D=$(echo "$INSTA" | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' || true)
+          node --experimental-strip-types scripts/sns-schedule/instagram.mjs spot --drive ${D:+--date $D}
         env:
           GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
           GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
           GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+          INSTA: ${{ github.event.inputs.insta }}
       # 毎月1日（日本時間）は月のまとめ＋リールの動画（音なし）も
       - run: |
-          if [ "$(TZ=Asia/Tokyo date +%d)" = "01" ]; then
+          if [ "$INSTA" = "monthly" ] || [ "$(TZ=Asia/Tokyo date +%d)" = "01" ]; then
             command -v ffmpeg || (sudo apt-get update -q && sudo apt-get install -y -q ffmpeg)
             node --experimental-strip-types scripts/sns-schedule/instagram.mjs monthly --drive
           fi
@@ -48,3 +55,4 @@ jobs:
           GDRIVE_CLIENT_ID: ${{ secrets.GDRIVE_CLIENT_ID }}
           GDRIVE_CLIENT_SECRET: ${{ secrets.GDRIVE_CLIENT_SECRET }}
           GDRIVE_REFRESH_TOKEN: ${{ secrets.GDRIVE_REFRESH_TOKEN }}
+          INSTA: ${{ github.event.inputs.insta }}
