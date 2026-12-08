@@ -41,16 +41,19 @@ async function load(work) {
   return { months, total: byName.size };
 }
 
-function html(work, { months, total }, fs_) {
+// 折り返すときは区切り（・＝の前後・「の」の前・「区」の後）でだけ折る（「アッカーマ／ン」のように1文字だけ落ちないように）
+const brk = (s) => s.replace(/([・＝])/g, '$1<wbr>').replace(/(.)の/g, '$1<wbr>の').replace(/区/g, '区<wbr>');
+
+function html(work, { months, total }, fs_, ncol = 4, wrap = false) {
   const cols = months.map((list, i) => `<section class="mo">
       <h3><span class="n">${i + 1}</span><span class="u">月</span></h3>
-      <ol>${list.map((p) => `<li><span class="d">${p.day}</span><span class="nm">${esc(p.name)}</span></li>`).join('')}</ol>
+      <ol>${list.map((p) => `<li><span class="d">${p.day}</span><span class="nm">${brk(esc(p.name))}</span></li>`).join('')}</ol>
     </section>`).join('');
   return `<!doctype html><html><head><meta charset="utf-8">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;600;700;800;900&display=block">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    :root { --work: ${work.color}; --fs: ${fs_}px; }
+    :root { --work: ${work.color}; --fs: ${fs_}px; --cols: ${ncol}; }
     body { width: 1080px; height: 1350px; overflow: hidden; background: #fffdf7; color: #1d1d1f; border-top: 18px solid var(--work);
       font-family: "Noto Sans JP", sans-serif; padding: 34px 56px 36px; display: flex; flex-direction: column; }
     .head { display: flex; align-items: flex-end; justify-content: space-between; padding-bottom: 16px; border-bottom: 5px solid var(--work); }
@@ -59,7 +62,7 @@ function html(work, { months, total }, fs_) {
     .count { text-align: right; line-height: 1; white-space: nowrap; }
     .count b { font-size: 120px; font-weight: 900; letter-spacing: -.03em; ${work.title} }
     .count span { font-size: 36px; font-weight: 900; margin-left: 4px; }
-    .grid { flex: 1; min-height: 0; columns: 4; column-gap: 30px; column-fill: auto; margin-top: 20px; overflow: hidden; }
+    .grid { flex: 1; min-height: 0; columns: var(--cols); column-gap: 30px; column-fill: auto; margin-top: 20px; overflow: hidden; }
     .mo { break-inside: avoid; padding-bottom: calc(var(--fs) * .9); }
     h3 { display: flex; align-items: baseline; gap: 2px; margin-bottom: 4px; }
     h3 .n { font-size: calc(var(--fs) * 1.9); font-weight: 900; color: var(--work); line-height: 1; }
@@ -67,7 +70,7 @@ function html(work, { months, total }, fs_) {
     ol { list-style: none; }
     li { display: grid; grid-template-columns: 1.6em minmax(0, 1fr); align-items: baseline; font-size: var(--fs); line-height: 1.42; }
     li .d { font-weight: 800; color: var(--work); font-variant-numeric: tabular-nums; }
-    li .nm { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    li .nm { font-weight: 700; ${wrap ? 'line-height: 1.2; padding: .11em 0; word-break: keep-all; overflow-wrap: normal;' : 'white-space: nowrap; overflow: hidden; text-overflow: ellipsis;'} }
     ${FOOT_CSS}
     .foot { margin-top: 18px; }
   </style></head><body>
@@ -84,20 +87,25 @@ const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undef
 const tab = await browser.newPage({ viewport: { width: 1080, height: 1350 } });
 for (const work of targets) {
   const data = await load(work);
-  // 一番多い月が欄に収まるまで文字を小さくする
-  let size = 30;
-  for (; size >= 14; size--) {
-    await tab.setContent(html(work, data, size), { waitUntil: 'networkidle' });
-    await tab.evaluate(() => document.fonts.ready);
-    // 4列に収まる（はみ出して5列目ができない）・名前が切れない
-    const ok = await tab.evaluate(() => { const g = document.querySelector('.grid'); return g.scrollWidth <= g.clientWidth + 1
-      && [...document.querySelectorAll('.nm')].every((n) => n.scrollWidth <= n.clientWidth + 1); });
+  // 一番多い月が欄に収まるまで文字を小さくする。4列で 16px まで下げても入らなければ（進撃の巨人の148人など）5列にし、
+  // それでも長い名前（ダリウス・ベーア＝ヴァルブルン など）が切れるなら、名前を折り返す
+  let size, ncol, wrap, ok = false;
+  for ([ncol, size, wrap] of [[4, 30, false], [5, 20, false], [5, 20, true]]) {
+    for (; size >= (ncol === 4 ? 16 : 13); size--) {
+      await tab.setContent(html(work, data, size, ncol, wrap), { waitUntil: 'networkidle' });
+      await tab.evaluate(() => document.fonts.ready);
+      // 列に収まる（はみ出して次の列ができない）・名前が切れない
+      ok = await tab.evaluate(() => { const g = document.querySelector('.grid'); return g.scrollWidth <= g.clientWidth + 1
+        && [...document.querySelectorAll('.nm')].every((n) => n.scrollWidth <= n.clientWidth + 1); });
+      if (ok) break;
+    }
     if (ok) break;
   }
+  if (!ok) console.log(`${work.name}: 収まらない（名前が切れているか、列からはみ出している）`);
   // 予定表（run.mjs）は作品のフォルダを作り直すたびに消すので、別のフォルダに出す
   const dir = path.join('sns-out', '誕生日ぜんぶ');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, `${work.name}.png`), await tab.screenshot());
-  console.log(`${work.name}: ${data.total}人・文字 ${size}px`);
+  console.log(`${work.name}: ${data.total}人・${ncol}列・文字 ${size}px`);
 }
 await browser.close();
