@@ -10,7 +10,8 @@
 //
 // 決めごと
 // - 直前は1日1投稿。その日の予定が何件あっても、複数枚の投稿1つにまとめる（連投でスパム扱いされないように）
-// - 画像は X 用と同じもの（spot.mjs・run.mjs が作る）。直前は「画像なし」の版（Decisions/2026-09-29-fanhive-sns-post-plan）
+// - 画像は X 用と同じもの（spot.mjs・run.mjs が作る）。直前は「画像なし」の版（Decisions/2026-09-29-fanhive-sns-post-plan）。
+//   ただし誕生日は、公式の画像がある版（柴野 2026-12-08）
 // - インスタの API は、どこからでも開ける URL の JPEG しか受け取らないので、R2 に置いてから渡す
 // - 同じ日に2回動いても2回出さない（R2 に「出した」印を置く）
 import fs from 'node:fs';
@@ -54,6 +55,9 @@ function spotPost() {
   if (!pngs.length) return null;
   const summaries = pngs.filter((f) => f.startsWith(`${WORK}_まとめ_`)).sort();
   const cards = pngs.filter((f) => !f.startsWith(`${WORK}_まとめ_`)).sort();
+  // 誕生日は、公式の画像（X の公式のお祝いの投稿）がある版を使う（柴野 2026-12-08）。無ければ文字だけの版
+  const all = fs.readdirSync(dir);
+  const pick = (f) => { const alt = f.replace(/\.png$/, '_画像あり.png'); return f.split('_')[1] === '誕生日' && all.includes(alt) ? alt : f; };
   // ファイル名は「作品_節目_題名_id.png」（spot.mjs の fileName）
   const items = cards.map((f) => { const [, kind, title] = f.replace(/\.png$/, '').split('_'); return { kind, title }; });
   const birthdays = items.filter((i) => i.kind === '誕生日');
@@ -66,7 +70,7 @@ function spotPost() {
     for (const i of items) lines.push(`・${i.kind}｜${i.title}`);
   }
   lines.push('', FOOT, '', TAGS);
-  return { key: `spot-${TODAY}`, files: [...summaries, ...cards].map((f) => path.join(dir, f)), caption: lines.join('\n') };
+  return { key: `spot-${TODAY}`, files: [...summaries, ...cards.map(pick)].map((f) => path.join(dir, f)), caption: lines.join('\n') };
 }
 
 /** 月のまとめ: run.mjs が作った今月の予定表（何枚か）・今月の誕生日・アプリ紹介 */
