@@ -49,6 +49,30 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
 }
 
+/// 画面（ウィンドウ）の入口。iOS 27 から、UIScene に移っていないアプリは起動時に落とされる
+/// （UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption。1.27・1.28 が iOS 27 で開かなかった・2026-12-09）。
+/// ウィンドウは Info.plist の UISceneStoryboardFile（Main）から iOS が作る。
+/// URL で開いた・ユニバーサルリンクで開いたは、Capacitor の SceneDelegateProxy に渡す（App プラグインの appUrlOpen が動くように）。
+class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+
+    var window: UIWindow?
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        guard scene is UIWindowScene else { return }
+        // AppDelegate.window を見るプラグイン（AdMob の getRootVC など）のために、同じウィンドウを渡しておく
+        (UIApplication.shared.delegate as? AppDelegate)?.window = window
+        SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
+    }
+
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)
+    }
+
+    func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+        SceneDelegateProxy.shared.scene(scene, continue: userActivity)
+    }
+}
+
 /// Capacitor の画面。アプリ内だけのプラグイン（TrackingPlugin）をここで登録する。
 /// Main.storyboard の customClass がこれを指している。
 class MainViewController: CAPBridgeViewController {
