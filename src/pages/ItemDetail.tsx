@@ -511,7 +511,8 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                 color={event.workId ? buildWorkColorMap([{ id: event.workId }]).get(event.workId) : undefined} />
             ) : (
             <div className="relative rounded-[18px] overflow-hidden">
-              <ImageCarousel images={images} alt={event.title} />
+              <ImageCarousel images={images} alt={event.title} category={event.category}
+                color={event.workId ? buildWorkColorMap([{ id: event.workId }]).get(event.workId) : undefined} />
               {EXTERNAL_CALENDAR_ENABLED && calCount > 0 && (
                 <div className="absolute top-2 right-2 flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-medium"
                   style={{ backgroundColor: 'rgba(0,0,0,0.6)', color: '#fff' }}>

@@ -1,18 +1,17 @@
 import { useState } from 'react';
-import { ImageOff } from 'lucide-react';
+import NoImageArt from './NoImageArt';
 import OptImg from '../ui/OptImg';
 
 /** 詳細画面の画像カルーセル。複数画像は横スワイプ＋ドット。詳細では全体を見せたいので object-contain。 */
-export default function ImageCarousel({ images, alt }: { images: string[]; alt: string }) {
+export default function ImageCarousel({ images, alt, category, color }: { images: string[]; alt: string; category?: string | null; color?: string | null }) {
   const [idx, setIdx] = useState(0);
 
   // 画像なし。提携先の画像だけを出すようにしたので（lib/image の isLicensedImage・2026-12-09）、画像の無い予定が増えた。
-  // 正方形の大きな枠だと壊れて見えるので、低い帯にして、販売元のページで見られることを書く
+  // 正方形の灰色の枠だと壊れて見えるので、作品の色と種類のアイコンの絵（低め）にして、販売元のページで見られることを書く
   if (images.length === 0) {
     return (
-      <div className="w-full aspect-[5/2] flex flex-col items-center justify-center gap-2" style={{ backgroundColor: 'var(--fill-quaternary)' }}>
-        <ImageOff size={26} className="text-label-tertiary" />
-        <span className="text-[12px] text-label-tertiary">商品の画像は、販売元のページで見られます</span>
+      <div className="w-full aspect-[5/3]">
+        <NoImageArt category={category} color={color} size="lg" note="商品の画像は、販売元のページで見られます" />
       </div>
     );
   }

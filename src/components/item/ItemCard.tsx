@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Check, Heart, ImageOff, Lock, Palette } from 'lucide-react';
+import { Check, Heart, Lock, Palette } from 'lucide-react';
+import NoImageArt from './NoImageArt';
 import type { CalendarEvent } from '../../types';
 import { useLike, setLike } from '../../lib/likeStore';
 import { syncNotifyWithLike } from '../../lib/notifications';
@@ -153,10 +154,8 @@ export default function ItemCard({ event, layout = 'grid', isNew, viewed, likedI
         // 画像のない誕生日は、名前入りのケーキの絵
         <BirthdayArt name={birthdayName(event.title)} color={workColor} className="w-full h-full" />
       ) : (
-        <div className="flex flex-col items-center gap-1 px-2 text-center">
-          <ImageOff size={22} className="text-label-tertiary" />
-          {event.workName && <span className="text-[10px] text-label-tertiary line-clamp-1">{event.workName}</span>}
-        </div>
+        // 画像のない予定は、作品の色と種類のアイコンの絵（2026-12-09）
+        <NoImageArt category={event.category} color={workColor} />
       )}
       <div className="absolute top-1.5 left-1.5">
         <StatusBadge status={status} type={type} />
