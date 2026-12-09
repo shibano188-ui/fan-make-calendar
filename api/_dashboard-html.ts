@@ -384,7 +384,21 @@ function acqTables(days){
   var t3 = refs.length ? table(['来た元', '人数'], refs.map(function(k){ return [esc(k), NUM(byRef[k])]; }))
                        : '<div class="note">この期間の記録はまだありません。</div>';
 
-  return '<div class="tables"><div><h3>新しく来た人</h3>' + t1 + '</div><div><h3>アプリはストアのどこから入れたか</h3>' + t2 +
+  // 案内の最後の「FanHiveをどこで知りましたか？」（OnboardingTour の SOURCES と同じ値）
+  var FOUND = { x:'X', friend:'友だちの共有・リンク', tiktok:'TikTok', instagram:'Instagram', search:'検索', event:'LLP・イベント', other:'その他', skipped:'スキップ' };
+  var byFound = {}, found = 0, skipped = 0;
+  (DATA.howFound || []).forEach(function(r){
+    if(r.day < from) return;
+    if(r.value === 'skipped') { skipped++; return; }
+    byFound[r.value] = (byFound[r.value] || 0) + 1; found++;
+  });
+  var fk = Object.keys(byFound).sort(function(a, b){ return byFound[b] - byFound[a]; });
+  var t4 = (fk.length || skipped) ? table(['答え', '人数', '割合'], fk.map(function(k){ return [esc(FOUND[k] || k), NUM(byFound[k]), pct(byFound[k], found)]; })
+             .concat([['<b>合計</b>', '<b>' + NUM(found) + '</b>', ''], ['<span class="note">（除外）スキップ</span>', NUM(skipped), '']]))
+                       : '<div class="note">この期間の答えはまだありません。</div>';
+
+  return '<div class="tables"><div><h3>新しく来た人</h3>' + t1 + '</div><div><h3>どこで知ったか（アプリの案内の最後の質問）</h3>' + t4 +
+         '</div><div><h3>アプリはストアのどこから入れたか</h3>' + t2 +
          '</div><div><h3>Webはどこから来たか</h3>' + t3 + '</div></div>';
 }
 

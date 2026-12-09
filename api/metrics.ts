@@ -315,11 +315,33 @@ async function series() {
 
   const surveys = await surveyTallies(client);
 
+  // 案内の最後の「FanHiveをどこで知りましたか？」の答え（user_acquisition の answer）。
+  // 行のまま（日付・答え）渡して画面側で期間に合わせて足す。運営（owner）の分は外す。表がまだ無い環境では空
+  const howFound: { day: string; value: string }[] = [];
+  {
+    const { data: owners } = await client.from('app_roles').select('user_id').eq('role', 'owner');
+    const ownerIds = new Set((owners ?? []).map((o) => String(o.user_id)));
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const { data, error } = await client
+        .from('user_acquisition')
+        .select('user_id, value, created_at')
+        .eq('kind', 'answer')
+        .order('created_at', { ascending: true })
+        .range(from, from + PAGE_SIZE - 1);
+      if (error) break;
+      for (const r of data ?? []) {
+        if (ownerIds.has(String(r.user_id))) continue;
+        howFound.push({ day: new Date(Date.parse(r.created_at) + 9 * 3600_000).toISOString().slice(0, 10), value: r.value });
+      }
+      if (!data || data.length < PAGE_SIZE) break;
+    }
+  }
+
   const days = [...byDay.keys()].sort();
   const out: Record<string, (number | null)[]> = {};
   for (const m of names) out[m] = days.map((d) => byDay.get(d)?.[m] ?? null);
 
-  return { days, series: out, lp, ref, feedbacks, surveys, updatedAt: new Date().toISOString() };
+  return { days, series: out, lp, ref, howFound, feedbacks, surveys, updatedAt: new Date().toISOString() };
 }
 
 type SurveyQuestionTally = { title: string; answered: number; counts: [string, number][]; nums: number[] };
