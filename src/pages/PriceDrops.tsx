@@ -27,7 +27,7 @@ function Row({ c, onOpen, onMute }: { c: PriceChange; onOpen: () => void; onMute
       <button onClick={onOpen} className="pressable flex-shrink-0" aria-label={c.event.title}>
       <div className="w-20 h-20 rounded-[8px] overflow-hidden bg-fill-3 flex items-center justify-center">
         {img && !imgError
-          ? <OptImg src={img} w={192} alt={c.event.title} loading="lazy" onError={() => setImgError(true)} className="w-full h-full object-cover" />
+          ? <OptImg src={img} w={192} alt={c.event.title} loading="lazy" onError={() => setImgError(true)} className="w-full h-full object-contain" />
           : <ImageOff size={20} className="text-label-tertiary" />}
       </div>
       </button>

@@ -231,7 +231,7 @@ function BetaWorkCard({ group, followDays, next, height, onStory, onPickIcon, on
 function Thumb({ src }: { src?: string }) {
   const [failed, setFailed] = useState(false);
   if (!src || failed) return <ImageOff size={16} className="text-label-tertiary" />;
-  return <OptImg src={src} w={192} alt="" loading="lazy" className="w-full h-full object-cover" onError={() => setFailed(true)} />;
+  return <OptImg src={src} w={192} alt="" loading="lazy" className="w-full h-full object-contain" onError={() => setFailed(true)} />;
 }
 
 /** 先頭の「今週のまとめ」。ホームの今週発売・受付中・人気の区画だったもの */

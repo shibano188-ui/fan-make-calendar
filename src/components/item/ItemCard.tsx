@@ -135,8 +135,9 @@ export default function ItemCard({ event, layout = 'grid', isNew, viewed, likedI
   const firstImg = displayImageUrls(event.imageUrl)[0];
   const showImg = !!firstImg && !imgError;
 
-  // 予定パネル（list など）は商品画像を切らずに全体を見せる（2026-11-06 柴野「見切れは気になる」）
-  const contain = layout !== 'grid';
+  // 商品画像は切らずに全体を見せる（2026-11-06 柴野「見切れは気になる」）。
+  // grid も切らない: アニメイト（A8）の規約で、商品画像は「縦横比を変えずに縮小のみ」（2026-12-09）
+  const contain = true;
   const Thumb = (
     <div className="relative w-full h-full flex items-center justify-center overflow-hidden" style={{ backgroundColor: 'var(--fill-quaternary)' }}>
       {showImg ? (
