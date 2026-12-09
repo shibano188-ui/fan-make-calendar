@@ -71,6 +71,12 @@ function summarizePatch(p: EventPatch): string {
 // shared … X などで共有された予定のページ（/e/:id・SharedItem）。ログインせずに見せる。
 //          ♡・リアクション・ベル・フォロー・ピンなどアプリでしかできないボタンは出さない（どれを押しても案内が出てうるさかった・2026-10-09 柴野）。
 //          アプリへの案内は上の「アプリで開く」（直接アプリ／ストアへ）と下の1本のボタン（GetAppSheet）だけ
+// 商品画像を API（Yahoo!ショッピング・楽天市場）で取っている先。各 API の規約で、使った画面にクレジットを出す
+const API_CREDITS: Record<string, { text: string; href: string }> = {
+  'Yahoo!ショッピング': { text: 'Web Services by Yahoo! JAPAN', href: 'https://developer.yahoo.co.jp/sitemap/' },
+  '楽天市場': { text: 'Supported by Rakuten Developers', href: 'https://webservice.rakuten.co.jp/' },
+};
+
 export default function ItemDetail({ shared = false }: { shared?: boolean }) {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -521,6 +527,10 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                 {credit.href ? (
                   <button onClick={() => openExternal(credit.href!)} className="pressable underline-offset-2 hover:underline">画像: {credit.label}</button>
                 ) : <span>画像: {credit.label}</span>}
+                {/* API で取った画像は、API の規約でクレジットを出す（2026-12-09） */}
+                {API_CREDITS[credit.label] && (
+                  <button onClick={() => openExternal(API_CREDITS[credit.label].href)} className="pressable ml-2 underline-offset-2 hover:underline">{API_CREDITS[credit.label].text}</button>
+                )}
               </div>
             )}
           </div>
