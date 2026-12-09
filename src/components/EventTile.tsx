@@ -4,10 +4,11 @@ import CategoryChips from './CategoryChips';
 import MemoText from './MemoText';
 import SourceBadge from './SourceBadge';
 import OptImg from './ui/OptImg';
-import { getPrimaryCategoryColor, parseImageUrls, parseLinks } from '../lib/constants';
+import { getPrimaryCategoryColor, parseLinks } from '../lib/constants';
 import { safeHref } from '../lib/url';
 import { REACTIONS, type ReactionType } from '../lib/reactions';
 import type { CalendarEvent } from '../types';
+import { displayImageUrls } from '../lib/image';
 
 function getDomain(url: string): string {
   try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; }
@@ -144,7 +145,7 @@ export default function EventTile(props: EventTileProps) {
   } = props;
   const t = TOKENS[density];
   const catColor = getPrimaryCategoryColor(event.category);
-  const imgs = showImages ? parseImageUrls(event.imageUrl) : [];
+  const imgs = showImages ? displayImageUrls(event.imageUrl) : [];
   const links = parseLinks(event.link);
   const reaction = myReaction ? REACTIONS.find(r => r.type === myReaction) : undefined;
 

@@ -6,10 +6,13 @@ import OptImg from '../ui/OptImg';
 export default function ImageCarousel({ images, alt }: { images: string[]; alt: string }) {
   const [idx, setIdx] = useState(0);
 
+  // 画像なし。提携先の画像だけを出すようにしたので（lib/image の isLicensedImage・2026-12-09）、画像の無い予定が増えた。
+  // 正方形の大きな枠だと壊れて見えるので、低い帯にして、販売元のページで見られることを書く
   if (images.length === 0) {
     return (
-      <div className="w-full aspect-square flex items-center justify-center" style={{ backgroundColor: 'var(--fill-quaternary)' }}>
-        <ImageOff size={36} className="text-label-tertiary" />
+      <div className="w-full aspect-[5/2] flex flex-col items-center justify-center gap-2" style={{ backgroundColor: 'var(--fill-quaternary)' }}>
+        <ImageOff size={26} className="text-label-tertiary" />
+        <span className="text-[12px] text-label-tertiary">商品の画像は、販売元のページで見られます</span>
       </div>
     );
   }

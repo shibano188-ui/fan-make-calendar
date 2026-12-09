@@ -3,13 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, ImageOff, TrendingDown, PackageCheck, BellOff } from 'lucide-react';
 import { listMyPriceChanges, type PriceChange } from '../lib/api';
 import { markPriceAlertsSeen } from '../lib/priceAlerts';
-import { parseImageUrls, toggleMutedEventId } from '../lib/constants';
+import { toggleMutedEventId } from '../lib/constants';
 import { useToast } from '../components/ui/Toast';
 import { useConfirm } from '../components/ui/ConfirmDialog';
 import { useAuth } from '../contexts/AuthContext';
 import { haptic } from '../lib/haptics';
 import OptImg from '../components/ui/OptImg';
 import { SkeletonList } from '../components/ui/Skeleton';
+import { displayImageUrls } from '../lib/image';
 
 // いいねしたグッズの値下げ・再入荷をまとめて出すページ（プレミアム機能）。
 // ホームには「値下がりしたものがあります」の1行だけ出し、中身はここに集める
@@ -19,7 +20,7 @@ const yen = (n?: number | null) => (n != null ? `¥${n.toLocaleString()}` : '');
 
 function Row({ c, onOpen, onMute }: { c: PriceChange; onOpen: () => void; onMute: () => void }) {
   const [imgError, setImgError] = useState(false);
-  const img = parseImageUrls(c.event.imageUrl)[0];
+  const img = displayImageUrls(c.event.imageUrl)[0];
   const drop = c.kind === 'price_drop';
   return (
     <div className="rounded-[12px] border border-subtle overflow-hidden bg-bg-secondary p-2 flex gap-3">

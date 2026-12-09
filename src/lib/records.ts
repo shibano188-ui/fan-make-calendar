@@ -1,10 +1,11 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { supabase } from './supabase';
 import { eventFromRow } from './api';
-import { parseImageUrls } from './constants';
+
 import { deriveItemType } from '../design/tokens';
 import type { CalendarEvent } from '../types';
 import type { PrintItem, PrintMode, PrintRec, RecordKind } from './print/print';
+import { displayImageUrls } from './image';
 
 // 自分の記録（買った・行ったを刷った1枚）。2026-11-19 柴野。表は sql/2026-11-19-records.sql。
 // 読むのは自分の分だけ。書くのは RPC print_record だけ（1つの予定に1枚・刷り直しはできない）。
@@ -97,7 +98,7 @@ export function printItemOf(e: CalendarEvent | null, work?: string): PrintItem {
   return {
     title: e?.title ?? '（消えた予定）',
     work,
-    image: e ? parseImageUrls(e.imageUrl)[0] : undefined,
+    image: e ? displayImageUrls(e.imageUrl)[0] : undefined,
     date: e?.date ?? null,
     price: e?.price,
     isEvent: e ? deriveItemType(e) === 'event' : false,

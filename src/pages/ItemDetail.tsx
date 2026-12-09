@@ -8,7 +8,7 @@ import StaffEditPanel from '../components/item/StaffEditPanel';
 import { getEventById, getWorkById, getDisplayName, toggleLike, getCalendarAddData, toggleCalendarAdd, listOfferContribs, addOfferContrib, removeOfferContrib, listStockReports, addStockReport, removeStockReport, reportEvent, listEventEdits, addEventEdit, removeEventEdit, applyEdits, listAllParticipatedWorks, upsertParticipation, leaveCalendar, listEventVisits, listEventSchedules, addEventSchedules, removeEventSchedule, getMyStaffRole, getPersonalEvent, proposeEdit, listEditProposals, type EditProposal, type OfferContrib, type StockReport, type EventEdit, type EventPatch } from '../lib/api';
 import { addToCalendar } from '../lib/googleCalendar';
 import { useToast } from '../components/ui/Toast';
-import { parseImageUrls, parseCategories, getPrimaryCategoryColor, addSeenEventId, seenKeyOf, ANON_NAME, isOfficialUser, FEATURE_PREMIUM, parseLinks } from '../lib/constants';
+import { parseCategories, getPrimaryCategoryColor, addSeenEventId, seenKeyOf, ANON_NAME, isOfficialUser, FEATURE_PREMIUM, parseLinks } from '../lib/constants';
 import OfficialBadge from '../components/ui/OfficialBadge';
 import { deriveItemType, itemDateLines, todayStr, isDateUncertain, stageFlow } from '../design/tokens';
 import PrBadge from '../components/PrBadge';
@@ -49,6 +49,7 @@ import { VisitPicker } from '../components/board/VisitSheet';
 import { splitCountdown } from '../components/item/ItemCard';
 import { MARKS, type Mark } from '../components/board/boardModel';
 import { stripWorkName } from '../lib/stripWorkName';
+import { displayImageUrls } from '../lib/image';
 
 // 外部カレンダー連携（Google/ics への追加）は一旦保留。再開時は true に戻す。
 const EXTERNAL_CALENDAR_ENABLED = false;
@@ -231,7 +232,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
   // 投稿者と運営は、日付・購入リンク・タイトル・説明・画像などをその場で直せる
   const canFix = isAuthor || isStaff;
   const type = deriveItemType(eff);
-  const images = parseImageUrls(event.imageUrl);
+  const images = displayImageUrls(event.imageUrl);
   // 予定のリンクと購入リンクのどちらからでも、画像の元の商品ページを探す
   const credit = imageCredit(images[0], [...parseLinks(event.link), ...getOffers(eff).map((o) => o.url)], event.sourceUrl);
   let cats = parseCategories(event.category);

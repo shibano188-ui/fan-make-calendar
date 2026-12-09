@@ -7,7 +7,7 @@ import OptImg from '../ui/OptImg';
 import { todayStr, deriveItemType } from '../../design/tokens';
 import { daysBetween } from '../../lib/relativeDay';
 import { haptic } from '../../lib/haptics';
-import { parseImageUrls } from '../../lib/constants';
+
 import { priceSpan } from '../../lib/affiliate';
 import { stripWorkName } from '../../lib/stripWorkName';
 import { buildWorkColorMap, eventStyleOf } from '../../lib/workColors';
@@ -24,6 +24,7 @@ import { useCalDotImages } from '../../lib/calDotImages';
 import { useBeta } from '../../lib/beta';
 import { useMyRecords, type MyRecord } from '../../lib/records';
 import { RecordStack, RecordMonthSheet } from '../record/RecordCell';
+import { displayImageUrls } from '../../lib/image';
 
 // カレンダーの「ボード」表示（2026-11-06 柴野と試作 → 表示の切り替えに「ボード」として足した）。
 // 上に月のカレンダー（下へスクロールすると上部バーの下へ滑り込み、今見ている週の帯だけが残る）、下に「あと○日」で並べた日ごとの予定。
@@ -955,7 +956,7 @@ function FootButton({ onClick, children }: { onClick: () => void; children: Reac
 }
 
 function Pic({ e, size }: { e: CalendarEvent; size?: number }) {
-  const src = parseImageUrls(e.imageUrl)[0];
+  const src = displayImageUrls(e.imageUrl)[0];
   const [err, setErr] = useState(false);
   return (
     <span className="block overflow-hidden rounded-[12px] flex-shrink-0" style={{ width: size, height: size, aspectRatio: size ? undefined : '1', backgroundColor: 'var(--fill-quaternary)' }}>

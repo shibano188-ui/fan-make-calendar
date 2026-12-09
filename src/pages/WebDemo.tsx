@@ -33,7 +33,7 @@ import {
   LayoutGrid, Rows3, Star, Settings, SmilePlus, Menu, Check, ChevronLeft, ChevronRight, BellRing,
 } from 'lucide-react';
 import { listExploreEvents } from '../lib/api';
-import { parseCategories, parseImageUrls, getPrimaryCategoryColor } from '../lib/constants';
+import { parseCategories, getPrimaryCategoryColor } from '../lib/constants';
 import { deriveStatus, deriveItemType, statusLabel, itemDateLines, todayStr, type ItemStatus } from '../design/tokens';
 import { REACTIONS, type ReactionType } from '../lib/reactions';
 import { buildWorkColorMap } from '../lib/workColors';
@@ -41,6 +41,7 @@ import { SKINS, SKIN_IDS } from '../design/skins';
 import { useTheme } from '../contexts/ThemeContext';
 import OptImg from '../components/ui/OptImg';
 import type { CalendarEvent } from '../types';
+import { displayImageUrls } from '../lib/image';
 
 type Density = 'grid' | 'rows';
 type View = 'home' | 'explore' | 'saved' | 'me';
@@ -672,7 +673,7 @@ function Card({ event, rows, active, liked, reaction, notifyOn, onOpen, onLike, 
   onOpen: () => void; onLike: () => void; onReact: () => void; onNotify?: () => void;
 }) {
   const st = deriveStatus(event);
-  const img = parseImageUrls(event.imageUrl)[0];
+  const img = displayImageUrls(event.imageUrl)[0];
   const price = yen(event.price);
   const catColor = getPrimaryCategoryColor(event.category);
   const rx = reaction ? REACTIONS.find((r) => r.type === reaction) : undefined;
@@ -742,7 +743,7 @@ function DetailBody({ event, liked, reaction, notifyOn, onClose, onLike, onReact
   onClose: () => void; onLike: () => void; onReact: () => void; onNotify: () => void; say: (m: string) => void;
 }) {
   const st = deriveStatus(event);
-  const img = parseImageUrls(event.imageUrl)[0];
+  const img = displayImageUrls(event.imageUrl)[0];
   const offers = event.offers ?? [];
   const rx = reaction ? REACTIONS.find((r) => r.type === reaction) : undefined;
   const likeCount = (event.likes ?? 0) + (liked ? 1 : 0);

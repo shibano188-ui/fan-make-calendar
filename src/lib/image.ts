@@ -1,3 +1,4 @@
+import { parseImageUrls } from './constants';
 // 外部サイトの原寸画像を Vercel Image Optimization(/_vercel/image)経由で
 // リサイズ・WebP変換・CDNキャッシュして配信する。転送量を大幅に減らし表示を速くする。
 // 幅は vercel.json の images.sizes と一致させること。
@@ -14,4 +15,35 @@ export function optimizedImage(url: string, w: OptWidth): string {
 // 保存済みの image_url（1枚なら文字列、複数なら JSON 配列の文字列）にそのまま掛けられる。
 export function unstretchImage<T extends string | null | undefined>(v: T): T {
   return (v ? v.replace(/&square=1(?=&|"|$)/g, '') : v) as T;
+}
+
+// ── 画面に出してよい画像（2026-12-09 柴野）─────────────────────────────
+// App Store で「権利が怪しい」というレビューが続いたため、取ってきた画像は
+// アフィリエイトで提携していて、規約で商品画像を使ってよい先のものだけを出す。
+// それ以外（ムービック・カドカワ・X・Shopify のお店など）は「画像なし」として扱う。
+// DB の image_url は消さない（提携が増えたらここに足せば、また出る）。
+//   - Yahoo!ショッピング（バリューコマース・提携済み）
+//   - 楽天市場（楽天アフィリエイト）
+//   - アニメイト（A8・2026-10-20 承認。縦横比は変えない → unstretchImage）
+//   - FanHive の置き場（Supabase。利用者が自分で上げた写真・誕生日のみんなの画像）
+// 編集の画面（StaffEditPanel・PostNew）は parseImageUrls のまま。ここで絞ると、保存したときに画像が消える
+const LICENSED_IMAGE_HOSTS: RegExp[] = [
+  /\.yimg\.jp$/,
+  /(^|\.)rakuten\.co\.jp$/, /(^|\.)r10s\.jp$/,
+  /^tc-animate\.techorus-cdn\.com$/, /(^|\.)animate-onlineshop\.jp$/,
+  /\.supabase\.co$/,
+];
+
+/** 画面に出してよい画像か。http(s) で上のどれでもない画像は出さない（アプリの中の画像・data: はそのまま） */
+export function isLicensedImage(url: string): boolean {
+  if (!/^https?:\/\//i.test(url)) return true;
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return LICENSED_IMAGE_HOSTS.some((re) => re.test(host));
+  } catch { return false; }
+}
+
+/** 予定の画像のうち、画面に出してよいものだけ（表示用。編集には使わない） */
+export function displayImageUrls(raw?: string | null): string[] {
+  return parseImageUrls(raw ?? undefined).filter(isLicensedImage);
 }

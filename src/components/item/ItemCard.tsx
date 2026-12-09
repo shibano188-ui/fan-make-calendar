@@ -5,7 +5,7 @@ import { useLike, setLike } from '../../lib/likeStore';
 import { syncNotifyWithLike } from '../../lib/notifications';
 import { deriveStatus, deriveItemType, itemDateLines, todayStr } from '../../design/tokens';
 import { countdownLabel } from '../../lib/relativeDay';
-import { parseCategories, getPrimaryCategoryColor, parseImageUrls, LIKED_EVENT } from '../../lib/constants';
+import { parseCategories, getPrimaryCategoryColor, LIKED_EVENT } from '../../lib/constants';
 import { isBirthdayEvent, birthdayName, birthdayWording } from '../../lib/birthday';
 import BirthdayArt from '../birthday/BirthdayArt';
 import { likeEffect } from '../../lib/likeEffect';
@@ -14,6 +14,7 @@ import StatusBadge from '../ui/StatusBadge';
 import OptImg from '../ui/OptImg';
 import ReactionButton from './ReactionButton';
 import NotifyBell from './NotifyBell';
+import { displayImageUrls } from '../../lib/image';
 
 interface Props {
   event: CalendarEvent;
@@ -131,7 +132,7 @@ export default function ItemCard({ event, layout = 'grid', isNew, viewed, likedI
     catch { setLike(event.id, prev); }
     await notify;
   };
-  const firstImg = parseImageUrls(event.imageUrl)[0];
+  const firstImg = displayImageUrls(event.imageUrl)[0];
   const showImg = !!firstImg && !imgError;
 
   // 予定パネル（list など）は商品画像を切らずに全体を見せる（2026-11-06 柴野「見切れは気になる」）

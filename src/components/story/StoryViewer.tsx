@@ -9,8 +9,8 @@ import PromoLine from '../ui/PromoLine';
 import type { CalendarEvent } from '../../types';
 import type { StoryGroup } from '../../lib/story';
 import { deriveStatus, deriveItemType, itemDateLines } from '../../design/tokens';
-import { parseImageUrls } from '../../lib/constants';
-import { optimizedImage } from '../../lib/image';
+
+import { optimizedImage, displayImageUrls } from '../../lib/image';
 import PrBadge from '../PrBadge';
 import { getOffers, priceSpan, isStockStale, stockBadge, offerUrl, isSearchPageUrl, isAffiliateUrl, isOfficialOffer } from '../../lib/affiliate';
 import type { Offer } from '../../types';
@@ -108,14 +108,14 @@ export default function StoryViewer({ groups, initial, onClose, onSeen, onOpenDe
   // 画像は読み終えてから出す（前の予定の画像が残って見えないように）
   // 予定ごとに覚える（表示したあとで「まだ」に戻すと、キャッシュ済みの画像は先に読み終わっていて止まったままになる）
   const [loadedId, setLoadedId] = useState<string | null>(null);
-  const loaded = !page || !parseImageUrls(page.event.imageUrl)[0] || loadedId === page.event.id;
+  const loaded = !page || !displayImageUrls(page.event.imageUrl)[0] || loadedId === page.event.id;
   const setLoaded = () => { if (page) setLoadedId(page.event.id); };
   // めくり方の案内（初めてのときだけ。どこかを押したら消える）
   const [hint, setHint] = useState(() => !loadHintsSeen().has(HINT_ID));
   // 次の予定の画像を先に読んでおく（めくった瞬間に出るように）
   useEffect(() => {
     const following = group?.pages[pos.page + 1]?.event ?? groups[pos.group + 1]?.pages[groups[pos.group + 1]?.start ?? 0]?.event;
-    const src = parseImageUrls(following?.imageUrl)[0];
+    const src = displayImageUrls(following?.imageUrl)[0];
     if (src) { const im = new Image(); im.src = optimizedImage(src, 828); }
   }, [pos.group, pos.page]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -176,7 +176,7 @@ export default function StoryViewer({ groups, initial, onClose, onSeen, onOpenDe
   if (!group || !page) return null;
   const e = page.event;
   const type = deriveItemType(e);
-  const img = parseImageUrls(e.imageUrl)[0];
+  const img = displayImageUrls(e.imageUrl)[0];
   const span = priceSpan(e);
   const price = span ? `¥${span.min.toLocaleString()}${span.max > span.min ? '〜' : ''}` : null;
   const shops = storyShops(e);

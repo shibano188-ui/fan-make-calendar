@@ -1,8 +1,8 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { supabase } from './supabase';
 import { eventFromRow } from './api';
-import { parseImageUrls } from './constants';
-import { optimizedImage, unstretchImage } from './image';
+
+import { optimizedImage, unstretchImage, displayImageUrls } from './image';
 import { deriveItemType } from '../design/tokens';
 import type { CalendarEvent } from '../types';
 
@@ -30,7 +30,7 @@ export async function loadMyGot(userId: string): Promise<MyGot[]> {
 
 /** 予定の最初の画像（同じ出どころで読める大きさに） */
 export function imageOf(e: CalendarEvent, w: 384 | 640 = 384): string | null {
-  const u = parseImageUrls(unstretchImage(e.imageUrl))[0];
+  const u = displayImageUrls(unstretchImage(e.imageUrl))[0];
   return u ? optimizedImage(u, w) : null;
 }
 

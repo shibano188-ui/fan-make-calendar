@@ -5,11 +5,12 @@ import OptImg from '../ui/OptImg';
 import { todayStr } from '../../design/tokens';
 import { daysBetween } from '../../lib/relativeDay';
 import { haptic } from '../../lib/haptics';
-import { parseImageUrls } from '../../lib/constants';
+
 import { stripWorkName } from '../../lib/stripWorkName';
 import { REACTIONS, stampInfo } from '../../lib/reactions';
 import { listMyStampedEvents, type StampedEvent } from '../../lib/api';
 import { MARKS, momentsOf, undatedMoments, type Moment } from './boardModel';
+import { displayImageUrls } from '../../lib/image';
 
 // 探すの「スタンプ」（2026-11-07 柴野。はじめカレンダーに置いたが、探しているときに使うので探すへ移した）。♡（カレンダーに入れる）ほどではないけど、とっておきたい予定。
 // 押したスタンプの種類で絞って、画像を並べて眺める。近い節目（締切・発売…）があるものから並べ、過ぎたものは下に薄く。
@@ -125,7 +126,7 @@ function StampCard({ s, next, today, liked, onOpen, onLike }: {
   onOpen: (e: CalendarEvent) => void; onLike: (e: CalendarEvent) => void;
 }) {
   const e = s.event;
-  const src = parseImageUrls(e.imageUrl)[0];
+  const src = displayImageUrls(e.imageUrl)[0];
   const [err, setErr] = useState(false);
   // 判子は押した種類のうち、並びが先のもの（前の種類しか無ければそれ）
   const seal = REACTIONS.find((r) => s.stamps.includes(r.type)) ?? stampInfo(s.stamps[0]);

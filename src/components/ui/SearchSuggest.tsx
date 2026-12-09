@@ -4,11 +4,12 @@ import type { CalendarEvent } from '../../types';
 import type { Work } from '../../lib/api';
 import { searchWorks } from '../../lib/api';
 import { todayStr, itemDateLines } from '../../design/tokens';
-import { parseImageUrls } from '../../lib/constants';
+
 import { stripWorkName } from '../../lib/stripWorkName';
 import { haptic } from '../../lib/haptics';
 import OptImg from './OptImg';
 import { WORK_READINGS } from '../../lib/workReadings';
+import { displayImageUrls } from '../../lib/image';
 
 // 検索の候補（2026-11-07 柴野「確定して検索するまで何も出てこない。一手間多い」）。
 // 打っている途中から、当たる作品と予定を検索欄の下に出す。かなのまま（変換を確定する前）でも、
@@ -100,7 +101,7 @@ export function SuggestList({ query, works, events, onWork, onEvent, onAll, allL
         </button>
       ))}
       {events.map((e) => {
-        const img = parseImageUrls(e.imageUrl)[0];
+        const img = displayImageUrls(e.imageUrl)[0];
         return (
           <button key={e.id} type="button" onClick={() => { haptic.select(); onEvent(e); }}
             className="pressable flex items-center gap-3 min-h-[56px] px-4 py-1.5 text-left" style={{ borderBottom: line }}>
