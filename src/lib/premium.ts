@@ -49,7 +49,7 @@ export const PREMIUM_FEATURES = {
   themes: 'AIテーマを何個でも',
   // ── 2026-12-05 柴野: 機能が多すぎて分かりにくいと言われたので、無料は「予定を見る・入れる・通知」に絞り、
   //    自分の好みに合わせる機能は課金者向けにした（全員に当てる。今いる人も）→ [[2026-12-05-fanhive-premium-reorg]]
-  /** 探す・カレンダーの絞り込み（無料は1作品しかフォローできないので要らない） */
+  /** 探す・カレンダーの絞り込み（無料は2作品までしかフォローできないので要らない） */
   filters: '絞り込み',
   /** 会期のあるイベントで、行く日を選ぶ */
   visits: '行く日',
@@ -62,12 +62,13 @@ export const PREMIUM_FEATURES = {
 export type PremiumFeature = keyof typeof PREMIUM_FEATURES;
 
 /** 無料プランでフォローできる作品数。
+ *  2026-12-11 柴野: 1作品だと始めにくい（レビューが荒れた）ので2作品に上げた。
  *  2026-11-26 柴野: これから入る人は1作品まで。それより前にアカウントを作った人は5作品のまま
  *  （直近30日に開いた人のうち、2作品以上フォローしているのは34人。今いる人の使い方は変えない）。
  *  **既に上限を超えている人からは絶対に取り上げない**（追加が止まるだけ）。不利益変更にしないため。
  *  数字はここだけを変える。画面の文言は freeFollowLimit() から作る */
 export const FREE_FOLLOW_LIMIT_LEGACY = 5;
-export const FREE_FOLLOW_LIMIT_NEW = 1;
+export const FREE_FOLLOW_LIMIT_NEW = 2;
 /** この時刻以降に作られたアカウントが FREE_FOLLOW_LIMIT_NEW になる */
 const FOLLOW_LIMIT_SINCE = Date.parse('2026-11-27T00:00:00+09:00');
 

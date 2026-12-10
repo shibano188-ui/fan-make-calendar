@@ -29,7 +29,7 @@ export default function Follows() {
   // 作品の色・画像（通知の設定の「作品ごと」と同じ四角）。名前だけより見分けやすい（2026-12-05）
   const workColors = buildWorkColorMap(follows ?? []);
   const workImages = loadWorkImages();
-  // 無料は何作品までか（新しく始めた人は1作品）を見出しに出す。上限に気づかないまま追加で止められないように
+  // 無料は何作品までか（新しく始めた人は2作品）を見出しに出す。上限に気づかないまま追加で止められないように
   const limit = FEATURE_PREMIUM && !premium ? freeFollowLimit() : null;
 
   const fkey = user ? `follows:${user.id}` : '';
