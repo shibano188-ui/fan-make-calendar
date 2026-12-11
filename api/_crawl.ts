@@ -3,7 +3,7 @@
 // （staff.role = 'bot'）の投稿として入れる。普通の投稿と同じ扱い（新着の通知にも入る）。
 // 直すのは運営の各自（staff.role = 'admin'）が詳細ページから行う。
 //
-// 巡回先 = ちいかわマーケット ＋ 決まった作品 × アニメイト・ムービックの検索 ＋ ジャンプショップの全作品（_jumpshop.ts）＋ 作品の公式ストア。
+// 巡回先 = ちいかわマーケット ＋ 決まった作品 × アニメイト・ムービックの検索・Anime Store.JP の作品の一覧 ＋ ジャンプショップの全作品（_jumpshop.ts）＋ 作品の公式ストア。
 // ゆくゆくはフォローされている作品を全部にしたいが、巡回が重くなるので今は9作品だけ（柴野の判断・2026-09-27）。
 // まだ一度も見ていない場所を先に見て、あとは前回見たのが古い順。
 // 1回に2か所、同じ場所は1日1回まで。前回見た時刻は bot_state（key='crawl'）に持つ。
@@ -12,7 +12,7 @@ import { fetchProductList, excludeRegistered, productKey, type ProductList } fro
 import { fetchShopifyAll, fetchShopifyCollection, parseBodyDates, getJson, type ShopifyProduct } from './_shopify.js';
 import { listEvents, type ListEvent } from './_listgroup.js';
 import { representativePrice, type OfferRow } from './_offers.js';
-import { lookupByUrl } from './_product-search.js';
+import { lookupByUrl, parseReleaseText } from './_product-search.js';
 import { botCanFetch } from './_pace.js';
 import { pushAlerts, type Alert } from './_alerts.js';
 
@@ -106,6 +106,76 @@ function withBodyDates(p: ShopifyProduct): ShopifyProduct & { preorderEnd?: stri
   };
 }
 
+// Anime Store.JP（コラボカフェ。バリューコマースで提携・2026-12-12）。作品ごとの「〇〇 グッズ」の一覧（Shopify のコレクション）を読む。
+// 一覧は全部で約4,000あり毎回探すと重いので、巡回する作品の分だけ決め打ちにする（作品を足したら、ここにも足す。
+// https://anime-store.jp/collections.json の title から探す）。
+// 発売時期は商品ページにしか無い（「発売時期：2027年01月08日ころ予定」）。この店は在庫品にも「予約注文」の印が付いていて
+// 印では新旧が分からないので、店に出してから60日以内でまだ予定に無いものだけ、商品ページを読む。
+// 商品ページは1枚約700KBで、続けて読むと 429 が返る（2026-12-12 実測）。1件ずつ間をあけ、1回に8ページまで（一覧は新しい順なので、残りは翌日以降）
+const ANIMESTORE_ORIGIN = 'https://anime-store.jp';
+const ANIMESTORE_SHOP = 'Anime Store.JP';
+const ANIMESTORE_PAGES = 8;
+const ANIMESTORE_NEW_DAYS = 60;
+const ANIMESTORE_COLLECTIONS: Record<string, string> = {
+  '葬送のフリーレン': 'frieren-goods', '呪術廻戦': 'jujutsukaisen-goods', 'ハイキュー!!': 'haikyu-goods', '進撃の巨人': 'shingeki-goods',
+  '鬼滅の刃': 'kimetsu-goods', '僕のヒーローアカデミア': 'heroaca-goods', 'ちいかわ': 'chiikawa-goods', 'ブルーロック': 'bluelock-goods',
+  '名探偵コナン': 'conan-goods', 'ヒカルの碁': 'hikarunogo-goods', 'プロジェクトセカイ カラフルステージ! feat. 初音ミク': 'pjsekai-goods',
+  'あんさんぶるスターズ!!': 'ensemble-stars-goods', 'TRIGUN': 'trigun-stargaze-goods', 'とんがり帽子のアトリエ': 'tongariboushi-goods',
+  '魔入りました！入間くん': 'mairuma-goods', 'Re:ゼロから始める異世界生活': 're-zero-goods', '桃源暗鬼': 'tougenanki-goods',
+  'ALIEN STAGE': 'alien-stage-goods', '魔法使いの夜': 'mahoyo-goods',
+};
+
+/** Anime Store.JP の商品ページから、発売時期と JANコード（JSON-LD の gtin）を読む。429 なら1回だけ待ってやり直す */
+async function animeStorePage(url: string): Promise<{ release?: { date: string; dateLabel: string | null }; jan?: string }> {
+  for (const wait of [0, 4000]) {
+    if (wait) await new Promise((r) => setTimeout(r, wait));
+    try {
+      const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36', 'Accept-Language': 'ja', Cookie: 'localization=JP; cart_currency=JPY' }, signal: AbortSignal.timeout(10000) });
+      if (r.status === 429) continue;
+      if (!r.ok) return {};
+      const html = await r.text();
+      const when = html.replace(/<[^>]+>/g, '\n').match(/発売時期[：:]\s*([^\n]{4,30})/)?.[1];
+      const release = when ? parseReleaseText(when) : null;
+      const jan = html.match(/"gtin\d*"\s*:\s*"(\d{13})"/)?.[1];
+      return { ...(release ? { release } : {}), ...(jan ? { jan } : {}) };
+    } catch { return {}; }
+  }
+  return {};
+}
+
+const animeStoreSource = (w: string): Source[] => {
+  const handle = ANIMESTORE_COLLECTIONS[w];
+  if (!handle) return [];
+  return [{
+    key: `animestore:${w}`, work: w,
+    lists: async () => {
+      const products: ShopifyProduct[] = [];
+      let title = '';
+      for (let page = 1; page <= 4; page++) {
+        const col = await fetchShopifyCollection(`${ANIMESTORE_ORIGIN}/collections/${handle}`, page);
+        // 1ページ目が読めない（429 など）ときは投げる。crawlSource が失敗に数え、1時間後にやり直す
+        if (!col && page === 1) throw new Error(`Anime Store.JP の一覧が読めない: ${handle}`);
+        if (!col) break;
+        title = col.title;
+        products.push(...col.products);
+        if (!col.hasMore) break;
+      }
+      const since = new Date(Date.now() + 9 * 3600_000 - ANIMESTORE_NEW_DAYS * 86400_000).toISOString().slice(0, 10);
+      const fresh: ProductList = { title, shop: ANIMESTORE_SHOP, retailer: ANIMESTORE_SHOP, nextPage: null, products: products.filter((p) => p.inStock !== false && (p.publishedAt ?? '') >= since) };
+      const { list } = await excludeRegistered(fresh).catch(() => ({ list: fresh }));
+      const pick = list.products.slice(0, ANIMESTORE_PAGES);
+      for (const [i, p] of pick.entries()) {
+        if (i) await new Promise((r) => setTimeout(r, 1500));
+        const got = await animeStorePage(p.url);
+        if (got.release) p.release = got.release;
+        if (got.jan) p.jan = got.jan;
+      }
+      // 発売時期が読めなかったものは入れない（日付の無い予定にしない）。一覧の名前（「〇〇 グッズ」）は発売日ではないので渡さない
+      return [{ ...list, title: '', products: pick.filter((p) => !!p.release) }];
+    },
+  }];
+};
+
 const searchSources = (w: string): Source[] => [
   // アニメイトは登録の新しい順（sort=5）、ムービックは新着順（seq=nd）
   { key: `animate:${w}`, work: w, urls: async () => [`https://www.animate-onlineshop.jp/products/list.php?smt=${encodeURIComponent(SEARCH_WORDS[w] ?? w)}&sort=5`] },
@@ -114,7 +184,7 @@ const searchSources = (w: string): Source[] => [
 
 /** 巡回先の一覧 */
 function listSources(): Source[] {
-  return [CHIIKAWA_MARKET, CHIIKAWA_RESTOCK, ...FIXED_WORKS.flatMap(searchSources), JUMP_SHOP_SOURCE, BLACKSTAR_STORE];
+  return [CHIIKAWA_MARKET, CHIIKAWA_RESTOCK, ...FIXED_WORKS.flatMap(searchSources), ...FIXED_WORKS.flatMap(animeStoreSource), JUMP_SHOP_SOURCE, BLACKSTAR_STORE];
 }
 
 const norm = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[\s!?・/\\\-ー~〜、。,.:;'"「」『』【】[\]()（）《》<>＜＞#＆&+*★☆♪]/g, '');
@@ -288,7 +358,7 @@ async function crawlSource(db: Db, src: Source, authorId: string, first = false)
     const got = await fetchProductList(url).catch(() => null);
     if (got) lists.push(got); else failed++;
   }
-  lists.push(...((await src.lists?.(first).catch(() => [])) ?? []));
+  lists.push(...((await src.lists?.(first).catch(() => { failed++; return []; })) ?? []));
   for (const got of lists) {
     read += got.products.length;
     if (src.wholeShop) await syncShopStock(db, wid, got.products);
