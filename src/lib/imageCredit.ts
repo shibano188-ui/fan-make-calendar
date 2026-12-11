@@ -19,6 +19,7 @@ const SHOP_HOSTS: [RegExp, string][] = [
   [/(^|\.)chiikawamarket\.jp$/, 'ちいかわマーケット'],
   [/(^|\.)jumpshop-benelic\.com$/, 'ジャンプショップ'],
   [/(^|\.)bsofficialstore\.com$/, 'BLACK STAR 公式ストア'],
+  [/(^|\.)anime-store\.jp$/, 'Anime Store.JP'],
 ];
 
 const hostOf = (url: string) => { try { return new URL(url).hostname; } catch { return null; } };

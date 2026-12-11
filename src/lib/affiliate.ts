@@ -17,6 +17,7 @@ export const VC = {
   sid: '3776607',
   pid: {
     yahoo: '892664375',   // Yahoo!ショッピング（提携済み）
+    animestore: '892773194', // Anime Store.JP（コラボカフェ・2026-12-12 提携。MyLink の pid）
   },
 } as const;
 
@@ -101,6 +102,7 @@ const RULES: Rule[] = [
   // アニメイト: A8（2026-10-20 承認）。商品ページだけ変換する
   { name: 'アニメイト', kind: 'affiliate', test: (h) => /(^|\.)animate(-onlineshop)?\.(co\.)?jp$/.test(h), wrap: animateLink },
   { name: 'あみあみ', kind: 'affiliate', test: (h) => /(^|\.)amiami\.(com|jp)$/.test(h), wrap: amiamiLink },
+  { name: 'Anime Store.JP', kind: 'affiliate', test: (h) => /(^|\.)anime-store\.jp$/.test(h), wrap: (url) => vcLink(url, VC.pid.animestore) },
   { name: 'Yahoo!ショッピング', kind: 'affiliate', test: (h) => /(^|\.)shopping\.yahoo\.co\.jp$/.test(h) || /(^|\.)store\.shopping\.yahoo\.co\.jp$/.test(h), wrap: (url) => vcLink(url, VC.pid.yahoo) },
   // 駿河屋: 直リンク(suruga-ya.jp)はASP案件が無く成果なし。楽天/Yahoo!の駿河屋公式店経由(別ホスト)なら計上される。
   { name: '駿河屋', kind: 'affiliate', test: (h) => /(^|\.)suruga-ya\.jp$/.test(h) },
