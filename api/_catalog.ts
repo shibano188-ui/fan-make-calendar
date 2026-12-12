@@ -601,7 +601,8 @@ async function crawlEeo(db: Db, authorId: string): Promise<{ added: number; merg
     }
     const items = parseEeoList(html, today);
     read += items.length;
-    const r = await registerByTitle(db, authorId, 'eeo Store', items.filter((p) => p.inStock !== false), s.phase === 'initial' ? backdate : undefined);
+    // 「コンプリートセット（全7種）」は同じ商品の箱買いで、ブラインドと別の予定になって2件ずつ並ぶので入れない（2026-12-12）
+    const r = await registerByTitle(db, authorId, 'eeo Store', items.filter((p) => p.inStock !== false && !/コンプリートセット/.test(p.title)), s.phase === 'initial' ? backdate : undefined);
     added += r.added; merged += r.merged;
     const last = !items.length || (s.phase === 'daily' && (s.page ?? 1) >= EEO_DAILY_PAGES * catchUpDays(s.dailyAt))
       || (s.phase === 'initial' && !!s.stopAt && (s.page ?? 1) >= s.stopAt);
