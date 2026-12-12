@@ -3,7 +3,7 @@
 // （staff.role = 'bot'）の投稿として入れる。普通の投稿と同じ扱い（新着の通知にも入る）。
 // 直すのは運営の各自（staff.role = 'admin'）が詳細ページから行う。
 //
-// 巡回先 = ちいかわマーケット ＋ 決まった作品 × アニメイト・ムービックの検索・Anime Store.JP の作品の一覧・eeo Store の検索 ＋ ジャンプショップの全作品（_jumpshop.ts）＋ 作品の公式ストア。
+// 巡回先 = ちいかわマーケット ＋ 決まった作品 × アニメイト・ムービックの検索・Anime Store.JP の作品の一覧 ＋ ジャンプショップの全作品（_jumpshop.ts）＋ 作品の公式ストア。
 // ゆくゆくはフォローされている作品を全部にしたいが、巡回が重くなるので今は9作品だけ（柴野の判断・2026-09-27）。
 // まだ一度も見ていない場所を先に見て、あとは前回見たのが古い順。
 // 1回に2か所、同じ場所は1日1回まで。前回見た時刻は bot_state（key='crawl'）に持つ。
@@ -181,74 +181,6 @@ const animeStoreSource = (w: string): Source[] => {
   }];
 };
 
-// eeo Store（A3・バリューコマース 2026-12-12 提携。画像の使用は可）。EC-CUBE の店で、商品名の検索（新着順・1ページ40件）を作品ごとに読む。
-// 一覧に「お届け：1月下旬予定」が出るもの（予約品）だけを予定にする。出ないものはもう発売して在庫のある商品（商品ページにも時期が無い）。
-// 年は書いていないので、今月より2か月以上前の月は来年とみなす。商品ページは読まない（JAN は店の番号＝2から始まるものが多く、役に立たない）
-// 商品がある作品だけ（2026-12-12 に検索して1件以上あったもの）。作品を FIXED_WORKS に足したら、ここも検索して足す
-const EEO_ORIGIN = 'https://eeo.today/store/101';
-const EEO_SHOP = 'eeo Store';
-const EEO_WORDS: Record<string, string> = {
-  '呪術廻戦': '呪術廻戦', 'ブルーロック': 'ブルーロック', '進撃の巨人': '進撃の巨人', '僕のヒーローアカデミア': '僕のヒーローアカデミア',
-  'ヒカルの碁': 'ヒカルの碁', 'TRIGUN': 'TRIGUN', 'とんがり帽子のアトリエ': 'とんがり帽子のアトリエ', 'Re:ゼロから始める異世界生活': 'Re:ゼロから始める異世界生活',
-};
-const EEO_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36';
-const decodeHtml = (t: string) => t.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim();
-
-/** 「1月下旬」「2027年1月下旬」「1月15日」→ 発売日。年が無ければ、今月より2か月以上前の月は来年 */
-export function eeoRelease(t: string): { date: string; dateLabel: string | null } | null {
-  const withYear = parseReleaseText(t);
-  if (withYear) return withYear;
-  const m = t.match(/(\d{1,2})月\s*(?:(\d{1,2})日|(上旬|中旬|下旬))?/);
-  if (!m) return null;
-  const now = new Date(Date.now() + 9 * 3600_000);
-  const month = Number(m[1]);
-  if (month < 1 || month > 12) return null;
-  const y = now.getUTCFullYear() + (month < now.getUTCMonth() + 1 - 2 ? 1 : 0);
-  return parseReleaseText(m[2] ? `${y}年${month}月${m[2]}日` : m[3] ? `${y}年${month}月${m[3]}` : `${y}年${month}月`);
-}
-
-/** eeo の検索結果（1ページ）を読む。読めなければ null */
-export function parseEeoList(html: string): ProductList['products'] {
-  return html.split('<li class="ec-shelfGrid__item').slice(1).flatMap((li) => {
-    const url = li.match(/href="(https:\/\/eeo\.today\/store\/101\/products\/detail\/\d+)"/)?.[1];
-    const title = li.match(/ec-shelfGrid__item-title">([^<]*)</)?.[1];
-    if (!url || !title) return [];
-    const img = li.match(/data-src="([^"]+)"/)?.[1];
-    const image = img ? new URL(img, 'https://eeo.today').toString() : '';
-    const price = Number((li.match(/ec-shelfGrid__item-price[^>]*>\s*￥([\d,]+)/)?.[1] ?? '0').replace(/,/g, ''));
-    const desc = (li.match(/ec-shelfGrid__item-desc"[^>]*>([^<]*)</)?.[1] ?? '').trim();
-    const when = desc.match(/お届け[：:]\s*(.+?)予定/)?.[1];
-    const release = when ? eeoRelease(when) : null;
-    const soldOut = /売り切れ|SOLD ?OUT|販売終了/i.test(li.replace(/<script[\s\S]*?<\/script>/g, ''));
-    return [{ title: decodeHtml(title), url, price, image, images: image ? [image] : [], inStock: !soldOut, ...(soldOut ? { stockLabel: '売り切れ' } : {}), ...(release ? { release } : {}) }];
-  });
-}
-
-async function eeoGet(url: string): Promise<string | null> {
-  try {
-    const r = await fetch(url, { headers: { 'User-Agent': EEO_UA, 'Accept-Language': 'ja' }, signal: AbortSignal.timeout(15000) });
-    return r.ok ? await r.text() : null;
-  } catch { return null; }
-}
-
-const eeoSource = (w: string): Source[] => {
-  const word = EEO_WORDS[w];
-  if (!word) return [];
-  return [{
-    key: `eeo:${w}`, work: w,
-    lists: async () => {
-      const html = await eeoGet(`${EEO_ORIGIN}/products?name=${encodeURIComponent(word)}&orderby=0`);
-      // 読めなかったら投げる（crawlSource が失敗に数え、1時間後にやり直す）
-      if (!html) throw new Error(`eeo Store の一覧が読めない: ${word}`);
-      const products = parseEeoList(html).filter((p) => p.inStock !== false);
-      const all: ProductList = { title: '', shop: EEO_SHOP, retailer: EEO_SHOP, nextPage: null, products };
-      // お届けが無いもの＝もう発売して在庫のある商品（商品ページにも時期が無い）。予定にしない。
-      // 「コンプリートセット（全10種）」は同じ商品の箱買いで、ブラインドと別の予定になってしまうので入れない
-      return [{ ...all, products: all.products.filter((p) => !!p.release && !/コンプリートセット/.test(p.title)) }];
-    },
-  }];
-};
-
 const searchSources = (w: string): Source[] => [
   // アニメイトは登録の新しい順（sort=5）、ムービックは新着順（seq=nd）
   { key: `animate:${w}`, work: w, urls: async () => [`https://www.animate-onlineshop.jp/products/list.php?smt=${encodeURIComponent(SEARCH_WORDS[w] ?? w)}&sort=5`] },
@@ -257,7 +189,7 @@ const searchSources = (w: string): Source[] => [
 
 /** 巡回先の一覧 */
 function listSources(): Source[] {
-  return [CHIIKAWA_MARKET, CHIIKAWA_RESTOCK, ...FIXED_WORKS.flatMap(searchSources), ...FIXED_WORKS.flatMap(animeStoreSource), ...FIXED_WORKS.flatMap(eeoSource), JUMP_SHOP_SOURCE, BLACKSTAR_STORE];
+  return [CHIIKAWA_MARKET, CHIIKAWA_RESTOCK, ...FIXED_WORKS.flatMap(searchSources), ...FIXED_WORKS.flatMap(animeStoreSource), JUMP_SHOP_SOURCE, BLACKSTAR_STORE];
 }
 
 const norm = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[\s!?・/\\\-ー~〜、。,.:;'"「」『』【】[\]()（）《》<>＜＞#＆&+*★☆♪]/g, '');
