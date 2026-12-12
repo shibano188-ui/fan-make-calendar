@@ -576,11 +576,15 @@ export function parseEeoList(html: string, today: string): ListProduct[] {
   return out;
 }
 
-interface EeoState { phase: 'initial' | 'daily'; page?: number; dailyAt?: string }
+interface EeoState { phase: 'initial' | 'daily'; page?: number; dailyAt?: string; rescan?: string; stopAt?: number }
+// productKey の直し（2026-12-12）の前は、eeo の商品が全部「登録済み」として外されていた。新しい順に60ページ（約2,400件）を1回だけ読み直す
+const EEO_RESCAN = '2026-12-12';
+const EEO_RESCAN_PAGES = 60;
 
 async function crawlEeo(db: Db, authorId: string): Promise<{ added: number; merged: number; read: number; note: string }> {
   const { data: st } = await db.from('bot_state').select('value').eq('key', 'catalog:eeo').maybeSingle();
   const s: EeoState = { phase: 'initial', page: 1, ...((st?.value ?? {}) as Partial<EeoState>) };
+  if (s.rescan !== EEO_RESCAN) Object.assign(s, { phase: 'initial', page: 1, rescan: EEO_RESCAN, stopAt: EEO_RESCAN_PAGES });
   if (s.phase === 'daily' && s.dailyAt && Date.now() - Date.parse(s.dailyAt) < 24 * 3600_000) return { added: 0, merged: 0, read: 0, note: '今日の新着は済んでいる' };
   const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
   let added = 0, merged = 0, read = 0;
@@ -599,9 +603,10 @@ async function crawlEeo(db: Db, authorId: string): Promise<{ added: number; merg
     read += items.length;
     const r = await registerByTitle(db, authorId, 'eeo Store', items.filter((p) => p.inStock !== false), s.phase === 'initial' ? backdate : undefined);
     added += r.added; merged += r.merged;
-    const last = !items.length || (s.phase === 'daily' && (s.page ?? 1) >= EEO_DAILY_PAGES * catchUpDays(s.dailyAt));
+    const last = !items.length || (s.phase === 'daily' && (s.page ?? 1) >= EEO_DAILY_PAGES * catchUpDays(s.dailyAt))
+      || (s.phase === 'initial' && !!s.stopAt && (s.page ?? 1) >= s.stopAt);
     if (last) {
-      s.phase = 'daily'; s.page = 1; s.dailyAt = new Date().toISOString();
+      s.phase = 'daily'; s.page = 1; s.dailyAt = new Date().toISOString(); delete s.stopAt;
       break;
     }
     s.page = (s.page ?? 1) + 1;

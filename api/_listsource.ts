@@ -100,6 +100,10 @@ export function productKey(raw: string): string {
   if (animate) return `animate:${animate}`;
   const movic = u.pathname.match(/^\/shop\/g\/g([^/]+)/)?.[1];
   if (movic) return `movic:${movic}`;
+  // EC-CUBE の店（eeo Store）は /products/detail/<番号>。前は「detail」を商品名として読み、eeo の商品が全部同じ扱いになって
+  // 11/1 に1件入ったあと、どの商品も「登録済み」として外されていた（2026-12-12）
+  const ecCube = u.pathname.match(/\/products\/detail\/(\d+)/)?.[1];
+  if (ecCube) return `${host}:detail:${ecCube}`;
   const handle = u.pathname.match(/\/products\/([^/?#]+)/)?.[1];
   if (handle) return `${host}:products:${decodeURIComponent(handle)}`;
   return `${host}${u.pathname.replace(/\/$/, '')}`;
