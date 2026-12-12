@@ -153,8 +153,13 @@ const animeStoreSource = (w: string): Source[] => {
       let title = '';
       for (let page = 1; page <= 4; page++) {
         const col = await fetchShopifyCollection(`${ANIMESTORE_ORIGIN}/collections/${handle}`, page);
-        // 1ページ目が読めない（429 など）ときは投げる。crawlSource が失敗に数え、1時間後にやり直す
-        if (!col && page === 1) throw new Error(`Anime Store.JP の一覧が読めない: ${handle}`);
+        // 1ページ目が読めない（429 など）ときは投げる。crawlSource が失敗に数え、1時間後にやり直す。
+        // ただし一覧はあって商品が0件（ALIEN STAGE など）のときも null になるので、一覧そのものがあれば空として扱う
+        if (!col && page === 1) {
+          const exists = await getJson<{ collection?: unknown }>(`${ANIMESTORE_ORIGIN}/collections/${handle}.json`).catch(() => null);
+          if (exists?.collection) return [];
+          throw new Error(`Anime Store.JP の一覧が読めない: ${handle}`);
+        }
         if (!col) break;
         title = col.title;
         products.push(...col.products);
