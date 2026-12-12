@@ -194,11 +194,25 @@ const KIND_ORDER = Object.keys(KIND_COLOR);
 const todayKinds = (e, date) => milestones(e).filter((m) => m.date === date);
 const tidy = (t) => t.replace(/\s+/g, ' ').trim();
 
+// まとめの並び: 節目 → 商品の種類（大きい物から）→ 同じシリーズ（2026-12-12 メンバーの意見。名前順だと缶バッジの間にポーチが挟まった）
+const GOODS_ORDER = [
+  /フィギュア|ねんどろいど|figma/i, /ぬいぐるみ|ぬい|(?<!ラバー)マスコット/, /アクリルスタンド|アクスタ|ジオラマ|アクリルブロック|アクリルパネル/,
+  /キーホルダー|アクキー|キーチェーン|ストラップ|チャーム/, /バッジ|バッチ/, /ラバー/, /ステッカー|シール/, /クリアファイル/,
+  /カード|ブロマイド|色紙|ポストカード|ポスター|タペストリー/, /ポーチ|バッグ|トート|ケース/, /タオル|ハンカチ/,
+  /Tシャツ|パーカー|アパレル|靴下|キャップ/, /マグ|グラス|タンブラー|皿|プレート/, /ペン|ノート|文具|メモ|ふせん/,
+];
+const goodsRank = (t) => { const i = GOODS_ORDER.findIndex((re) => re.test(t)); return i < 0 ? GOODS_ORDER.length : i; };
+// 同じ種類の中は、後ろから比べた名前順（「アルミンがいっぱいキャラバッジ…」「エレンがいっぱい…」のように頭のキャラだけ違うものが並ぶ）
+const seriesKey = (work, t) => [...t.split(work.name).join('').replace(/\s+/g, '')].reverse().join('');
+
 /** 名前を「共通の部分」と「種類の名前」に分ける。最後の括弧（「(糸師 凛)」）か、最後の短い言葉（「… 凪誠士郎」） */
 function variantSplit(title) {
   const t = tidy(title);
   const m = t.match(/^(.*\S)\s*[(（]([^()（）]+)[)）]$/);
   if (m) return [m[1], m[2]];
+  // 「ステッカーセット/エレン」「まんまるポーチ／リヴァイ」
+  const s = t.match(/^(.*\S)\s*[/／]\s*([^/／]{1,12})$/);
+  if (s) return [s[1], s[2]];
   const i = t.lastIndexOf(' ');
   if (i > 0 && t.length - i - 1 <= 10) return [t.slice(0, i), t.slice(i + 1)];
   return [t, ''];
@@ -220,7 +234,10 @@ function groupVariants(work, list, date) {
     g.labels.push(label);
     groups.set(key, g);
   }
-  return [...groups.values()].map((g) => {
+  // 1点だけのまとまりは名前全体で（「進撃の巨人 アクリルスタンド」は head が作品名だけになる）
+  const nameOf = (g) => (g.items.length === 1 ? tidy(g.items[0].title) : g.head);
+  return [...groups.values()].sort((a, b) => KIND_ORDER.indexOf(todayKinds(a.items[0], date)[0].kind) - KIND_ORDER.indexOf(todayKinds(b.items[0], date)[0].kind)
+    || goodsRank(nameOf(a)) - goodsRank(nameOf(b)) || seriesKey(work, nameOf(a)).localeCompare(seriesKey(work, nameOf(b)))).map((g) => {
     const items = g.items;
     if (items.length === 1) return { items, name: tidy(items[0].title), sub: '', price: priceText(items[0]) };
     // 名前の無いもの（「アクリルキーホルダー」だけ＝中に何種類かある）が混ざっていたら数は出さない

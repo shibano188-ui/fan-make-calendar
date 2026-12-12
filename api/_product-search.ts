@@ -654,6 +654,14 @@ function commonSuffix(a: string, b: string): number { let i = 0; while (i < a.le
 const SEP = /[\s・/~〜～＜＞<>()（）【】「」『』[\]、,]/;
 const TRIM_LABEL = /^[\s・/\-ー~〜～、,.:：＜＞<>()（）【】「」『』\[\]]+|[\s・/\-ー~〜～、,.:：＜＞<>()（）【】「」『』\[\]]+$/g;
 
+/** 値段の真ん中から1割以内のものだけ残す（値段の無いものは残す） */
+function samePriced<C extends { price: number }>(list: C[]): C[] {
+  const ps = list.map((c) => c.price).filter((p) => p > 0).sort((a, b) => a - b);
+  if (ps.length < 2) return list;
+  const mid = ps[Math.floor(ps.length / 2)];
+  return list.filter((c) => !(c.price > 0) || Math.abs(c.price - mid) <= mid * 0.1);
+}
+
 /** 同じ店の候補を種類違いのまとまりに分け、まとまりに入ったものに種類の名前を付けて返す。 */
 export function labelVariants(items: Candidate[]): Map<Candidate, string> {
   const out = new Map<Candidate, string>();
@@ -672,6 +680,8 @@ export function labelVariants(items: Candidate[]): Map<Candidate, string> {
       const group = titles.map((_, j) => j).filter((j) => j === i || shared(titles[i], titles[j]) >= 0.5);
       if (group.length > best.length) best = group;
     }
+    // 同じ店の種類違いは値段がそろう。値段がばらばらなら別の商品（POP UP PARADE と るかっぷ など・2026-12-12）
+    best = samePriced(best.map((j) => list[j])).map((c) => list.indexOf(c));
     if (best.length < 2) continue;
     const g = best.map((j) => titles[j]);
     let pre = Math.min(...g.slice(1).map((t) => commonPrefix(g[0], t)));
@@ -700,7 +710,16 @@ export function highConfidence(enteredTitle: string, items: Candidate[], workNam
     .filter(({ c }) => !verMismatch(enteredTitle, c.title));
   // 種類違いがそろって見つかったら、全部に名前を付けて返す（src/lib/searchProduct.ts と同じ）。
   // 入力に種類の名前が入っているときは、その種類だけ。
-  const labels = labelVariants(scored.map(({ c }) => c));
+  // フィギュアは1体ずつ別の商品なので、種類違いとしてまとめない（「フリーレン フィギュア」に別のフィギュアが付いた・2026-12-12）。
+  // トレーディング・ミニ・コレクションのフィギュアはキャラ違いがあるのでまとめる
+  const oneOff = /フィギュア|ねんどろいど|figma|pop ?up ?parade|スケール/i.test(enteredTitle) && !/トレーディング|トレフィグ|ミニ|コレクション|ガチャ|カプセル|ランダム|全\d+種/.test(enteredTitle);
+  const labels = oneOff ? new Map<Candidate, string>() : labelVariants(scored.map(({ c }) => c));
+  // フィギュアで、名前に合う候補が別々の商品に分かれている（名前が大まかすぎる）なら、どれか1つを選ばず付けない
+  if (oneOff && scored.length >= 2) {
+    const enteredCore = productCore(enteredTitle, workName);
+    const first = productCore(scored[0].c.title, workName);
+    if (scored.some(({ c }) => !sameProduct(first, productCore(c.title, workName), enteredCore))) return [];
+  }
   if (labels.size >= 2) {
     const norm = (x: string) => x.normalize('NFKC').replace(/[\s　]/g, '').toLowerCase();
     const entered = norm(enteredTitle);
