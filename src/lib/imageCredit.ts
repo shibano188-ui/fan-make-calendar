@@ -12,6 +12,8 @@ const IMAGE_HOSTS: { img: RegExp; name: string; link?: RegExp }[] = [
   { img: /(^|\.)kadokawa\.co\.jp$/, name: 'カドカワストア' },
   { img: /(^|\.)collabo-cafe\.com$/, name: 'コラボカフェ' },
   { img: /^prcdn\.freetls\.fastly\.net$/, name: 'PR TIMES', link: /(^|\.)prtimes\.jp$/ },
+  { img: /(^|\.)eeo\.today$/, name: 'eeo Store' },
+  { img: /^2xww3qjd\.user\.webaccel\.jp$/, name: 'METALBOX', link: /(^|\.)metal-box\.jp$/ },
 ];
 
 // Shopify の画像は cdn.shopify.com から来るので、リンク先のお店の名前を使う

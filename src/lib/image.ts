@@ -26,6 +26,8 @@ export function unstretchImage<T extends string | null | undefined>(v: T): T {
 //   - 楽天市場（楽天アフィリエイト）
 //   - アニメイト（A8・2026-10-20 承認。縦横比は変えない → unstretchImage）
 //   - Anime Store.JP（バリューコマース・2026-12-12 提携。画像の使用は可）。画像は cdn.shopify.com なので、店の番号の付いた住所だけ
+//   - eeo Store（バリューコマース・2026-12-12 提携。画像の使用・縮小は可、加工は不可 → まとめのステッカーには使わない）
+//   - METALBOX（バリューコマース・2026-12-12 提携。MyLink の画像の使用・縮小は可）
 //   - FanHive の置き場（Supabase。利用者が自分で上げた写真・誕生日のみんなの画像）
 // 編集の画面（StaffEditPanel・PostNew）は parseImageUrls のまま。ここで絞ると、保存したときに画像が消える
 const LICENSED_IMAGE_HOSTS: RegExp[] = [
@@ -38,7 +40,15 @@ const LICENSED_IMAGE_HOSTS: RegExp[] = [
 // 住所の頭で見る先（cdn.shopify.com はどの Shopify の店も同じなので、店ごとの置き場の番号で絞る）
 const LICENSED_IMAGE_PREFIXES: string[] = [
   'https://cdn.shopify.com/s/files/1/0543/9605/9823/', // Anime Store.JP
+  'https://eeo.today/store/101/html/upload/save_image/', // eeo Store
+  'https://2xww3qjd.user.webaccel.jp/upload/save_image/', // METALBOX
 ];
+
+// 規約で加工（切り抜き・飾り）が禁止の画像。縮小して並べるのはよいが、今月のまとめのステッカーにはしない
+const NO_EDIT_IMAGE_PREFIXES: string[] = [
+  'https://eeo.today/store/101/html/upload/save_image/', // eeo Store
+];
+export const isNoEditImage = (url: string) => NO_EDIT_IMAGE_PREFIXES.some((p) => url.startsWith(p));
 
 /** 画面に出してよい画像か。http(s) で上のどれでもない画像は出さない（アプリの中の画像・data: はそのまま） */
 export function isLicensedImage(url: string): boolean {

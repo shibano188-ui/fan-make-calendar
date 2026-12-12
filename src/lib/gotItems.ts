@@ -2,7 +2,7 @@ import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { supabase } from './supabase';
 import { eventFromRow } from './api';
 
-import { optimizedImage, unstretchImage, displayImageUrls } from './image';
+import { optimizedImage, unstretchImage, displayImageUrls, isNoEditImage } from './image';
 import { deriveItemType } from '../design/tokens';
 import type { CalendarEvent } from '../types';
 
@@ -28,9 +28,9 @@ export async function loadMyGot(userId: string): Promise<MyGot[]> {
   });
 }
 
-/** 予定の最初の画像（同じ出どころで読める大きさに） */
+/** 予定の最初の画像（同じ出どころで読める大きさに）。ステッカーに切り抜くので、加工が禁止の画像（eeo Store）は使わない */
 export function imageOf(e: CalendarEvent, w: 384 | 640 = 384): string | null {
-  const u = displayImageUrls(unstretchImage(e.imageUrl))[0];
+  const u = displayImageUrls(unstretchImage(e.imageUrl)).filter((x) => !isNoEditImage(x))[0];
   return u ? optimizedImage(u, w) : null;
 }
 
