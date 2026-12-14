@@ -7,11 +7,12 @@ import { haptic } from '../lib/haptics';
 //   予定を投稿 … リンクを貼ると AI が読んで予定のカードを作る。確かめて投稿するだけ
 //     （2026-12-16 柴野: 「Xのポストから追加」と「情報を送る」の2つあったのを1つにした。読めないリンクは自分で入れる）
 //   誕生日を投稿      … キャラの誕生日（作品・名前・月日）と画像。確認なしですぐ公開（2026-12-03）
-// 自分用の予定はここではなく、カレンダーの右下の「＋」から作る（みんなの予定と入口を分ける）。
+// 自分用の予定はここではなく、カレンダーの「自分の予定」から作る（みんなの予定と入口を分ける）。
+// 2026-12-16 柴野「変な文言とか説明文を入れない」→ 説明は一言に。自分だけの予定の案内は、カレンダーのヒント（Hints.tsx）に任せて外した
 
 const CHOICES: { path: string; icon: LucideIcon; title: string; body: string }[] = [
-  { path: '/post', icon: Sparkles, title: '予定を投稿', body: 'Xのポストのリンクを貼るだけ。AIが予定にして、あなたのカレンダーにもすぐ入ります' },
-  { path: '/birthday', icon: Cake, title: '誕生日を投稿', body: 'キャラの誕生日に、ファンアートやグッズの写真を添えて盛り上げよう！' },
+  { path: '/post', icon: Sparkles, title: '予定を投稿', body: 'Xのリンクを貼るだけ' },
+  { path: '/birthday', icon: Cake, title: '誕生日を投稿', body: 'ファンアートやグッズの写真でお祝い' },
 ];
 
 export default function PostChooser({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -34,7 +35,6 @@ export default function PostChooser({ open, onClose }: { open: boolean; onClose:
             <ChevronRight size={16} className="text-label-tertiary flex-shrink-0" />
           </button>
         ))}
-        <p className="text-[11px] text-label-tertiary text-center mt-1">自分だけの予定は、カレンダーの右下の「＋」から作れます</p>
       </div>
     </Sheet>
   );
