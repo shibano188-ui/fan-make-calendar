@@ -642,6 +642,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   // 情報を送った直後に、その1件をすぐ読む（2026-12-15 追加。古い画面は送らない）。
   // 読めた予定は「確認中」で作り、送った本人の ♡ に入れて返す（裏でボットが確かめてからみんなに公開。_submissions.ts）
+  // プレビューで確かめるとき用: 確認中の予定の照らし合わせ（ふだんはボットが10分おき）をすぐ回す。本番では動かない
+  if ((req.body as { runPendingCheck?: unknown })?.runPendingCheck === true && process.env.VERCEL_ENV === 'preview') {
+    const db = adminDb();
+    if (!identity || !db) return res.status(401).json({ error: 'auth_required' });
+    const { checkPending } = await import('./_submissions.js');
+    return res.status(200).json(await checkPending(db, 25_000));
+  }
   const submissionId = (req.body as { submissionId?: unknown })?.submissionId;
   if (typeof submissionId === 'string') {
     const db = adminDb();

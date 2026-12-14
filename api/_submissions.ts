@@ -24,7 +24,7 @@ import { botCanFetch } from './_pace.js';
 // 2026-12-15 柴野: 送った人を待たせない。送った瞬間に読み取り（processSubmissionNow・parse-event から呼ぶ）、
 //   読めた予定は「確認中」（pool = -1）で作って、送った人の ♡（保存）に入れる＝その人のカレンダーにすぐ出る。
 //   裏でボットがポストと照らし合わせ（checkPending）、合っていればみんなに公開（pool = 0）。同じ予定がもうあればそちらへまとめる。
-//   照らし合わせで食い違った・確かめられないものは、送った人にだけ出したまま運営の確認待ちにする。
+//   照らし合わせで食い違った・確かめられないものは、送った人にだけ出したまま運営の確認待ちにする（pool = -2）。
 //   予定は1つの行なので、運営が直せば送った人の分もみんなの分も一緒に直る。
 //   pool = -1 は一覧（.eq('pool', 0)）にも巡回にも出ない。送った人の保存の一覧だけが読む（src/lib/api.ts の listSavedEvents）
 
@@ -240,8 +240,10 @@ export async function saveExtracted(db: Db, parsed: Raw[], o: { url: string; wor
   return { created, merged };
 }
 
-/** 「確認中」の予定の pool。一覧（.eq('pool', 0)）にも巡回にも出ない */
+/** 「確認中」の予定の pool。一覧（.eq('pool', 0)）にも巡回にも出ない。
+ *  -1 = ボットの照らし合わせ待ち／-2 = 照らし合わせで通らず、運営の確認待ち（送った人にだけ出たまま） */
 const PENDING_POOL = -1;
+const REVIEW_POOL = -2;
 
 type Sub = { id: string; user_id: string; work_name: string; urls: string[] | null; comment: string | null };
 type Outcome = { status: 'published' | 'merged' | 'needs_review' | 'rejected' | 'later'; reason: string | null; ids: string[] };
@@ -308,7 +310,7 @@ export async function processSubmissionNow(db: Db, submissionId: string, userId:
   if (o.status === 'later') return { status: 'pending', events: [] };
   await finishSub(db, s.id as string, o);
   const { data: evs } = o.ids.length ? await db.from('events').select('id, title, event_date, pool').in('id', o.ids) : { data: [] };
-  return { status: o.status, events: (evs ?? []).map((e) => ({ id: e.id as string, title: String(e.title), date: (e.event_date as string | null) ?? null, pending: e.pool === PENDING_POOL })) };
+  return { status: o.status, events: (evs ?? []).map((e) => ({ id: e.id as string, title: String(e.title), date: (e.event_date as string | null) ?? null, pending: (e.pool as number) < 0 })) };
 }
 
 export async function processSubmissions(db: Db, budgetMs: number): Promise<Record<string, number>> {
@@ -343,9 +345,7 @@ export async function checkPending(db: Db, budgetMs: number): Promise<Record<str
     .eq('pool', PENDING_POOL).lt('created_at', since).order('created_at', { ascending: true }).limit(5);
   for (const e of evs ?? []) {
     if (Date.now() - started > budgetMs) break;
-    // 確かめ終えた印は memo ではなく info_submissions の状態で持つ（運営の確認待ちになったものは二度見ない）
-    const { data: sub } = await db.from('info_submissions').select('id, status').contains('result_event_ids', [e.id]).limit(1).maybeSingle();
-    if (sub?.status === 'needs_review') continue;
+    const { data: sub } = await db.from('info_submissions').select('id').contains('result_event_ids', [e.id]).limit(1).maybeSingle();
     const url = String(e.source_url ?? '');
     const evidence = url ? await readEvidence(url).catch(() => null) : null;
     const claims = [
@@ -358,6 +358,8 @@ export async function checkPending(db: Db, budgetMs: number): Promise<Record<str
       ? await judgeClaim({ eventTitle: String(e.title), claims, evidence: [evidence] }).catch(() => ({ verdict: 'unknown' as const, reason: '照らし合わせに失敗' }))
       : { verdict: 'unknown' as const, reason: 'ポストが読めない' };
     if (verdict !== 'supported') {
+      // 二度見ないように pool を変える（運営が直して公開するときは pool = 0 にする）
+      await db.from('events').update({ pool: REVIEW_POOL }).eq('id', e.id).eq('pool', PENDING_POOL);
       if (sub) await db.from('info_submissions').update({ status: 'needs_review', reason: `確認中の予定を公開できない（${verdict === 'contradicted' ? '食い違い' : '確かめられない'}: ${reason}）` }).eq('id', sub.id);
       out.review++;
       continue;

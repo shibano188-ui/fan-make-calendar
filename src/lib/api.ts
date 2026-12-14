@@ -223,7 +223,7 @@ function buildEvent(e: Record<string, unknown>): CalendarEvent {
     locationDetail: (e.location_detail as string | null) ?? undefined,
     locationMapLink: (e.location_map_link as string | null) ?? undefined,
     authorId: (e.author_id as string | null) ?? undefined,
-    ...(e.pool === -1 ? { pending: true } : {}),
+    ...(e.pool === -1 || e.pool === -2 ? { pending: true } : {}),
     workId: (e.work_id as string | null) ?? undefined,
     likes: (e.like_count as number) ?? 0,
     likedByMe: false,
@@ -1406,8 +1406,8 @@ export async function listSavedEvents(userId: string): Promise<CalendarEvent[]> 
   const rows: Record<string, unknown>[] = [
     ...(likesRes.data ?? [])
       .map((r) => (r as Record<string, unknown>).events as Record<string, unknown> | null)
-      // pool -1 は「確認中」（情報を送った本人の分だけ ♡ が付いている。api/_submissions.ts）。本人のカレンダーにはすぐ出す
-      .filter((e): e is Record<string, unknown> => !!e && (e.pool === 0 || e.pool === -1)),
+      // pool -1・-2 は「確認中」（情報を送った本人の分だけ ♡ が付いている。api/_submissions.ts）。本人のカレンダーにはすぐ出す
+      .filter((e): e is Record<string, unknown> => !!e && (e.pool === 0 || e.pool === -1 || e.pool === -2)),
   ];
   const map = new Map<string, CalendarEvent>();
   for (const r of rows) {
