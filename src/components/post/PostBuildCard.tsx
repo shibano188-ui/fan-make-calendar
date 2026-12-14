@@ -1,4 +1,4 @@
-import { CalendarDays, Clock3, MapPin, Tag, Sparkles, Check } from 'lucide-react';
+import { CalendarDays, Clock3, MapPin, Tag, Sparkles } from 'lucide-react';
 import type { PartialEvent } from '../../lib/partialEvents';
 
 // 投稿画面で、AI がポストを読んでいる間に見せる予定のカード（2026-12-16 柴野）。
@@ -76,12 +76,12 @@ export default function PostBuildCard({ image, event, phase, goods }: {
           {working && rows.length < 2 && <div className="flex flex-col gap-2.5 pt-0.5"><Bar w="62%" />{rows.length === 0 && <Bar w="44%" />}</div>}
         </div>
         {event.memo && !working && <p className="text-[12px] text-label-secondary leading-relaxed mt-3 line-clamp-3 whitespace-pre-line">{event.memo}</p>}
-        {/* 今していること */}
-        <div className="flex items-center gap-1.5 mt-4 text-[12px] font-semibold" style={{ color: working ? 'var(--accent-text)' : 'var(--label-secondary)' }}>
-          {working
-            ? <><Sparkles size={14} className="animate-pulse" />{phase === 'post' ? 'ポストを読んでいます…' : '予定を作っています…'}</>
-            : <><Check size={14} />読み取りました。合っていれば投稿できます</>}
-        </div>
+        {/* 今していること（読み終えたら何も出さない。2026-12-16 柴野） */}
+        {working && (
+          <div className="flex items-center gap-1.5 mt-4 text-[12px] font-semibold" style={{ color: 'var(--accent-text)' }}>
+            <Sparkles size={14} className="animate-pulse" />{phase === 'post' ? 'ポストを読んでいます…' : '予定を作っています…'}
+          </div>
+        )}
       </div>
     </div>
   );
