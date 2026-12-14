@@ -1,0 +1,125 @@
+import { supabase } from './supabase';
+import { authHeaders } from './apiAuth';
+import { eventFromRow } from './api';
+import { setLike } from './likeStore';
+import { requestDeviceCalendarSync } from './deviceCalendar';
+import { requestGoogleSync } from './googleLink';
+import { cleanRule, ruleFromRow, AUTO_ADD_GOODS_CATEGORIES, AUTO_ADD_EVENT_CATEGORIES, type AutoAddRule } from './autoAddMatch';
+import { PREFECTURES } from './prefectures';
+import type { CalendarEvent } from '../types';
+
+// おまかせ登録（/auto-add・プレミアム・2026-12-16 柴野）の、条件の読み書き。
+// 条件に合う新しい予定を入れるのはボット（api/_autoadd.ts）。ここは条件を保存するだけで、
+// プレミアムかどうかはサーバーが見る（無料のまま保存しても、ボットは入れない）。
+// 表がまだ無い環境（sql/2026-12-16-auto-add-rules.sql 未適用）では、一覧は空・保存は失敗になるだけ
+
+export type SavedRule = { id: string; enabled: boolean; rule: AutoAddRule };
+
+export const EMPTY_RULE: AutoAddRule = { workId: null, kind: null, categories: [], keywords: [], preorderOnly: false, prefectures: [] };
+
+export async function listAutoAddRules(userId: string): Promise<SavedRule[]> {
+  const { data, error } = await supabase.from('auto_add_rules')
+    .select('id, work_id, kind, categories, keywords, preorder_only, prefectures, enabled')
+    .eq('user_id', userId).order('created_at', { ascending: true });
+  if (error) return [];
+  return (data ?? []).map((r) => ({ id: r.id as string, enabled: r.enabled === true, rule: ruleFromRow(r as Record<string, unknown>) }));
+}
+
+/** 条件を保存する（id があれば直す）。保存した時刻より後に投稿された予定から効く */
+export async function saveAutoAddRule(userId: string, rule: AutoAddRule, id?: string): Promise<SavedRule | null> {
+  const r = cleanRule(rule);
+  const row = {
+    user_id: userId, work_id: r.workId, kind: r.kind, categories: r.categories, keywords: r.keywords,
+    preorder_only: r.preorderOnly, prefectures: r.prefectures, enabled: true, updated_at: new Date().toISOString(),
+  };
+  const q = id ? supabase.from('auto_add_rules').update(row).eq('id', id) : supabase.from('auto_add_rules').insert(row);
+  const { data, error } = await q.select('id').maybeSingle();
+  if (error || !data) return null;
+  return { id: data.id as string, enabled: true, rule: r };
+}
+
+export async function setAutoAddRuleEnabled(id: string, enabled: boolean): Promise<boolean> {
+  const { error } = await supabase.from('auto_add_rules').update({ enabled, updated_at: new Date().toISOString() }).eq('id', id);
+  return !error;
+}
+
+export async function deleteAutoAddRule(id: string): Promise<boolean> {
+  const { error } = await supabase.from('auto_add_rules').delete().eq('id', id);
+  return !error;
+}
+
+/** おまかせで入った予定（新しい順）。本人があとで ♡ を外したものは出さない */
+export async function listAutoAdded(userId: string, limit = 30): Promise<CalendarEvent[]> {
+  const { data, error } = await supabase.from('auto_add_log')
+    .select('event_id, added_at, events(*, works(name))')
+    .eq('user_id', userId).order('added_at', { ascending: false }).limit(limit);
+  if (error || !data?.length) return [];
+  const ids = data.map((r) => r.event_id as string);
+  const { data: likes } = await supabase.from('likes').select('event_id').eq('user_id', userId).in('event_id', ids);
+  const liked = new Set((likes ?? []).map((l) => l.event_id as string));
+  const out: CalendarEvent[] = [];
+  for (const r of data) {
+    const e = (r as Record<string, unknown>).events as Record<string, unknown> | null;
+    if (!e || e.pool !== 0 || !liked.has(r.event_id as string)) continue;
+    out.push({ ...eventFromRow(e), workName: (e.works as { name?: string } | null)?.name ?? '', likedByMe: true });
+  }
+  return out;
+}
+
+/** 条件を保存するときの「今ある◯件も入れる」。まだ ♡ していない予定にだけ ♡ を入れ、入れた数を返す。
+ *  1件ずつ toggleLike を呼ぶと予定の数だけ往復が増えるので、まとめて書く */
+export async function likeMany(userId: string, eventIds: string[], ruleId: string | null): Promise<number> {
+  const ids = [...new Set(eventIds)].slice(0, 100);
+  if (!ids.length) return 0;
+  const { data: had, error: hadError } = await supabase.from('likes').select('event_id').eq('user_id', userId).in('event_id', ids);
+  if (hadError) return 0;
+  const liked = new Set((had ?? []).map((l) => l.event_id as string));
+  const fresh = ids.filter((id) => !liked.has(id));
+  if (!fresh.length) return 0;
+  const { error } = await supabase.from('likes').insert(fresh.map((event_id) => ({ event_id, user_id: userId })));
+  if (error) return 0;
+  // おまかせで入った予定の一覧に出す。自分で入れた分なので通知は要らない（notified_at を入れておく）
+  const now = new Date().toISOString();
+  await supabase.from('auto_add_log')
+    .upsert(fresh.map((event_id) => ({ user_id: userId, event_id, rule_id: ruleId, notified_at: now })), { onConflict: 'user_id,event_id', ignoreDuplicates: true });
+  for (let i = 0; i < fresh.length; i += 5) {
+    await Promise.all(fresh.slice(i, i + 5).map(async (id) => {
+      const { data } = await supabase.rpc('sync_like_count', { p_event_id: id });
+      setLike(id, { liked: true, count: typeof data === 'number' ? data : 1 });
+    }));
+  }
+  requestDeviceCalendarSync(userId);
+  requestGoogleSync();
+  return fresh.length;
+}
+
+const KNOWN_CATEGORIES = new Set([...AUTO_ADD_GOODS_CATEGORIES, ...AUTO_ADD_EVENT_CATEGORIES]);
+
+/** 「研磨のアクスタと缶バッジだけ」のような文を、条件の形に直す（サーバーの AI。api/parse-event.ts の autoAddText）。
+ *  そのまま保存はしない。返した条件は選ぶ画面に入れて、人が確かめる。読めなければ null、混んでいれば 'busy' */
+export async function ruleFromText(text: string, works: { id: string; name: string }[]): Promise<AutoAddRule | 'busy' | null> {
+  const apiBase = (import.meta.env.VITE_API_BASE as string | undefined) ?? '';
+  const res = await fetch(`${apiBase}/api/parse-event`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
+    body: JSON.stringify({ autoAddText: text, autoAddWorks: works.map((w) => w.name) }),
+  });
+  if (res.status === 429) return 'busy';
+  if (!res.ok) return null;
+  const j = (await res.json().catch(() => null)) as { rule?: Record<string, unknown> } | null;
+  if (!j?.rule) return null;
+  const rule = cleanRule({ ...j.rule, workId: works.find((w) => w.name === j.rule!.work)?.id ?? null });
+  rule.categories = rule.categories.filter((c) => KNOWN_CATEGORIES.has(c));
+  rule.prefectures = rule.prefectures.filter((p) => (PREFECTURES as readonly string[]).includes(p));
+  const empty = !rule.workId && !rule.kind && !rule.categories.length && !rule.keywords.length && !rule.preorderOnly && !rule.prefectures.length;
+  return empty ? null : rule;
+}
+
+const DRAFT_KEY = 'fan_auto_add_draft';
+/** 作りかけの条件。無料の人が保存を押してプレミアムの案内へ行っても、戻ったときに続きから保存できるように覚えておく */
+export function loadAutoAddDraft(): AutoAddRule | null {
+  try { const v = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null'); return v ? cleanRule(v) : null; } catch { return null; }
+}
+export function saveAutoAddDraft(rule: AutoAddRule | null): void {
+  try { if (rule) localStorage.setItem(DRAFT_KEY, JSON.stringify(rule)); else localStorage.removeItem(DRAFT_KEY); } catch { /* noop */ }
+}

@@ -4,6 +4,7 @@ import { loadEventPatches } from './_edits.js';
 import { pushAlerts, type Alert } from './_alerts.js';
 import { refreshAroundBoundaries } from './_boundary.js';
 import { runBotPaced } from './_pace.js';
+import { notifyAutoAdded } from './_autoadd.js';
 
 // 受付開始・予約締切の即時通知（プレミアムの instantAlerts）。数分おきに叩かれる前提の軽い処理。
 //
@@ -59,8 +60,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   //    5分おきに呼ばれるので、1回あたり45秒までにして次の回と重ならないようにする
   //    店への機械的なアクセスの間隔を守る（アニメイトは約20分に1回。_pace.ts）
   const refresh = await runBotPaced(db, () => refreshAroundBoundaries(db, 45_000)).catch((e: unknown) => ({ error: String(e) }));
+  // ③ おまかせ登録で入れた予定を、本人に1通で知らせる（2026-12-16。_autoadd.ts）。入れるのはボット（GitHub Actions）で、
+  //    そちらはプッシュの鍵を持たないので、5分おきのここから送る。表が無い環境では空振りするだけ
+  const autoAdded = await notifyAutoAdded(db).catch((e: unknown) => ({ error: String(e) }));
   const status = 'error' in alerts || 'error' in ends ? 500 : 200;
-  return res.status(status).json({ ...alerts, ends, refresh });
+  return res.status(status).json({ ...alerts, ends, refresh, autoAdded });
 }
 
 /** column の日付が days のどれかに当たる予定を、共同編集の直し（パッチ）を当てた実効値で返す。

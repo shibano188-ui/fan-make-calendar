@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronRight, Bell, Crown, CalendarSync, Palette, Pencil, Check, MessageCircle, MessageSquareText, MapPin, UserRound, Star, Trash2, Lightbulb, Images } from 'lucide-react';
+import { ChevronRight, Bell, Crown, CalendarSync, CalendarPlus, Palette, Pencil, Check, MessageCircle, MessageSquareText, MapPin, UserRound, Star, Trash2, Lightbulb, Images } from 'lucide-react';
 
 // マイページ下部の規約類。iOS は画面を同梱していて住所が capacitor://localhost になるので、
 // 本番の URL を固定で開く（openExternal は http(s) しか開かない）
@@ -369,6 +369,16 @@ export default function MyPage() {
           <Star size={16} className="text-label-secondary" />
           <span className="text-[14px] flex-1">フォロー中の作品</span>
           <span className="text-[13px] text-label-tertiary">{works.length}作品</span>
+          <ChevronRight size={16} className="text-label-tertiary" />
+        </button>
+        {/* おまかせ登録（2026-12-16）。条件に合う新しい予定が自動でカレンダーに入る。無料の人も開いて条件を作れる（保存でプレミアムの案内） */}
+        <button onClick={() => { haptic.select(); navigate('/auto-add'); }} className="w-full flex items-center gap-2 px-3 py-2.5 pressable text-left">
+          <CalendarPlus size={16} className="text-label-secondary" />
+          <span className="text-[14px] flex-1">おまかせ登録</span>
+          {!premium && FEATURE_PREMIUM && (
+            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded"
+              style={{ color: 'var(--accent-on)', backgroundColor: 'var(--accent-color)' }}>プレミアム</span>
+          )}
           <ChevronRight size={16} className="text-label-tertiary" />
         </button>
         {/* 届いたお知らせの履歴。端末の通知欄は消えると戻せないので、見返す場所をここに置く */}
