@@ -94,8 +94,8 @@ export default function SubmitInfo() {
               style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 16%, transparent)', color: 'var(--accent-text)' }}>
               <Heart size={28} />
             </div>
-            <p className="text-[18px] font-bold mt-4">送りました！</p>
-            <p className="text-[14px] text-label-secondary leading-relaxed mt-2">AIが読み取って、あなたのカレンダーに入れます。<br />このまま閉じて大丈夫です。</p>
+            <p className="text-[18px] font-bold mt-4">投稿しました！</p>
+            <p className="text-[14px] text-label-secondary leading-relaxed mt-2">カレンダーに入ったらお知らせします。</p>
             <button onClick={() => { haptic.select(); goBack(); }}
               className="pressable w-full mt-8 py-3 rounded-full text-[15px] font-semibold"
               style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
