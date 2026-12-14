@@ -71,7 +71,8 @@ function timeAgo(iso?: string): string {
   const h = Math.floor(m / 60);
   if (h < 24) return `${h}時間前`;
   const d = Math.floor(h / 24);
-  return d < 30 ? `${d}日前` : new Date(iso).toLocaleDateString('ja-JP', { month: 'numeric', day: 'numeric' });
+  // 古い投稿の日付だけが出ると、発売日と見分けがつかない（「今週のまとめ 10/3」）。新しいうちだけ出す
+  return d < 30 ? `${d}日前` : '';
 }
 
 /** その場で開けるお店（2026-10-04 柴野「在庫ありとか隠さずに、リンクに飛べちゃった方がいい。多すぎるとダメ」）。
@@ -297,7 +298,8 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
     closeHint();
     if (dir < 0) {
       haptic.select();
-      passEvent(id);
+      // もう ♡ している予定は、見送りにしない（♡ はそのまま。「見送った予定」にも並べない）
+      if (!isLiked(e)) passEvent(id);
       choose(id, 'pass');
     } else if (isLiked(e)) {
       // もう ♡ している予定は、そのまま次へ
