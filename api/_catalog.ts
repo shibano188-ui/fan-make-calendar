@@ -54,7 +54,7 @@ const backdate = (e: ListEvent) => (!e.date ? new Date(Date.now() - 60 * 86400_0
 // 登録済みの作品名と別名。1回の実行で1度だけ作る（detectWork は呼ぶたびに全作品を読むので、商品ごとには使わない）。
 // 3文字未満の名前は外す（「A3!」などが関係ない商品名に当たらないように）。一番長く一致したものにする
 // フォロワーが0の作品は入れない＝その作品の商品は商品ページを読まず、登録もしない（Vercel の無料枠の CPU を使い切ったため・2026-11-21）
-type WorkDict = { key: string; name: string }[];
+type WorkDict = { key: string; name: string; followers: number }[];
 // 検索には使うが、商品名の見分けには使わない別名。長音を落として比べるので「ブラスタ」は「ブラスター」にも当たる
 const LOOSE_ALIASES = new Set([workKey('ブラスタ')]);
 let dictCache: { at: number; dict: WorkDict } | null = null;
@@ -62,8 +62,8 @@ async function workDict(db: Db): Promise<WorkDict> {
   if (dictCache && Date.now() - dictCache.at < 5 * 60_000) return dictCache.dict;
   const out: WorkDict = [];
   for (let from = 0; from < 20000; from += 1000) {
-    const { data } = await db.from('works').select('name').gte('participant_count', 1).range(from, from + 999);
-    for (const w of data ?? []) out.push({ key: workKey(String(w.name)), name: String(w.name) });
+    const { data } = await db.from('works').select('name, participant_count').gte('participant_count', 1).range(from, from + 999);
+    for (const w of data ?? []) out.push({ key: workKey(String(w.name)), name: String(w.name), followers: Number(w.participant_count ?? 0) });
     if ((data ?? []).length < 1000) break;
   }
   // フォロワーのいる作品の別名だけ取る（!inner で絞る。全部取ると転送量が増える。Supabase の転送量の無料枠を超えたため・2026-11-22）
@@ -71,13 +71,19 @@ async function workDict(db: Db): Promise<WorkDict> {
   for (const a of al ?? []) {
     const w = a.works as { name?: string; participant_count?: number } | null;
     const name = Number(w?.participant_count ?? 0) >= 1 ? w?.name : undefined;
-    if (name && !LOOSE_ALIASES.has(workKey(String(a.alias_norm)))) out.push({ key: workKey(String(a.alias_norm)), name });
+    if (name && !LOOSE_ALIASES.has(workKey(String(a.alias_norm)))) out.push({ key: workKey(String(a.alias_norm)), name, followers: Number(w?.participant_count ?? 0) });
   }
   const dict = out.filter((d) => d.key.length >= 3).sort((a, b) => b.key.length - a.key.length);
   dictCache = { at: Date.now(), dict };
   return dict;
 }
 const matchWork = (title: string, dict: WorkDict) => { const k = workKey(title); return dict.find((d) => k.includes(d.key))?.name ?? null; };
+/** フォロー数の多い作品の商品から並べる（2026-12-14 柴野）。商品ページを読める数には限りがあるので、
+ *  1回で読み切れないときも人気の作品の商品が先に入る。同じ数どうしは元の順（店の新しい順）のまま */
+const byFollowers = <T extends { title: string; workText?: string }>(items: T[], dict: WorkDict): T[] => {
+  const n = (p: T) => { const k = workKey(p.workText ?? p.title); return dict.find((d) => k.includes(d.key))?.followers ?? 0; };
+  return items.map((p) => [p, n(p)] as const).sort((a, b) => b[1] - a[1]).map(([p]) => p);
+};
 
 /** 作品ごとに分けて登録する（作品の分類が無い店・新着用）。見分けられない商品は入れない */
 async function registerByTitle(
@@ -181,7 +187,7 @@ async function crawlMovic(db: Db, authorId: string, budgetMs: number): Promise<{
       const items = toList(parseMovicList(html)).filter((p) => p.inStock !== false && matchWork(p.title, dict));
       read += items.length;
       const { list } = await excludeRegistered({ title: 'ムービック 新着', shop: 'ムービック', retailer: 'ムービック', products: items, nextPage: null });
-      const { done, left } = await lookupMovicItems(list.products, until);
+      const { done, left } = await lookupMovicItems(byFollowers(list.products, dict), until);
       const r = await registerByTitle(db, authorId, 'ムービック', done);
       added += r.added; merged += r.merged;
       // 時間切れ・混雑で読み残したら、見たことにしない（次の回に残りを読む。登録済みは外れる）
@@ -318,7 +324,7 @@ async function crawlKadokawa(db: Db, authorId: string, budgetMs: number): Promis
     read += items.length;
     const { list } = await excludeRegistered({ title: shop, shop, retailer: shop, products: items, nextPage: null });
     const done: ListProduct[] = [];
-    for (const p of list.products) {
+    for (const p of byFollowers(list.products, dict)) {
       if (Date.now() > until) break;
       await kadokawaDetail(p);
       done.push(p);
@@ -430,7 +436,7 @@ async function crawlKotobukiya(db: Db, authorId: string, budgetMs: number): Prom
     read += items.length;
     const { list } = await excludeRegistered({ title: shop, shop, retailer: shop, products: items, nextPage: null });
     const done: ListProduct[] = [];
-    for (const p of list.products) {
+    for (const p of byFollowers(list.products, dict)) {
       if (Date.now() > until) break;
       await kotobukiyaDetail(p);
       done.push(p);
@@ -749,7 +755,7 @@ async function crawlMakeshop(db: Db, authorId: string, shop: typeof MAKESHOP_SHO
   const items = all.filter((p) => !/コンプリートセット/.test(p.title) && matchWork(p.title.replace(SHIP_PREFIX, ''), dict));
   const { list } = await excludeRegistered({ title: shop.name, shop: shop.name, retailer: shop.name, products: items, nextPage: null });
   const done: ListProduct[] = [];
-  for (const p of list.products.slice(0, MAKESHOP_DETAILS_PER_RUN)) {
+  for (const p of byFollowers(list.products, dict).slice(0, MAKESHOP_DETAILS_PER_RUN)) {
     const d = await getEucJp(p.url);
     if (d && parseMakeshopDetail(d, p, today)) done.push(p);
   }
