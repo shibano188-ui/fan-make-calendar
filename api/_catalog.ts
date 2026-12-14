@@ -1063,11 +1063,14 @@ export async function crawlCatalogs(db: Db, budgetMs: number): Promise<Record<st
   if (!bot?.user_id || budgetMs < 5000) return { skipped: true };
   // 依頼作品を Yahoo! で探す（1日1回・作品ごと。店のほかの巡回に商品が無い作品なので先に回す。数秒で終わる）
   const yahoo = await crawlYahooWorks(db, bot.user_id as string).catch((e) => ({ error: String(e) }));
-  // 持ち時間は店どうしで等分
-  const share = Math.floor(budgetMs / 3);
-  const movic = await crawlMovic(db, bot.user_id as string, share).catch((e) => ({ error: String(e) }));
-  const kadokawa = await crawlKadokawa(db, bot.user_id as string, share).catch((e) => ({ error: String(e) }));
-  const kotobukiya = await crawlKotobukiya(db, bot.user_id as string, share).catch((e) => ({ error: String(e) }));
+  // 持ち時間は、画像が付く店から先に多めに配る（2026-12-14 柴野）。
+  // コトブキヤ・カドカワは JANコードが取れるので、_enrich が楽天・Yahoo! の画像（表示してよい画像）に差し替えられる。
+  // ムービックは JAN も画像の許可も無いので、残りの時間（2店が新着だけで早く終われば、ほぼ全部）を使う
+  const end = Date.now() + budgetMs;
+  const left = () => Math.max(0, end - Date.now());
+  const kotobukiya = await crawlKotobukiya(db, bot.user_id as string, Math.floor(budgetMs * 0.4)).catch((e) => ({ error: String(e) }));
+  const kadokawa = await crawlKadokawa(db, bot.user_id as string, Math.floor(left() * 0.6)).catch((e) => ({ error: String(e) }));
+  const movic = await crawlMovic(db, bot.user_id as string, left()).catch((e) => ({ error: String(e) }));
   // アニメイトは時間ではなく「20分に1回・1ページ」で進むので、持ち時間の外
   const animate = await crawlAnimate(db, bot.user_id as string).catch((e) => ({ error: String(e) }));
   // eeo Store と AMNIBUS も「1回に読むページ数」で進むので、持ち時間の外
