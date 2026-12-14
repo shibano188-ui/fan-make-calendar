@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, ArrowUp, ChevronDown, ChevronRight, Crown, Heart, ImageOff, Plus, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ArrowUp, ChevronDown, ChevronRight, Crown, Heart, Plus, Trash2, X } from 'lucide-react';
 import { listAllParticipatedWorks, listExploreEvents, listLikedEventIds, type Work } from '../lib/api';
 import { listAutoAddRules, saveAutoAddRule, setAutoAddRuleEnabled, deleteAutoAddRule, listAutoAdded, likeMany, ruleFromText, loadAutoAddDraft, saveAutoAddDraft, EMPTY_RULE, type SavedRule } from '../lib/autoAdd';
 import { matchesRule, eventCategories, ruleSummary, AUTO_ADD_GOODS_CATEGORIES, AUTO_ADD_EVENT_CATEGORIES, AUTO_ADD_MAX_KEYWORDS, AUTO_ADD_MAX_KEYWORD_LENGTH, AUTO_ADD_MAX_RULES, type AutoAddRule } from '../lib/autoAddMatch';
@@ -19,6 +19,8 @@ import { useConfirm } from '../components/ui/ConfirmDialog';
 import Chip from '../components/ui/Chip';
 import Toggle from '../components/ui/Toggle';
 import OptImg from '../components/ui/OptImg';
+import NoImageArt from '../components/item/NoImageArt';
+import { buildWorkColorMap, eventColorFrom } from '../lib/workColors';
 import LineLoader from '../components/ui/LineLoader';
 import { SkeletonList } from '../components/ui/Skeleton';
 import { haptic } from '../lib/haptics';
@@ -41,11 +43,14 @@ function shiftMonths(base: string, n: number): string {
 function Thumb({ e, size }: { e: CalendarEvent; size: number }) {
   const [bad, setBad] = useState(false);
   const img = displayImageUrls(e.imageUrl, e.authorId)[0];
+  const show = !!img && !bad;
+  // 画像の無い予定は、作品の色と種類のアイコンの絵にする（カレンダーの行と同じ）
+  const color = useMemo(() => (show ? '' : eventColorFrom(buildWorkColorMap(), e)), [show, e]);
   return (
     <div className="rounded-[8px] overflow-hidden bg-fill-3 flex items-center justify-center flex-shrink-0" style={{ width: size, height: size }}>
-      {img && !bad
+      {show
         ? <OptImg src={img} w={192} alt="" loading="lazy" onError={() => setBad(true)} className="w-full h-full object-contain" />
-        : <ImageOff size={size / 3} className="text-label-tertiary" />}
+        : <NoImageArt category={e.category} color={color} size="sm" />}
     </div>
   );
 }
