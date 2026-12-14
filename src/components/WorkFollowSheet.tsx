@@ -200,7 +200,7 @@ export default function WorkFollowSheet({ open, onClose, onChanged, onPick }: Pr
         <>
           <p className="px-1 pb-1 text-[12px] text-label-secondary">フォロー中（{follows.length}）</p>
           {follows.length === 0 ? (
-            <p className="px-1 py-6 text-center text-[13px] text-label-tertiary">まだフォローしている作品がありません。<br />上の検索から作品を探してフォローすると、<br />ホームと探すタブに予定が表示されます。</p>
+            <p className="px-1 py-6 text-center text-[13px] text-label-tertiary">上の検索から、推しの作品をフォロー</p>
           ) : follows.map((w) => row(w, true))}
         </>
       )}
