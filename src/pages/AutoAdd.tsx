@@ -232,7 +232,8 @@ function Editor({ editing, works, pool, likedIds, today, premium, onClose, onSav
   const [thinking, setThinking] = useState(false);
   const [word, setWord] = useState('');
   const [prefOpen, setPrefOpen] = useState(false);
-  const [addNow, setAddNow] = useState(true);
+  // 今ある分も入れるか。自分で切り替えるまでは、少ないとき（30件まで）だけ入にしておく（広い条件で、保存しただけで100件入らないように）
+  const [addPicked, setAddPicked] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
   const set = (patch: Partial<AutoAddRule>) => setRule((r) => ({ ...r, ...patch }));
   const toggleIn = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
@@ -262,6 +263,7 @@ function Editor({ editing, works, pool, likedIds, today, premium, onClose, onSav
     return m;
   }, [pool, rule, today]);
   const toAdd = useMemo(() => matches.filter((e) => !likedIds.has(e.id)).slice(0, 100), [matches, likedIds]);
+  const addNow = addPicked ?? toAdd.length <= 30;
 
   const addWord = () => {
     const w = word.normalize('NFKC').trim().slice(0, AUTO_ADD_MAX_KEYWORD_LENGTH);
@@ -438,8 +440,8 @@ function Editor({ editing, works, pool, likedIds, today, premium, onClose, onSav
           <div className="flex items-center gap-3 mt-2">
             {toAdd.length > 0 && (
               <label className="flex items-center gap-2 flex-1 min-w-0">
-                <Toggle checked={addNow} onChange={(v) => { haptic.select(); setAddNow(v); }} />
-                <span className="text-[13px] truncate">{toAdd.length === matches.length ? 'この' : 'まだの'}{toAdd.length}件も入れる</span>
+                <Toggle checked={addNow} onChange={(v) => { haptic.select(); setAddPicked(v); }} />
+                <span className="text-[13px] truncate">今ある{toAdd.length}件も入れる</span>
               </label>
             )}
             <button onClick={() => void onSave()} disabled={saving}
