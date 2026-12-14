@@ -677,9 +677,12 @@ async function crawlAmnibus(db: Db, authorId: string): Promise<{ added: number; 
 // フォローされている作品の未登録の商品だけ商品ページを読む（値段・JAN・お届け予定・在庫）。
 // 1回の実行で読むのは一覧1ページと商品ページ MAKESHOP_DETAILS_PER_RUN 件まで。読み切れなかった分は次の回に同じページを読む（登録済みは外れる）。
 // 画像は規約で使ってよいと書かれていないので、DB には入れるが画面には出さない（src/lib/image.ts に足していない）
-const MAKESHOP_SHOPS = [
+// next: 新しい作りの MakeShop（プリンセスカフェ・2026-12-14 A8 提携）。一覧 /view/category/all_items?sort=order&page=N（新着順・50件・UTF-8）に
+// 名前・値段・画像・「【 01/15 発送予定】」があり、商品ページの JSON-LD に在庫、説明に JANコードがある
+const MAKESHOP_SHOPS: { key: string; name: string; origin: string; next?: boolean }[] = [
   { key: 'gkstore', name: 'GK Store', origin: 'https://www.store-gk.com' },
   { key: 'penpare', name: 'ペンパレ', origin: 'https://www.penguinparade.jp' },
+  { key: 'pricafe', name: 'プリンセスカフェ', origin: 'https://www.pricafe.shop', next: true },
 ];
 const MAKESHOP_FIRST_PAGES = 4;       // 最初は新しい順に4ページ（200件）まで
 const MAKESHOP_DETAILS_PER_RUN = 5;
@@ -717,6 +720,40 @@ export function shipMonthText(t: string, today: string): string | null {
   return `${Number(m[1]) < mo ? y + 1 : y}年${m[1]}月${m[2] ?? ''}`;
 }
 
+/** 新しい作りの一覧（プリンセスカフェ）。売り切れ（item-soldout）は外す */
+export function parseMakeshopNextList(html: string, origin: string): ListProduct[] {
+  const out: ListProduct[] = [];
+  for (const block of html.split('class="item-list-image"').slice(1)) {
+    const b = block.split('class="item-list-image"')[0];
+    const m = b.match(/class="item-name"><a href="\/view\/item\/(\d+)[^"]*">([^<]+)/);
+    if (!m || /item-soldout/.test(b)) continue;
+    const price = Number(b.match(/class="price">\s*￥\s*([\d,]+)/)?.[1]?.replace(/,/g, '') ?? 0);
+    const img = b.match(/<img src="(https:[^"]+)"/)?.[1] ?? '';
+    out.push({ title: decodeEntities(m[2]).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).trim(), url: `${origin}/view/item/${m[1]}`, price, image: img, images: img ? [img] : [] });
+  }
+  return out;
+}
+/** プリンセスカフェの商品名の頭「【 01/15 発送予定】」 */
+const NEXT_SHIP_PREFIX = /^【\s*(\d{1,2})\/(\d{1,2})\s*発送予定\s*】\s*/;
+
+/** 新しい作りの商品ページ（JSON-LD の在庫・説明の JANコード）。発売時期は商品名の頭の発送予定日 */
+export function parseMakeshopNextDetail(html: string, p: ListProduct, today: string): boolean {
+  if (!p.price) return false;
+  const avail = html.match(/"availability":\s*"https?:\/\/schema\.org\/(\w+)"/)?.[1];
+  p.inStock = avail ? avail !== 'OutOfStock' && avail !== 'SoldOut' : /カートに入れる/.test(html);
+  const jan = html.match(/JANコード[：:]\s*(\d{13})/)?.[1];
+  if (jan) p.jan = jan;
+  const ship = p.title.match(NEXT_SHIP_PREFIX);
+  if (ship) {
+    const [y, mo] = [Number(today.slice(0, 4)), Number(today.slice(5, 7))];
+    const rel = parseReleaseText(`${Number(ship[1]) < mo ? y + 1 : y}年${Number(ship[1])}月${Number(ship[2])}日`);
+    if (rel && rel.date >= today) { p.release = rel; p.stockLabel = '予約受付中'; }
+  }
+  if (!p.release) p.stockLabel = '在庫あり';
+  p.title = p.title.replace(NEXT_SHIP_PREFIX, '').replace(/\s+グッズ$/, '');
+  return true;
+}
+
 /** 商品ページから値段・画像・JAN・お届け予定・在庫を足す。値段が取れなければ false（登録しない） */
 export function parseMakeshopDetail(html: string, p: ListProduct, today: string): boolean {
   const meta = (k: string) => html.match(new RegExp(`property="${k}" content="([^"]*)"`))?.[1];
@@ -746,18 +783,18 @@ async function crawlMakeshop(db: Db, authorId: string, shop: typeof MAKESHOP_SHO
   const s: MakeshopState = { phase: 'initial', page: 1, ...((st?.value ?? {}) as Partial<MakeshopState>) };
   if (s.phase === 'daily' && s.dailyAt && Date.now() - Date.parse(s.dailyAt) < 24 * 3600_000) return { added: 0, merged: 0, read: 0, note: '今日の新着は済んでいる' };
   const page = s.page ?? 1;
-  const html = await getEucJp(`${shop.origin}/shopbrand/all_items/page${page}/order/`);
+  const html = shop.next ? await getHtml(`${shop.origin}/view/category/all_items?sort=order&page=${page}`) : await getEucJp(`${shop.origin}/shopbrand/all_items/page${page}/order/`);
   if (!html) return { added: 0, merged: 0, read: 0, note: `${page}ページ目が読めない` };
   const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
   const dict = await workDict(db);
-  const all = parseMakeshopList(html, shop.origin);
+  const all = shop.next ? parseMakeshopNextList(html, shop.origin) : parseMakeshopList(html, shop.origin);
   // 「コンプリートセット」はブラインドと別の予定になって2件ずつ並ぶので入れない（eeo Store と同じ）
-  const items = all.filter((p) => !/コンプリートセット/.test(p.title) && matchWork(p.title.replace(SHIP_PREFIX, ''), dict));
+  const items = all.filter((p) => !/コンプリート(セット|BOX)/.test(p.title) && matchWork(p.title.replace(SHIP_PREFIX, '').replace(NEXT_SHIP_PREFIX, ''), dict));
   const { list } = await excludeRegistered({ title: shop.name, shop: shop.name, retailer: shop.name, products: items, nextPage: null });
   const done: ListProduct[] = [];
   for (const p of byFollowers(list.products, dict).slice(0, MAKESHOP_DETAILS_PER_RUN)) {
-    const d = await getEucJp(p.url);
-    if (d && parseMakeshopDetail(d, p, today)) done.push(p);
+    const d = shop.next ? await getHtml(p.url) : await getEucJp(p.url);
+    if (d && (shop.next ? parseMakeshopNextDetail(d, p, today) : parseMakeshopDetail(d, p, today))) done.push(p);
   }
   const r = await registerByTitle(db, authorId, shop.name, done.filter((p) => p.inStock !== false), s.phase === 'initial' ? backdate : undefined);
   // このページの商品を読み切ったら次のページへ（読み切れなければ次の回も同じページ）
