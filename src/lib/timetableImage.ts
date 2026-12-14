@@ -120,8 +120,9 @@ export function drawTimetable(cv: HTMLCanvasElement, rows: Row[], year: number, 
   const listEnd = top + n * rowH;
   const first = new Date(year, month - 1, 1).getDay(), days = new Date(year, month, 0).getDate();
   const weeks = Math.ceil((first + days) / 7);
-  const cellH = 62, calH = 44 + weeks * cellH;
-  if (bottom - listEnd >= calH + 70) {
+  // 1マスの高さは空きに合わせる（狭すぎるときは置かない）
+  const cellH = Math.min(62, (bottom - listEnd - 36 - 44) / weeks), calH = 44 + weeks * cellH;
+  if (cellH >= 48) {
     const marks = new Map<number, boolean>(); // 日 → 締切があるか
     for (const r of rows) { const d = Number(r.ymd.slice(8, 10)); marks.set(d, (marks.get(d) ?? false) || r.kind === '締切'); }
     const x0 = 56, cw = (W - 112) / 7, y0 = bottom - calH + 6;
@@ -131,7 +132,7 @@ export function drawTimetable(cv: HTMLCanvasElement, rows: Row[], year: number, 
       const k = first + d - 1, cx = x0 + cw * ((k % 7) + 0.5), cy = y0 + 44 + cellH * (Math.floor(k / 7) + 0.5);
       const mark = marks.get(d);
       if (mark !== undefined) {
-        g.beginPath(); g.arc(cx, cy, 24, 0, 7);
+        g.beginPath(); g.arc(cx, cy, Math.min(24, cellH / 2 - 3), 0, 7);
         if (mark) { g.fillStyle = INK; g.fill(); } else { g.strokeStyle = INK; g.lineWidth = 2.5; g.stroke(); }
       }
       g.fillStyle = mark ? PAPER : mark === false ? INK : '#a59d8e'; g.font = '800 24px Outfit, sans-serif'; g.fillText(String(d), cx, cy + 1);
