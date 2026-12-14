@@ -152,6 +152,7 @@ async function lookupMovicItems(items: ListProduct[], until: number, since?: str
     if (hit.inStock !== undefined) p.inStock = hit.inStock;
     if (hit.stockLabel) p.stockLabel = hit.stockLabel;
     if (hit.jan) p.jan = hit.jan;
+    if (hit.preorderEnd) p.preorderEnd = hit.preorderEnd;
     done.push(p);
   }
   return { done, left: items.length - i, old: false };
