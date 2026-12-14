@@ -108,7 +108,7 @@ export default function StoryViewer({ groups, initial, onClose, onSeen, onOpenDe
   // 画像は読み終えてから出す（前の予定の画像が残って見えないように）
   // 予定ごとに覚える（表示したあとで「まだ」に戻すと、キャッシュ済みの画像は先に読み終わっていて止まったままになる）
   const [loadedId, setLoadedId] = useState<string | null>(null);
-  const loaded = !page || !displayImageUrls(page.event.imageUrl)[0] || loadedId === page.event.id;
+  const loaded = !page || !displayImageUrls(page.event.imageUrl, page.event.authorId)[0] || loadedId === page.event.id;
   const setLoaded = () => { if (page) setLoadedId(page.event.id); };
   // めくり方の案内（初めてのときだけ。どこかを押したら消える）
   const [hint, setHint] = useState(() => !loadHintsSeen().has(HINT_ID));
@@ -176,7 +176,7 @@ export default function StoryViewer({ groups, initial, onClose, onSeen, onOpenDe
   if (!group || !page) return null;
   const e = page.event;
   const type = deriveItemType(e);
-  const img = displayImageUrls(e.imageUrl)[0];
+  const img = displayImageUrls(e.imageUrl, e.authorId)[0];
   const span = priceSpan(e);
   const price = span ? `¥${span.min.toLocaleString()}${span.max > span.min ? '〜' : ''}` : null;
   const shops = storyShops(e);

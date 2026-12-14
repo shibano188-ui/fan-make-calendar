@@ -673,7 +673,7 @@ function Card({ event, rows, active, liked, reaction, notifyOn, onOpen, onLike, 
   onOpen: () => void; onLike: () => void; onReact: () => void; onNotify?: () => void;
 }) {
   const st = deriveStatus(event);
-  const img = displayImageUrls(event.imageUrl)[0];
+  const img = displayImageUrls(event.imageUrl, event.authorId)[0];
   const price = yen(event.price);
   const catColor = getPrimaryCategoryColor(event.category);
   const rx = reaction ? REACTIONS.find((r) => r.type === reaction) : undefined;
@@ -743,7 +743,7 @@ function DetailBody({ event, liked, reaction, notifyOn, onClose, onLike, onReact
   onClose: () => void; onLike: () => void; onReact: () => void; onNotify: () => void; say: (m: string) => void;
 }) {
   const st = deriveStatus(event);
-  const img = displayImageUrls(event.imageUrl)[0];
+  const img = displayImageUrls(event.imageUrl, event.authorId)[0];
   const offers = event.offers ?? [];
   const rx = reaction ? REACTIONS.find((r) => r.type === reaction) : undefined;
   const likeCount = (event.likes ?? 0) + (liked ? 1 : 0);

@@ -956,7 +956,7 @@ function FootButton({ onClick, children }: { onClick: () => void; children: Reac
 }
 
 function Pic({ e, size }: { e: CalendarEvent; size?: number }) {
-  const src = displayImageUrls(e.imageUrl)[0];
+  const src = displayImageUrls(e.imageUrl, e.authorId)[0];
   const [err, setErr] = useState(false);
   return (
     <span className="block overflow-hidden rounded-[12px] flex-shrink-0" style={{ width: size, height: size, aspectRatio: size ? undefined : '1', backgroundColor: 'var(--fill-quaternary)' }}>

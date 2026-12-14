@@ -101,7 +101,7 @@ export function SuggestList({ query, works, events, onWork, onEvent, onAll, allL
         </button>
       ))}
       {events.map((e) => {
-        const img = displayImageUrls(e.imageUrl)[0];
+        const img = displayImageUrls(e.imageUrl, e.authorId)[0];
         return (
           <button key={e.id} type="button" onClick={() => { haptic.select(); onEvent(e); }}
             className="pressable flex items-center gap-3 min-h-[56px] px-4 py-1.5 text-left" style={{ borderBottom: line }}>

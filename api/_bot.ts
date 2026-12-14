@@ -8,7 +8,7 @@ import { autoEnrich } from './_enrich.js';
 import { crawlNext } from './_crawl.js';
 import { crawlCatalogs } from './_catalog.js';
 import { crawlArticles } from './_articles.js';
-import { processProposals, processSubmissions } from './_submissions.js';
+import { processProposals, processSubmissions, checkPending } from './_submissions.js';
 import { runBotPaced } from './_pace.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -24,16 +24,18 @@ export async function runBot(client: Db, opts: { everyOther?: boolean } = {}) {
     // テーブルがまだ無い環境（SQL未適用）では空振りするだけ
     const proposals = await processProposals(client, 20_000).catch((e) => ({ error: String(e) }));
     const submissions = await processSubmissions(client, 20_000).catch((e) => ({ error: String(e) }));
+    // 送った人にだけ出している「確認中」の予定を、ポストと照らし合わせて公開する（2026-12-15）
+    const pending = await checkPending(client, 15_000).catch((e) => ({ error: String(e) }));
     if (opts.everyOther && new Date().getUTCMinutes() % 20 >= 10) {
       const skipped = { skipped: '20分に1回' };
-      return { proposals, submissions, crawl: skipped, articles: skipped, catalog: skipped, enrich: skipped };
+      return { proposals, submissions, pending, crawl: skipped, articles: skipped, catalog: skipped, enrich: skipped };
     }
     const crawl = await crawlNext(client).catch((e) => ({ error: String(e) }));
     // 記事（PR TIMES・コラボカフェ）から作品のイベント（POP UP・コラボ）を読む（2026-12-01〜。_articles.ts）
     const articles = await crawlArticles(client, 25_000).catch((e) => ({ error: String(e) }));
     const catalog = await crawlCatalogs(client, Math.min(40_000, Math.max(0, 85_000 - (Date.now() - started)))).catch((e) => ({ error: String(e) }));
     const enrich = await autoEnrich(client, Math.max(0, 95_000 - (Date.now() - started)));
-    return { proposals, submissions, crawl, articles, catalog, enrich };
+    return { proposals, submissions, pending, crawl, articles, catalog, enrich };
   });
   // 毎回の結果をログに残す（どの店がどれだけ進んだかを見る）
   console.log('[bot]', JSON.stringify({ tookMs: Date.now() - started, ...result }));

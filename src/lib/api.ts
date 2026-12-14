@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { authHeaders } from './apiAuth';
 import { sortByWorkOrder } from './workOrder';
 import type { CalendarEvent, EventSchedule, EventVisit, Offer } from '../types';
 import { parseCategories, loadMutedEventIds, loadMutedWorkIds, ANON_NAME, isOfficialUser, isReservedDisplayName, LIKED_EVENT } from './constants';
@@ -222,6 +223,7 @@ function buildEvent(e: Record<string, unknown>): CalendarEvent {
     locationDetail: (e.location_detail as string | null) ?? undefined,
     locationMapLink: (e.location_map_link as string | null) ?? undefined,
     authorId: (e.author_id as string | null) ?? undefined,
+    ...(e.pool === -1 ? { pending: true } : {}),
     workId: (e.work_id as string | null) ?? undefined,
     likes: (e.like_count as number) ?? 0,
     likedByMe: false,
@@ -1404,7 +1406,8 @@ export async function listSavedEvents(userId: string): Promise<CalendarEvent[]> 
   const rows: Record<string, unknown>[] = [
     ...(likesRes.data ?? [])
       .map((r) => (r as Record<string, unknown>).events as Record<string, unknown> | null)
-      .filter((e): e is Record<string, unknown> => !!e && e.pool === 0),
+      // pool -1 は「確認中」（情報を送った本人の分だけ ♡ が付いている。api/_submissions.ts）。本人のカレンダーにはすぐ出す
+      .filter((e): e is Record<string, unknown> => !!e && (e.pool === 0 || e.pool === -1)),
   ];
   const map = new Map<string, CalendarEvent>();
   for (const r of rows) {
@@ -1606,13 +1609,28 @@ export async function deletePersonalEvent(id: string): Promise<void> {
 // ─── 情報を送る（info_submissions）───────────────────────────────
 // 作品名・URL・一言を送るだけ。中身の読み取り・公開はボット（api/_submissions.ts）が10分おきに最優先でやる。
 
-export async function submitInfo(input: { workName: string; urls: string[]; comment?: string }): Promise<void> {
-  const { error } = await supabase.from('info_submissions').insert({
+export type SubmitResult = { status: string; events: { id: string; title: string; date: string | null; pending: boolean }[] };
+
+/** 情報を送る。送ったあと、その場で読み取りを頼む（2026-12-15）。読めた予定は「確認中」で本人のカレンダーに入る。
+ *  読み取りに失敗しても、送った情報は残っていて、ボットが10分おきに読む */
+export async function submitInfo(input: { workName: string; urls: string[]; comment?: string }): Promise<SubmitResult> {
+  const { data, error } = await supabase.from('info_submissions').insert({
     work_name: input.workName.trim(),
     urls: input.urls.map((u) => u.trim()).filter(Boolean).slice(0, 10),
     comment: input.comment?.trim() || null,
-  });
+  }).select('id').single();
   if (error) throw error;
+  try {
+    const apiBase = (import.meta.env.VITE_API_BASE as string | undefined) ?? '';
+    const res = await fetch(`${apiBase}/api/parse-event`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
+      body: JSON.stringify({ submissionId: data.id }),
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (res.ok) return (await res.json()) as SubmitResult;
+  } catch { /* 下へ */ }
+  return { status: 'pending', events: [] };
 }
 
 // ─── ＋α の提案（edit_proposals）─────────────────────────────────

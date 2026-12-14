@@ -20,7 +20,7 @@ const yen = (n?: number | null) => (n != null ? `¥${n.toLocaleString()}` : '');
 
 function Row({ c, onOpen, onMute }: { c: PriceChange; onOpen: () => void; onMute: () => void }) {
   const [imgError, setImgError] = useState(false);
-  const img = displayImageUrls(c.event.imageUrl)[0];
+  const img = displayImageUrls(c.event.imageUrl, c.event.authorId)[0];
   const drop = c.kind === 'price_drop';
   return (
     <div className="rounded-[12px] border border-subtle overflow-hidden bg-bg-secondary p-2 flex gap-3">

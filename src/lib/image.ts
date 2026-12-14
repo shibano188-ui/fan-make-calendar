@@ -61,7 +61,13 @@ export function isLicensedImage(url: string): boolean {
   } catch { return false; }
 }
 
-/** 予定の画像のうち、画面に出してよいものだけ（表示用。編集には使わない） */
-export function displayImageUrls(raw?: string | null): string[] {
-  return parseImageUrls(raw ?? undefined).filter(isLicensedImage);
+// 今使っている人（AuthContext が入れる）。自分が投稿した予定の画像は、提携先でなくても本人にだけ出す（2026-12-15 柴野）
+let viewerId: string | null = null;
+export const setImageViewer = (id: string | null) => { viewerId = id; };
+
+/** 予定の画像のうち、画面に出してよいものだけ（表示用。編集には使わない）。
+ *  authorId を渡すと、その予定を投稿した本人には投稿した画像（Xの画像など）もそのまま出す */
+export function displayImageUrls(raw?: string | null, authorId?: string | null): string[] {
+  const all = parseImageUrls(raw ?? undefined);
+  return authorId && viewerId && authorId === viewerId ? all : all.filter(isLicensedImage);
 }

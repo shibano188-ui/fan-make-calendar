@@ -98,7 +98,7 @@ export function printItemOf(e: CalendarEvent | null, work?: string): PrintItem {
   return {
     title: e?.title ?? '（消えた予定）',
     work,
-    image: e ? displayImageUrls(e.imageUrl)[0] : undefined,
+    image: e ? displayImageUrls(e.imageUrl, e.authorId)[0] : undefined,
     date: e?.date ?? null,
     price: e?.price,
     isEvent: e ? deriveItemType(e) === 'event' : false,
