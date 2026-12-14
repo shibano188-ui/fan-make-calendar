@@ -4,6 +4,7 @@ import { Home, Search, CalendarDays, User, Plus, type LucideIcon } from 'lucide-
 import { haptic } from '../../lib/haptics';
 import { useTyping } from '../../hooks/useTyping';
 import PostChooser from '../PostChooser';
+import PostGuide, { postGuideSeen } from '../post/PostGuide';
 
 const tabs: { label: string; icon: LucideIcon; path: string }[] = [
   { label: 'ホーム', icon: Home,     path: '/' },
@@ -27,6 +28,8 @@ export default function BottomNav() {
   const go = (p: string) => { haptic.select(); navigate(p); };
   // ＋は「予定を投稿」「誕生日を投稿」を選ぶシートを開く（2026-09-29。2026-12-16 に投稿の入口を1つにした）
   const [chooser, setChooser] = useState(false);
+  // 初めて＋を押したときだけ、先に投稿の案内を出す（2026-12-16。今使っている人にも1回）
+  const [guide, setGuide] = useState(false);
   // 入力中は隠す（Android はキーボードの分だけ画面が縮み、バーがキーボードの上に乗ってしまう）
   const typing = useTyping();
   const activeIdx = tabs.findIndex((t) => isActive(t.path, location.pathname));
@@ -53,7 +56,7 @@ export default function BottomNav() {
         {/* 中央＋（投稿） */}
         <div className="flex-1 flex items-center justify-center">
           <button
-            onClick={() => { haptic.select(); setChooser(true); }}
+            onClick={() => { haptic.select(); if (postGuideSeen()) setChooser(true); else setGuide(true); }}
             aria-label="情報を追加"
             data-tour="post"
             data-skin-part="nav-add"
@@ -69,6 +72,7 @@ export default function BottomNav() {
         ))}
       </div>
       <PostChooser open={chooser} onClose={() => setChooser(false)} />
+      {guide && <PostGuide onStart={() => { setGuide(false); setChooser(true); }} onClose={() => setGuide(false)} />}
     </nav>
   );
 }

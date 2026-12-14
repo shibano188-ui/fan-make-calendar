@@ -4,17 +4,17 @@ import { useLocation } from 'react-router-dom';
 import { useTourStep } from './OnboardingTour';
 import { haptic } from '../lib/haptics';
 import { ONBOARDING_KEY } from '../lib/constants';
-import { loadHintsSeen, markHintsSeen } from '../lib/hintsSeen';
+import { loadHintsSeen, markHintsSeen, hintShownToday, markHintShownToday } from '../lib/hintsSeen';
 
-// 場面ごとのヒント（2026-11-07 柴野）。最初の案内（OnboardingTour）は短くし、増えた機能・前からあって分かりにくい機能は、
-// 初めてその画面でその部品が見えたときに、小さな吹き出しで1回だけ出す。
+// 場面ごとのヒント（2026-11-07 柴野）。最初の案内（OnboardingTour）は「♡・カレンダー・ベル」だけにして、
+// ほかは、初めてその画面でその部品が見えたときに、小さな吹き出しで1回だけ出す。
+//   ・**1日に1つだけ**（2026-12-16 柴野「連続でヒントが出るならそれはオンボーディングと同じ」）。前は「OK」で閉じると
+//     同じ画面の次のヒントを続けて出していた。最初の案内を終えた日も出さない
+//   ・数も絞った（前は14個。見れば分かるものは外し、気づかれていない機能と、見ても分からない操作だけ残した）
 //   ・案内の途中・シートが開いているときは出さない
-//   ・指している部品やそのまわり（32px）・吹き出しに触れたら、「OK」を押さなくても閉じて次へ（教えた操作をそのまま
-//     やってもらえばよい。触れた操作はそのまま部品に届く・2026-11-07 柴野）
-//   ・1つずつ。「OK」で閉じたら、同じ画面に見えている次のヒントをすぐ出す（上にあるものから順に。
-//     前は間をあけていたので、終わったと思ったら変な間で次が来ていた・柴野）
-//   ・見たものは端末に覚える（lib/hintsSeen.ts）。最初の案内で説明したものは、案内を終えたときに見たことにする
-//   ・今使っている人（前の案内しか見ていない人）にも出す
+//   ・指している部品やそのまわり（32px）・吹き出しに触れたら、「OK」を押さなくても閉じる（教えた操作をそのまま
+//     やってもらえばよい。触れた操作はそのまま部品に届く）
+//   ・見たものは端末に覚える（lib/hintsSeen.ts）。今使っている人にも出す
 
 type Hint = {
   id: string;
@@ -36,26 +36,17 @@ const visible = (sel: string) => () => {
   return null;
 };
 
+// 上にあるものほど先に出す（同じ画面に2つ見えていたら、上の行のもの）
 const HINTS: Hint[] = [
-  // カレンダー（ボード）。cal-overview・cal-swipe は最初の案内でも説明する（案内を見た人には出ない）
-  { id: 'cal-overview', path: '/saved', find: visible('[data-tour="calendar"]'), text: 'いつ何があるか、ここで見られます' },
-  { id: 'cal-swipe', path: '/saved', find: visible('[data-board-day] [data-card-id]'), text: '右へ払うと通知、左へ払うと外せます' },
-  { id: 'cal-visit', path: '/saved', find: visible('[data-hint="cal-visit"]'), text: '押すと、行く日を選べます' },
-  { id: 'cal-fold', path: '/saved', find: visible('[aria-hidden="false"] > button[aria-label="カレンダーを開く"]'), text: '押すとカレンダーが開きます' },
-  { id: 'cal-undated', path: '/saved', find: visible('[data-undated-drop]'), text: '長押しで、好きな場所へ仮置きできます' },
-  { id: 'cal-icons', path: '/saved', find: visible('[data-hint="cal-icons"]'), text: 'カレンダーの点を好きな画像にできます' },
-  { id: 'cal-custom', path: '/saved', find: visible('button[aria-label="その他"]'), text: 'テーマや背景、色を変えられます' },
-  // ホーム（前は ✕ で消す案内の帯だった）
-  { id: 'home-icon', path: '/', find: visible('button[aria-label="作品アイコンを選ぶ"]'), text: '押すと、推しの画像をアイコンにできます' },
-  // 探す
-  { id: 'ex-swipe', path: '/explore', find: visible('[data-event-id]'), text: '右へ払うと追加、左へ払うと非表示' },
-  { id: 'ex-stamp', path: '/explore', find: visible('[data-hint="ex-stamp"]'), text: 'スタンプを押した予定はここに' },
-  { id: 'ex-follow', path: '/explore', find: visible('[data-hint="ex-follow"]'), text: '作品をフォローできます' },
-  // 予定の詳細（前は詳細を開いた瞬間に吹き出しが出ていた）
-  { id: 'item-share', path: '/item/', find: visible('[data-hint="item-share"]'), text: '気になる予定は X で共有もできます' },
-  // マイページ
-  { id: 'my-fanstar', path: '/mypage', find: visible('[data-hint="my-fanstar"]'), text: '投稿やいいねで星が育ちます' },
+  // 最初の案内から外した説明（2026-12-16）
+  { id: 'cal-personal', path: '/saved', find: visible('[data-tour="personal"]'), text: '自分だけの予定も入れられます' },
+  { id: 'my-account', path: '/mypage', find: visible('[data-tour="account"]'), text: 'メールを登録すると、機種変更しても引き継げます' },
+  // あるのに気づかれていない機能（アンケート 2026-12）
+  { id: 'ex-birthday', path: '/explore', find: visible('[data-hint="ex-birthday"]'), text: '推しの誕生日はここに' },
+  { id: 'my-notify', path: '/mypage', find: visible('[data-hint="my-notify"]'), text: '何日前に知らせるか、ここで変えられます' },
   { id: 'my-sync', path: '/mypage', find: visible('[data-hint="my-sync"]'), text: 'いつものカレンダーに予定を入れられます' },
+  // 見ても分からない操作
+  { id: 'ex-swipe', path: '/explore', find: visible('[data-event-id]'), text: '右へ払うと追加、左へ払うと非表示' },
 ];
 
 const loadSeen = loadHintsSeen;
@@ -65,17 +56,14 @@ export default function HintLayer() {
   const { pathname } = useLocation();
   const tour = useTourStep();
   const [hint, setHint] = useState<{ h: Hint; el: Element } | null>(null);
-  // 「OK」で閉じた直後か（続けて次を出す）
-  const chained = useRef(false);
+  useEffect(() => { setHint(null); }, [pathname]);
 
-  useEffect(() => { setHint(null); chained.current = false; }, [pathname]);
-
-  // 出せるヒントを探す（画面に部品が見えるまで待つ）。見えているものが複数あれば、上にあるものから
+  // 出せるヒントを探す（画面に部品が見えるまで待つ）。今日もう出していたら探さない
   useEffect(() => {
     if (tour || hint) return;
     let onboarded = false;
     try { onboarded = localStorage.getItem(ONBOARDING_KEY) === '1'; } catch { /* 出さない */ }
-    if (!onboarded) return;
+    if (!onboarded || hintShownToday()) return;
     let timer: ReturnType<typeof setTimeout>;
     const look = () => {
       // シート・ダイアログ・案内が開いているときは待つ
@@ -85,19 +73,17 @@ export default function HintLayer() {
       const onPath = (h: Hint) => (h.path.length > 1 && h.path.endsWith('/') ? pathname.startsWith(h.path) : h.path === pathname);
       const found = HINTS.filter((h) => onPath(h) && !seen.has(h.id))
         .map((h) => ({ h, el: h.find() }))
-        .filter((x): x is { h: Hint; el: Element } => !!x.el)
-        .sort((a, b) => a.el.getBoundingClientRect().top - b.el.getBoundingClientRect().top)[0];
-      if (found) { setHint(found); return; }
-      chained.current = false;
+        .find((x): x is { h: Hint; el: Element } => !!x.el);
+      if (found) { markHintShownToday(); setHint(found); return; }
       timer = setTimeout(look, 1000);
     };
-    // 開いてすぐは少し待つ（画面を見る間）。「OK」の直後は、見えている次をすぐ出す
-    timer = setTimeout(look, chained.current ? 200 : 900);
+    // 開いてすぐは少し待つ（画面を見る間）
+    timer = setTimeout(look, 900);
     return () => clearTimeout(timer);
   }, [pathname, tour, hint]);
 
   if (!hint || tour) return null;
-  return <HintBubble key={hint.h.id} hint={hint.h} el={hint.el} onClose={() => { haptic.select(); markSeen(hint.h.id); chained.current = true; setHint(null); }} />;
+  return <HintBubble key={hint.h.id} hint={hint.h} el={hint.el} onClose={() => { haptic.select(); markSeen(hint.h.id); setHint(null); }} />;
 }
 
 function HintBubble({ hint, el, onClose }: { hint: Hint; el: Element; onClose: () => void }) {

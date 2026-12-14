@@ -757,7 +757,7 @@ export default function Explore() {
             // 案内の間はグッズで案内するので、ほかへは切り替えさせない
             const locked = touring && !on;
             return (
-              <button key={k} role="tab" aria-selected={on} disabled={locked} data-hint={k === 'stamp' ? 'ex-stamp' : undefined}
+              <button key={k} role="tab" aria-selected={on} disabled={locked} data-hint={k === 'birthday' ? 'ex-birthday' : undefined}
                 onClick={() => {
                   if (on) return;
                   haptic.select();
