@@ -98,13 +98,14 @@ export function drawTimetable(cv: HTMLCanvasElement, rows: Row[], year: number, 
     g.fillText(r.kind, tagX + 13, mid + 1);
     // 名前と作品
     const tx = 206 + 122, tw = W - 56 - tx;
-    const tail = r.until ? ` 〜${r.until}` : '';
+    // 2行目は 作品（会期があれば「〜1.10」も）
+    const sub = [r.work, r.until ? `〜${r.until}` : ''].filter(Boolean).join('  ');
     g.fillStyle = INK; g.font = `700 ${big ? 36 : 30}px ${JP}`;
-    g.fillText(fit(g, r.title + tail, tw), tx, mid - (r.work ? (big ? 17 : 14) : 0));
-    if (r.work) {
+    g.fillText(fit(g, r.title, tw), tx, mid - (sub ? (big ? 17 : 14) : 0));
+    if (sub) {
       const wy = mid + (big ? 25 : 21);
       g.fillStyle = r.color; g.beginPath(); g.arc(tx + 8, wy, 7, 0, 7); g.fill();
-      g.fillStyle = SUB; g.font = `500 ${big ? 23 : 20}px ${JP}`; g.fillText(fit(g, r.work, tw - 26), tx + 24, wy + 1);
+      g.fillStyle = SUB; g.font = `500 ${big ? 23 : 20}px ${JP}`; g.fillText(fit(g, sub, tw - 26), tx + 24, wy + 1);
     }
     // 行の下の線。次も同じ日なら、日付の列は空けて引く
     const sameNext = i < shown.length - 1 && shown[i + 1].ymd === r.ymd;
@@ -113,6 +114,29 @@ export function drawTimetable(cv: HTMLCanvasElement, rows: Row[], year: number, 
   if (more) {
     const mid = top + shown.length * rowH + rowH / 2;
     g.textBaseline = 'middle'; g.fillStyle = SUB; g.font = `600 26px ${JP}`; g.fillText(`ほか ${more}件`, 206, mid);
+  }
+
+  // 行が少ない月は下が空くので、小さな月のカレンダーを置く（予定のある日に丸。締切の日は塗る）
+  const listEnd = top + n * rowH;
+  const first = new Date(year, month - 1, 1).getDay(), days = new Date(year, month, 0).getDate();
+  const weeks = Math.ceil((first + days) / 7);
+  const cellH = 62, calH = 44 + weeks * cellH;
+  if (bottom - listEnd >= calH + 70) {
+    const marks = new Map<number, boolean>(); // 日 → 締切があるか
+    for (const r of rows) { const d = Number(r.ymd.slice(8, 10)); marks.set(d, (marks.get(d) ?? false) || r.kind === '締切'); }
+    const x0 = 56, cw = (W - 112) / 7, y0 = bottom - calH + 6;
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    WEEK.forEach((w, i) => { g.fillStyle = i === 0 ? '#d64545' : i === 6 ? '#3b73c4' : SUB; g.font = `600 20px ${JP}`; g.fillText(w, x0 + cw * (i + 0.5), y0 + 14); });
+    for (let d = 1; d <= days; d++) {
+      const k = first + d - 1, cx = x0 + cw * ((k % 7) + 0.5), cy = y0 + 44 + cellH * (Math.floor(k / 7) + 0.5);
+      const mark = marks.get(d);
+      if (mark !== undefined) {
+        g.beginPath(); g.arc(cx, cy, 24, 0, 7);
+        if (mark) { g.fillStyle = INK; g.fill(); } else { g.strokeStyle = INK; g.lineWidth = 2.5; g.stroke(); }
+      }
+      g.fillStyle = mark ? PAPER : mark === false ? INK : '#a59d8e'; g.font = '800 24px Outfit, sans-serif'; g.fillText(String(d), cx, cy + 1);
+    }
+    g.textAlign = 'left';
   }
 
   // 下（まとめ画像と同じ）
