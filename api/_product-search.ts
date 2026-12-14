@@ -364,7 +364,11 @@ async function lookupMovic(u: URL): Promise<UrlLookup | null> {
   const avail = String(p.offers?.availability ?? '').split('/').pop();
   const jan = janFromHtml(html);
   const rel = typeof p.releaseDate === 'string' ? p.releaseDate.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/) : null;
+  // 予約の締切: 「2026/11/29までのご予約で確実にご用意！」（それ以降は上限数に達し次第終了）。確実に買える期限を締切にする（2026-12-15 柴野）。
+  // 時刻は書いていないので日付だけ（端末の「本日が予約締切」の朝の通知が出る）
+  const due = html.match(/(\d{4})\/(\d{1,2})\/(\d{1,2})までのご予約で確実にご用意/);
   return {
+    ...(due ? { preorderEnd: ymd(due[1], due[2], due[3]) } : {}),
     title: decodeEntities(String(p.name ?? '')).trim() || undefined, price, shop: 'ムービック', retailer: 'ムービック', official: true,
     inStock: avail ? avail === 'InStock' || avail === 'PreOrder' || avail === 'LimitedAvailability' : undefined,
     // 予約で売っている商品は、予定も「予約あり」にする（_listgroup.ts の listEvents）
