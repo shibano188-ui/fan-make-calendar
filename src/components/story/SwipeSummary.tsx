@@ -5,7 +5,6 @@ import { itemDateLines } from '../../design/tokens';
 import { displayImageUrls } from '../../lib/image';
 import { NOTIFY_CHANGE_EVENT, isNotifyActive, setNotifyOn, setMutedEventId } from '../../lib/constants';
 import { notificationsSupported, ensurePermission, scheduleForEvent } from '../../lib/notifications';
-import { useToast } from '../ui/Toast';
 import { useFeature } from '../../lib/premium';
 import { getLike, useLike, type LikeState } from '../../lib/likeStore';
 import { sendLike } from '../../lib/likeQueue';
