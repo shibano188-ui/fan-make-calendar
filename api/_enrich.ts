@@ -214,7 +214,15 @@ async function planOne(row: any, removed: Set<string>, dateEdited: boolean): Pro
   // Yahoo! は JANコードが一致したものだけ・大きい画像（600px）が取れるので先に使う。楽天は JAN を返さないので、名前も照らし合わせる
   const curImg = firstImage((set.image_url as string | undefined) ?? (row.image_url as string | null));
   const jan = offers.find((o) => o.jan)?.jan;
-  if (curImg && jan && !LICENSED_IMAGE.test(curImg)) {
+  // JANコードが無くても、楽天・Yahoo! の購入リンクがもう付いていれば、その商品ページの画像にする（2026-12-15 柴野）。
+  // そのリンクは同じ商品として付けたもの（購入リンクとして出している）なので、名前で探し直すより間違いが少ない。
+  // ムービックなど JAN の取れない店の予定（画像を出せないもの）の4割ほどに、楽天・Yahoo! のリンクが付いている
+  const linkedImg = [...hits].filter(([o, h]) => (o.retailer === 'Yahoo!' || o.retailer === '楽天') && !removed.has(o.url) && h.image && LICENSED_IMAGE.test(h.image))
+    .sort(([a], [b]) => Number(b.retailer === 'Yahoo!') - Number(a.retailer === 'Yahoo!'))[0];
+  if (curImg && !LICENSED_IMAGE.test(curImg) && linkedImg) {
+    set.image_url = linkedImg[1].image;
+    notes.push(`画像を、付いている${linkedImg[0].retailer === '楽天' ? '楽天' : 'Yahoo!ショッピング'}の購入リンクの商品画像に差し替え`);
+  } else if (curImg && jan && !LICENSED_IMAGE.test(curImg)) {
     const cands = (await searchByJan(jan).catch(() => [] as Candidate[])).filter((c) => c.image && c.inStock !== false);
     await delay(1100);
     const pick = cands.find((c) => c.retailer === 'Yahoo!') ?? highConfidence(title, cands.filter((c) => c.retailer === '楽天'), workName)[0];

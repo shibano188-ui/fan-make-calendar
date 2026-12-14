@@ -291,6 +291,8 @@ async function lookupRakuten(u: URL): Promise<UrlLookup | null> {
   return {
     title: it.itemName as string, price: it.itemPrice as number, shop: it.shopName as string, retailer: '楽天',
     official: !!RAKUTEN_OFFICIAL_SHOPS[(it.shopCode as string) ?? ''], inStock: it.availability !== 0,
+    // 商品画像（API の画像は規約で表示してよい）。小さい画像なので 600px にする（_enrich の JAN の差し替えと同じ）
+    ...(typeof it.mediumImageUrls?.[0] === 'string' ? { image: (it.mediumImageUrls[0] as string).replace(/\?.*$/, '') + '?_ex=600x600' } : {}),
   };
 }
 
@@ -304,7 +306,10 @@ async function lookupYahoo(u: URL): Promise<UrlLookup | null> {
   const seller = u.pathname.split('/').filter(Boolean)[0] ?? '';
   const title = html.match(/<meta property="og:title" content="([^"]+)"/)?.[1];
   const avail = html.match(/"availability":"[^"]*\/(\w+)"/)?.[1];
+  // 商品画像（item-shopping.c.yimg.jp。Yahoo! の商品画像は表示してよい）
+  const image = html.match(/<meta property="og:image" content="(https:\/\/[^"]+\.yimg\.jp\/[^"]+)"/)?.[1];
   return {
+    ...(image ? { image: decodeEntities(image) } : {}),
     title: title ? decodeEntities(title) : undefined, price: Number(price), retailer: 'Yahoo!',
     official: !!YAHOO_OFFICIAL_SELLERS[seller], inStock: avail ? avail === 'InStock' || avail === 'PreOrder' : undefined,
   };
