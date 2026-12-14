@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Heart, Undo2, ChevronRight } from 'lucide-react';
+import { Heart, Undo2, ChevronRight, Bell } from 'lucide-react';
 import type { CalendarEvent } from '../../types';
 import { itemDateLines } from '../../design/tokens';
 import { displayImageUrls } from '../../lib/image';
-import { NOTIFY_CHANGE_EVENT, isNotifyActive } from '../../lib/constants';
-import { notificationsSupported } from '../../lib/notifications';
+import { NOTIFY_CHANGE_EVENT, isNotifyActive, setNotifyOn, setMutedEventId } from '../../lib/constants';
+import { notificationsSupported, ensurePermission, scheduleForEvent } from '../../lib/notifications';
+import { useToast } from '../ui/Toast';
 import { useFeature } from '../../lib/premium';
 import { getLike, useLike, type LikeState } from '../../lib/likeStore';
 import { sendLike } from '../../lib/likeQueue';
@@ -58,6 +59,25 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
   onShowPassed: () => void;
 }) {
   const notifying = useNotifying(liked);
+  const instantAlerts = useFeature('instantAlerts');
+  const toast = useToast();
+  const [asking, setAsking] = useState(false);
+  // ♡ だけでは通知が入らない人（無料の既定）に、ここで1回押すだけで全部の通知を入れてもらう（2026-12-16）。
+  // カードを払うたびに通知の許可を聞くと流れが止まるので、選び終えたここでまとめて聞く
+  const notifyAll = async () => {
+    if (asking) return;
+    setAsking(true);
+    try {
+      if (!(await ensurePermission())) { toast('通知が許可されていません。端末の設定から許可してください', 'error'); return; }
+      for (const e of liked) {
+        if (instantAlerts) setMutedEventId(e.id, false);
+        setNotifyOn(e.id, true);
+        await scheduleForEvent(e);
+      }
+      haptic.success();
+    } finally { setAsking(false); }
+  };
+  const canNotify = notificationsSupported() && liked.length > 0 && !notifying;
   return (
     <div data-no-swipe className="absolute inset-0 z-[2] flex flex-col" style={{ backgroundColor: 'var(--bg-primary)', animation: 'fadeIn .2s ease both' }}>
       <div className="mx-auto w-full max-w-app flex-1 min-h-0 flex flex-col px-5"
@@ -86,9 +106,16 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
             ))}
           </div>
         </div>
+        {canNotify && (
+          <button onClick={() => { haptic.select(); void notifyAll(); }} disabled={asking}
+            className="pressable w-full mb-2 py-3 rounded-full text-[15px] font-semibold flex items-center justify-center gap-1.5"
+            style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
+            <Bell size={17} aria-hidden />締め切りの前に知らせる
+          </button>
+        )}
         <button onClick={() => { haptic.select(); onCalendar(); }}
           className="pressable w-full py-3 rounded-full text-[15px] font-semibold"
-          style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
+          style={canNotify ? { backgroundColor: 'var(--bg-secondary)' } : { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
           カレンダーを見る
         </button>
         <button onClick={() => { haptic.select(); onClose(); }} className="pressable w-full mt-1 py-3 text-[15px] font-semibold text-label-secondary">
