@@ -24,7 +24,7 @@ import { botCanFetch } from './_pace.js';
 // 2026-12-15 柴野: 送った人を待たせない。送った瞬間に読み取り（processSubmissionNow・parse-event から呼ぶ）、
 //   読めた予定は「確認中」（pool = -1）で作って、送った人の ♡（保存）に入れる＝その人のカレンダーにすぐ出る。
 //   裏でボットがポストと照らし合わせ（checkPending）、合っていればみんなに公開（pool = 0）。同じ予定がもうあればそちらへまとめる。
-//   照らし合わせで食い違った・確かめられないものは、送った人にだけ出したまま運営の確認待ちにする（pool = -2）。
+//   照らし合わせではっきり食い違ったものは、送った人にだけ出したまま運営の確認待ちにする（pool = -2）。
 //   予定は1つの行なので、運営が直せば送った人の分もみんなの分も一緒に直る。
 //   pool = -1 は一覧（.eq('pool', 0)）にも巡回にも出ない。送った人の保存の一覧だけが読む（src/lib/api.ts の listSavedEvents）
 
@@ -334,14 +334,17 @@ export async function processSubmissions(db: Db, budgetMs: number): Promise<Reco
 }
 
 /** 「確認中」の予定を、ポストと照らし合わせてから公開する（送ってから1分以上たったもの・1回5件まで）。
- *  合っている → 同じ予定がもう公開されていればそちらへまとめる（♡を移して確認中を消す）。無ければ公開
- *  食い違う・確かめられない → 送った人にだけ出したまま、送った情報を運営の確認待ちにする */
+ *  ポストと食い違う → 送った人にだけ出したまま、運営の確認待ち（pool = -2）
+ *  それ以外（合っている・ポストに書いていないだけ）→ 同じ予定がもう公開されていればそちらへまとめる（♡を移して確認中を消す）。無ければ公開
+ *  ポストが読めない → 30分までは次の回に回し、それでも読めなければ公開する
+ *  （2026-12-16: 投稿の入口を1つにして、本人がカードを確かめてから投稿するようにした。前はその場で公開していたので、
+ *   止めるのは「はっきり食い違う」ときだけにする。確かめられないものまで止めると、誰にも見えない予定がたまる） */
 export async function checkPending(db: Db, budgetMs: number): Promise<Record<string, number>> {
   const started = Date.now();
   const out = { published: 0, merged: 0, review: 0 };
   const since = new Date(Date.now() - 60_000).toISOString();
   const { data: evs } = await db.from('events')
-    .select('id, work_id, title, event_date, end_date, preorder_start_date, preorder_end_date, source_url, author_id, prefecture, location_detail, memo')
+    .select('id, work_id, title, event_date, end_date, preorder_start_date, preorder_end_date, source_url, author_id, prefecture, location_detail, memo, created_at')
     .eq('pool', PENDING_POOL).lt('created_at', since).order('created_at', { ascending: true }).limit(5);
   for (const e of evs ?? []) {
     if (Date.now() - started > budgetMs) break;
@@ -357,10 +360,11 @@ export async function checkPending(db: Db, budgetMs: number): Promise<Record<str
     const { verdict, reason } = evidence
       ? await judgeClaim({ eventTitle: String(e.title), claims, evidence: [evidence] }).catch(() => ({ verdict: 'unknown' as const, reason: '照らし合わせに失敗' }))
       : { verdict: 'unknown' as const, reason: 'ポストが読めない' };
-    if (verdict !== 'supported') {
+    if (!evidence && Date.now() - Date.parse(String(e.created_at)) < 30 * 60_000) continue;
+    if (verdict === 'contradicted') {
       // 二度見ないように pool を変える（運営が直して公開するときは pool = 0 にする）
       await db.from('events').update({ pool: REVIEW_POOL }).eq('id', e.id).eq('pool', PENDING_POOL);
-      if (sub) await db.from('info_submissions').update({ status: 'needs_review', reason: `確認中の予定を公開できない（${verdict === 'contradicted' ? '食い違い' : '確かめられない'}: ${reason}）` }).eq('id', sub.id);
+      if (sub) await db.from('info_submissions').update({ status: 'needs_review', reason: `確認中の予定を公開できない（食い違い: ${reason}）` }).eq('id', sub.id);
       out.review++;
       continue;
     }

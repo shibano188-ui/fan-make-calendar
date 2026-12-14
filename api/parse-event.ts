@@ -10,7 +10,21 @@ import { judgeClaim } from './_factcheck.js';
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
 // 静的なシステムプロンプト（ルール・スキーマ）をキャッシュし、動的なコンテンツのみ毎回送る
-async function claudeComplete(systemPrompt: string, userContent: string, maxTokens: number): Promise<string> {
+// onDelta を渡すと、AI が書いた分をその都度知らせる（投稿画面で、予定のカードができていく様子を見せる。2026-12-16）
+async function claudeComplete(systemPrompt: string, userContent: string, maxTokens: number, onDelta?: (text: string) => void): Promise<string> {
+  if (onDelta) {
+    const stream = anthropic.messages.stream({
+      model: 'claude-haiku-4-5',
+      max_tokens: maxTokens,
+      system: [{ type: 'text', text: systemPrompt, cache_control: { type: 'ephemeral' } }],
+      messages: [{ role: 'user', content: userContent }],
+    });
+    stream.on('text', (t) => { try { onDelta(t); } catch { /* 画面への送り出しに失敗しても読み取りは続ける */ } });
+    const msg = await stream.finalMessage();
+    noteAiUsage('claude-haiku-4-5', msg.usage);
+    const b = msg.content[0];
+    return b?.type === 'text' ? b.text : '';
+  }
   const res = await anthropic.messages.create({
     model: 'claude-haiku-4-5',
     max_tokens: maxTokens,
@@ -605,8 +619,8 @@ function allDatesEmpty(events: unknown[]): boolean {
 }
 
 // claudeComplete + parseRawText。日付が全く取れなければ1回だけ再試行（Haikuのばらつき対策）
-export async function extractWithRetry(systemPrompt: string, content: string, maxTokens: number): Promise<unknown[]> {
-  const first = parseRawText(await claudeComplete(systemPrompt, content, maxTokens));
+export async function extractWithRetry(systemPrompt: string, content: string, maxTokens: number, onDelta?: (text: string) => void): Promise<unknown[]> {
+  const first = parseRawText(await claudeComplete(systemPrompt, content, maxTokens, onDelta));
   if (!allDatesEmpty(first)) return first;
   try {
     const second = parseRawText(await claudeComplete(systemPrompt, content, maxTokens));
@@ -662,7 +676,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
 
-  const { url, imageBase64, mimeType, sharedText, page, verify } = req.body as {
+  const { url, imageBase64, mimeType, sharedText, page, verify, stream } = req.body as {
+    /** 読めた順に少しずつ返す（2026-12-16 追加。古い画面は送らない）。Xのポストのときだけ効く。1行に1つの JSON:
+     *    {"t":"post","text":…,"image":…}  ポストを取ってきた
+     *    {"t":"delta","text":…}            AI が書いた分（JSON の途中）
+     *    {"t":"done","events":[…]}         仕上げ（今までの返り値と同じ配列）
+     *    {"t":"error","error":…}           読めなかった
+     *  Xのポスト以外・エラーは、今までどおりふつうの JSON で返る（Content-Type で見分ける） */
+    stream?: boolean;
     /** 照合（2026-09-29 追加。古い画面は送らない）。Xから追加で、AIが読んだ日付・タイトルを人が書き換えたときに
      *  「書き換えた値がポストと合っているか」だけを返す: { ok, verdict, reason } */
     verify?: { title?: string; date?: string | null; endDate?: string | null; preorderStart?: string | null; preorderEnd?: string | null };
@@ -766,16 +787,32 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
       }
 
+      // 少しずつ返すとき: 呼んだところから先は1行ずつ書き出す（Xのポストと、貼った文章のとき）
+      const startStream = () => {
+        if (stream !== true) return null;
+        res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache, no-transform');
+        res.setHeader('X-Accel-Buffering', 'no');
+        res.status(200);
+        res.flushHeaders?.();
+        const emit = (o: Record<string, unknown>) => { res.write(`${JSON.stringify(o)}\n`); };
+        emit({ t: 'start' });
+        return emit;
+      };
+
       if (isXPostUrl(processUrl)) {
+        const emit = startStream();
         const { text: pageText, imageUrl: tweetImageUrl } = await fetchTweetContent(processUrl);
         // sharedText（X アプリが Web Share で送ってきたツイート本文）があれば先頭に追加
         const tweetContext = sharedText
           ? `ポスト本文（X アプリより直接）: ${await expandShortLinks(sharedText)}\n\n${pageText}`
           : pageText;
+        emit?.({ t: 'post', image: tweetImageUrl ?? null });
         let parsed: unknown[];
         try {
-          parsed = await extractWithRetry(EXTRACT_PROMPT_TWEET, tweetContext, 800);
+          parsed = await extractWithRetry(EXTRACT_PROMPT_TWEET, tweetContext, 800, emit ? (text) => emit({ t: 'delta', text }) : undefined);
         } catch {
+          if (emit) { emit({ t: 'error', error: 'Could not parse response' }); return res.end(); }
           return res.status(422).json({ error: 'Could not parse response' });
         }
         // 受注・予約・受付期間を示す表現があれば全イベントをisOrderMade=trueに強制設定
@@ -807,6 +844,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           }
         }
         await expandEventLinks(parsed);
+        if (emit) { emit({ t: 'done', events: parsed }); return res.end(); }
         return res.status(200).json(parsed);
       }
 
@@ -821,17 +859,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const textContext = sharedText
         ? `${await expandShortLinks(sharedText)}\n\n${textOnly}`
         : textOnly;
+      const emit = startStream();
+      emit?.({ t: 'post', image: null });
       try {
-        const parsed = await extractWithRetry(EXTRACT_PROMPT, textContext, 768);
+        const parsed = await extractWithRetry(EXTRACT_PROMPT, textContext, 768, emit ? (text) => emit({ t: 'delta', text }) : undefined);
         forceOrderMade(parsed, textContext);
         await expandEventLinks(parsed);
+        if (emit) { emit({ t: 'done', events: parsed }); return res.end(); }
         return res.status(200).json(parsed);
       } catch {
+        if (emit) { emit({ t: 'error', error: 'Could not parse response' }); return res.end(); }
         return res.status(422).json({ error: 'Could not parse response' });
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       console.error(err);
+      if (res.headersSent) { res.write(`${JSON.stringify({ t: 'error', error: 'Internal server error' })}\n`); return res.end(); }
       return res.status(500).json({ error: 'Internal server error', detail: msg });
     }
     });

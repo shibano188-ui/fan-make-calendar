@@ -8,7 +8,8 @@ import { serializeCategories, parseCategories, parseImageUrls, serializeImageUrl
 import { DEMO_POST_TEXT } from '../lib/demoPost';
 import { isPremiumCached, canFollowMore, freeFollowLimit } from '../lib/premium';
 import { affiliatize, buildOffer, primaryOffer, isAffiliateUrl, offerUrl, isNoiseLink } from '../lib/affiliate';
-import { parseEventsApiWithMeta, verifyAgainstPost, type ParsedEvent, type ListMeta } from '../lib/parseEvents';
+import { parseEventsApiWithMeta, verifyAgainstPost, type ParsedEvent, type ListMeta, type ParseProgress } from '../lib/parseEvents';
+import PostBuildCard from '../components/post/PostBuildCard';
 import { logAiExtraction, logSearch } from '../lib/dataLogs';
 import { maybeAddWorkAlias } from '../lib/workAliases';
 import { searchProductCandidates, searchProductCandidatesWithMeta, titleMatchScore, retailerSearchUrls, highConfidenceCandidates, labelVariants, offerFromCandidate, buildPinnedOffer, variantMismatch, searchKeyword, type ProductCandidate } from '../lib/searchProduct';
@@ -156,6 +157,10 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
   const [parsedList, setParsedList] = useState<ParsedEvent[] | null>(draft0?.parsedList ?? null);
+  // AI が読んでいる途中の様子（予定のカードができていく。PostBuildCard）。読み終えたら null
+  const [build, setBuild] = useState<ParseProgress | null>(null);
+  // 読み終えた予定を、カードで確かめているところ（2026-12-16 柴野: 合っていれば「投稿する」を押すだけ。直すときだけフォームを開く）
+  const [review, setReview] = useState<boolean>(draft0?.review ?? false);
   // AI が読み取った、同じ予定の中の回（昼の部・二次受付など）。投稿と一緒に入れる
   const [parsedSchedules, setParsedSchedules] = useState<NonNullable<ParsedEvent['schedules']>>([]);
   // 解析で複数見つかったとき、選んで反映したもの以外の残り。1件投稿したらこの一覧に戻って続けて投稿する
@@ -201,7 +206,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
   useEffect(() => {
     if (personal) return;
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify({
-      formOpen, type, workId, workName, workQuery, title, cats: [...cats], allDay, dateTBD, dateLabel, date, endDate, time, endTime,
+      formOpen, review, type, workId, workName, workQuery, title, cats: [...cats], allDay, dateTBD, dateLabel, date, endDate, time, endTime,
       isOrder, preAllDay, preStart, preEnd, preStartTime, preEndTime, price, link, offers, showExtra, stockNote, memo, imageUrl, prefecture, locationDetail,
       parsedList, pendingParsed, listMeta, fromList,
     }));
@@ -345,6 +350,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     setPrice(''); setLink(''); setOffers([]); setShowExtra(false); setStockNote(''); setMemo('');
     setImageUrl(''); setPrefecture(''); setLocationDetail('');
     setError(''); setAiError(''); setParsedList(null); setPendingParsed([]); setMergePick(new Set()); setListMeta(null); setFromList(null);
+    setReview(false);
     appliedRef.current = null;
     setCandidates(null); setSearchingProduct(false); setPicked(new Set());
     setDupMatches([]); setDupDismissed(false); setDupStrong(false);
@@ -483,28 +489,45 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
         : /^https?:\/\//.test(body.url ?? '')
           ? { sourceKind: 'url', sourceUrl: body.url }
           : { sourceKind: 'url', sourceText: body.url };
-    setAiLoading(true); setAiError(''); setParsedList(null); setPendingParsed([]); setListMeta(null);
+    setAiLoading(true); setAiError(''); setParsedList(null); setPendingParsed([]); setListMeta(null); setReview(false);
+    // Xのポスト・貼った文章は、読めた順に少しずつ届く。届く前からカードの枠を出しておく（店の一覧は今までどおり）
+    const input = body.url ?? '';
+    const isLink = /^https?:\/\/\S+$/.test(input.trim());
+    if (!body.imageBase64 && (!isLink || /\/\/(www\.|mobile\.)?(x|twitter)\.com\/|\/\/t\.co\//.test(input) || body.sharedText)) setBuild({ image: null, events: [], stage: 'post' });
+    // 読めなかったときは、フォームを開いて自分で入れてもらう（リンクは購入・公式ページの欄に入れておく）
+    const openManual = (msg: string) => {
+      setAiError(msg);
+      if (isStaff) return;
+      setFormOpen(true);
+      const u = input.match(/https?:\/\/\S+/)?.[0];
+      if (u && !/\/\/(www\.|mobile\.)?(x|twitter)\.com\//.test(u)) setLink((cur) => cur || u);
+    };
     try {
-      const { events, list } = await parseEventsApiWithMeta(body);
+      const { events, list } = await parseEventsApiWithMeta(body, setBuild);
       if (list && body.url) {
         // 一覧ページ: 1件でも一覧で出す（「登録済みを除いた数」や「次のページ」を見せるため）。
         // 全部登録済みなら空の一覧に「すべて登録済み」を出す
         setListMeta({ ...list, url: body.url });
         setParsedList(withoutDismissed(events));
-      } else if (events.length === 0) { setAiError('情報を読み取れませんでした'); }
-      else if (events.length === 1) { applyParsed(events[0]); toast('AIが入力しました'); }
+      } else if (events.length === 0) { openManual(isStaff ? '情報を読み取れませんでした' : '予定を読み取れませんでした。下に入力して投稿できます'); }
+      else if (events.length === 1) {
+        applyParsed(events[0]);
+        // 作品・名前・日付が読めていれば、カードで確かめるだけ。足りなければフォームで入れてもらう
+        const enough = !!events[0].title && !!events[0].work && !!(events[0].date || events[0].dateLabel);
+        setReview(enough);
+        if (!enough) toast('読み取れなかったところを入れてください');
+      }
       else { setParsedList(events); }
     } catch (e) {
       const code = e instanceof Error ? e.message : '';
-      setAiError(
-        code === 'rate_limited' ? '混雑しています。少し待って再試行'
-        : code === 'unsupported_url' ? (isStaff
-          ? '読み取れるのはXのポストと、公式通販の商品一覧ページ（ちいかわマーケットなど）です。販売先のURLは下の「購入・予約ページのURL」へ、告知は本文を貼り付けてください'
-          : '読み取れるのはXのポストのリンクです。公式サイトや通販のページは、この画面を閉じて「＋」→「情報を送る」から送ってください')
-        : '解析に失敗しました',
-      );
+      if (code === 'rate_limited') setAiError('混雑しています。少し待って再試行');
+      else if (code === 'unsupported_url') openManual(isStaff
+        ? '読み取れるのはXのポストと、公式通販の商品一覧ページ（ちいかわマーケットなど）です。販売先のURLは下の「購入・予約ページのURL」へ、告知は本文を貼り付けてください'
+        : 'このリンクは自動で読み取れません。下に入力して投稿できます');
+      else openManual(isStaff ? '解析に失敗しました' : '読み取りに失敗しました。もう一度試すか、下に入力して投稿できます');
     } finally {
       setAiLoading(false);
+      setBuild(null);
     }
   };
 
@@ -518,8 +541,9 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     setPendingParsed(parsedList.filter((_, j) => j !== i));
     setFromList({ p, index: i });
     applyParsed(p);
+    // Xのポストから読んだ予定は、カードで確かめるだけ（店の一覧から選んだものは今までどおりフォーム）
+    setReview(!listMeta && !!p.title && !!p.work && !!(p.date || p.dateLabel));
     navigate(`${location.pathname}${location.search}`, { state: { ...(location.state as object | null), listPick: true } });
-    toast('AIが入力しました');
   };
   // 一覧に戻す（選んだ候補は元の位置へ。フォームに入れた内容は捨てる）
   const backToList = () => {
@@ -959,6 +983,8 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
         imageUrl: imageUrl || autoImage || undefined,
         prefecture: type === 'event' ? (prefecture.trim() || undefined) : undefined,
         locationDetail: type === 'event' ? (locationDetail.trim() || undefined) : undefined,
+        // 読み取ったポスト。確認中の予定を、ボットがこのポストと照らし合わせる（api/_submissions.ts の checkPending）
+        sourceUrl: appliedRef.current?.sourceUrl ?? undefined,
       };
       // 投稿の直前にもう一度確かめる。入力中の検知は0.5秒待ってから動くので、その前に押すと素通りしていた。
       // 同じ予定と言い切れるものがあれば投稿しない（「違う予定として投稿」で閉じていても）
@@ -970,7 +996,8 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
         setSaving(false);
         return;
       }
-      const createdIds = await createEvents(wid, [eventPayload], user.id);
+      // 運営以外の投稿は「確認中」で作る。本人のカレンダーにはすぐ入り、ボットが確かめてからみんなに公開する（2026-12-16）
+      const createdIds = await createEvents(wid, [eventPayload], user.id, { pending: !isStaff });
       // AI が読み取った複数の回も一緒に入れる。入らなくても投稿は成立している
       if (createdIds[0] && parsedSchedules.length) {
         await addEventSchedules(createdIds[0], parsedSchedules.map((s) => ({ ...s, end: s.end ?? undefined, time: s.time ?? undefined, endTime: s.endTime ?? undefined }))).catch(() => {});
@@ -1045,6 +1072,34 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     }
   };
 
+  // 重複検知バナー（フォームと、確かめるカードの両方に出す）
+  const dupBanner = !personal && dupMatches.length > 0 && !dupDismissed && (
+            <div className="mt-3 rounded-[12px] p-3" style={{ border: '1px solid var(--color-warning)', backgroundColor: 'var(--bg-secondary)' }}>
+              <div className="text-[13px] font-semibold mb-1.5">{dupStrong ? '同じ予定がもう投稿されています' : '似た投稿があります'}</div>
+              {dupMatches.map((m) => (
+                <div key={m.id} className="text-[13px] py-0.5">「{m.title}」</div>
+              ))}
+              <div className="flex gap-2 mt-2">
+                <button onClick={() => navigate(`/item/${dupMatches[0].id}`)} className="pressable flex-1 py-2 rounded-[8px] text-[12px] font-semibold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>投稿を確認</button>
+                {/* 同じ予定と言い切れるときは閉じさせない（閉じて投稿すると同じ予定が2つになる） */}
+                {!dupStrong && (
+                  <button onClick={() => setDupDismissed(true)} className="pressable flex-1 py-2 rounded-[8px] text-[12px]" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>違う予定として投稿</button>
+                )}
+              </div>
+            </div>
+          );
+
+  // 確かめるカードに出す、フォームの今の値
+  const reviewEvent = {
+    title: title || undefined, work: workName || workQuery || undefined, category: [...cats][0],
+    date: date || undefined, dateLabel: dateTBD ? (dateLabel || undefined) : undefined, endDate: dateTBD ? undefined : (endDate || undefined),
+    time: allDay || dateTBD ? undefined : (time || undefined),
+    price: price ? Number(price) : undefined,
+    prefecture: type === 'event' ? (prefecture || undefined) : undefined, locationDetail: type === 'event' ? (locationDetail || undefined) : undefined,
+    isOrderMade: isOrder, preorderStart: isOrder ? (preStart || undefined) : undefined, preorderEnd: isOrder ? (preEnd || undefined) : undefined,
+    memo: memo || undefined,
+  };
+
   return (
     <div ref={rootRef} className="min-h-screen" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <div className="mx-auto w-full max-w-app">
@@ -1094,8 +1149,36 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
               <Lock size={12} /> あなたのカレンダーにだけ入ります。ほかの人には見えません。
             </p>
           )}
+          {/* AI が読んでいる間: 予定のカードができていく */}
+          {!personal && build && (
+            <div className="mt-3">
+              <PostBuildCard image={build.image} event={build.events[0] ?? {}} phase={build.stage} />
+              {build.events.length > 1 && <p className="text-[12px] text-label-secondary mt-2 text-center">ほかに{build.events.length - 1}件の予定も読み取っています</p>}
+            </div>
+          )}
+          {/* 読み終えた: カードで確かめて、合っていれば投稿するだけ */}
+          {!personal && review && !build && (
+            <div className="mt-3">
+              <PostBuildCard image={parseImageUrls(imageUrl)[0] ?? null} event={reviewEvent} phase="done" goods={type === 'goods'} />
+              {dupBanner}
+              {error && <div className="text-[13px] mt-3" style={{ color: 'var(--color-destructive)' }}>{error}</div>}
+              <button onClick={onSubmit} disabled={!canSave}
+                className="pressable w-full mt-4 py-3.5 rounded-full text-[16px] font-bold flex items-center justify-center gap-2"
+                style={canSave ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-tertiary)' }}>
+                <Check size={18} /> {saving ? '投稿中…' : '投稿する'}
+              </button>
+              <button onClick={() => { haptic.select(); setReview(false); window.scrollTo(0, 0); }}
+                className="pressable w-full mt-2 py-2.5 rounded-full text-[14px] font-semibold" style={{ color: 'var(--accent-text)' }}>
+                内容を直す
+              </button>
+              <p className="text-[11px] text-label-tertiary mt-2 text-center leading-relaxed">
+                {demo ? '今は投稿を押しても登録はされません。' : addToCalendar ? '投稿すると、あなたのカレンダーに入ります。' : ''}
+                {!demo && <><br />投稿すると<a href="/terms.html" className="underline" style={{ color: 'var(--accent-text)' }}>利用規約</a>に同意したものとみなされます。</>}
+              </p>
+            </div>
+          )}
           {/* AI入力（ヒーロー）。自分用の予定には出さない */}
-          {!personal && <div className="mt-3 rounded-[12px] border border-subtle p-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+          {!personal && !review && !build && <div className="mt-3 rounded-[12px] border border-subtle p-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
             <div className="flex items-center gap-1.5 mb-2">
               <Sparkles size={15} style={{ color: 'var(--accent-color)' }} />
               <span className="text-[13px] font-semibold">AIで入力</span>
@@ -1204,7 +1287,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           </div>}
 
           {/* フォームは解析してから開く（Xのポストから追加）。自分用の予定・共有から来たときは最初から */}
-          {(personal || formOpen) && (<>
+          {(personal || formOpen) && !review && !build && (<>
 
           {/* 画像プレビュー（AIが自動取得・全枚数） */}
           {imageUrl && (
@@ -1223,21 +1306,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           )}
 
           {/* 重複検知バナー（ライブ） */}
-          {!personal && dupMatches.length > 0 && !dupDismissed && (
-            <div className="mt-3 rounded-[12px] p-3" style={{ border: '1px solid var(--color-warning)', backgroundColor: 'var(--bg-secondary)' }}>
-              <div className="text-[13px] font-semibold mb-1.5">{dupStrong ? '同じ予定がもう投稿されています' : '似た投稿があります'}</div>
-              {dupMatches.map((m) => (
-                <div key={m.id} className="text-[13px] py-0.5">「{m.title}」</div>
-              ))}
-              <div className="flex gap-2 mt-2">
-                <button onClick={() => navigate(`/item/${dupMatches[0].id}`)} className="pressable flex-1 py-2 rounded-[8px] text-[12px] font-semibold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>投稿を確認</button>
-                {/* 同じ予定と言い切れるときは閉じさせない（閉じて投稿すると同じ予定が2つになる） */}
-                {!dupStrong && (
-                  <button onClick={() => setDupDismissed(true)} className="pressable flex-1 py-2 rounded-[8px] text-[12px]" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>違う予定として投稿</button>
-                )}
-              </div>
-            </div>
-          )}
+          {dupBanner}
 
           {!personal && otherPlaces.length > 0 && prefecture.trim() && !title.includes(prefecture.trim().replace(/[都府県]$/, '')) && (
             <div className="mt-3 rounded-[12px] p-3 text-[12px] text-label-secondary" style={{ backgroundColor: 'var(--bg-secondary)' }}>

@@ -25,7 +25,7 @@ export default function BottomNav() {
   const location = useLocation();
   const navigate = useNavigate();
   const go = (p: string) => { haptic.select(); navigate(p); };
-  // ＋は「Xのポストから追加」「情報を送る」を選ぶシートを開く（2026-09-29）
+  // ＋は「予定を投稿」「誕生日を投稿」を選ぶシートを開く（2026-09-29。2026-12-16 に投稿の入口を1つにした）
   const [chooser, setChooser] = useState(false);
   // 入力中は隠す（Android はキーボードの分だけ画面が縮み、バーがキーボードの上に乗ってしまう）
   const typing = useTyping();
