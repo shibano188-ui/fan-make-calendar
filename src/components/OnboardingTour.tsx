@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Heart, Bell, BellRing, BellOff, CalendarCheck, CalendarDays, CalendarPlus, UserRound, Plus, Check, MessageCircle, Repeat2, BarChart2, Bookmark, Megaphone } from 'lucide-react';
+import { Heart, Bell, BellRing, BellOff, CalendarCheck, CalendarDays, Megaphone } from 'lucide-react';
 import { recordAcquisition } from '../lib/acquisition';
 import { notificationPermission } from '../lib/notifications';
 import type { CalendarEvent } from '../types';
@@ -8,7 +8,7 @@ import { setAdsSuppressed } from '../lib/adSuppress';
 import { requestTracking } from '../lib/att';
 import { haptic } from '../lib/haptics';
 import { logScreen } from '../lib/screenLog';
-import { markHintsSeen } from '../lib/hintsSeen';
+import { markHintShownToday } from '../lib/hintsSeen';
 import { ONBOARDING_KEY, TOUR_STEP_KEY, TOUR_EVENT_KEY, TOUR_EVENT, LIKED_EVENT, BELL_EVENT, FEATURE_PREMIUM, loadNotifyLeadDays } from '../lib/constants';
 
 // オンボーディングの続き: **本物の画面**で、これから使う操作を1回ずつやってもらう（2026-09-29 柴野）。
@@ -16,10 +16,8 @@ import { ONBOARDING_KEY, TOUR_STEP_KEY, TOUR_EVENT_KEY, TOUR_EVENT, LIKED_EVENT,
 //   calendar … 自動でカレンダーへ移り、いいねした予定がその日に入ったのを見せる
 //   bell     … そのままベルを押して通知をONにする（ここで初めて通知の許可を聞く）
 //   done     … 「これで通知が届きます！」（何日前に届くか・どこで変えられるか）
-//   post     … 真ん中の「＋」を光らせ、Xのアプリから共有するだけで予定になることを小さなデモで見せる（押させない）
-//   personal … カレンダーの右下の印を光らせ、自分だけの予定を作れることを伝える（押させない）
-//   account  … マイページへ移り、アカウント（データ引き継ぎ）の行を光らせて、メールを登録すると引き継げると伝える。
-//              登録はさせない（iOS 5.1.1(v)。登録しなくても全部使える）
+//   （2026-12-16 柴野: 投稿・自分だけの予定・アカウントの説明はここから外した。最初に覚えてもらうのは「♡・カレンダー・ベル」だけ。
+//    投稿は初めて＋を押したときの案内（post/PostGuide）、ほかは場面ごとのヒント（Hints.tsx・1日1つ）で伝える）
 //   source   … 「FanHiveをどこで知りましたか？」の1問（2026-11-13）。1回押せば終わる。ここだけ「スキップ」がある。
 //              答えは user_acquisition に残す（lib/acquisition.ts）。良さを感じる前に聞くと離れる人が増えるので最後に置く
 // **スキップは無い**。下のタブは押せなくしてある（index.css の body[data-tour-step]）。
@@ -28,12 +26,14 @@ import { ONBOARDING_KEY, TOUR_STEP_KEY, TOUR_EVENT_KEY, TOUR_EVENT, LIKED_EVENT,
 //
 // 段階は端末に残す（途中でアプリを閉じても、次の起動で続きから）。
 
-export type TourStep = 'like' | 'calview' | 'calendar' | 'bell' | 'done' | 'post' | 'personal' | 'account' | 'source';
+export type TourStep = 'like' | 'calview' | 'calendar' | 'bell' | 'done' | 'source';
 
 function readStep(): TourStep | null {
   try {
     const v = localStorage.getItem(TOUR_STEP_KEY);
-    return v === 'like' || v === 'calview' || v === 'calendar' || v === 'bell' || v === 'done' || v === 'post' || v === 'personal' || v === 'account' || v === 'source' ? v : null;
+    if (v === 'like' || v === 'calview' || v === 'calendar' || v === 'bell' || v === 'done' || v === 'source') return v;
+    // 前の版の途中（投稿・自分だけの予定・アカウントの説明）で閉じた人は、最後の1問から
+    return v === 'post' || v === 'personal' || v === 'account' ? 'source' : null;
   } catch { return null; }
 }
 
@@ -99,9 +99,6 @@ const COPY: Record<TourStep, { icon: typeof Heart; title: string; body?: string 
   bell: { icon: Bell, title: '右へ払って、通知をON' },
   // 本文は通知の設定（何日前か）に合わせて Bubble で組み立てる
   done: { icon: BellRing, title: '通知がONになりました' },
-  post: { icon: Plus, title: '見つけた情報はここから', body: 'Xの共有ボタンからも送れます' },
-  personal: { icon: CalendarPlus, title: '自分だけの予定はここから' },
-  account: { icon: UserRound, title: 'メールを登録しておくと安心', body: '機種変更しても引き継げます。あとからでも登録できます' },
   source: { icon: Megaphone, title: 'FanHiveをどこで知りましたか？' },
 };
 
@@ -146,7 +143,7 @@ export default function OnboardingTour() {
   // 段階に合った画面へ連れていく。予定詳細（/item/…）は開いてよい（詳細の ♡・ベルでも進める）
   useEffect(() => {
     if (!step || pathname.startsWith('/item/')) return;
-    const want = step === 'like' ? '/explore' : step === 'account' || step === 'source' ? '/mypage' : '/saved';  // post・personal もカレンダーの上で
+    const want = step === 'like' ? '/explore' : '/saved';
     if (pathname !== want) navigate(want, { replace: true });
   }, [step, pathname]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -189,8 +186,8 @@ export default function OnboardingTour() {
 
   const finish = async () => {
     try { localStorage.setItem(ONBOARDING_KEY, '1'); } catch { /* ignore */ }
-    // 案内で説明したことは、場面ごとのヒントでは出さない
-    markHintsSeen('cal-overview', 'cal-swipe');
+    // 案内を終えた日は、場面ごとのヒントを出さない（続けて出ると、案内がまだ続いているように見える）
+    markHintShownToday();
     writeStep(null);
     setAdsSuppressed(false);
     // トラッキングの許可は案内が終わってから（通知の許可のダイアログは閉じ終わっている）
@@ -213,10 +210,7 @@ export default function OnboardingTour() {
       haptic.select();
       if (step === 'calview') writeStep('calendar');
       else if (step === 'calendar') writeStep('bell');
-      else if (step === 'done') writeStep('post');
-      else if (step === 'post') writeStep('personal');
-      else if (step === 'personal') { writeStep('account'); navigate('/mypage'); }
-      else if (step === 'account') writeStep('source');
+      else if (step === 'done') writeStep('source');
     }} />;
 }
 
@@ -258,10 +252,7 @@ function useRect(find: () => Element | null): Rect | null {
 
 const findHeader = () => document.querySelector('[data-skin-bar="main"]');
 const findNav = () => document.querySelector('[data-bottom-nav] > *');
-const findAccount = () => document.querySelector('[data-tour="account"]');
-const findPostButton = () => document.querySelector('[data-tour="post"]');
 const findDayHeading = () => document.querySelector('[data-tour="day-heading"]');
-const findPersonalButton = () => document.querySelector('[data-tour="personal"]');
 const findCalendar = () => document.querySelector('[data-tour="calendar"]');
 
 function TourLayer({ step, leaving, onNext }: { step: TourStep; leaving: boolean; onNext: () => void }) {
@@ -277,33 +268,15 @@ function TourLayer({ step, leaving, onNext }: { step: TourStep; leaving: boolean
   const dayHeading = useRect(step === 'calendar' || step === 'done' ? findDayHeading : nothing);
   // 右へ払う段階は、払っても動かない外側の箱（SwipeRow）を抜く（行と一緒に枠が動くと、下から出る「通知ON」が暗いままになる）
   const findSwipeBox = useCallback(() => { const el = findTourCard(); return el?.closest('[data-swipe-row]') ?? el; }, [findTourCard]);
-  const target = useRect(step === 'bell' ? findSwipeBox : step === 'calview' ? findCalendar : step === 'account' ? findAccount
-    : step === 'post' ? findPostButton : step === 'personal' ? findPersonalButton : nothing);
+  const target = useRect(step === 'bell' ? findSwipeBox : step === 'calview' ? findCalendar : nothing);
 
-  // 光らせる行が画面の外にあるとき（マイページのアカウントは下の方）は、真ん中まで一気に送ってから光らせる。
-  // なめらかに送ると、動いている途中の位置に穴と吹き出しが出て、追いかけるような変な動きになる
-  // カレンダー・自分の予定のボタンは、画面が一番上へ戻ってから光らせる（少し待つ）
-  const [settled, setSettled] = useState(step !== 'account' && step !== 'calview' && step !== 'personal');
+  // カレンダーは、画面が一番上へ戻ってから光らせる（少し待つ）
+  const [settled, setSettled] = useState(step !== 'calview');
   useEffect(() => {
-    if (step === 'calview' || step === 'personal') {
-      setSettled(false);
-      const t = setTimeout(() => setSettled(true), 380);
-      return () => clearTimeout(t);
-    }
-    if (step !== 'account') { setSettled(true); return; }
+    if (step !== 'calview') { setSettled(true); return; }
     setSettled(false);
-    let tries = 0;
-    let raf = 0;
-    const t = setInterval(() => {
-      const el = findAccount();
-      if (el || ++tries > 30) {
-        clearInterval(t);
-        el?.scrollIntoView({ block: 'center', behavior: 'auto' });
-        // 位置が決まってから（2フレーム待って）出す
-        raf = requestAnimationFrame(() => { raf = requestAnimationFrame(() => setSettled(true)); });
-      }
-    }, 100);
-    return () => { clearInterval(t); cancelAnimationFrame(raf); };
+    const t = setTimeout(() => setSettled(true), 380);
+    return () => clearTimeout(t);
   }, [step]);
 
   const vw = window.innerWidth;
@@ -340,15 +313,14 @@ function TourLayer({ step, leaving, onNext }: { step: TourStep; leaving: boolean
     );
   }
 
-  // bell: ベルだけを丸く抜く（ここだけ押せる）。account: アカウントの行を抜く（押させない。「次へ」で進む）。
+  // bell: その予定の行を抜く（ここだけ触れる）。calview: カレンダーを抜く（押させない。「次へ」で進む）。
   // 見つかるまで（シートが出てくる途中など）は全体を暗くして吹き出しだけ出す
-  const round = step === 'post' || step === 'personal';
-  const pad = round ? 6 : 2;
+  const pad = 2;
   const hole = settled && target && {
     top: target.top - pad, left: target.left - pad,
     width: target.width + pad * 2, height: target.height + pad * 2,
   };
-  const radius = round ? 9999 : 12;
+  const radius = 12;
   // 吹き出しは、抜いたところの上に余裕があれば上、無ければ下
   const above = hole ? hole.top > 190 : true;
   const arrowX = hole ? hole.left + hole.width / 2 : vw / 2;
@@ -358,8 +330,7 @@ function TourLayer({ step, leaving, onNext }: { step: TourStep; leaving: boolean
       {hole ? (
         <>
           {/* 暗い幕（抜いた穴のまわりを大きな影で塗る。影は指を通すので、下の4枚で止める） */}
-          {/* 自分だけの予定の段は、カレンダーの画面だと分かるよう幕を薄くする（濃いと何の画面か分からない） */}
-          <div className="absolute" style={{ ...hole, borderRadius: radius, boxShadow: `0 0 0 200vmax ${step === 'personal' ? 'rgba(0,0,0,0.45)' : DIM}`, transition: 'all 0.25s ease' }} />
+          <div className="absolute" style={{ ...hole, borderRadius: radius, boxShadow: `0 0 0 200vmax ${DIM}`, transition: 'all 0.25s ease' }} />
           <div className="absolute inset-x-0 top-0 pointer-events-auto" style={{ height: Math.max(hole.top, 0) }} />
           <div className="absolute inset-x-0 bottom-0 pointer-events-auto" style={{ top: hole.top + hole.height }} />
           <div className="absolute left-0 pointer-events-auto" style={{ top: hole.top, height: hole.height, width: Math.max(hole.left, 0) }} />
@@ -470,8 +441,6 @@ function Bubble({ step, arrow, arrowX, onNext }: { step: TourStep; arrow?: 'up' 
         {body && <p className="text-[12px] leading-snug mt-0.5" style={{ opacity: 0.75 }}>{body}</p>}
       </div>
       </div>
-      {/* Xの共有の流れ。文の列に入れると左の丸が全体の真ん中に寄って浮くので、文の下に横いっぱいで置く */}
-      {step === 'post' && <ShareDemo />}
       {/* 「次へ」は文の下に置く（横に並べると文が細切れに折り返す） */}
       {onNext && (
         <div className="flex justify-end mt-2.5">
@@ -483,47 +452,6 @@ function Bubble({ step, arrow, arrowX, onNext }: { step: TourStep; arrow?: 'up' 
         </div>
       )}
       {arrow === 'down' && tip('down')}
-    </div>
-  );
-}
-
-/** Xのアプリから共有するだけで予定になる、を3コマで繰り返し見せる（本物の共有シートは案内の中で開けないので絵で見せる）。
- *  ポスト（共有ボタン）→ 共有先に FanHive → 予定になった */
-function ShareDemo() {
-  const frame = 'absolute inset-0 rounded-[10px] px-2.5 py-2 flex items-center gap-2';
-  const bg = { backgroundColor: 'var(--bg-primary)', color: 'var(--label-primary)' };
-  const anim = (i: number) => ({ ...bg, opacity: 0, animation: `shareDemo 5.4s ${i * 1.8}s infinite` });
-  return (
-    <div className="relative h-[56px] mt-2.5" aria-hidden>
-      {/* 1コマ目: Xのポスト。下の操作の並び（返信・リポスト・いいね・表示回数・ブックマーク・共有）を出して、その中の共有だと分かるようにする */}
-      <div className={`${frame} flex-col !items-stretch !gap-1.5 !py-1.5`} style={anim(0)}>
-        <div className="flex items-center gap-1.5">
-          <span className="text-[13px] font-black leading-none">𝕏</span>
-          <div className="flex-1 h-1.5 rounded-full" style={{ backgroundColor: 'var(--fill-secondary, rgba(120,120,128,0.25))' }} />
-        </div>
-        <div className="flex items-center justify-between px-0.5 text-label-tertiary">
-          <MessageCircle size={13} /><Repeat2 size={13} /><Heart size={13} /><BarChart2 size={13} /><Bookmark size={13} />
-          <span className="w-6 h-6 -my-1 rounded-full flex items-center justify-center" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)', animation: 'tourPulse 1.4s ease-out infinite' }}>
-            {/* Xの共有ボタンの形（上向きの矢印と受け皿）。ほかの操作と形が違うので、iOSの共有マークにしない */}
-            <svg viewBox="0 0 24 24" width={13} height={13} fill="currentColor" aria-hidden>
-              <path d="M12 2.59l5.7 5.7-1.41 1.42L13 6.41V16h-2V6.41l-3.3 3.3-1.41-1.42L12 2.59zM21 15l-.02 3.51c0 1.38-1.12 2.49-2.5 2.49H5.5C4.11 21 3 19.88 3 18.5V15h2v3.5c0 .28.22.5.5.5h12.98c.28 0 .5-.22.5-.5L19 15h2z" />
-            </svg>
-          </span>
-        </div>
-      </div>
-      <div className={frame} style={anim(1)}>
-        <span className="text-[11px] font-semibold whitespace-nowrap">共有先</span>
-        {[0, 1, 2].map((k) => <span key={k} className="w-7 h-7 rounded-[8px]" style={{ backgroundColor: 'var(--fill-tertiary)' }} />)}
-        <span className="flex flex-col items-center">
-          <img src="/icon-512.png" alt="" className="w-8 h-8 rounded-[9px]" style={{ boxShadow: '0 0 0 2px var(--accent-color)' }} />
-          <span className="text-[9px] font-bold mt-0.5">FanHive</span>
-        </span>
-      </div>
-      <div className={frame} style={anim(2)}>
-        <img src="/icon-512.png" alt="" className="w-8 h-8 rounded-[9px]" />
-        <span className="flex-1 text-[12px] font-bold">AIが予定にしました</span>
-        <span className="w-6 h-6 rounded-full flex items-center justify-center" style={{ backgroundColor: 'var(--color-success)', color: '#fff' }}><Check size={14} strokeWidth={3} /></span>
-      </div>
     </div>
   );
 }

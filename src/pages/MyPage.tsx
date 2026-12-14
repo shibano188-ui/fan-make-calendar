@@ -395,7 +395,7 @@ export default function MyPage() {
       <div className="mt-4 rounded-[14px] overflow-hidden divide-y" style={{ backgroundColor: 'var(--bg-secondary)', borderColor: 'var(--separator)' }}>
         {/* 通知の設定（許可の状態・リマインダー・まとめ・値下げ）は1ページにまとめてある。
             「通知が来ない」ときに見る場所が分かれていると直せないため。 */}
-        <button onClick={() => { haptic.select(); navigate('/notifications'); }}
+        <button data-hint="my-notify" onClick={() => { haptic.select(); navigate('/notifications'); }}
           className="pressable w-full flex items-center gap-2 px-3 py-2.5 text-left">
           <Bell size={16} className="text-label-secondary" />
           <span className="text-[14px] flex-1">通知</span>

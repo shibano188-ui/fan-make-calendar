@@ -353,11 +353,11 @@ export default function Saved() {
     updateSaved(user.id, add);
   }, [tourStep, items, user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // 案内（2026-11-07 実際のボードの画面で説明する）:
-  //   calview・personal … ボードの一番上へ戻し、カレンダーを開く（カレンダー・自分の予定のボタンを光らせる）
+  //   calview … ボードの一番上へ戻し、カレンダーを開く（カレンダーを光らせる）
   //   calendar・bell・done … カレンダーをたたんで、♡した予定の行を真ん中へ。ボードに行が無い予定（日付未定など）はリスト表示で
   const [foldTick, setFoldTick] = useState(0);
   useEffect(() => {
-    if (tourStep === 'calview' || tourStep === 'personal') {
+    if (tourStep === 'calview') {
       setAnchor(today); setTodayTick((n) => n + 1);
       return;
     }
