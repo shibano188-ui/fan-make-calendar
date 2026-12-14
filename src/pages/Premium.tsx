@@ -125,6 +125,8 @@ export default function Premium() {
 
   const table: [string, string, string][] = [
     // 2026-10-05 に今の動きに合わせて直した（無料の人に届くのは、ベルを押した予定の当日の朝の通知だけ）
+    // おまかせ登録（2026-12-16）。条件に合う新しい予定が自動でカレンダーに入る
+    ['おまかせ登録', 'なし', 'あり'],
     ['フォローできる作品', `${limit}作品まで`, '無制限'],
     ['広告', '表示', '非表示'],
     ['受付開始のお知らせ', '当日の朝', '始まった瞬間'],
@@ -162,9 +164,15 @@ export default function Premium() {
               <p className="text-[12px] text-label-secondary mt-1 leading-relaxed">
                 解約や支払い方法の変更は、Google Play・App Storeの定期購入の画面から行えます。
               </p>
+              <button onClick={() => { haptic.select(); navigate('/auto-add'); }}
+                className="pressable w-full flex items-center gap-2 mt-4 px-3 py-2.5 rounded-[12px] text-left"
+                style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                <span className="text-[14px] flex-1">おまかせ登録</span>
+                <span className="text-[11px] text-label-tertiary">開く</span>
+              </button>
               {/* 加入直後の設定を飛ばした人の受け皿。ここから何度でも開ける */}
               <button onClick={() => { haptic.select(); navigate('/premium/welcome?step=settings'); }}
-                className="pressable w-full flex items-center gap-2 mt-4 px-3 py-2.5 rounded-[12px] text-left"
+                className="pressable w-full flex items-center gap-2 mt-2 px-3 py-2.5 rounded-[12px] text-left"
                 style={{ backgroundColor: 'var(--bg-secondary)' }}>
                 <span className="text-[14px] flex-1">引き継ぎ・通知・カレンダーの設定</span>
                 <span className="text-[11px] text-label-tertiary">開く</span>

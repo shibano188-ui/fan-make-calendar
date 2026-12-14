@@ -160,6 +160,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
   if (!hasCursor && slot !== 'daily') return done({ skipped: 'cursor table missing' });
 
+  // おまかせ登録（2026-12-16・_autoadd.ts）で入った予定は「おまかせで◯件入れました」で知らせてあるので、新着には数えない。
+  // 再入荷は別の知らせなので、おまかせで入った予定でも数える。表が無い・読めないときは、今までどおり数える
+  const autoAdded = new Set<string>();
+  try {
+    const ids = newEvents.map((e) => e.id);
+    for (let i = 0; i < ids.length; i += 100) {
+      const rows = await selectAll<{ user_id: string; event_id: string }>(
+        () => db.from('auto_add_log').select('user_id, event_id').in('event_id', ids.slice(i, i + 100)).order('user_id').order('event_id'));
+      for (const r of rows) autoAdded.add(`${r.user_id}|${r.event_id}`);
+    }
+  } catch { autoAdded.clear(); }
+
   // ユーザーごとに「知らせる新着」を数える（自分の投稿・この届き方で前に知らせた分は数えない）
   const targetSet = new Set(userIds);
   const perUser = new Map<string, { count: number; restocks: number; works: Map<string, string>; modes: Set<Mode> }>();
@@ -172,7 +184,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const m = modeOf(uid, wid);
     if (!slotModes.has(m)) continue;
     const after = cursor.get(`${uid}|${m}`) ?? since;
-    const items = (byWork.get(wid) ?? []).filter((e) => e.authorId !== uid && e.createdAt > after);
+    const items = (byWork.get(wid) ?? []).filter((e) => e.authorId !== uid && e.createdAt > after && (e.restock || !autoAdded.has(`${uid}|${e.id}`)));
     if (!items.length) continue;
     const cur = perUser.get(uid) ?? { count: 0, restocks: 0, works: new Map<string, string>(), modes: new Set<Mode>() };
     cur.restocks += items.filter((e) => e.restock).length;

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import { backValue, rememberBackValue } from '../lib/scrollMemory';
 import { TrendingDown, ChevronRight } from 'lucide-react';
@@ -26,7 +26,10 @@ import {
   storySince, freeCutoff, buildWorkGroups, buildWeekGroup, workNext, daysBetween, loadStoryLast, saveStoryLast,
   loadStreak, currentStreak, markStreakToday, WEEK_KEY, type StoryGroup,
 } from '../lib/story';
-import StoryViewer, { type StoryPosition } from '../components/story/StoryViewer';
+import SwipeCards, { type DeckState } from '../components/story/SwipeCards';
+import { PassedSheet } from '../components/story/SwipeSummary';
+import { usePassed } from '../lib/passed';
+import { saveAutoAddDraft } from '../lib/autoAdd';
 import { WorkStoryCard, WeekStoryCard, AddWorkCard, type CardBeta } from '../components/story/WorkStoryCard';
 import { useBeta } from '../lib/beta';
 import { useWorkImagePicker } from '../components/story/useWorkImagePicker';
@@ -35,7 +38,8 @@ import { useSearchSuggest, SuggestList } from '../components/ui/SearchSuggest';
 // ホーム（2026-10-04 作り直し・柴野）。仕様 → Obsidian: Decisions/2026-10-04-fanhive-home-story-premium.md
 //   上: プロフィール（アイコン・名前・称号・ヌシ・連続記録・追加した予定）
 //   中: 作品カードの横スクロール（1画面に2枚）。先頭は「今週のまとめ」、最後は「作品を追加」
-//   丸を押すとストーリー。今週発売・受付中・人気の区画は「今週のまとめ」に移した
+//   丸を押すと、その作品の新着を1枚ずつ決めていくカード（2026-12-16。前は1件ずつめくるストーリー）。
+//   今週発売・受付中・人気の区画は「今週のまとめ」に移した
 
 function shiftMonths(base: string, n: number): string {
   const d = new Date(base + 'T00:00:00');
@@ -44,8 +48,9 @@ function shiftMonths(base: string, n: number): string {
 }
 
 
-// 詳細を開いて「戻る」で帰ってきたら、ストーリーの続きから開き直す
-let storyResume: { key: string; eventId: string } | null = null;
+// 詳細を開いて「戻る」で帰ってきたら、同じカードから続ける。
+// 束ごと覚える（作り直すと、この回に見送ったカードが消えて「戻す」で取り消せなくなる）
+let storyResume: DeckState | null = null;
 
 
 export default function Home() {
@@ -173,10 +178,21 @@ export default function Home() {
   // 無料の人は毎朝9時までの投稿だけ。課金の人は投稿された時点で入る
   const cutoff = useMemo(() => (premium ? null : freeCutoff()), [premium, today]);
   const since = useMemo(() => storySince(), []);
+  // カードで見送った予定は、もうカードに出さない（探す・カレンダー・「次の締切・発売」には出る）
+  const passed = usePassed();
+  const offCards = useCallback((e: CalendarEvent) => isHidden(e) || passed.has(e.id), [isHidden, passed]);
   const workGroups = useMemo(() => buildWorkGroups(items ?? [], follows, {
-    seen, since, cutoff, colors: workColorMap, images: workImages, isHidden,
-  }), [items, follows, seen, since, cutoff, workColorMap, workImages, isHidden]);
-  const weekGroup = useMemo(() => buildWeekGroup(items ?? [], followIds, seen, isHidden), [items, followIds, seen, isHidden]);
+    seen, since, cutoff, colors: workColorMap, images: workImages, isHidden: offCards,
+  }), [items, follows, seen, since, cutoff, workColorMap, workImages, offCards]);
+  const weekGroup = useMemo(() => buildWeekGroup(items ?? [], followIds, seen, offCards), [items, followIds, seen, offCards]);
+  // 見送った予定（新しい順）。カードのまとめの下から見返す。終わった予定は出さない
+  const passedEvents = useMemo(() => {
+    if (!passed.size) return [];
+    const byId = new Map((items ?? []).map((e) => [e.id, e]));
+    return [...passed].reverse().map((id) => byId.get(id))
+      .filter((e): e is CalendarEvent => !!e && !isHidden(e) && deriveStatus(e, today) !== 'ended');
+  }, [items, passed, isHidden, today]);
+  const [passedOpen, setPassedOpen] = useState(false);
   // 検索の候補（打っている途中から出す）。探すと同じく、フォロー中の作品の予定から
   const followedItems = useMemo(() => (items ?? []).filter((e) => e.workId && followIds.has(e.workId) && !isHidden(e)), [items, followIds, isHidden]);
   const suggest = useSearchSuggest(query, followedItems);
@@ -195,8 +211,9 @@ export default function Home() {
     return new Map(follows.map((w) => [w.id, workNext(byWork.get(w.id) ?? [], likedIds, isHidden)]));
   }, [items, follows, likedIds, isHidden]);
 
-  // 開いている間は、開いた時点の並びを固定する（めくって「見た」が増えるたびに並びが変わらないように）
-  const [story, setStory] = useState<{ groups: StoryGroup[]; initial: StoryPosition } | null>(null);
+  // 開いている間は、開いた時点の並びを固定する（「見た」「見送った」が増えるたびに並びが変わらないように）。
+  // 1回に開くのは1作品ぶん（見終えたらまとめを出す。前は次の作品へ続いていた）
+  const [story, setStory] = useState<DeckState | null>(null);
   const openStory = (key: string, eventId?: string) => {
     const groups = allGroups;
     const g = groups.findIndex((x) => x.key === key);
@@ -216,11 +233,17 @@ export default function Home() {
     const page = byId >= 0 ? byId
       : key === WEEK_KEY ? (resume >= 0 ? resume : 0)
       : groups[g].unseen > 0 ? groups[g].start : Math.max(0, resume);
-    setStory({ groups, initial: { group: g, page } });
+    setPassedOpen(false);
+    setStory({ group: groups[g], page });
   };
-  const closeStory = () => { setStory(null); setSeen(loadSeenEventIds()); };
-  const onSeen = (e: CalendarEvent, pos: StoryPosition) => {
-    if (story) saveStoryLast(story.groups[pos.group].key, e.id);
+  // 見終えて ♡ が無かったときは、まとめの代わりに一言だけ（見送った予定はここから見返せる）
+  const closeStory = (passedNow?: number) => {
+    setStory(null);
+    setSeen(loadSeenEventIds());
+    if (passedNow) toast(`${passedNow}件を見送りました`, 'success', { label: '見る', onClick: () => setPassedOpen(true) });
+  };
+  const onSeen = (e: CalendarEvent) => {
+    if (story) saveStoryLast(story.group.key, e.id);
     addSeenEventId(seenKeyOf(e));
     setStreak(currentStreak(markStreakToday()));
   };
@@ -230,9 +253,12 @@ export default function Home() {
   useEffect(() => {
     if (resumed.current || !items || !followsReady) return;
     resumed.current = true;
+    // 覚えた束は「戻る」で帰ってきたときにだけ使う（ほかの道で来たら捨てる。残すと、後の「戻る」で急に開く）
+    const r = storyResume;
+    storyResume = null;
     const param = searchParams.get('story');
     if (param) { navigate('/', { replace: true }); openStory(param); return; }
-    if (navType === 'POP' && storyResume) { const r = storyResume; storyResume = null; openStory(r.key, r.eventId); }
+    if (navType === 'POP' && r) setStory(r);
   }, [items, followsReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 新着が1件も無い日は、ホームを開くだけで連続記録を伸ばす
@@ -277,7 +303,13 @@ export default function Home() {
   };
 
   const openEvent = (e: CalendarEvent) => navigate(`/item/${e.id}`);
-  const onLike = async (e: CalendarEvent, want: boolean) => (user ? toggleLike(e.id, user.id, want) : undefined);
+  const onLike = async (e: CalendarEvent, want: boolean) => {
+    if (!user) return undefined;
+    const r = await toggleLike(e.id, user.id, want);
+    // 作品カードの「次の締切・発売」（いいねした予定を優先）にもすぐ映す
+    setLikedIds((s) => { const n = new Set(s); if (r.liked) n.add(e.id); else n.delete(e.id); return n; });
+    return r;
+  };
   // 新着を見る＝その作品の新着だけ（?new=1。ホームの作品の丸と同じ範囲）。この作品を探す＝その作品の予定すべて。
   // グッズ／イベントは、その中で多いほうで開く（少ないほうで開くと何も出ないことがあった）
   const goExplore = (workId: string, onlyNew: boolean) => {
@@ -395,12 +427,21 @@ export default function Home() {
       )}
 
       {story && (
-        <StoryViewer groups={story.groups} initial={story.initial} onClose={closeStory} onSeen={onSeen} onLike={onLike} likedIds={likedIds}
-          onOpenDetail={(e, pos, tab) => {
-            storyResume = { key: story.groups[pos.group].key, eventId: e.id };
+        <SwipeCards group={story.group} initial={story.page} initialChoices={story.choices} likedIds={likedIds} colors={workColorMap} passed={passedEvents}
+          onClose={closeStory} onSeen={onSeen} onLike={onLike}
+          onCalendar={() => { closeStory(); navigate('/saved'); }}
+          onAutoAdd={(rule) => { saveAutoAddDraft(rule); closeStory(); navigate('/auto-add'); }}
+          onOpenDetail={(e, at, tab) => {
+            storyResume = { group: story.group, page: at.page, choices: at.choices };
             setStory(null);
             navigate(`/item/${e.id}${tab ? `?tab=${tab}` : ''}`);
           }} />
+      )}
+      {/* 見終えて ♡ が無かったときの一言（トースト）の「見る」から開く。カードを開いている間は、カードの側が出す */}
+      {!story && (
+        <PassedSheet open={passedOpen} events={passedEvents} likedIds={likedIds} onClose={() => setPassedOpen(false)}
+          colorOf={(e) => (e.workId && workColorMap.get(e.workId)) || 'var(--accent-color)'}
+          onOpen={(e) => { setPassedOpen(false); navigate(`/item/${e.id}`); }} onLike={onLike} />
       )}
     </div>
   );
