@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { X, Plus, Send, Heart, CalendarCheck, Loader2, ChevronRight } from 'lucide-react';
+import { X, Plus, Send, Heart } from 'lucide-react';
 import { useToast } from '../components/ui/Toast';
 import { haptic } from '../lib/haptics';
-import { submitInfo, searchWorks, type Work, type SubmitResult } from '../lib/api';
+import { submitInfo, readSubmissionNow, searchWorks, type Work } from '../lib/api';
+import { useAuth } from '../contexts/AuthContext';
+import { loadSaved } from '../lib/savedStore';
 
 // 情報を送る（2026-09-29 投稿の方法の作り直し）。
 // 入れてもらうのは作品名・URL（いくつでも）・一言（任意）だけ。フォームを埋める手間を無くす。
@@ -11,8 +13,9 @@ import { submitInfo, searchWorks, type Work, type SubmitResult } from '../lib/ap
 //   Xのポスト・巡回先の店の一覧で、日付とタイトルが読めて、同じ予定が無い → 送った人を投稿者にして公開
 //   同じ予定がある → その予定にURLを足す ／ それ以外 → 運営の確認待ち
 // 送った人には結果を見せない。「ありがとうございます、しばらくすると反映されます」だけ出し、あとは裏で全部やる（柴野）。
-// 2026-12-15 柴野: 送った人を待たせない。送ったらその場で読み取り、読めた予定を「確認中」で本人のカレンダーに入れて見せる。
-//   みんなへの公開は、裏でボットがポストと照らし合わせてから（api/_submissions.ts の checkPending）。
+// 2026-12-15 柴野: 送った人を待たせない。送ったらすぐ「送りました」を出し、裏で読み取って（十数秒）本人のカレンダーに入れる。
+//   入ったら通知の帯で「◯◯をカレンダーに入れました」と知らせる。みんなへの公開は、ボットがポストと照らし合わせてから
+//   （api/_submissions.ts の checkPending）。
 
 const inputCls = 'w-full rounded-[10px] px-3 py-2.5 text-[14px] outline-none';
 const inputStyle = { backgroundColor: 'var(--fill-tertiary)', color: 'var(--input-text)' };
@@ -29,7 +32,8 @@ export default function SubmitInfo() {
   const [comment, setComment] = useState('');
   const [busy, setBusy] = useState(false);
   // 送ったあとの「ありがとうございます」。続けて送る人のために、閉じずに入力欄へ戻れるようにする
-  const [sent, setSent] = useState<SubmitResult | null>(null);
+  const [sent, setSent] = useState(false);
+  const { user } = useAuth();
 
   const goBack = () => {
     const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
@@ -55,9 +59,21 @@ export default function SubmitInfo() {
     haptic.select();
     setBusy(true);
     try {
-      const r = await submitInfo({ workName, urls: filledUrls, comment });
+      const id = await submitInfo({ workName, urls: filledUrls, comment });
       setUrls(['']); setComment('');
-      setSent(r);
+      setSent(true);
+      // 読み取りは裏で。画面を閉じても、アプリを開いている間なら終わったときに知らせる
+      void readSubmissionNow(id).then((r) => {
+        const first = r.events[0];
+        if (first) {
+          if (user) void loadSaved(user.id).catch(() => {});
+          const more = r.events.length > 1 ? `ほか${r.events.length - 1}件` : '';
+          toast(`「${first.title.length > 18 ? `${first.title.slice(0, 18)}…` : first.title}」${more}をカレンダーに入れました`, 'success',
+            { label: '見る', onClick: () => navigate(`/item/${first.id}`) });
+        } else if (r.status === 'rejected') {
+          toast('送った情報から日付と名前が読み取れませんでした', 'error');
+        }
+      });
     } catch {
       toast('送れませんでした。時間をおいてお試しください', 'error');
     }
@@ -78,47 +94,14 @@ export default function SubmitInfo() {
               style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 16%, transparent)', color: 'var(--accent-text)' }}>
               <Heart size={28} />
             </div>
-            {sent.events.length > 0 ? (
-              <>
-                <p className="text-[18px] font-bold mt-4">カレンダーに入れました！</p>
-                <p className="text-[13px] text-label-secondary leading-relaxed mt-2">
-                  {sent.events.some((e) => e.pending)
-                    ? 'FanHiveが内容を確かめたら、みんなにも公開されます。締め切りの前にお知らせします。'
-                    : 'すでに登録されている予定でした。締め切りの前にお知らせします。'}
-                </p>
-                <div className="w-full flex flex-col gap-2 mt-5 text-left">
-                  {sent.events.map((e) => (
-                    <button key={e.id} onClick={() => { haptic.select(); navigate(`/item/${e.id}`); }}
-                      className="pressable w-full flex items-center gap-3 rounded-[12px] px-3 py-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                      <CalendarCheck size={18} style={{ color: 'var(--accent-text)' }} className="flex-shrink-0" />
-                      <span className="flex-1 min-w-0">
-                        <span className="block text-[14px] font-semibold truncate">{e.title}</span>
-                        <span className="block text-[12px] text-label-secondary">
-                          {e.date ? e.date.replace(/^(\d{4})-0?(\d+)-0?(\d+)$/, '$1年$2月$3日') : '日付未定'}
-                          {e.pending && <span className="ml-2 px-1.5 py-0.5 rounded-full text-[10px] font-semibold" style={{ backgroundColor: 'var(--fill-tertiary)' }}>確認中</span>}
-                        </span>
-                      </span>
-                      <ChevronRight size={16} className="text-label-tertiary flex-shrink-0" />
-                    </button>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <>
-                <p className="text-[18px] font-bold mt-4">ありがとうございます！</p>
-                <p className="text-[14px] text-label-secondary leading-relaxed mt-2">
-                  {sent.status === 'rejected'
-                    ? '日付と名前が読み取れませんでした。ひとことに発売日や商品名を書いて、もう一度送ってみてください。'
-                    : '送っていただいた情報は、FanHiveが確かめてから反映します。'}
-                </p>
-              </>
-            )}
+            <p className="text-[18px] font-bold mt-4">送りました！</p>
+            <p className="text-[14px] text-label-secondary leading-relaxed mt-2">AIが読み取って、あなたのカレンダーに入れます。<br />このまま閉じて大丈夫です。</p>
             <button onClick={() => { haptic.select(); goBack(); }}
               className="pressable w-full mt-8 py-3 rounded-full text-[15px] font-semibold"
               style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
               閉じる
             </button>
-            <button onClick={() => { haptic.select(); setSent(null); }} className="pressable mt-3 text-[13px] text-label-secondary">
+            <button onClick={() => { haptic.select(); setSent(false); }} className="pressable mt-3 text-[13px] text-label-secondary">
               続けて送る
             </button>
           </div>
@@ -173,7 +156,7 @@ export default function SubmitInfo() {
           <button onClick={send} disabled={!ready}
             className="pressable w-full mt-5 py-3 rounded-full text-[15px] font-semibold flex items-center justify-center gap-1.5"
             style={ready ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-tertiary)' }}>
-            {busy ? <><Loader2 size={16} className="animate-spin" /> 読み取っています…</> : <><Send size={16} /> 送る</>}
+            <Send size={16} /> 送る
           </button>
         </div>
         )}
