@@ -1611,21 +1611,26 @@ export async function deletePersonalEvent(id: string): Promise<void> {
 
 export type SubmitResult = { status: string; events: { id: string; title: string; date: string | null; pending: boolean }[] };
 
-/** 情報を送る。送ったあと、その場で読み取りを頼む（2026-12-15）。読めた予定は「確認中」で本人のカレンダーに入る。
- *  読み取りに失敗しても、送った情報は残っていて、ボットが10分おきに読む */
-export async function submitInfo(input: { workName: string; urls: string[]; comment?: string }): Promise<SubmitResult> {
+/** 情報を送る。送った情報の id を返す（読み取りは readSubmissionNow で裏で頼む） */
+export async function submitInfo(input: { workName: string; urls: string[]; comment?: string }): Promise<string> {
   const { data, error } = await supabase.from('info_submissions').insert({
     work_name: input.workName.trim(),
     urls: input.urls.map((u) => u.trim()).filter(Boolean).slice(0, 10),
     comment: input.comment?.trim() || null,
   }).select('id').single();
   if (error) throw error;
+  return data.id as string;
+}
+
+/** 送った情報を、その場で読み取ってもらう（2026-12-15）。読めた予定は「確認中」で本人のカレンダーに入る。
+ *  AI が読むので十数秒かかる。画面は待たせずに裏で呼ぶ。失敗しても、送った情報は残っていてボットが読む */
+export async function readSubmissionNow(submissionId: string): Promise<SubmitResult> {
   try {
     const apiBase = (import.meta.env.VITE_API_BASE as string | undefined) ?? '';
     const res = await fetch(`${apiBase}/api/parse-event`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
-      body: JSON.stringify({ submissionId: data.id }),
+      body: JSON.stringify({ submissionId }),
       signal: AbortSignal.timeout(60_000),
     });
     if (res.ok) return (await res.json()) as SubmitResult;
