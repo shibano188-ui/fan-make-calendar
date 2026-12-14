@@ -3,8 +3,8 @@ import { deriveItemType, deriveStatus, todayStr } from '../design/tokens';
 import { pushAppState } from './appState';
 import { seenKeyOf } from './constants';
 
-// ホームのストーリー（2026-10-04 柴野）。仕様 → Obsidian: Decisions/2026-10-04-fanhive-home-story-premium.md
-//   - 作品ごとに、フォロー中の作品の新着を1件ずつめくる。自動では進めない
+// ホームの新着（2026-10-04 柴野）。仕様 → Obsidian: Decisions/2026-10-04-fanhive-home-story-premium.md
+//   - 作品ごとに、フォロー中の作品の新着を1件ずつ見る。2026-12-16 から、1枚ずつ ♡・見送りを決めるカード（components/story/SwipeCards.tsx）
 //   - 新着＝「数え始めた時刻」より後に投稿され、まだ見ていない予定。数え始めは初めて開いた日の7日前（以降は前回見たあとの全部）
 //   - 無料の人は、毎朝9時（日本時間）までに投稿された分だけ。課金の人は投稿された時点で入る
 //   - 先頭に「今週のまとめ」（今週発売・締切が近い・人気）。ホームの区画だったものをここへ移した
