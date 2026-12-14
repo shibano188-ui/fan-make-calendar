@@ -2,6 +2,8 @@
 import { categoriesFromRaw } from './constants';
 import { authHeaders } from './apiAuth';
 import type { Offer } from '../types';
+import { partialEvents, type ParseProgress } from './partialEvents';
+export type { PartialEvent, ParseProgress } from './partialEvents';
 
 export type ParsedEvent = {
   title: string | null;
@@ -81,12 +83,14 @@ export async function parseEventsApi(body: ParseBody): Promise<ParsedEvent[]> {
   return (await parseEventsApiWithMeta(body)).events;
 }
 
-export async function parseEventsApiWithMeta(body: ParseBody): Promise<{ events: ParsedEvent[]; list: ListMeta | null }> {
+/** onProgress を渡すと、Xのポストは読めた順に少しずつ受け取る（api/parse-event.ts の stream）。
+ *  それ以外（一覧ページ・画像・エラー）は今までどおり、終わってからまとめて返る */
+export async function parseEventsApiWithMeta(body: ParseBody, onProgress?: (p: ParseProgress) => void): Promise<{ events: ParsedEvent[]; list: ListMeta | null }> {
   const apiBase = (import.meta.env.VITE_API_BASE as string | undefined) ?? '';
   const res = await fetch(`${apiBase}/api/parse-event`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
-    body: JSON.stringify(body),
+    body: JSON.stringify(onProgress ? { ...body, stream: true } : body),
   });
   if (!res.ok) {
     if (res.status === 429) throw new Error('rate_limited');
@@ -103,8 +107,38 @@ export async function parseEventsApiWithMeta(body: ParseBody): Promise<{ events:
     excluded: Number(res.headers.get('X-List-Excluded')) || 0,
     nextPage: Number(res.headers.get('X-List-Next-Page')) || null,
   };
-  const raw = await res.json();
-  const arr: Record<string, unknown>[] = Array.isArray(raw) ? raw : [raw];
+  let raw: unknown;
+  if (onProgress && (res.headers.get('Content-Type') ?? '').includes('ndjson')) {
+    // 1行に1つの JSON。途中の分はカードに出し、最後の done が今までの返り値と同じ配列
+    let image: string | null = null, written = '', done: unknown = null, failed = false;
+    const onLine = (line: string) => {
+      if (!line.trim()) return;
+      let m: { t?: string; text?: string; image?: string | null; events?: unknown };
+      try { m = JSON.parse(line); } catch { return; }
+      if (m.t === 'post') { image = m.image ?? null; onProgress({ image, events: [], stage: 'ai' }); }
+      else if (m.t === 'delta') { written += m.text ?? ''; onProgress({ image, events: partialEvents(written), stage: 'ai' }); }
+      else if (m.t === 'done') done = m.events;
+      else if (m.t === 'error') failed = true;
+    };
+    const reader = res.body?.getReader();
+    if (reader) {
+      const dec = new TextDecoder();
+      let buf = '';
+      for (;;) {
+        const { value, done: end } = await reader.read();
+        if (value) { buf += dec.decode(value, { stream: true }); const lines = buf.split('\n'); buf = lines.pop() ?? ''; lines.forEach(onLine); }
+        if (end) break;
+      }
+      onLine(buf);
+    } else {
+      (await res.text()).split('\n').forEach(onLine);
+    }
+    if (failed || done == null) throw new Error('error_422');
+    raw = done;
+  } else {
+    raw = await res.json();
+  }
+  const arr: Record<string, unknown>[] = Array.isArray(raw) ? raw as Record<string, unknown>[] : [raw as Record<string, unknown>];
   const events = arr.filter((e) => clean(e.title)).map(rawToParsed);
 
   // URL入力時: 非ツイートはそのURLを購入/公式リンクに、ツイートは元リンク維持＋sourceに記録。

@@ -30,7 +30,6 @@ const Explore         = lazy(() => import('./pages/Explore'));
 const Saved           = lazy(() => import('./pages/Saved'));
 const MyPage          = lazy(() => import('./pages/MyPage'));
 const PostNew         = lazy(() => import('./pages/PostNew'));
-const SubmitInfo      = lazy(() => import('./pages/SubmitInfo'));
 const BirthdayPost    = lazy(() => import('./pages/BirthdayPost'));
 const Feedback        = lazy(() => import('./pages/Feedback'));
 const Matome          = lazy(() => import('./pages/Matome'));
@@ -362,7 +361,7 @@ export default function App() {
                       <Route path="/mypage"  element={<MyPage />} />
                     </Route>
                     <Route path="/post"     element={<PostNew />} />
-                    <Route path="/submit"   element={<SubmitInfo />} />
+                    <Route path="/submit"   element={<Navigate to="/post" replace />} />
                     <Route path="/birthday" element={<BirthdayPost />} />
                     <Route path="/feedback" element={<Feedback />} />
                     <Route path="/survey" element={<Survey />} />
