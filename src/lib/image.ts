@@ -28,6 +28,7 @@ export function unstretchImage<T extends string | null | undefined>(v: T): T {
 //   - Anime Store.JP（バリューコマース・2026-12-12 提携。画像の使用は可）。画像は cdn.shopify.com なので、店の番号の付いた住所だけ
 //   - eeo Store（バリューコマース・2026-12-12 提携。画像の使用・縮小は可、加工は不可 → まとめのステッカーには使わない）
 //   - METALBOX（バリューコマース・2026-12-12 提携。MyLink の画像の使用・縮小は可）
+//   - ホビーサーチ（A8・2026-12-14 提携。商品画像は可、アダルトフィギュアの画像は不可）。商品画像の置き場 /itbig…/ だけ
 //   - FanHive の置き場（Supabase。利用者が自分で上げた写真・誕生日のみんなの画像）
 // 編集の画面（StaffEditPanel・PostNew）は parseImageUrls のまま。ここで絞ると、保存したときに画像が消える
 const LICENSED_IMAGE_HOSTS: RegExp[] = [
@@ -42,6 +43,7 @@ const LICENSED_IMAGE_PREFIXES: string[] = [
   'https://cdn.shopify.com/s/files/1/0543/9605/9823/', // Anime Store.JP
   'https://eeo.today/store/101/html/upload/save_image/', // eeo Store
   'https://2xww3qjd.user.webaccel.jp/upload/save_image/', // METALBOX
+  'https://www.1999.co.jp/itbig', // ホビーサーチ（itbig152/<番号>.jpg など）
 ];
 
 // 規約で加工（切り抜き・飾り）が禁止の画像。縮小して並べるのはよいが、今月のまとめのステッカーにはしない
