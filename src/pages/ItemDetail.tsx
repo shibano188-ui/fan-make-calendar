@@ -238,7 +238,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
   // 投稿者と運営は、日付・購入リンク・タイトル・説明・画像などをその場で直せる
   const canFix = isAuthor || isStaff;
   const type = deriveItemType(eff);
-  const images = displayImageUrls(event.imageUrl);
+  const images = displayImageUrls(event.imageUrl, event.authorId);
   // 予定のリンクと購入リンクのどちらからでも、画像の元の商品ページを探す
   const credit = imageCredit(images[0], [...parseLinks(event.link), ...getOffers(eff).map((o) => o.url)], event.sourceUrl);
   let cats = parseCategories(event.category);
@@ -494,6 +494,12 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
 
             {/* タイトル */}
             <h1 className="text-[21px] font-extrabold leading-[1.4] mt-1.5">{event.title}</h1>
+            {event.pending && (
+              <p className="mt-1.5 text-[12px] text-label-secondary leading-snug">
+                <span className="mr-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-semibold" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>確認中</span>
+                今はあなたにだけ表示されています。FanHiveが確かめたら、みんなにも公開されます
+              </p>
+            )}
             {canFix && !staffEditing && (
               <button onClick={() => { haptic.select(); setStaffEditing(true); }} className="pressable mt-1 text-[12px] font-semibold" style={{ color: 'var(--accent-text)' }}>タイトル・説明・画像を直す</button>
             )}

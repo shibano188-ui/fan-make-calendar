@@ -126,7 +126,7 @@ function StampCard({ s, next, today, liked, onOpen, onLike }: {
   onOpen: (e: CalendarEvent) => void; onLike: (e: CalendarEvent) => void;
 }) {
   const e = s.event;
-  const src = displayImageUrls(e.imageUrl)[0];
+  const src = displayImageUrls(e.imageUrl, e.authorId)[0];
   const [err, setErr] = useState(false);
   // 判子は押した種類のうち、並びが先のもの（前の種類しか無ければそれ）
   const seal = REACTIONS.find((r) => s.stamps.includes(r.type)) ?? stampInfo(s.stamps[0]);

@@ -133,7 +133,7 @@ export default function ItemCard({ event, layout = 'grid', isNew, viewed, likedI
     catch { setLike(event.id, prev); }
     await notify;
   };
-  const firstImg = displayImageUrls(event.imageUrl)[0];
+  const firstImg = displayImageUrls(event.imageUrl, event.authorId)[0];
   const showImg = !!firstImg && !imgError;
 
   // 商品画像は切らずに全体を見せる（2026-11-06 柴野「見切れは気になる」）。

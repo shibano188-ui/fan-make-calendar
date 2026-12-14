@@ -145,7 +145,7 @@ export default function EventTile(props: EventTileProps) {
   } = props;
   const t = TOKENS[density];
   const catColor = getPrimaryCategoryColor(event.category);
-  const imgs = showImages ? displayImageUrls(event.imageUrl) : [];
+  const imgs = showImages ? displayImageUrls(event.imageUrl, event.authorId) : [];
   const links = parseLinks(event.link);
   const reaction = myReaction ? REACTIONS.find(r => r.type === myReaction) : undefined;
 
