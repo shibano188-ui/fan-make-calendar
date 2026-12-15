@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Bell, BellRing } from 'lucide-react';
 import type { CalendarEvent } from '../../types';
 import { BELL_EVENT, NOTIFY_CHANGE_EVENT, isNotifyOn, setNotifyOn, loadNotifyLeadDays, loadMutedEventIds, setMutedEventId, loadBellPrefs, takePriceHint, takeInstantHint } from '../../lib/constants';
@@ -20,15 +20,27 @@ export default function NotifyBell({ event, liked, onSave, size = 18, variant = 
   event: CalendarEvent; liked: boolean; onSave?: () => unknown; size?: number; variant?: 'icon' | 'labeled';
 }) {
   const { on, toggle } = useEventNotify(event, liked, onSave);
+  // このベルを押して ON になった瞬間だけ、ベルが1回振れる（2026-12-17）。♡ で勝手に ON になったとき・OFF では動かさない。
+  // ON になるのは通知の許可を聞き終えてからなので、押した印を少しの間だけ覚えておく
+  const tapped = useRef(0);
+  const wasOn = useRef(on);
+  const [ring, setRing] = useState(false);
+  useEffect(() => {
+    if (on && !wasOn.current && Date.now() - tapped.current < 30000) setRing(true);
+    if (!on) setRing(false);
+    wasOn.current = on;
+    tapped.current = 0;
+  }, [on]);
   const onTap = (e: React.MouseEvent) => {
     e.stopPropagation();
     haptic.light();
+    tapped.current = on ? 0 : Date.now();
     toggle();
   };
 
   const iconSize = variant === 'labeled' ? 22 : size;
   const Icon = on
-    ? <BellRing size={iconSize} style={{ color: 'var(--accent-color)' }} />
+    ? <BellRing size={iconSize} className={ring ? 'bell-swing' : undefined} onAnimationEnd={() => setRing(false)} style={{ color: 'var(--accent-color)' }} />
     : <Bell size={iconSize} className="text-label-secondary" />;
 
   return variant === 'labeled' ? (

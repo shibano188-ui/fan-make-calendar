@@ -425,6 +425,18 @@ textarea:focus-visible {
   outline: none;
 }
 
+/* 通知のベルを ON にした瞬間に、1回だけ振れる（components/item/NotifyBell.tsx）。上の吊り手を軸に、だんだん小さく */
+@keyframes bellSwing {
+  0%   { transform: rotate(0); }
+  18%  { transform: rotate(-20deg); }
+  40%  { transform: rotate(15deg); }
+  62%  { transform: rotate(-9deg); }
+  82%  { transform: rotate(4deg); }
+  100% { transform: rotate(0); }
+}
+.bell-swing { transform-origin: 50% 12%; animation: bellSwing 0.62s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .bell-swing { animation: none !important; } }
+
 /* 視差・動きを抑える設定のユーザーにはアニメーションを無効化 */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
