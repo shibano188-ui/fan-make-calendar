@@ -11,6 +11,7 @@ import type { CalendarEvent } from '../../types';
 import { haptic } from '../../lib/haptics';
 import { spring, prefersReducedMotion } from '../../lib/fluid';
 import { useBackToClose } from '../../lib/backStack';
+import { setStoryAdsSuppressed } from '../../lib/adSuppress';
 
 // 投稿の案内（2026-12-16 柴野）。初めて下の「＋」を押したとき・しばらく使った人への声かけ（PostNudge）から開く。
 // 2026-12-17 柴野: リンクの欄があると「リンクを入れないといけないのか」と迷うので外し、X の共有から送る流れを体験してもらう形に。
@@ -67,6 +68,8 @@ export default function PostGuide({ onStart, onClose }: { onStart: () => void; o
   const clearTimers = () => { timers.current.forEach(clearTimeout); timers.current = []; };
   useEffect(() => () => clearTimers(), []);
   useEffect(() => { markSeen(); }, []);
+  // 開いている間はバナーを伏せる（バナーは WebView の外に出るので、見出しと × がその下に隠れる。iOS は戻るが無く閉じられなくなる）
+  useEffect(() => { setStoryAdsSuppressed(true); return () => setStoryAdsSuppressed(false); }, []);
   useBackToClose(true, onClose);
 
   const dates = useRef({ end: after(END_IN), sale: after(58) }).current;

@@ -70,6 +70,8 @@ export default function PostNudge({ onTry }: { onTry: () => void }) {
       // 投稿したことがある人には出さない（以後も出さない）
       countUserPostedEvents(user.id).then((count) => {
         if (count > 0) { saveState({ n: MAX_TIMES, next: 0 }); return; }
+        // 問い合わせている間にヒント・シートが出ていたら、今回は出さない（次の起動でまた）
+        if (document.querySelector('[role="dialog"], [data-search-suggest], [data-hint-bubble]')) { checked.current = false; return; }
         const s = loadState();
         saveState({ n: s.n + 1, next: Date.now() + GAP_MS });
         setOpen(true);

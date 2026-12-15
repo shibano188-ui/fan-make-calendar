@@ -104,10 +104,13 @@ const markPremiumShown = () => { try { localStorage.setItem(PREMIUM_AT_KEY, Stri
 /** 探すで、何件分下まで見たか（画面の上へ抜けた予定の数）。40件を超えたら「絞り込み」のきっかけ */
 function useExploreDepth(on: boolean) {
   useEffect(() => {
-    if (!on) return;
-    let done = false;
+    // もうきっかけが付いていたら数えない（探すを開き直すたびに測り直さない）
+    if (!on || loadMoments().flags.exploreDeep) return;
+    let done = false, last = 0;
     const check = () => {
-      if (done) return;
+      // 全部の予定の位置を測るので、0.2秒に1回まで
+      if (done || Date.now() - last < 200) return;
+      last = Date.now();
       let n = 0;
       for (const el of document.querySelectorAll('[data-event-id]')) if (el.getBoundingClientRect().bottom < 0) n++;
       if (n >= 40) { done = true; noteExploreDeep(); }
@@ -128,6 +131,12 @@ export default function HintLayer() {
   const [hint, setHint] = useState<Shown | null>(null);
   useEffect(() => { noteAppDay(); }, []);
   useEffect(() => { setHint(null); }, [pathname]);
+  // 出ている間にカード・シートが開いたら引っ込める（見たことにはしない。上に重なったまま残っていた）
+  useEffect(() => {
+    if (!hint) return;
+    const t = setInterval(() => { if (document.querySelector('[role="dialog"]')) setHint(null); }, 500);
+    return () => clearInterval(t);
+  }, [hint]);
   useExploreDepth(pathname === '/explore' && !premiumUser);
 
   // 出せるヒントを探す（画面に部品が見えるまで・きっかけが来るまで待つ）。今日もう出していたら探さない

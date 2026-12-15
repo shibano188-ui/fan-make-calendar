@@ -900,7 +900,8 @@ export async function toggleLike(eventId: string, userId: string, want?: boolean
     window.dispatchEvent(new CustomEvent(LIKED_EVENT, { detail: { id: eventId } }));
     noteLikeForReview();
     // ヒントを出す瞬間を数える（components/Hints.tsx）
-    noteLiked(likeIndex.get(eventId) ?? null);
+    // 全員の ♡ が通る所なので、ここで何かあっても ♡ は成功のままにする
+    try { noteLiked(likeIndex.get(eventId) ?? null); } catch { /* 数えないだけ */ }
   }
 
   return { liked, count: count ?? 0 };
