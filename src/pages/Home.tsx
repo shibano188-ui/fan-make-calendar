@@ -14,6 +14,8 @@ import { unseenChanges } from '../lib/priceAlerts';
 import { getCached, setCached, loadCachedLarge, setCachedLarge, EXPLORE_EVENTS_KEY } from '../lib/swrCache';
 import { buildWorkColorMap } from '../lib/workColors';
 import { useAuth } from '../contexts/AuthContext';
+import { noteLateNew } from '../lib/moments';
+import { nextFreeDelivery } from '../lib/story';
 import { useHiddenContent } from '../hooks/useHiddenContent';
 import { haptic } from '../lib/haptics';
 import { useAdBanner } from '../lib/useAdBanner';
@@ -212,6 +214,12 @@ export default function Home() {
   }), [weekGroup]);
   // まだ見ていない新着の合計（見るたびに減る）
   const unseenTotal = useMemo(() => workGroups.reduce((n, g) => n + g.unseen, 0), [workGroups]);
+  // 無料の人の、9時の締めより後に入った新着の数（「新着をすぐ見る」のヒントのきっかけ・lib/moments.ts）
+  useEffect(() => {
+    if (!cutoff || !items || !followsReady) return;
+    const n = items.filter((e) => e.workId && followIds.has(e.workId) && (e.createdAt ?? '') > cutoff && !isHidden(e)).length;
+    noteLateNew(n, todayStr(nextFreeDelivery()) === today ? '今日' : '明日');
+  }, [cutoff, items, followsReady, followIds, isHidden, today]);
   // 作品ごとの「次の予定」
   const nexts = useMemo(() => {
     const byWork = new Map<string, CalendarEvent[]>();

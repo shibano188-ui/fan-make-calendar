@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   X, ArrowLeft, Heart, SmilePlus, Bell, BellRing, Share2, Share, MessageCircle, Repeat2, BarChart2, Bookmark,
-  MessageSquare, Mail, StickyNote, MoreHorizontal, Copy, CalendarCheck, RotateCcw, Hand,
+  MessageSquare, Mail, StickyNote, MoreHorizontal, Copy, CalendarCheck, Hand,
 } from 'lucide-react';
 import FanHiveMark from '../FanHiveMark';
 import StageStepper from '../item/StageStepper';
@@ -15,7 +15,7 @@ import { useBackToClose } from '../../lib/backStack';
 // 投稿の案内（2026-12-16 柴野）。初めて下の「＋」を押したとき・しばらく使った人への声かけ（PostNudge）から開く。
 // 2026-12-17 柴野: リンクの欄があると「リンクを入れないといけないのか」と迷うので外し、X の共有から送る流れを体験してもらう形に。
 //   ポストの共有を押す → 共有のシートで FanHive を押す → 予定の詳細ページが組み上がっていく（画像 → 名前 → 締切と値段 →
-//   段階 → 日付 → ボタン → タブ → ♡）。何度でも見られるように「もう一度見る」。
+//   段階 → 日付 → ボタン → タブ → ♡）。最後は「投稿してみる」だけ（「もう一度見る」は外した・2026-12-17 柴野）。
 // 押す所は2か所（共有・FanHive）。押さなくても数秒で指が出てきて先へ進む。
 // 詳細ページは本物（pages/ItemDetail.tsx）と同じ並び・同じ見た目の絵。通信はしない。画像は FanHive 自前の絵（権利の心配が無い）。
 // 見たかどうかは端末に覚える。閉じても「見た」にする（もう一度は出さない）。
@@ -60,7 +60,7 @@ export default function PostGuide({ onStart, onClose }: { onStart: () => void; o
   const [typed, setTyped] = useState(0);
   const [price, setPrice] = useState(0);
   const [pointer, setPointer] = useState(false);
-  const [run, setRun] = useState(0); // 「もう一度見る」で増やす（組み上げをやり直す）
+  const [run, setRun] = useState(0); // FanHive を押したら増やす（組み上げを始める）
   const reduce = useRef(prefersReducedMotion()).current;
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const later = (ms: number, fn: () => void) => { timers.current.push(setTimeout(fn, ms)); };
@@ -124,8 +124,6 @@ export default function PostGuide({ onStart, onClose }: { onStart: () => void; o
     return () => cancelAnimationFrame(raf);
   }, [step, reduce]);
 
-  const replay = () => { haptic.select(); if (reduce) return; setStage('build'); setRun((n) => n + 1); };
-
   const building = stage === 'build' || stage === 'done';
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label="投稿のしかた" className="fixed inset-0 z-[300] flex justify-center"
@@ -152,18 +150,11 @@ export default function PostGuide({ onStart, onClose }: { onStart: () => void; o
 
         <div className="flex gap-2.5 px-5 mt-4">
           {stage === 'done' ? (
-            <>
-              <button onClick={replay} aria-label="もう一度見る"
-                className="pressable flex-shrink-0 h-[52px] px-4 rounded-full flex items-center justify-center gap-1.5 text-[14px] font-bold"
-                style={{ backgroundColor: 'var(--fill-tertiary)', animation: 'slideUpIn 0.3s both' }}>
-                <RotateCcw size={16} />もう一度見る
-              </button>
-              <button onClick={() => { haptic.select(); onStart(); }}
-                className="pressable flex-1 h-[52px] rounded-full text-[16px] font-bold"
-                style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)', animation: 'slideUpIn 0.3s 0.05s both' }}>
-                投稿してみる
-              </button>
-            </>
+            <button onClick={() => { haptic.select(); onStart(); }}
+              className="pressable flex-1 h-[52px] rounded-full text-[16px] font-bold"
+              style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)', animation: 'slideUpIn 0.3s both' }}>
+              投稿してみる
+            </button>
           ) : (
             // 組み上がる間は、下の段の高さだけ取っておく（ボタンが出たときに上が動かないように）
             <div className="h-[52px] w-full flex items-center justify-center">
