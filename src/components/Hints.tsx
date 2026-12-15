@@ -69,7 +69,7 @@ const LIKE_PLACES = ['/', '/explore', '/item/', '/saved'];
 // 無料で使えるのに気づかれていない機能（day の順に、数日のうちに1つずつ）
 const FREE: Hint[] = [
   { id: 'cal-personal', path: '/saved', find: visible('[data-tour="personal"]'), day: 2, text: () => '自分だけの予定も入れられます' },
-  { id: 'cal-custom', path: '/saved', find: visible('button[aria-label="その他"]'), day: 3, text: () => 'テーマや背景、色を変えられます' },
+  { id: 'cal-custom', path: '/saved', find: visible('button[aria-label="その他"]'), day: 3, text: () => 'テーマや作品の色を変えられます' },
   { id: 'ex-birthday', path: '/explore', find: visible('[data-hint="ex-birthday"]'), day: 4, text: () => '推しの誕生日はここに' },
   { id: 'cal-matome', path: '/saved', find: visible('[data-hint="cal-matome"]'), day: 5,
     when: (m) => (m.byMonth[thisMonth()] ?? 0) >= 3, text: () => 'その月の予定を1枚の画像にできます' },
