@@ -3,6 +3,7 @@ import { Pencil, Plus, ImageOff, Heart } from 'lucide-react';
 import type { CalendarEvent } from '../../types';
 import type { StoryGroup, NextDate } from '../../lib/story';
 
+import NoImageArt from '../item/NoImageArt';
 import OptImg from '../ui/OptImg';
 import WorkBadge from './WorkBadge';
 import { haptic } from '../../lib/haptics';
@@ -97,7 +98,7 @@ export function WorkStoryCard({ group, followDays, next, height, onStory, onPick
           <button onClick={() => { haptic.select(); onOpenEvent(next.main!.event); }} className="pressable text-left mt-1.5">
             <span className="flex items-center gap-2">
               <span className="w-12 h-12 rounded-[8px] overflow-hidden bg-fill-3 flex-shrink-0 flex items-center justify-center">
-                <Thumb src={displayImageUrls(next.main.event.imageUrl, next.main.event.authorId)[0]} />
+                <Thumb src={displayImageUrls(next.main.event.imageUrl, next.main.event.authorId)[0]} category={next.main.event.category} color={group.color} />
               </span>
               <span className="min-w-0 text-[11px] text-label-secondary leading-tight">{next.main.label}まで（{md(next.main.date)}）</span>
             </span>
@@ -117,7 +118,7 @@ export function WorkStoryCard({ group, followDays, next, height, onStory, onPick
             {next.after.slice(0, fit.rows).map((n) => (
               <button key={n.event.id} onClick={() => { haptic.select(); onOpenEvent(n.event); }} className="pressable flex items-center gap-2 text-left">
                 <span className="w-8 h-8 rounded-[6px] overflow-hidden bg-fill-3 flex-shrink-0 flex items-center justify-center">
-                  <Thumb src={displayImageUrls(n.event.imageUrl, n.event.authorId)[0]} />
+                  <Thumb src={displayImageUrls(n.event.imageUrl, n.event.authorId)[0]} category={n.event.category} color={group.color} />
                 </span>
                 <span className="min-w-0 flex-1">
                   {/* 「発売 10/9」の後で改行し、「あと5日」は1行で少し目立たせる（前は「・あと5日」が変な所で折れていた） */}
@@ -184,7 +185,7 @@ function BetaWorkCard({ group, followDays, next, height, onStory, onPickIcon, on
         {next.main ? (
           <button onClick={() => { haptic.select(); onOpenEvent(next.main!.event); }} className="pressable w-full flex items-center gap-2 text-left">
             <span className="w-10 h-10 rounded-[8px] overflow-hidden bg-fill-3 flex-shrink-0 flex items-center justify-center">
-              <Thumb src={displayImageUrls(next.main.event.imageUrl, next.main.event.authorId)[0]} />
+              <Thumb src={displayImageUrls(next.main.event.imageUrl, next.main.event.authorId)[0]} category={next.main.event.category} color={group.color} />
             </span>
             <span className="min-w-0 flex-1">
               <span className="block text-[10px] text-label-secondary leading-tight truncate">{next.main.label} {md(next.main.date)}{next.mine ? ' ♡' : ''}</span>
@@ -216,7 +217,7 @@ function BetaWorkCard({ group, followDays, next, height, onStory, onPickIcon, on
           <div className="flex flex-col gap-1 mt-1">
             {fresh.slice(0, Math.max(1, fit.rows)).map((e) => (
               <button key={e.id} onClick={() => { haptic.select(); beta.onStoryAt(e.id); }} className="pressable flex items-center gap-2 text-left h-10">
-                <span className="w-9 h-9 rounded-[6px] overflow-hidden bg-fill-3 flex-shrink-0 flex items-center justify-center"><Thumb src={displayImageUrls(e.imageUrl, e.authorId)[0]} /></span>
+                <span className="w-9 h-9 rounded-[6px] overflow-hidden bg-fill-3 flex-shrink-0 flex items-center justify-center"><Thumb src={displayImageUrls(e.imageUrl, e.authorId)[0]} category={e.category} color={group.color} /></span>
                 <span className="min-w-0 flex-1 text-[11px] leading-snug line-clamp-2">{e.title}</span>
               </button>
             ))}
@@ -228,8 +229,10 @@ function BetaWorkCard({ group, followDays, next, height, onStory, onPickIcon, on
 }
 
 /** 次の締切の小さな画像。読み込めなかったら画像なしの印にする（壊れた画像の「?」を出さない） */
-function Thumb({ src }: { src?: string }) {
+function Thumb({ src, category, color }: { src?: string; category?: string; color?: string }) {
   const [failed, setFailed] = useState(false);
+  // 画像の無い予定は、探すのカードと同じ絵（作品の色と種類のアイコン）。今週のまとめの小さな並びは画像のある物だけなので印のまま
+  if ((!src || failed) && color) return <NoImageArt category={category} color={color} size="sm" />;
   if (!src || failed) return <ImageOff size={16} className="text-label-tertiary" />;
   return <OptImg src={src} w={192} alt="" loading="lazy" className="w-full h-full object-contain" onError={() => setFailed(true)} />;
 }

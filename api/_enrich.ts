@@ -294,6 +294,22 @@ export async function applyEnrich(db: Db, changes: { id: string; hash: string; s
   return { applied, skipped, backup };
 }
 
+/** 1件だけ、今すぐ手直しする（2026-12-16: 投稿された予定の空いているところ＝購入リンク・値段・画像・発売日を、
+ *  一日一周の順番を待たずに埋める。_submissions.ts の checkPending が公開したときに呼ぶ）。グッズだけ。書いたら true */
+export async function enrichNow(db: Db, id: string): Promise<boolean> {
+  const { data: kind } = await db.from('events').select('type').eq('id', id).maybeSingle();
+  if (kind?.type !== 'goods') return false;
+  const { data: row } = await db.from('events').select(FIELDS).eq('id', id).maybeSingle();
+  if (!row) return false;
+  const { removed, dateEdited } = await loadEdits(db);
+  const p = await planOne(row, removed.get(id) ?? new Set(), dateEdited.has(id));
+  if (!p) return false;
+  const r = await applyEnrich(db, [{ id: p.id, hash: p.hash, set: p.set }]);
+  if (!r.applied) return false;
+  await db.from('enrich_log').insert({ event_id: p.id, before: r.backup[0]?.before ?? null, after: p.set, notes: p.notes });
+  return true;
+}
+
 /** 自動の手直し（本人要望・2026-09-27）。手で下見して選んだ結果が「手直し不要」だったので、定期実行で書き込む。
  *  pg_cron が10分おきに /api/metrics?task=bot を呼ぶ（巡回のあとの残りの時間で）（sql/2026-09-27-auto-enrich.sql）。
  *  1回あたり budgetMs まで、前回の続き（bot_state の cursor＝作成日時）から順に見て、変更案があればそのまま書く。

@@ -43,10 +43,10 @@ export default function OnboardingIntro({ onStart }: { onStart: () => void }) {
       </div>
 
       <p className="text-[24px] font-bold mt-6 tracking-tight" style={{ animation: anim('introText', LAUNCH_LOGO_MS + 60, 420, 'cubic-bezier(0.32,0.72,0,1)') }}>
-        FanHive へようこそ
+        推しの締切を、見逃さない
       </p>
       <p className="text-[14px] leading-relaxed text-center mt-3" style={{ color: 'rgba(255,255,255,0.72)', animation: anim('introText', LAUNCH_LOGO_MS + 140, 420, 'cubic-bezier(0.32,0.72,0,1)') }}>
-        推しのグッズとイベントを<br />見逃さないためのアプリです。<br />はじめに使い方を一緒に確認しましょう！
+        グッズとイベントの予定が集まるカレンダー
       </p>
 
       <div className="h-[92px] w-full flex items-end justify-center">

@@ -8,6 +8,7 @@ import { unstretchImage } from './image';
 import { requestDeviceCalendarSync } from './deviceCalendar';
 import { requestGoogleSync } from './googleLink';
 import { noteLikeForReview } from './review';
+import { noteLiked } from './moments';
 import { todayStr } from '../design/tokens';
 import { loadCachedLarge, setCachedLarge, EXPLORE_EVENTS_KEY } from './swrCache';
 
@@ -856,6 +857,12 @@ export async function addLikeTap(eventId: string, _userId: string): Promise<numb
 }
 
 /** want を渡すとその状態にする（画面の表示が古くても、押した人の意図と逆にならない）。無ければ反転する */
+/** ♡ を押した予定を引くための控え（探すの一覧と、開いた詳細）。ヒントのきっかけ（lib/moments.ts）に使うだけ */
+const likeIndex = new Map<string, CalendarEvent>();
+function indexEvents(list: CalendarEvent[]): void {
+  for (const e of list) likeIndex.set(e.id, e);
+}
+
 export async function toggleLike(eventId: string, userId: string, want?: boolean): Promise<{ liked: boolean; count: number }> {
   const { data: existing } = await supabase
     .from('likes')
@@ -892,6 +899,9 @@ export async function toggleLike(eventId: string, userId: string, want?: boolean
   if (!existing && liked) {
     window.dispatchEvent(new CustomEvent(LIKED_EVENT, { detail: { id: eventId } }));
     noteLikeForReview();
+    // ヒントを出す瞬間を数える（components/Hints.tsx）
+    // 全員の ♡ が通る所なので、ここで何かあっても ♡ は成功のままにする
+    try { noteLiked(likeIndex.get(eventId) ?? null); } catch { /* 数えないだけ */ }
   }
 
   return { liked, count: count ?? 0 };
@@ -1313,6 +1323,7 @@ export async function getEventById(eventId: string, userId?: string, opts?: { ra
   if (error) return null;
   const row = data as Record<string, unknown>;
   const ev = opts?.raw ? buildEvent(row) : rowToEvent(row);
+  likeIndex.set(ev.id, ev);
   if (userId) {
     const { data: like } = await supabase
       .from('likes').select('id').eq('event_id', eventId).eq('user_id', userId).maybeSingle();
@@ -1683,6 +1694,7 @@ export function listExploreEvents(from: string, to: string): Promise<CalendarEve
     return events;
   })();
   exploreLoads.set(key, { at: Date.now(), load });
+  load.then(indexEvents, () => {});
   // 失敗した回は覚えない（次に開いたときに取り直す）
   load.catch(() => { if (exploreLoads.get(key)?.load === load) exploreLoads.delete(key); });
   return load;

@@ -1,5 +1,5 @@
 -- おまかせ登録（2026-12-16 柴野）。先に決めた条件に合う新しい予定を、ボットが自動で ♡（＝カレンダー）に入れる。プレミアムの機能。
--- **足すだけ**（表を2つ足す・お知らせの種類を1つ足す）。今ある表・行・ポリシーは変えない。
+-- **足すだけ**（表を2つ足す・その表のトリガーを1つ足す・お知らせの種類を1つ足す）。今ある表・行・ポリシーは変えない。
 -- 古い iOS の画面は新しい表を読まないので、何も変わらない。
 -- ⚠ 本番にはまだ流していない（開発用 fanhive-dev には流した）。流すまでは、画面は条件を保存できず、ボットは空振りするだけ（api/_autoadd.ts）。
 --   auto_add_rules … 条件（本人だけが読み書きできる。ボットは service role で読む）
@@ -36,6 +36,30 @@ alter table public.auto_add_rules enable row level security;
 drop policy if exists aar_owner on public.auto_add_rules;
 create policy aar_owner on public.auto_add_rules for all to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- 条件の数と時刻は、サーバーで決める（2026-12-17）。ポリシーは「自分の行」しか見ていないので、画面を通さずに書けば
+-- 何行でも・好きな時刻で入れられた（古い日付の行を大量に入れると、ボットが古い順に読む分を1人で埋められた）。
+--   ・1人20行まで（src/lib/autoAddMatch.ts の AUTO_ADD_MAX_RULES と同じ数）
+--   ・created_at は入れた時刻、updated_at は入れた・直した時刻（端末の時計が進んでいても・昔の日付を送っても、ここで上書きする）
+--   ・持ち主は書き換えられない
+create or replace function public.auto_add_rules_guard() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then
+    if (select count(*) from public.auto_add_rules where user_id = new.user_id) >= 20 then
+      raise exception 'auto_add_rules: 1人20件まで' using errcode = 'check_violation';
+    end if;
+    new.created_at := now();
+  else
+    new.created_at := old.created_at;
+    new.user_id := old.user_id;
+  end if;
+  new.updated_at := now();
+  return new;
+end $$;
+drop trigger if exists auto_add_rules_guard on public.auto_add_rules;
+create trigger auto_add_rules_guard before insert or update on public.auto_add_rules
+  for each row execute function public.auto_add_rules_guard();
 
 -- ── おまかせで入れた記録 ─────────────────────────────────
 -- 主キーが (user_id, event_id) なので、同じ人に同じ予定は1回しか入らない。
@@ -77,3 +101,4 @@ alter table public.notifications add constraint notifications_kind_check
 --   select u.user_id, count(*) from public.auto_add_rules u where enabled group by 1;
 --   select l.added_at, l.notified_at, e.title from public.auto_add_log l join public.events e on e.id = l.event_id order by l.added_at desc limit 50;
 --   select value from public.bot_state where key = 'auto_add';
+--   select value from public.bot_state where key = 'checked_published';  -- ボットが照らし合わせて公開した予定の控え（api/_checked.ts）

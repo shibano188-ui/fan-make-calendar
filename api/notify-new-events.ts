@@ -171,6 +171,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       for (const r of rows) autoAdded.add(`${r.user_id}|${r.event_id}`);
     }
   } catch { autoAdded.clear(); }
+  // おまかせ登録が入れるのは、予定ができた次のボットの回（10分おき）。その前に新着の回が来ると、「新しい予定が1件」の
+  // 数分後に「おまかせで入れました」が届いて二重になる（2026-12-17）。有効な条件を持つプレミアムの人にだけ、
+  // できて15分以内の予定（再入荷も）をこの回では数えず、どこまで知らせたかも15分前までしか進めない＝次の回で数える
+  // （そのときにはおまかせで入った分が上の autoAdded で外れる）。
+  // 「1日1回」の届き方には使わない: 次の回が24時間後で、さかのぼる上限（WINDOW_MS）から15分ぶんがはみ出して数え落とすため。
+  // 条件を持たない人・無料の人は今までどおり。表が無い・読めないときも今までどおり
+  const HOLD_MS = 15 * 60 * 1000;
+  const holdAt = new Date(Date.parse(now) - HOLD_MS).toISOString();
+  const holdUsers = new Set<string>();
+  try {
+    const owners = await selectAll<{ user_id: string }>(
+      () => db.from('auto_add_rules').select('id, user_id').eq('enabled', true).order('id'));
+    for (const o of owners) if (premium.has(o.user_id)) holdUsers.add(o.user_id);
+  } catch { holdUsers.clear(); }
+  const held = (uid: string, m: Mode) => m !== 'daily' && holdUsers.has(uid);
 
   // ユーザーごとに「知らせる新着」を数える（自分の投稿・この届き方で前に知らせた分は数えない）
   const targetSet = new Set(userIds);
@@ -184,7 +199,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const m = modeOf(uid, wid);
     if (!slotModes.has(m)) continue;
     const after = cursor.get(`${uid}|${m}`) ?? since;
-    const items = (byWork.get(wid) ?? []).filter((e) => e.authorId !== uid && e.createdAt > after && (e.restock || !autoAdded.has(`${uid}|${e.id}`)));
+    const wait = held(uid, m);
+    const items = (byWork.get(wid) ?? []).filter((e) => e.authorId !== uid && e.createdAt > after && (!wait || e.createdAt <= holdAt) && (e.restock || !autoAdded.has(`${uid}|${e.id}`)));
     if (!items.length) continue;
     const cur = perUser.get(uid) ?? { count: 0, restocks: 0, works: new Map<string, string>(), modes: new Set<Mode>() };
     cur.restocks += items.filter((e) => e.restock).length;
@@ -226,7 +242,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
   // 送る前に進めておく（途中で落ちても、同じ分を次の回にもう一度送らない）。送った届き方の分だけ進める
   if (hasCursor) {
-    const rows = [...targets].flatMap((user_id) => [...(perUser.get(user_id)?.modes ?? [])].map((m) => ({ user_id, mode: m, notified_until: now })));
+    const rows = [...targets].flatMap((user_id) => [...(perUser.get(user_id)?.modes ?? [])].map((m) => ({ user_id, mode: m, notified_until: held(user_id, m) ? holdAt : now })));
     await writeSkippingBad('new-events cursor', rows, (r) => db.from('new_event_notify_cursor').upsert(r, { onConflict: 'user_id,mode' }));
   }
 

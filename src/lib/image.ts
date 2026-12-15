@@ -29,6 +29,8 @@ export function unstretchImage<T extends string | null | undefined>(v: T): T {
 //   - eeo Store（バリューコマース・2026-12-12 提携。画像の使用・縮小は可、加工は不可 → まとめのステッカーには使わない）
 //   - METALBOX（バリューコマース・2026-12-12 提携。MyLink の画像の使用・縮小は可）
 //   - ホビーサーチ（A8・2026-12-14 提携。商品画像は可、アダルトフィギュアの画像は不可）。商品画像の置き場 /itbig…/ だけ
+//   - プリンセスカフェ・GK Store（A8・2026-12-14 提携。問い合わせて 2026-12-15 に可。縦横比を変えずに縮小・店名を出して商品ページへリンク
+//     → 加工はしない。まとめのステッカーには使わない）。MakeShop の商品画像の置き場 /<店>/itemimages/ だけ
 //   - FanHive の置き場（Supabase。利用者が自分で上げた写真・誕生日のみんなの画像）
 // 編集の画面（StaffEditPanel・PostNew）は parseImageUrls のまま。ここで絞ると、保存したときに画像が消える
 const LICENSED_IMAGE_HOSTS: RegExp[] = [
@@ -44,11 +46,15 @@ const LICENSED_IMAGE_PREFIXES: string[] = [
   'https://eeo.today/store/101/html/upload/save_image/', // eeo Store
   'https://2xww3qjd.user.webaccel.jp/upload/save_image/', // METALBOX
   'https://www.1999.co.jp/itbig', // ホビーサーチ（itbig152/<番号>.jpg など）
+  'https://makeshop-multi-images.akamaized.net/pricafe/itemimages/', // プリンセスカフェ
+  'https://makeshop-multi-images.akamaized.net/gokurakuyu/itemimages/', // GK Store
 ];
 
 // 規約で加工（切り抜き・飾り）が禁止の画像。縮小して並べるのはよいが、今月のまとめのステッカーにはしない
 const NO_EDIT_IMAGE_PREFIXES: string[] = [
   'https://eeo.today/store/101/html/upload/save_image/', // eeo Store
+  'https://makeshop-multi-images.akamaized.net/pricafe/itemimages/', // プリンセスカフェ（縮小だけの約束）
+  'https://makeshop-multi-images.akamaized.net/gokurakuyu/itemimages/', // GK Store（同上）
 ];
 export const isNoEditImage = (url: string) => NO_EDIT_IMAGE_PREFIXES.some((p) => url.startsWith(p));
 

@@ -28,6 +28,8 @@ export async function listAutoAddRules(userId: string): Promise<SavedRule[]> {
 }
 
 /** 条件を保存する（id があれば直す）。保存した時刻より後に投稿された予定から効く */
+// updated_at は送っているが、DB のトリガー（auto_add_rules_guard）がサーバーの時刻で上書きする（端末の時計がずれていても効くように）。
+// 1人20件を超える行も、そこで弾かれる
 export async function saveAutoAddRule(userId: string, rule: AutoAddRule, mode: AutoAddMode, id?: string): Promise<SavedRule | null> {
   const r = cleanRule(rule);
   const row = {
