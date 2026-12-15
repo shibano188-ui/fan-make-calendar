@@ -7,7 +7,7 @@ import { loadSaved } from '../lib/savedStore';
 import { rescheduleAll, notificationsSupported, NOTIFY_PERMISSION_EVENT } from '../lib/notifications';
 import { syncDeviceCalendar } from '../lib/deviceCalendar';
 import { registerPush, onPushOpened, loadDigestSetting } from '../lib/push';
-import { askReviewLater } from '../lib/review';
+import { noteOpenedFromNotice } from '../lib/review';
 
 /** 通知を押したら、その予定を開く（ネイティブのみ）。
  *  どの画面を開いていても受けられるように、App.tsx の常にある所に置く（2026-12-17）。
@@ -17,7 +17,7 @@ export function useNotificationTap() {
   const navigate = useNavigate();
   useEffect(() => {
     // プッシュ（値下げ・再入荷・受付開始）を押したとき。1回つなげば、アプリを終えるまで生きる
-    void onPushOpened((path) => { navigate(path); askReviewLater(); });
+    void onPushOpened((path) => { navigate(path); noteOpenedFromNotice(path); });
     if (!notificationsSupported()) return;
     // 端末の通知（締切の前の日など）を押したとき
     let handle: { remove: () => void } | undefined;
@@ -26,7 +26,7 @@ export function useNotificationTap() {
       const id = e.notification.extra?.eventId as string | undefined;
       // アプリを開いている間に届いたプッシュを出し直したもの（lib/push.ts の showWhileOpen）は path を持つことがある
       const path = e.notification.extra?.path as string | undefined;
-      if (id) { navigate(`/item/${id}`); askReviewLater(); }
+      if (id) { navigate(`/item/${id}`); noteOpenedFromNotice(`/item/${id}`); }
       else if (path) navigate(path);
     }).then((h) => { if (gone) h.remove(); else handle = h; });
     return () => { gone = true; handle?.remove(); };

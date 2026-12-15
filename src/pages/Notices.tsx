@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, TrendingDown, PackageCheck, BellRing, AlarmClock, Sparkles, MessageCircle } from 'lucide-react';
+import { ArrowLeft, TrendingDown, PackageCheck, BellRing, AlarmClock, Sparkles, MessageCircle, CalendarPlus } from 'lucide-react';
 import { listNotices, type Notice, type NoticeKind } from '../lib/api';
 import { getNoticesSeenAt, markNoticesSeen } from '../lib/notices';
 import { useAuth } from '../contexts/AuthContext';
@@ -18,6 +18,7 @@ const META: Record<NoticeKind, { icon: typeof TrendingDown; label: string; color
   preorder_end:   { icon: AlarmClock,   label: '予約締切',   color: 'var(--color-destructive)' },
   new_events:     { icon: Sparkles,     label: '新着まとめ', color: 'var(--label-secondary)' },
   support:        { icon: MessageCircle, label: '運営から',  color: 'var(--accent-text)' },
+  auto_add:       { icon: CalendarPlus, label: 'おまかせ登録', color: 'var(--accent-text)' },
 };
 
 /** 日付の見出し。今日・昨日は文字にする（一覧を上から追うときに効く）。 */

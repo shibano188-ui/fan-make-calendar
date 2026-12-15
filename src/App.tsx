@@ -43,6 +43,7 @@ const PriceDrops      = lazy(() => import('./pages/PriceDrops'));
 const Follows         = lazy(() => import('./pages/Follows'));
 const NotificationSettings = lazy(() => import('./pages/NotificationSettings'));
 const Notices         = lazy(() => import('./pages/Notices'));
+const AutoAdd         = lazy(() => import('./pages/AutoAdd'));
 const Premium         = lazy(() => import('./pages/Premium'));
 const PremiumWelcome  = lazy(() => import('./pages/PremiumWelcome'));
 const WidgetCountdown = lazy(() => import('./pages/WidgetCountdown'));
@@ -438,6 +439,7 @@ export default function App() {
                     <Route path="/ranking" element={<Navigate to="/mypage" replace />} />
                     <Route path="/notifications" element={<NotificationSettings />} />
                     <Route path="/notices" element={<Notices />} />
+                    <Route path="/auto-add" element={<AutoAdd />} />
                     <Route path="/premium" element={<Premium />} />
                     <Route path="/premium/welcome" element={<PremiumWelcome />} />
                     <Route path="*"         element={<NotFound />} />

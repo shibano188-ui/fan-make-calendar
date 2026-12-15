@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronRight, Bell, Crown, CalendarSync, Palette, Pencil, Check, MessageCircle, MessageSquareText, MapPin, UserRound, Star, Trash2, Lightbulb, Images } from 'lucide-react';
+import { ChevronRight, Bell, Crown, CalendarSync, CalendarPlus, Palette, Pencil, Check, MessageCircle, MessageSquareText, MapPin, UserRound, Star, Trash2, Lightbulb, Images, PenLine } from 'lucide-react';
 
 // マイページ下部の規約類。iOS は画面を同梱していて住所が capacitor://localhost になるので、
 // 本番の URL を固定で開く（openExternal は http(s) しか開かない）
@@ -31,6 +31,7 @@ import { isGoogleConfigured, isGoogleLinked, linkGoogle, unlinkGoogle } from '..
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/ui/Toast';
 import { openExternal } from '../lib/openExternal';
+import { storeReviewUrl, openStoreReview } from '../lib/review';
 import { haptic, hapticsDebug } from '../lib/haptics';
 import { notificationPermission } from '../lib/notifications';
 
@@ -362,6 +363,16 @@ export default function MyPage() {
           <span className="text-[14px] flex-1">バグ・改善の報告</span>
           <ChevronRight size={16} className="text-label-tertiary" />
         </button>
+        {/* 自分から書きたい人向けに、ストアのレビューを書く画面へ（2026-12-16）。アプリの中だけ。
+            OS の星のカード（lib/review.ts）とは別で、こちらは押せばいつでも開く */}
+        {storeReviewUrl() && (
+          <button onClick={() => { haptic.select(); openStoreReview(); }}
+            className="pressable w-full flex items-center gap-2 px-3 py-2.5 text-left">
+            <PenLine size={16} className="text-label-secondary" />
+            <span className="text-[14px] flex-1">レビューを書く</span>
+            <ChevronRight size={16} className="text-label-tertiary" />
+          </button>
+        )}
       </div>
       <div className="mt-4 rounded-[14px] overflow-hidden divide-y" style={{ backgroundColor: 'var(--bg-secondary)', borderColor: 'var(--separator)' }}>
         {/* フォロー中の作品（フォロー解除・作品ごとの通知はここから） */}
@@ -369,6 +380,13 @@ export default function MyPage() {
           <Star size={16} className="text-label-secondary" />
           <span className="text-[14px] flex-1">フォロー中の作品</span>
           <span className="text-[13px] text-label-tertiary">{works.length}作品</span>
+          <ChevronRight size={16} className="text-label-tertiary" />
+        </button>
+        {/* おまかせ登録（2026-12-16）。無料の人は条件1つ・合う予定が候補に並ぶ。プレミアムは自動でカレンダーに入る（2026-12-17 に形を決めた）。
+            無料でも使えるので、プレミアムの印は付けない */}
+        <button onClick={() => { haptic.select(); navigate('/auto-add'); }} className="w-full flex items-center gap-2 px-3 py-2.5 pressable text-left">
+          <CalendarPlus size={16} className="text-label-secondary" />
+          <span className="text-[14px] flex-1">おまかせ登録</span>
           <ChevronRight size={16} className="text-label-tertiary" />
         </button>
         {/* 届いたお知らせの履歴。端末の通知欄は消えると戻せないので、見返す場所をここに置く */}

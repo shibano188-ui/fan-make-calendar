@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useNavigate, useSearchParams, useNavigationType, useLocation } from 'react-router-dom';
-import { ArrowDownToLine, EyeOff, Heart, Plus, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowDownToLine, CalendarPlus, ChevronRight, EyeOff, Heart, Plus, SlidersHorizontal, X } from 'lucide-react';
+import { ruleFromFilters, saveAutoAddDraft } from '../lib/autoAdd';
 import type { CalendarEvent } from '../types';
 import ItemCard from '../components/item/ItemCard';
 import FilterPanel, { type Facet } from '../components/item/FilterPanel';
@@ -650,6 +651,15 @@ export default function Explore() {
     setSelectedPrefs(new Set()); setSelectedRegions(new Set()); setNeighborActive(false);
   };
   // 隠した作品は上の作品の並びで見えるので、絞り込みの数には入れない（カレンダーと同じ）
+  // 絞り込みの条件を、おまかせ登録の条件に写せるとき（作品を1つに絞っている・カテゴリを選んでいる）だけ入口を出す
+  const autoAddRule = useMemo(() => {
+    const left = followedWorks.filter((w) => !excludedWorks.has(w.id));
+    const one = onlyWork ?? (followedWorks.length > 1 && left.length === 1 ? left[0].id : null);
+    return ruleFromFilters({
+      workId: one, worksPartial: !one && left.length < followedWorks.length,
+      kind: mode, categories: [...selectedCategories], prefectures: [...allowedPrefs],
+    });
+  }, [followedWorks, excludedWorks, onlyWork, mode, selectedCategories, allowedPrefs]);
   const activeCount = selectedStatuses.size + selectedCategories.size + selectedPrefs.size + selectedRegions.size + (neighborActive ? 1 : 0);
 
   const onLikeTile = async (e: CalendarEvent, want: boolean) => { haptic.select(); return user ? toggleLike(e.id, user.id, want) : undefined; };
@@ -832,6 +842,15 @@ export default function Explore() {
             onToggleRegion={(k) => toggleIn(setSelectedRegions, k)}
             homePref={homePref} neighborActive={neighborActive} onToggleNeighbor={() => { haptic.select(); setNeighborActive((v) => !v); }}
             onClear={clearFilters} resultCount={visible.length}
+            action={autoAddRule && (
+              // 絞り込み＝今ある予定、おまかせ登録＝これから出る予定。同じ条件のまま登録の画面を開く（2026-12-17 柴野「絞り込みと合体させた方がいいのか」）
+              <button onClick={() => { haptic.select(); saveAutoAddDraft(null); navigate('/auto-add', { state: { rule: autoAddRule } }); }}
+                className="pressable w-full flex items-center gap-2 px-3 py-2.5 text-left border-t border-subtle">
+                <CalendarPlus size={16} className="flex-shrink-0" style={{ color: 'var(--accent-text)' }} />
+                <span className="text-[13px] font-semibold flex-1">この条件の新しい予定を自動で入れる</span>
+                <ChevronRight size={16} className="flex-shrink-0 text-label-tertiary" />
+              </button>
+            )}
           />
         )}
       </div>
