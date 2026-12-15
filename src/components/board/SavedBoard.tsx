@@ -4,6 +4,7 @@ import { BellRing, CalendarPlus, ChevronDown } from 'lucide-react';
 import type { CalendarEvent, EventVisit } from '../../types';
 import Sheet from '../ui/Sheet';
 import OptImg from '../ui/OptImg';
+import RollNumber from '../ui/RollNumber';
 import NoImageArt from '../item/NoImageArt';
 import { todayStr, deriveItemType } from '../../design/tokens';
 import { daysBetween } from '../../lib/relativeDay';
@@ -564,7 +565,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
             <button key={k} onClick={() => toggleMark(k)} aria-pressed={on}
               className="pressable mx-1 rounded-[14px] pt-1.5 pb-2 flex flex-col items-start pl-2.5 transition-opacity"
               style={{ backgroundColor: on ? 'var(--fill-tertiary)' : undefined, opacity: onlyMarks.size && !on ? 0.4 : 1 }}>
-              <b className="num text-[34px] font-extrabold leading-none" style={{ color: n ? (k === '行' ? '#c89400' : MARKS[k].color) : 'var(--label-tertiary)' }}>{n}</b>
+              <b className="num text-[34px] font-extrabold leading-none" style={{ color: n ? (k === '行' ? '#c89400' : MARKS[k].color) : 'var(--label-tertiary)' }}><RollNumber value={n} rollKey={`week7:${k}`} from="up" /></b>
               <span className="mt-1 text-[11px] font-bold text-label-secondary">{MARKS[k].long}</span>
             </button>
           );
