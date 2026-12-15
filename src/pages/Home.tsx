@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import { backValue, rememberBackValue } from '../lib/scrollMemory';
-import { TrendingDown, ChevronRight, Heart } from 'lucide-react';
+import { TrendingDown, ChevronRight, Heart, Clock, Crown } from 'lucide-react';
 import type { CalendarEvent } from '../types';
 import { deriveItemType, deriveStatus, todayStr } from '../design/tokens';
 import { loadSeenEventIds, addSeenEventId, seenKeyOf, FOLLOWS_EVENT, PAYWALL_SEEN_KEY, ONBOARDING_KEY, FEATURE_PREMIUM } from '../lib/constants';
@@ -9,16 +9,17 @@ import { Capacitor } from '@capacitor/core';
 import { useTourStep } from '../components/OnboardingTour';
 import { hasPendingEvent } from '../lib/deepLink';
 import { listExploreEvents, listAllParticipatedWorks, listFollowDates, toggleLike, listLikedEventIds, listMyPriceChanges, type Work } from '../lib/api';
-import { useFeature, usePremium, isPremiumCached } from '../lib/premium';
+import { useFeature, usePremium, isPremiumCached, freeFollowLimit } from '../lib/premium';
 import { unseenChanges } from '../lib/priceAlerts';
 import { getCached, setCached, loadCachedLarge, setCachedLarge, EXPLORE_EVENTS_KEY } from '../lib/swrCache';
 import { buildWorkColorMap } from '../lib/workColors';
 import { useAuth } from '../contexts/AuthContext';
 import { noteLateNew } from '../lib/moments';
 import { nextFreeDelivery } from '../lib/story';
+import { logMoment } from '../lib/screenLog';
 import { useHiddenContent } from '../hooks/useHiddenContent';
 import { haptic } from '../lib/haptics';
-import { useAdBanner } from '../lib/useAdBanner';
+import { useAdBannerState } from '../lib/useAdBanner';
 import { useToast } from '../components/ui/Toast';
 import { SkeletonList } from '../components/ui/Skeleton';
 import WorkFollowSheet from '../components/WorkFollowSheet';
@@ -215,11 +216,14 @@ export default function Home() {
   // まだ見ていない新着の合計（見るたびに減る）
   const unseenTotal = useMemo(() => workGroups.reduce((n, g) => n + g.unseen, 0), [workGroups]);
   // 無料の人の、9時の締めより後に入った新着の数（「新着をすぐ見る」のヒントのきっかけ・lib/moments.ts）
-  useEffect(() => {
-    if (!cutoff || !items || !followsReady) return;
+  // 同じ数を、新着の数字の下にいつも小さく出す（2026-12-17: ヒントは3日に1つの枠に入った時しか出ず、
+  // 無料と課金の差がふだん見えていなかった）
+  const lateNew = useMemo(() => {
+    if (!cutoff || !items || !followsReady) return null;
     const n = items.filter((e) => e.workId && followIds.has(e.workId) && (e.createdAt ?? '') > cutoff && !isHidden(e)).length;
-    noteLateNew(n, todayStr(nextFreeDelivery()) === today ? '今日' : '明日');
+    return { n, when: (todayStr(nextFreeDelivery()) === today ? '今日' : '明日') as '今日' | '明日' };
   }, [cutoff, items, followsReady, followIds, isHidden, today]);
+  useEffect(() => { if (lateNew) noteLateNew(lateNew.n, lateNew.when); }, [lateNew]);
   // 作品ごとの「次の予定」
   const nexts = useMemo(() => {
     const byWork = new Map<string, CalendarEvent[]>();
@@ -379,13 +383,20 @@ export default function Home() {
   ) : null;
 
   // 広告バナー: ステータスバー直下に表示し、ヘッダー余白をバナー高さ分広げて被りを防ぐ。
-  const adPad = useAdBanner();
+  const { pad: adPad, shown: adShown } = useAdBannerState();
   const loading = items === null || (!followsReady && (authLoading || !!user));
   // 無料の人の次の9時が今日か明日か（9時より前に開いたら今日）
 
   return (
     <div ref={rootRef}>
       <div className="px-4 pb-1 sticky top-0 z-20" data-skin-bar="main" style={{ paddingTop: adPad, backgroundColor: 'var(--bg-primary)' }}>
+        {/* バナーのすぐ下に、ごく小さく（広告が気になった瞬間に目に入る所。ホームだけ・広告を出しているときだけ） */}
+        {adShown && FEATURE_PREMIUM && (
+          <div className="flex justify-end -mt-1.5 -mb-1">
+            <button onClick={() => { haptic.select(); navigate('/premium?from=noAds'); }}
+              className="pressable py-1 pl-3 text-[10px] text-label-tertiary">広告を消す</button>
+          </div>
+        )}
         <div className="flex items-center h-11">
           <ExpandingSearch value={query} onChange={setQuery} placeholder="グッズ・イベントを検索"
             onSubmit={(q) => navigate(`/explore?q=${encodeURIComponent(q)}`)}
@@ -411,6 +422,17 @@ export default function Home() {
             <span className="block text-[12px] text-label-secondary">作品を押してチェック</span>
           </span>
           <ChevronRight size={20} aria-hidden className="text-label-tertiary flex-shrink-0 mb-1" />
+        </button>
+      )}
+      {/* 無料の人の、9時の締めより後に入った新着。数だけ見せて、すぐ見たい人を案内へ */}
+      {!loading && FEATURE_PREMIUM && lateNew && lateNew.n > 0 && (
+        <button onClick={() => { haptic.select(); logMoment('/late-new/go'); navigate('/premium?from=newEventDigest'); }}
+          className="pressable mx-4 mt-2 flex items-center gap-1.5 text-[12px] text-label-secondary text-left">
+          <Clock size={13} aria-hidden className="flex-shrink-0" />
+          <span>あと<span className="num font-bold text-label-primary">{lateNew.n}</span>件は、{lateNew.when}9時に表示されます</span>
+          <span className="inline-flex items-center gap-0.5 font-bold flex-shrink-0" style={{ color: 'var(--accent-text)' }}>
+            <Crown size={12} aria-hidden />すぐ見る
+          </span>
         </button>
       )}
       {!loading && showCatchUp && (
@@ -449,7 +471,8 @@ export default function Home() {
                 onOpenEvent={openEvent} beta={cardBeta(g)} />
             );
           })}
-          <AddWorkCard height={cardH} onAdd={() => setFollowSheetOpen(true)} />
+          <AddWorkCard height={cardH} onAdd={() => setFollowSheetOpen(true)}
+            note={!premium && follows.length >= 1 && follows.length < freeFollowLimit() ? `あと${freeFollowLimit() - follows.length}作品フォローできます` : null} />
         </div>
       )}
       {!loading && follows.length === 0 && (

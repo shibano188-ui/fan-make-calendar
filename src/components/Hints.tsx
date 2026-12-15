@@ -10,6 +10,8 @@ import { loadHintsSeen, markHintsSeen, hintShownToday, markHintShownToday, tourD
 import { loadMoments, noteAppDay, noteExploreDeep, recent, type Moments } from '../lib/moments';
 import { todayStr } from '../design/tokens';
 import { logMoment } from '../lib/screenLog';
+import { useAuth } from '../contexts/AuthContext';
+import { accountState } from '../lib/account';
 
 // 場面ごとのヒント（2026-11-07 柴野）。最初の案内（OnboardingTour）は「♡・カレンダー・ベル」だけにして、ほかはここで1回ずつ。
 //   ・**1日に1つだけ**（2026-12-16 柴野「連続でヒントが出るならそれはオンボーディングと同じ」）。最初の案内を終えた日も出さない
@@ -40,6 +42,12 @@ type Hint = {
   premium?: string;
   /** プレミアムの案内のボタンの名前 */
   action?: string;
+  /** 無料の機能で、その画面へ送るボタンを付けるときの行き先（名前は action） */
+  go?: string;
+  /** 同じことを教えるヒント。これを出したら、そちらも見たことにする（2回言わない） */
+  also?: string[];
+  /** メールを登録済みの人には出さない */
+  guestOnly?: boolean;
 };
 
 /** 画面に実際に見えている（真ん中がほかの物に隠れていない・下のナビより上にある）最初の要素 */
@@ -62,15 +70,24 @@ const LIKE_PLACES = ['/', '/explore', '/item/', '/saved'];
 const FREE: Hint[] = [
   { id: 'cal-personal', path: '/saved', find: visible('[data-tour="personal"]'), day: 2, text: () => '自分だけの予定も入れられます' },
   { id: 'cal-custom', path: '/saved', find: visible('button[aria-label="その他"]'), day: 3, text: () => 'テーマや作品の色を変えられます' },
+  // 予定の詳細の右下「＋α」（日付・リンク・在庫・詳細を、だれでも足したり直したりできる）。丸いボタンだけで言葉が無く、
+  // 最初の案内にも出てこないので、気づかれていなかった（2026-12-17 柴野）。画面の一番下にあるので visible() は使わない
+  { id: 'item-alpha', path: '/item/', find: () => document.querySelector('button[aria-label="情報を追加・修正"]'), day: 2,
+    text: () => '日付やリンクが違っていたら、ここから直せます' },
   { id: 'ex-birthday', path: '/explore', find: visible('[data-hint="ex-birthday"]'), day: 4, text: () => '推しの誕生日はここに' },
   { id: 'cal-matome', path: '/saved', find: visible('[data-hint="cal-matome"]'), day: 5,
     when: (m) => (m.byMonth[thisMonth()] ?? 0) >= 3, text: () => 'その月の予定を1枚の画像にできます' },
   // カレンダー連携の行はプレミアムの人にだけある（無料の人には下の p-sync）
   { id: 'my-sync', path: '/mypage', find: visible('[data-hint="my-sync"]'), day: 6,
     when: (m) => m.likes >= 5, text: () => 'いつものカレンダーに予定を入れられます' },
-  { id: 'my-notify', path: '/mypage', find: visible('[data-hint="my-notify"]'), day: 7,
+  // マイページにしか無い2つは、マイページを開かない人には届かなかった（2026-12-17）。きっかけの場所でも1回言う
+  { id: 'my-notify-now', path: LIKE_PLACES, when: (m) => recent(m, 'bellOn'), go: '/notifications', action: '変える', also: ['my-notify'],
+    text: () => '何日前に知らせるか、変えられます' },
+  { id: 'my-account-now', path: '/', when: (m) => m.likes >= 10, go: '/mypage', action: '登録する', also: ['my-account'], guestOnly: true,
+    text: () => 'メールを登録すると、機種変更しても引き継げます' },
+  { id: 'my-notify', path: '/mypage', find: visible('[data-hint="my-notify"]'), day: 7, also: ['my-notify-now'],
     when: (m) => !!m.flags.bellOn, text: () => '何日前に知らせるか、ここで変えられます' },
-  { id: 'my-account', path: '/mypage', find: visible('[data-tour="account"]'), day: 8,
+  { id: 'my-account', path: '/mypage', find: visible('[data-tour="account"]'), day: 8, also: ['my-account-now'],
     when: (m) => m.likes >= 10, text: () => 'メールを登録すると、機種変更しても引き継げます' },
 ];
 
@@ -130,6 +147,8 @@ export default function HintLayer() {
   const navigate = useNavigate();
   const tour = useTourStep();
   const premiumUser = usePremium();
+  const { user } = useAuth();
+  const guest = accountState(user) !== 'email';
   const [hint, setHint] = useState<Shown | null>(null);
   useEffect(() => { noteAppDay(); }, []);
   useEffect(() => { setHint(null); }, [pathname]);
@@ -156,7 +175,7 @@ export default function HintLayer() {
       const onPath = (h: Hint) => (Array.isArray(h.path) ? h.path : [h.path])
         .some((p) => (p.length > 1 && p.endsWith('/') ? pathname.startsWith(p) : p === pathname));
       const ready = (h: Hint): Shown | null => {
-        if (seen.has(h.id) || !onPath(h)) return null;
+        if (seen.has(h.id) || !onPath(h) || (h.guestOnly && !guest)) return null;
         if (!h.find) return { h, el: null };
         const el = h.find();
         return el ? { h, el } : null;
@@ -164,7 +183,7 @@ export default function HintLayer() {
       const pick = (list: Hint[]) => list.map(ready).find((x): x is Shown => !!x);
       const found = pick(FREE.filter((h) => h.when?.(m)))
         ?? (!premiumUser && premiumRested() ? pick(PREMIUM.filter((h) => h.when?.(m))) : undefined)
-        ?? pick(FREE.filter((h) => (h.day ?? 1) <= m.days));
+        ?? pick(FREE.filter((h) => h.day != null && h.day <= m.days));
       if (found) {
         markHintShownToday();
         if (found.h.premium) markPremiumShown();
@@ -177,11 +196,12 @@ export default function HintLayer() {
     // 開いてすぐは少し待つ（画面を見る間）
     timer = setTimeout(look, 900);
     return () => clearTimeout(timer);
-  }, [pathname, tour, hint, premiumUser]);
+  }, [pathname, tour, hint, premiumUser, guest]);
 
   if (!hint || tour) return null;
-  const close = () => { haptic.select(); markHintsSeen(hint.h.id); setHint(null); };
-  const open = hint.h.premium ? () => { close(); logMoment(`/hint/${hint.h.id}/go`); navigate(`/premium?from=${hint.h.premium}`); } : undefined;
+  const close = () => { haptic.select(); markHintsSeen(hint.h.id, ...(hint.h.also ?? [])); setHint(null); };
+  const dest = hint.h.premium ? `/premium?from=${hint.h.premium}` : hint.h.go;
+  const open = dest ? () => { close(); logMoment(`/hint/${hint.h.id}/go`); navigate(dest); } : undefined;
   const text = hint.h.text(loadMoments());
   return hint.el
     ? <HintBubble key={hint.h.id} hint={hint.h} text={text} el={hint.el} onClose={close} onOpen={open} />

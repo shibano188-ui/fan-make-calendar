@@ -49,8 +49,9 @@ function loadCachedReserve(): number | null {
  * まだ一度も測っていない初回のみ env/var(--sat) ベースのフォールバックで暫定確保する。
  * env(safe-area-inset-top) は当てにならない端末があるため、ステータスバー分は var(--sat)
  * （ネイティブが実測して注入）を使う。Web版・非ネイティブではバナー無しの余白のみ。
+ * shown: バナーを出している（出そうとしている）か。「広告を消す」の入口を出すかどうかに使う（2026-12-17）。
  */
-export function useAdBanner(): string {
+export function useAdBannerState(): { pad: string; shown: boolean } {
   // 実測が来るまでの暫定値。前回の実測があればそれを使う（初回フレームから正しい余白になる）
   const [adH, setAdH] = useState(
     () => (Capacitor.isNativePlatform() ? loadCachedNumber(BANNER_H_CACHE_KEY) : null) ?? BANNER_FALLBACK,
@@ -111,12 +112,17 @@ export function useAdBanner(): string {
 
   // 非ネイティブ（Web）・有料会員・広告が出せなかったときは、ステータスバー分の余白だけ返す
   if (!Capacitor.isNativePlatform() || noAds || failed) {
-    return `calc(var(--sat) + ${BANNER_GAP}px)`;
+    return { pad: `calc(var(--sat) + ${BANNER_GAP}px)`, shown: false };
   }
   // ネイティブ実測（今回 or キャッシュ）が最優先。env非依存で機種差に強い。
   if (reserveTop != null) {
-    return `${Math.round(reserveTop) + BANNER_GAP}px`;
+    return { pad: `${Math.round(reserveTop) + BANNER_GAP}px`, shown: true };
   }
   // 初回のみの暫定: ステータスバー実測(var(--sat)) + バナー高さ + gap。
-  return `calc(var(--sat) + ${adH + BANNER_GAP}px)`;
+  return { pad: `calc(var(--sat) + ${adH + BANNER_GAP}px)`, shown: true };
+}
+
+/** ヘッダーの paddingTop に指定する値だけがほしい画面用（探す） */
+export function useAdBanner(): string {
+  return useAdBannerState().pad;
 }

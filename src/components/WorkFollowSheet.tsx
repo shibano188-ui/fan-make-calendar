@@ -10,6 +10,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useToast } from './ui/Toast';
 import { useConfirm } from './ui/ConfirmDialog';
 import { haptic } from '../lib/haptics';
+import { followEffect } from '../lib/followEffect';
 import { useFollowGate } from '../hooks/useFollowGate';
 
 interface Props {
@@ -84,6 +85,8 @@ export default function WorkFollowSheet({ open, onClose, onChanged, onPick }: Pr
     setBusyId(w.id);
     const next = [w, ...follows.filter((x) => x.id !== w.id)];
     setFollows(next); syncCache(next);
+    // 「フォロー中」に変わったボタンに、その作品の色が満ちる
+    followEffect(w.id);
     try { await upsertParticipation(w.id, user.id); onChanged?.(); toast(`「${w.name}」をフォローしました`); }
     catch { setFollows(follows); syncCache(follows); toast('フォローに失敗しました'); }
     setBusyId(null);
@@ -138,7 +141,7 @@ export default function WorkFollowSheet({ open, onClose, onChanged, onPick }: Pr
         <span className="flex-1 min-w-0 text-[14px] font-medium truncate">{w.name}</span>
       )}
       {isFollowed ? (
-        <button onClick={() => unfollow(w)} disabled={busyId !== null}
+        <button onClick={() => unfollow(w)} disabled={busyId !== null} data-follow-work={w.id}
           className="pressable flex-shrink-0 flex items-center gap-1 text-[12px] px-3 py-1.5 rounded-full font-medium"
           style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }}>
           <Check size={13} /> フォロー中

@@ -286,13 +286,15 @@ export function WeekStoryCard({ group, height, counts, onStory }: {
 }
 
 /** 最後の「作品を追加」 */
-export function AddWorkCard({ height, onAdd }: { height: number; onAdd: () => void }) {
+/** note: 無料の人に、あと何作品フォローできるか（2026-12-17。1作品のままの人が多い） */
+export function AddWorkCard({ height, onAdd, note }: { height: number; onAdd: () => void; note?: string | null }) {
   return (
     <button onClick={() => { haptic.select(); onAdd(); }}
       className="pressable snap-start flex-shrink-0 rounded-[16px] border-2 border-dashed flex flex-col items-center justify-center gap-2"
       style={{ width: CARD_W, height: height - BADGE / 2, marginTop: BADGE / 2, borderColor: 'var(--accent-color)', color: 'var(--accent-text)' }}>
       <Plus size={28} />
       <span className="text-[14px] font-semibold">作品を追加</span>
+      {note && <span className="text-[12px] text-label-secondary -mt-1">{note}</span>}
     </button>
   );
 }
