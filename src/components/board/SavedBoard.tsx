@@ -601,10 +601,11 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
           onClick={() => { haptic.select(); logMoment('/money/open'); setSheet({ kind: 'money' }); }}>
           <span className="text-[13px] font-extrabold whitespace-nowrap">{moneyMonth}月の目安</span>
           {(['〆', '発', 'イ'] as MoneyMark[]).filter((k) => money.sum[k].n > 0).map((k) => (
-            <span key={k} className="flex items-baseline gap-1 whitespace-nowrap text-[11px] font-bold">
-              <span style={{ color: MARKS[k].color }}>{MARKS[k].short}</span>
-              <b className="num text-[15px] font-extrabold text-label-primary">{yenOf(money.sum[k])}</b>
-              <span className="font-medium text-label-secondary">{money.sum[k].n}件</span>
+            // 色は足さない（締切・発売の色は上のカレンダーと下の「これから7日」で十分に出ている）。数字だけを濃く
+            <span key={k} className="flex items-baseline gap-1 whitespace-nowrap text-[11px] text-label-secondary">
+              <span className="font-bold">{MARKS[k].short}</span>
+              <b className="num text-[15px] font-extrabold text-label-primary tabular-nums">{yenOf(money.sum[k])}</b>
+              <span className="num">{money.sum[k].n}件</span>
             </span>
           ))}
           <ChevronRight size={15} aria-hidden className="ml-auto self-center flex-shrink-0 text-label-tertiary" />
