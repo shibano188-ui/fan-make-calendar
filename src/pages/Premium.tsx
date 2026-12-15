@@ -4,6 +4,7 @@ import { Capacitor } from '@capacitor/core';
 import { X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { usePremium, freeFollowLimit } from '../lib/premium';
+import { logMoment } from '../lib/screenLog';
 import { PLANS, planOf, trialAvailable, billingSupported, billingNotConfigured, startPurchase, restorePurchase, lastPurchaseError, yen, type PlanId } from '../lib/billing';
 import { useToast } from '../components/ui/Toast';
 import { haptic } from '../lib/haptics';
@@ -52,6 +53,8 @@ export default function Premium() {
   useEffect(() => { window.scrollTo(0, 0); }, []);
   // 一度見たら、ホームから自動では出さない（Home.tsx）
   useEffect(() => { try { localStorage.setItem(PAYWALL_SEEN_KEY, '1'); } catch { /* ignore */ } }, []);
+  // どの入口から開かれたかを残す（機能の名前だけ。lib/screenLog.ts）
+  useEffect(() => { logMoment(`/premium/from/${(from ?? 'none').replace(/[^A-Za-z]/g, '').slice(0, 30) || 'none'}`); }, [from]);
 
   useEffect(() => {
     let alive = true;

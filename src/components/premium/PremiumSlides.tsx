@@ -236,8 +236,16 @@ type Slide = { key: string; art: JSX.Element; line: string; note?: string };
 
 const LOOK: Slide = { key: 'look', art: <LookArt />, line: 'カレンダーを自分好みに', note: '背景画像・文字色・並び替え・予定の色とアイコン' };
 // 押した機能の絵から見せる（2026-12-05: 押した機能に合わせた案内のほうが効く）。ふだんの並びには入れない（長くしない）
+// 2026-12-17: 通知・新着・同期・広告は、機能の名前（PREMIUM_FEATURES のキー）と絵の名前が違っていて、
+// 押した機能と関係ない絵から始まっていた。機能の名前はここで全部受ける（足したらここにも足す）
 const FIRST: Record<string, Slide | string> = {
   follow: 'follow',
+  unlimitedFollow: 'follow',
+  noAds: 'noads',
+  instantAlerts: 'alert',
+  priceAlerts: 'price',
+  newEventDigest: 'new',
+  calendarAutoSync: 'sync',
   themes: 'theme',
   customLook: LOOK,
   eventStyle: LOOK,

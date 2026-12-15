@@ -195,7 +195,7 @@ export default function OnboardingTour() {
     // トラッキングの許可は案内が終わってから（通知の許可のダイアログは閉じ終わっている）
     await requestTracking();
     // 決済が繋がるまでは買えない案内を出さない方針なので FEATURE_PREMIUM で止めてある
-    if (FEATURE_PREMIUM) navigate('/premium');
+    if (FEATURE_PREMIUM) navigate('/premium?from=tour');
   };
 
   // 予定詳細では出さない（上の「戻る」に重なる）。詳細の ♡・ベルでも先へ進む

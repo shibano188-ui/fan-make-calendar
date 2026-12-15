@@ -463,7 +463,7 @@ export default function Saved() {
                   onClick={() => { setMenuAt(null); navigate('/customize'); }} />
                 {FEATURE_PREMIUM && !premium && (
                   <MenuItem icon={<Crown size={18} aria-hidden />} label="プレミアム" sub="いつものカレンダーに自動同期"
-                    onClick={() => { setMenuAt(null); navigate('/premium'); }} />
+                    onClick={() => { setMenuAt(null); navigate('/premium?from=calendarAutoSync'); }} />
                 )}
               </div>
             </>,

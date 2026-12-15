@@ -327,7 +327,7 @@ export default function MyPage() {
             <ChevronRight size={16} className="text-label-tertiary" />
           </button>
         ) : (
-          <button onClick={() => { haptic.select(); navigate('/premium'); }}
+          <button onClick={() => { haptic.select(); navigate('/premium?from=mypage'); }}
             className="pressable w-full mt-5 px-3.5 py-3 rounded-[12px] text-left"
             style={{ border: '1.5px solid var(--accent-color)' }}>
             <div className="flex items-center gap-2">
@@ -424,7 +424,7 @@ export default function MyPage() {
         )}
         {/* 無料の人にも行だけ見せて、押したらプレミアムの案内へ（あること自体が見えないと選ばれない。2026-10-05 柴野） */}
         {!calendarSync && FEATURE_PREMIUM && (
-          <button onClick={() => { haptic.select(); navigate('/premium'); }}
+          <button onClick={() => { haptic.select(); navigate('/premium?from=calendarAutoSync'); }}
             className="pressable w-full flex items-center gap-2 px-3 py-2.5 text-left">
             <CalendarSync size={16} className="text-label-secondary" />
             <span className="text-[14px] flex-1">カレンダー連携</span>
