@@ -6,7 +6,7 @@
 --   無料の人が直接2つ以上書いても、画面は1つ目しか使わず、ボットは user_private を見て入れないので、得るものは無い。
 -- **足すだけ**（表を2つ足す・その表のトリガーを1つ足す・お知らせの種類を1つ足す）。今ある表・行・ポリシーは変えない。
 -- 古い iOS の画面は新しい表を読まないので、何も変わらない。
--- ⚠ 本番にはまだ流していない（開発用 fanhive-dev には流した）。流すまでは、画面は条件を保存できず、ボットは空振りするだけ（api/_autoadd.ts）。
+-- 本番（jsgidtwxhueqgtvshdku）に 2026-12-16 に流した（柴野の確認のうえ Claude が実行。開発用 fanhive-dev にも流してある）。
 --   auto_add_rules … 条件（本人だけが読み書きできる。ボットは service role で読む）
 --   auto_add_log   … おまかせで入れた記録（同じ予定を二度入れない・「おまかせで入った予定」の一覧・通知を1回だけ送る）
 
@@ -14,6 +14,9 @@
 -- 空の項目は「絞らない」。work_id が null なら「フォロー中の全部」。
 -- プレミアムかどうかはここでは見ない（無料の人が直接書いても、ボットが user_private を見て効かせない）。
 -- 期限が切れた人の条件も残す（入り直したら、そのまま動く）
+-- 途中で失敗したら全部が元に戻るよう、1つのまとまりで流す（お知らせの種類の制約を外したまま止まらないように）
+begin;
+
 create table if not exists public.auto_add_rules (
   id            uuid primary key default gen_random_uuid(),
   user_id       uuid not null default auth.uid() references auth.users(id) on delete cascade,
@@ -101,6 +104,8 @@ create policy aal_insert_self on public.auto_add_log for insert to authenticated
 alter table public.notifications drop constraint if exists notifications_kind_check;
 alter table public.notifications add constraint notifications_kind_check
   check (kind in ('price_drop', 'restock', 'preorder_start', 'preorder_end', 'new_events', 'nushi', 'support', 'auto_add'));
+
+commit;
 
 -- 確かめ用:
 --   select u.user_id, count(*) from public.auto_add_rules u where enabled group by 1;
