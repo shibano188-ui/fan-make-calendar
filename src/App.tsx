@@ -89,11 +89,25 @@ function NativeShareHandler() {
     };
 
     // ── Android: send-intent ──
-    const handleAndroid = async () => {
+    // fromEvent: アプリが動いている間に共有された（MainActivity の onNewIntent）。false は画面を読み込んだとき。
+    // 受けた共有は Activity に残り続けるので、画面を読み込み直すたび（新しい版への切り替え）に同じ共有がまた返ってくる。
+    // 読み込み直しのときは、もう受けた共有では投稿画面へ飛ばさない（別の画面を見ていたのに投稿画面に戻される）。
+    // 解析の途中で読み込み直されたときは URL が /post のままなので、PostNew が続きから解析する
+    const CONSUMED_KEY = 'fanhive_share_intent';
+    const handleAndroid = async (fromEvent: boolean) => {
       try {
         const { SendIntent } = await import('send-intent');
         const result = await SendIntent.checkSendIntentReceived();
         const r = result as Record<string, string | undefined>;
+        const key = `${r.url ?? ''}|${r.text ?? ''}|${r.title ?? ''}`;
+        if (!fromEvent) {
+          let reloaded = false;
+          try { reloaded = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'reload'; } catch { /* 起動として扱う */ }
+          let seen: string | null = null;
+          try { seen = sessionStorage.getItem(CONSUMED_KEY); } catch { /* 受ける */ }
+          if (reloaded && seen === key) return;
+        }
+        try { sessionStorage.setItem(CONSUMED_KEY, key); } catch { /* 覚えられなくても動く */ }
         goPost(r.url ?? '', r.text ?? '', r.title ?? '');
       } catch (e) { console.error('[ShareHandler]', e); }
     };
@@ -126,9 +140,10 @@ function NativeShareHandler() {
       return () => remove?.();
     }
 
-    handleAndroid();
-    window.addEventListener('sendIntentReceived', handleAndroid);
-    return () => window.removeEventListener('sendIntentReceived', handleAndroid);
+    void handleAndroid(false);
+    const onIntent = () => { void handleAndroid(true); };
+    window.addEventListener('sendIntentReceived', onIntent);
+    return () => window.removeEventListener('sendIntentReceived', onIntent);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return null;
