@@ -6,6 +6,12 @@ import { stripWorkName } from './stripWorkName';
 // 提携先の画像が無い予定でも作れて、X にそのまま出せる。見た目はまとめ画像（pages/Matome.tsx）と揃える（紙の地・大きな月の数字）。
 // 自分だけの予定（personal）と確認中の予定は載せない（人に見せる画像なので）。
 
+// roundRect は iOS 15 に無い（呼ぶと例外で画面が白くなる）。無ければ角の無い四角にする
+export function roundRectPath(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+  g.beginPath();
+  if ((g as CanvasRenderingContext2D & { roundRect?: unknown }).roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h);
+}
+
 export type Row = {
   ymd: string;
   kind: '締切' | '発売' | '開催' | '受付開始';
@@ -92,7 +98,7 @@ export function drawTimetable(cv: HTMLCanvasElement, rows: Row[], year: number, 
     // 種類の札。締切だけ塗る（いちばん見てほしいので）
     g.font = `700 ${big ? 24 : 21}px ${JP}`;
     const tagW = g.measureText(r.kind).width + 26, tagH = big ? 40 : 34, tagX = 206;
-    g.beginPath(); g.roundRect(tagX, mid - tagH / 2, tagW, tagH, 8);
+    roundRectPath(g, tagX, mid - tagH / 2, tagW, tagH, 8);
     if (r.kind === '締切') { g.fillStyle = INK; g.fill(); g.fillStyle = PAPER; }
     else { g.strokeStyle = INK; g.lineWidth = 2; g.stroke(); g.fillStyle = INK; }
     g.fillText(r.kind, tagX + 13, mid + 1);
@@ -141,7 +147,7 @@ export function drawTimetable(cv: HTMLCanvasElement, rows: Row[], year: number, 
   }
 
   // 下（まとめ画像と同じ）
-  g.fillStyle = '#FBC000'; g.beginPath(); g.roundRect(56, H - 70, 36, 36, 10); g.fill();
+  g.fillStyle = '#FBC000'; roundRectPath(g, 56, H - 70, 36, 36, 10); g.fill();
   g.fillStyle = '#fff'; g.font = '800 15px Outfit, sans-serif'; g.textBaseline = 'middle'; g.fillText('FH', 63, H - 51);
   g.fillStyle = INK; g.font = `700 24px ${JP}`; g.fillText('FanHive', 104, H - 51);
   g.fillStyle = SUB; g.font = '500 22px "DM Mono", ui-monospace, monospace'; g.textAlign = 'right'; g.fillText('fanhive.jp', W - 56, H - 51); g.textAlign = 'left';

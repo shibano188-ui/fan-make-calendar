@@ -6,7 +6,7 @@ import { loadMyGot, loadSampleGot, imageOf, canvasSafe, type MyGot } from '../li
 import { shareImage, saveImage, canShareImage } from '../lib/shareImage';
 import { loadSaved } from '../lib/savedStore';
 import { buildWorkColorMap, eventColorFrom } from '../lib/workColors';
-import { monthRows, drawTimetable, type Row } from '../lib/timetableImage';
+import { monthRows, drawTimetable, roundRectPath, type Row } from '../lib/timetableImage';
 
 // 今月のまとめ画像（2026-11-26 柴野「コラージュの方がいい」）。その月に「買った」「行った」を押した予定を、
 // 切り抜いたステッカーにしてコラージュで並べる。一番の物（値段の高い物）を大きく、ほかは大きさ・向きを変えて重ねる。
@@ -107,7 +107,7 @@ function draw(cv: HTMLCanvasElement, items: Item[], month: number, showTotal: bo
     g.fillStyle = ink; g.font = '800 60px Outfit, sans-serif'; g.fillText('¥' + total.toLocaleString(), 52, H - 116);
   }
   // 下
-  g.fillStyle = '#FBC000'; g.beginPath(); g.roundRect(56, H - 70, 36, 36, 10); g.fill();
+  g.fillStyle = '#FBC000'; roundRectPath(g, 56, H - 70, 36, 36, 10); g.fill();
   g.fillStyle = '#fff'; g.font = '800 15px Outfit, sans-serif'; g.textBaseline = 'middle'; g.fillText('FH', 63, H - 51);
   g.fillStyle = ink; g.font = '700 24px -apple-system, "Hiragino Sans", sans-serif'; g.fillText('FanHive', 104, H - 51);
   g.fillStyle = '#6e6e73'; g.font = '500 22px "DM Mono", ui-monospace, monospace'; g.textAlign = 'right'; g.fillText('fanhive.jp', W - 56, H - 51); g.textAlign = 'left';
