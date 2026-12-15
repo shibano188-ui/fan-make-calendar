@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Check, Heart, Lock, Palette } from 'lucide-react';
 import NoImageArt from './NoImageArt';
 import type { CalendarEvent } from '../../types';
-import { useLike, setLike } from '../../lib/likeStore';
-import { syncNotifyWithLike } from '../../lib/notifications';
+import { useLike } from '../../lib/likeStore';
+import { sendLike } from '../../lib/likeQueue';
 import { deriveStatus, deriveItemType, itemDateLines, todayStr } from '../../design/tokens';
 import { countdownLabel } from '../../lib/relativeDay';
 import { parseCategories, getPrimaryCategoryColor, LIKED_EVENT } from '../../lib/constants';
@@ -124,14 +124,13 @@ export default function ItemCard({ event, layout = 'grid', isNew, viewed, likedI
     count: event.likes ?? 0,
   });
   // 「いいね＝カレンダーに追加」は likeEffect のサーキットライン（タブへ走る線）が毎回教える
+  // 続けて押しても順番に保存する（同時に送ると、最後に押した向きと逆の表示で終わることがあった）。
+  // 通知の許可もここで聞く。ベルから来たときは、聞き終えてからベルの処理へ戻る（lib/likeQueue.ts）
   const handleLike = async () => {
-    const prev = { liked, count: likeCount };
-    setLike(event.id, { liked: !prev.liked, count: prev.count + (prev.liked ? -1 : 1) });
-    // 通信を待たずに許可を聞く。ベルから来たときは、聞き終えてからベルの処理へ戻る
-    const notify = syncNotifyWithLike(event, !prev.liked);
-    try { const r = await onLike?.(!prev.liked); if (r && typeof r === 'object') setLike(event.id, { liked: r.liked, count: r.count }); }
-    catch { setLike(event.id, prev); }
-    await notify;
+    await sendLike(event, !liked, liked, async (want) => {
+      const r = await onLike?.(want);
+      return r && typeof r === 'object' ? r : undefined;
+    });
   };
   const firstImg = displayImageUrls(event.imageUrl, event.authorId)[0];
   const showImg = !!firstImg && !imgError;
@@ -140,7 +139,8 @@ export default function ItemCard({ event, layout = 'grid', isNew, viewed, likedI
   // grid も切らない: アニメイト（A8）の規約で、商品画像は「縦横比を変えずに縮小のみ」（2026-12-09）
   const contain = true;
   const Thumb = (
-    <div className="relative w-full h-full flex items-center justify-center overflow-hidden" style={{ backgroundColor: 'var(--fill-quaternary)' }}>
+    // data-fly-art: ♡ を押したとき、この絵がカレンダーへ飛ぶ（lib/likeFly.ts）
+    <div data-fly-art className="relative w-full h-full flex items-center justify-center overflow-hidden" style={{ backgroundColor: 'var(--fill-quaternary)' }}>
       {showImg ? (
         <OptImg
           src={firstImg}

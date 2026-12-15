@@ -7,7 +7,8 @@ import { parseCategories } from '../../lib/constants';
 
 // 画像の無い予定の絵（2026-12-09 柴野）。提携先の画像だけを出すようにしたので（lib/image の isLicensedImage）、
 // 画像の無い予定が増えた。灰色の「画像なし」ではなく、作品の色と種類のアイコンで見せる。FanHive 自前の絵なので権利の心配がない。
-// タイトルは絵の外（カードの下・詳細の見出し）に出ているので、ここには入れない
+// タイトルは絵の外（カードの下・詳細の見出し）に出ているので、ここには入れない。
+// data-noimage-art: ♡ を押したとき、この絵を写してカレンダーへ飛ばす（lib/likeFly.ts）
 
 const ICONS: Record<string, LucideIcon> = {
   くじ: Ticket, ガチャ: Dices, プライズ: Trophy, 食玩: Candy, ぬい: PawPrint, アクスタ: Sparkles, 缶バッジ: CircleDot,
@@ -43,7 +44,7 @@ export default function NoImageArt({ category, color, size = 'md', note, classNa
 
   if (size === 'sm') {
     return (
-      <div className={`w-full h-full flex items-center justify-center ${className}`} style={{ background: bg }}>
+      <div data-noimage-art className={`w-full h-full flex items-center justify-center ${className}`} style={{ background: bg }}>
         {/* 箱の大きさに合わせる（カレンダーの行の小さな絵から、64px の絵まで） */}
         <Icon color="#fff" strokeWidth={1.8} style={{ width: '46%', height: '46%' }} />
       </div>
@@ -52,7 +53,7 @@ export default function NoImageArt({ category, color, size = 'md', note, classNa
   if (size === 'md') {
     // タイル。種類の名前はカードの下に出ているので入れない。右下の日付の札と重ならないよう、アイコンは真ん中より上に
     return (
-      <div className={`relative w-full h-full overflow-hidden ${className}`} style={{ background: bg }}>
+      <div data-noimage-art className={`relative w-full h-full overflow-hidden ${className}`} style={{ background: bg }}>
         <div className="absolute inset-0" style={{ backgroundImage: dots, backgroundSize: '20px 20px' }} />
         <Icon className="absolute" color="#fff" strokeWidth={1.4}
           style={{ opacity: 0.3, width: '46%', height: '46%', left: '27%', top: '20%' }} />
@@ -61,7 +62,7 @@ export default function NoImageArt({ category, color, size = 'md', note, classNa
   }
   // lg: 詳細の上
   return (
-    <div className={`relative w-full h-full overflow-hidden ${className}`} style={{ background: bg }}>
+    <div data-noimage-art className={`relative w-full h-full overflow-hidden ${className}`} style={{ background: bg }}>
       <div className="absolute inset-0" style={{ backgroundImage: dots, backgroundSize: '20px 20px' }} />
       <Icon className="absolute" color="#fff" strokeWidth={1.4}
         style={{ opacity: 0.22, width: '58%', height: '58%', right: '-6%', bottom: '-10%' }} />

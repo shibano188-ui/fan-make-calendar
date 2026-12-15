@@ -24,7 +24,7 @@ import { useHiddenContent } from '../hooks/useHiddenContent';
 import { haptic } from '../lib/haptics';
 import { likeEffect } from '../lib/likeEffect';
 import { useLike, setLike, getLike } from '../lib/likeStore';
-import { syncNotifyWithLike } from '../lib/notifications';
+import { sendLike } from '../lib/likeQueue';
 import ImageCarousel from '../components/item/ImageCarousel';
 import { imageCredit } from '../lib/imageCredit';
 import { openExternal } from '../lib/openExternal';
@@ -256,12 +256,8 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
   const onLike = async () => {
     haptic.select();
     if (!user) return;
-    const prev = { liked, count: likeCount };
-    setLike(event.id, { liked: !prev.liked, count: prev.count + (prev.liked ? -1 : 1) });
-    const notify = syncNotifyWithLike(eff, !prev.liked);
-    try { const r = await toggleLike(event.id, user.id, !prev.liked); setLike(event.id, { liked: r.liked, count: r.count }); }
-    catch { setLike(event.id, prev); }
-    await notify;
+    // 続けて押しても順番に保存する（lib/likeQueue.ts）
+    await sendLike(eff, !liked, liked, (want) => toggleLike(event.id, user.id, want));
   };
 
   const onCalendar = async () => {
@@ -512,7 +508,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
               <BirthdayGallery eventId={event.id} name={birthdayName(event.title)} officialImages={images} userId={authUser?.id ?? null}
                 color={event.workId ? buildWorkColorMap([{ id: event.workId }]).get(event.workId) : undefined} />
             ) : (
-            <div className="relative rounded-[18px] overflow-hidden">
+            <div data-fly-art className="relative rounded-[18px] overflow-hidden">
               <ImageCarousel images={images} alt={event.title} category={event.category}
                 color={event.workId ? buildWorkColorMap([{ id: event.workId }]).get(event.workId) : undefined} />
               {EXTERNAL_CALENDAR_ENABLED && calCount > 0 && (
