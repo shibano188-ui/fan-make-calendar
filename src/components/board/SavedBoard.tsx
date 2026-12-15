@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { BellRing, CalendarPlus, ChevronDown } from 'lucide-react';
+import { BellRing, CalendarPlus, ChevronDown, Search } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import type { CalendarEvent, EventVisit } from '../../types';
 import Sheet from '../ui/Sheet';
 import OptImg from '../ui/OptImg';
@@ -79,6 +80,7 @@ type SheetState = { kind: 'day'; day: string } | { kind: 'undated' } | { kind: '
 export default function SavedBoard({ events, anchor, setAnchor, workImages, stickyTop, onOpen: openDetail, onRemove, userId, onVisits, todayTick = 0, onAddPersonal, autoFold = true, foldTick = 0, lockFold = false, tourId = null, restore = false }: Props) {
   const today = todayStr();
   const toast = useToast();
+  const navigate = useNavigate();
   // beta の人だけ（2026-11-19）: 過ぎた日で記録がある日は、マスがその日の1枚になる。押すとその月の記録をめくれる
   const beta = useBeta(userId);
   const records = useMyRecords(userId, beta);
@@ -652,6 +654,12 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
             <>
               <p className="text-[17px] font-extrabold">まだ予定がありません</p>
               <p className="mt-1.5 text-[13px] text-label-secondary">探すで気になる予定に ♡ を押すと、ここに並びます</p>
+              {/* 何も無いカレンダーで行き止まりにしない（2026-12-17）。♡ を押せる所へ、ここから1回で行ける */}
+              <button onClick={() => { haptic.select(); navigate('/explore'); }}
+                className="pressable mt-4 inline-flex items-center gap-1.5 h-10 pl-3.5 pr-4 rounded-full text-[14px] font-bold"
+                style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
+                <Search size={16} strokeWidth={2.6} aria-hidden />予定を探す
+              </button>
             </>
           )}
         </div>
