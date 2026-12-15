@@ -512,7 +512,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
               <BirthdayGallery eventId={event.id} name={birthdayName(event.title)} officialImages={images} userId={authUser?.id ?? null}
                 color={event.workId ? buildWorkColorMap([{ id: event.workId }]).get(event.workId) : undefined} />
             ) : (
-            <div className="relative rounded-[18px] overflow-hidden">
+            <div data-fly-art className="relative rounded-[18px] overflow-hidden">
               <ImageCarousel images={images} alt={event.title} category={event.category}
                 color={event.workId ? buildWorkColorMap([{ id: event.workId }]).get(event.workId) : undefined} />
               {EXTERNAL_CALENDAR_ENABLED && calCount > 0 && (

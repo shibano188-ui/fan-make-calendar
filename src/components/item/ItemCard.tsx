@@ -140,7 +140,8 @@ export default function ItemCard({ event, layout = 'grid', isNew, viewed, likedI
   // grid も切らない: アニメイト（A8）の規約で、商品画像は「縦横比を変えずに縮小のみ」（2026-12-09）
   const contain = true;
   const Thumb = (
-    <div className="relative w-full h-full flex items-center justify-center overflow-hidden" style={{ backgroundColor: 'var(--fill-quaternary)' }}>
+    // data-fly-art: ♡ を押したとき、この絵がカレンダーへ飛ぶ（lib/likeFly.ts）
+    <div data-fly-art className="relative w-full h-full flex items-center justify-center overflow-hidden" style={{ backgroundColor: 'var(--fill-quaternary)' }}>
       {showImg ? (
         <OptImg
           src={firstImg}
