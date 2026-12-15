@@ -1,16 +1,17 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { BellRing, CalendarPlus, ChevronDown } from 'lucide-react';
 import type { CalendarEvent, EventVisit } from '../../types';
 import Sheet from '../ui/Sheet';
 import OptImg from '../ui/OptImg';
+import NoImageArt from '../item/NoImageArt';
 import { todayStr, deriveItemType } from '../../design/tokens';
 import { daysBetween } from '../../lib/relativeDay';
 import { haptic } from '../../lib/haptics';
 
 import { priceSpan } from '../../lib/affiliate';
 import { stripWorkName } from '../../lib/stripWorkName';
-import { buildWorkColorMap, eventStyleOf } from '../../lib/workColors';
+import { buildWorkColorMap, eventStyleOf, eventColorFrom } from '../../lib/workColors';
 import { usePremium } from '../../lib/premium';
 import { MARKS, buildDays, longEvents, undatedMoments, splitTentative, type Mark, type Moment } from './boardModel';
 import WorkIconSheet, { type BoardWork } from './WorkIconSheet';
@@ -497,6 +498,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
   );
 
   return (
+    <PicColor.Provider value={colors}>
     <div ref={rootRef} className="pb-6">
       {recDay && <RecordMonthSheet day={recDay} recs={records} onClose={() => setRecDay(null)} onOpenEvent={(id) => { setRecDay(null); const e = events.find((x) => x.id === id) ?? records.find((r) => r.eventId === id)?.event; if (e) openDetail(e); }} />}
       {/* ── 月のカレンダー。高さは変えず、上部バーの下へ滑り込んで「週の帯」だけを残す ── */}
@@ -712,6 +714,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
           onClose={() => setSheet(null)} />
       )}
     </div>
+    </PicColor.Provider>
   );
 }
 
@@ -955,12 +958,19 @@ function FootButton({ onClick, children }: { onClick: () => void; children: Reac
   );
 }
 
+// 画像の無い予定の絵に使う、作品の色（Pic が行のあちこちで使われるので、ここから取る）
+const PicColor = createContext<Map<string, string>>(new Map());
+
 function Pic({ e, size }: { e: CalendarEvent; size?: number }) {
   const src = displayImageUrls(e.imageUrl, e.authorId)[0];
   const [err, setErr] = useState(false);
+  const colors = useContext(PicColor);
   return (
     <span className="block overflow-hidden rounded-[12px] flex-shrink-0" style={{ width: size, height: size, aspectRatio: size ? undefined : '1', backgroundColor: 'var(--fill-quaternary)' }}>
-      {src && !err && <OptImg src={src} w={192} alt="" loading="lazy" className="w-full h-full object-contain" onError={() => setErr(true)} />}
+      {src && !err
+        ? <OptImg src={src} w={192} alt="" loading="lazy" className="w-full h-full object-contain" onError={() => setErr(true)} />
+        // 画像の無い予定は、探すのカードと同じ絵（作品の色と種類のアイコン）。自分だけの予定は種類が無いので灰色のまま
+        : !e.personal && <NoImageArt category={e.category} color={eventColorFrom(colors, e)} size="sm" />}
     </span>
   );
 }
