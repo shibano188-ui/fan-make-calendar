@@ -1,28 +1,44 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { Crown, X } from 'lucide-react';
 import { useTourStep } from './OnboardingTour';
 import { haptic } from '../lib/haptics';
 import { ONBOARDING_KEY } from '../lib/constants';
-import { loadHintsSeen, markHintsSeen, hintShownToday, markHintShownToday } from '../lib/hintsSeen';
+import { usePremium } from '../lib/premium';
+import { loadHintsSeen, markHintsSeen, hintShownToday, markHintShownToday, tourDoneToday } from '../lib/hintsSeen';
+import { loadMoments, noteAppDay, noteExploreDeep, recent, type Moments } from '../lib/moments';
+import { todayStr } from '../design/tokens';
 
-// 場面ごとのヒント（2026-11-07 柴野）。最初の案内（OnboardingTour）は「♡・カレンダー・ベル」だけにして、
-// ほかは、初めてその画面でその部品が見えたときに、小さな吹き出しで1回だけ出す。
-//   ・**1日に1つだけ**（2026-12-16 柴野「連続でヒントが出るならそれはオンボーディングと同じ」）。前は「OK」で閉じると
-//     同じ画面の次のヒントを続けて出していた。最初の案内を終えた日も出さない
-//   ・数も絞った（前は14個。見れば分かるものは外し、気づかれていない機能と、見ても分からない操作だけ残した）
-//   ・案内の途中・シートが開いているときは出さない
+// 場面ごとのヒント（2026-11-07 柴野）。最初の案内（OnboardingTour）は「♡・カレンダー・ベル」だけにして、ほかはここで1回ずつ。
+//   ・**1日に1つだけ**（2026-12-16 柴野「連続でヒントが出るならそれはオンボーディングと同じ」）。最初の案内を終えた日も出さない
+//   ・2026-12-17 柴野: 場所に来たら出すのではなく、**その機能が要る・無料だと不便だと感じる瞬間**に出す。
+//     その瞬間は lib/moments.ts が数える（♡ の数・使った日数・探すでどこまで見たか・検索の回数・同じ作品×種類の ♡ など）
+//     - 無料で使える機能: きっかけが来たらその場で。来なくても、使い始めて数日のうちに順に必ず1回は目に入るよう、
+//       使った日数（day）でも出す（気づかれないまま終わらないように）
+//     - プレミアムの機能: 無料の人にだけ、不便を感じたきっかけのときだけ。押すとプレミアムの案内へ。3日に1つまで
+//     - 出す順: きっかけの来た無料 → きっかけの来たプレミアム → 日数で来た無料
+//   ・案内の途中・シート・投稿の声かけ（PostNudge）が出ているときは出さない
 //   ・指している部品やそのまわり（32px）・吹き出しに触れたら、「OK」を押さなくても閉じる（教えた操作をそのまま
 //     やってもらえばよい。触れた操作はそのまま部品に届く）
 //   ・見たものは端末に覚える（lib/hintsSeen.ts）。今使っている人にも出す
+//   ・2026-12-17 外した: 探すの「右へ払うと追加、左へ払うと非表示」（ホームの新着のカードで同じ操作を覚えるので）
 
 type Hint = {
   id: string;
   /** その画面のパス。'/' で終わるものは前方一致（'/item/' は予定の詳細すべて）、それ以外は一致 */
-  path: string;
-  /** 指す部品。画面に見えていないときは出さない */
-  find: () => Element | null;
-  text: string;
+  path: string | string[];
+  /** 指す部品。省くと、下のタブの上に浮かせて出す。指定して見えていないときは出さない */
+  find?: () => Element | null;
+  text: (m: Moments) => string;
+  /** きっかけ。無料の機能は、無くても day 日目からは出す */
+  when?: (m: Moments) => boolean;
+  /** 無料の機能: 使い始めて何日目から（きっかけが無くても）出すか */
+  day?: number;
+  /** プレミアムの機能（/premium?from= に渡す名前）。無料の人にだけ、きっかけのときだけ出す */
+  premium?: string;
+  /** プレミアムの案内のボタンの名前 */
+  action?: string;
 };
 
 /** 画面に実際に見えている（真ん中がほかの物に隠れていない・下のナビより上にある）最初の要素 */
@@ -36,57 +52,179 @@ const visible = (sel: string) => () => {
   return null;
 };
 
-// 上にあるものほど先に出す（同じ画面に2つ見えていたら、上の行のもの）
-const HINTS: Hint[] = [
-  // 最初の案内から外した説明（2026-12-16）
-  { id: 'cal-personal', path: '/saved', find: visible('[data-tour="personal"]'), text: '自分だけの予定も入れられます' },
-  { id: 'my-account', path: '/mypage', find: visible('[data-tour="account"]'), text: 'メールを登録すると、機種変更しても引き継げます' },
-  // あるのに気づかれていない機能（アンケート 2026-12）
-  { id: 'ex-birthday', path: '/explore', find: visible('[data-hint="ex-birthday"]'), text: '推しの誕生日はここに' },
-  { id: 'my-notify', path: '/mypage', find: visible('[data-hint="my-notify"]'), text: '何日前に知らせるか、ここで変えられます' },
-  { id: 'my-sync', path: '/mypage', find: visible('[data-hint="my-sync"]'), text: 'いつものカレンダーに予定を入れられます' },
-  // 見ても分からない操作
-  { id: 'ex-swipe', path: '/explore', find: visible('[data-event-id]'), text: '右へ払うと追加、左へ払うと非表示' },
+const maxOf = (r: Record<string, number>) => Math.max(0, ...Object.values(r));
+const thisMonth = () => todayStr().slice(0, 7);
+// ♡ した予定のある画面（きっかけのすぐあとに、その場で出す）
+const LIKE_PLACES = ['/', '/explore', '/item/', '/saved'];
+
+// 無料で使えるのに気づかれていない機能（day の順に、数日のうちに1つずつ）
+const FREE: Hint[] = [
+  { id: 'cal-personal', path: '/saved', find: visible('[data-tour="personal"]'), day: 2, text: () => '自分だけの予定も入れられます' },
+  { id: 'cal-custom', path: '/saved', find: visible('button[aria-label="その他"]'), day: 3, text: () => 'テーマや背景、色を変えられます' },
+  { id: 'ex-birthday', path: '/explore', find: visible('[data-hint="ex-birthday"]'), day: 4, text: () => '推しの誕生日はここに' },
+  { id: 'cal-matome', path: '/saved', find: visible('[data-hint="cal-matome"]'), day: 5,
+    when: (m) => (m.byMonth[thisMonth()] ?? 0) >= 3, text: () => 'その月の予定を1枚の画像にできます' },
+  { id: 'my-sync', path: '/mypage', find: visible('[data-hint="my-sync"]'), day: 6,
+    when: (m) => m.likes >= 5, text: () => 'いつものカレンダーに予定を入れられます' },
+  { id: 'my-notify', path: '/mypage', find: visible('[data-hint="my-notify"]'), day: 7,
+    when: (m) => !!m.flags.bellOn, text: () => '何日前に知らせるか、ここで変えられます' },
+  { id: 'my-account', path: '/mypage', find: visible('[data-tour="account"]'), day: 8,
+    when: (m) => m.likes >= 10, text: () => 'メールを登録すると、機種変更しても引き継げます' },
 ];
 
-const loadSeen = loadHintsSeen;
-const markSeen = (id: string) => markHintsSeen(id);
+// プレミアムの機能。無料だと不便を感じる瞬間に
+const PREMIUM: Hint[] = [
+  { id: 'p-filters', premium: 'filters', path: '/explore', find: visible('button[aria-label="絞り込み"]'),
+    when: (m) => !!m.flags.exploreDeep || m.searches.length >= 2, text: () => '受付中・カテゴリ・地域で絞り込めます' },
+  { id: 'p-autoadd', premium: 'autoAdd', path: LIKE_PLACES,
+    when: (m) => recent(m, 'sameKind'), text: () => '同じ種類の新しい予定を、自動でカレンダーに入れられます' },
+  { id: 'p-instant', premium: 'instantAlerts', path: LIKE_PLACES,
+    when: (m) => recent(m, 'preorderSoon'), text: () => '予約受付が始まった瞬間に通知を受け取れます' },
+  { id: 'p-restock', premium: 'priceAlerts', path: LIKE_PLACES,
+    when: (m) => recent(m, 'soldout'), text: () => '再入荷したら通知を受け取れます' },
+  { id: 'p-new', premium: 'newEventDigest', path: '/', action: 'すぐ見る',
+    when: (m) => !!m.lateNew && m.lateNew.day === todayStr() && m.lateNew.n > 0,
+    text: (m) => `新着${m.lateNew?.n ?? 0}件は${m.lateNew?.when ?? '明日'}9時に表示されます` },
+  { id: 'p-style', premium: 'eventStyle', path: '/saved',
+    when: (m) => maxOf(m.byMonth) >= 10, text: () => '予定ごとに色とアイコンを付けて見分けられます' },
+  { id: 'p-visit', premium: 'visits', path: '/saved',
+    when: (m) => recent(m, 'span', 7), text: () => '行く日を選ぶと、その日だけカレンダーに入ります' },
+];
+
+const PREMIUM_GAP = 3 * 86400000;
+const PREMIUM_AT_KEY = 'fan_hint_premium_at';
+const premiumRested = () => {
+  try { return Date.now() - Number(localStorage.getItem(PREMIUM_AT_KEY) ?? 0) >= PREMIUM_GAP; } catch { return false; }
+};
+const markPremiumShown = () => { try { localStorage.setItem(PREMIUM_AT_KEY, String(Date.now())); } catch { /* 出さない側に倒れる */ } };
+
+/** 探すで、何件分下まで見たか（画面の上へ抜けた予定の数）。40件を超えたら「絞り込み」のきっかけ */
+function useExploreDepth(on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    let done = false;
+    const check = () => {
+      if (done) return;
+      let n = 0;
+      for (const el of document.querySelectorAll('[data-event-id]')) if (el.getBoundingClientRect().bottom < 0) n++;
+      if (n >= 40) { done = true; noteExploreDeep(); }
+    };
+    const onScroll = () => requestAnimationFrame(check);
+    window.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    return () => window.removeEventListener('scroll', onScroll, { capture: true });
+  }, [on]);
+}
+
+type Shown = { h: Hint; el: Element | null };
 
 export default function HintLayer() {
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const tour = useTourStep();
-  const [hint, setHint] = useState<{ h: Hint; el: Element } | null>(null);
+  const premiumUser = usePremium();
+  const [hint, setHint] = useState<Shown | null>(null);
+  useEffect(() => { noteAppDay(); }, []);
   useEffect(() => { setHint(null); }, [pathname]);
+  useExploreDepth(pathname === '/explore' && !premiumUser);
 
-  // 出せるヒントを探す（画面に部品が見えるまで待つ）。今日もう出していたら探さない
+  // 出せるヒントを探す（画面に部品が見えるまで・きっかけが来るまで待つ）。今日もう出していたら探さない
   useEffect(() => {
     if (tour || hint) return;
     let onboarded = false;
     try { onboarded = localStorage.getItem(ONBOARDING_KEY) === '1'; } catch { /* 出さない */ }
-    if (!onboarded || hintShownToday()) return;
+    if (!onboarded || hintShownToday() || tourDoneToday()) return;
     let timer: ReturnType<typeof setTimeout>;
     const look = () => {
-      // シート・ダイアログ・案内が開いているときは待つ
-      // シート・検索の候補が開いている間は出さない
+      // シート・ダイアログ・検索の候補・案内・投稿の声かけが出ている間は待つ
       if (document.querySelector('[role="dialog"], [data-search-suggest], [data-post-nudge]') || document.body.dataset.tourStep) { timer = setTimeout(look, 1000); return; }
-      const seen = loadSeen();
-      const onPath = (h: Hint) => (h.path.length > 1 && h.path.endsWith('/') ? pathname.startsWith(h.path) : h.path === pathname);
-      const found = HINTS.filter((h) => onPath(h) && !seen.has(h.id))
-        .map((h) => ({ h, el: h.find() }))
-        .find((x): x is { h: Hint; el: Element } => !!x.el);
-      if (found) { markHintShownToday(); setHint(found); return; }
+      const seen = loadHintsSeen();
+      const m = loadMoments();
+      const onPath = (h: Hint) => (Array.isArray(h.path) ? h.path : [h.path])
+        .some((p) => (p.length > 1 && p.endsWith('/') ? pathname.startsWith(p) : p === pathname));
+      const ready = (h: Hint): Shown | null => {
+        if (seen.has(h.id) || !onPath(h)) return null;
+        if (!h.find) return { h, el: null };
+        const el = h.find();
+        return el ? { h, el } : null;
+      };
+      const pick = (list: Hint[]) => list.map(ready).find((x): x is Shown => !!x);
+      const found = pick(FREE.filter((h) => h.when?.(m)))
+        ?? (!premiumUser && premiumRested() ? pick(PREMIUM.filter((h) => h.when?.(m))) : undefined)
+        ?? pick(FREE.filter((h) => (h.day ?? 1) <= m.days));
+      if (found) {
+        markHintShownToday();
+        if (found.h.premium) markPremiumShown();
+        setHint(found);
+        return;
+      }
       timer = setTimeout(look, 1000);
     };
     // 開いてすぐは少し待つ（画面を見る間）
     timer = setTimeout(look, 900);
     return () => clearTimeout(timer);
-  }, [pathname, tour, hint]);
+  }, [pathname, tour, hint, premiumUser]);
 
   if (!hint || tour) return null;
-  return <HintBubble key={hint.h.id} hint={hint.h} el={hint.el} onClose={() => { haptic.select(); markSeen(hint.h.id); setHint(null); }} />;
+  const close = () => { haptic.select(); markHintsSeen(hint.h.id); setHint(null); };
+  const open = hint.h.premium ? () => { close(); navigate(`/premium?from=${hint.h.premium}`); } : undefined;
+  const text = hint.h.text(loadMoments());
+  return hint.el
+    ? <HintBubble key={hint.h.id} hint={hint.h} text={text} el={hint.el} onClose={close} onOpen={open} />
+    : <HintCard key={hint.h.id} hint={hint.h} text={text} onClose={close} onOpen={open} />;
 }
 
-function HintBubble({ hint, el, onClose }: { hint: Hint; el: Element; onClose: () => void }) {
+/** プレミアムの印（王冠と「プレミアム」） */
+function PremiumTag() {
+  return (
+    <span className="inline-flex items-center gap-0.5 px-1.5 h-[18px] rounded-full text-[10px] font-bold flex-shrink-0"
+      style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
+      <Crown size={11} aria-hidden />プレミアム
+    </span>
+  );
+}
+
+/** 吹き出しの右のボタン。プレミアムは「見る」で案内へ・× で閉じる。無料は OK */
+function Actions({ hint, onClose, onOpen }: { hint: Hint; onClose: () => void; onOpen?: () => void }) {
+  if (onOpen) {
+    return (
+      <>
+        <button className="pressable flex-shrink-0 px-3 h-8 rounded-full text-[13px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}
+          onClick={(ev) => { ev.stopPropagation(); onOpen(); }}>{hint.action ?? '見る'}</button>
+        <button aria-label="閉じる" className="pressable flex-shrink-0 w-8 h-8 flex items-center justify-center opacity-70"
+          onClick={(ev) => { ev.stopPropagation(); onClose(); }}><X size={16} /></button>
+      </>
+    );
+  }
+  return (
+    <button className="pressable flex-shrink-0 px-3 h-8 rounded-full text-[13px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}
+      onClick={(ev) => { ev.stopPropagation(); onClose(); }}>OK</button>
+  );
+}
+
+function Body({ hint, text }: { hint: Hint; text: string }) {
+  return (
+    <div className="flex-1 min-w-0">
+      {hint.premium && <div className="mb-1"><PremiumTag /></div>}
+      <p className="text-[13px] font-semibold leading-snug">{text}</p>
+    </div>
+  );
+}
+
+/** 指す部品が無いヒント。下のタブの上に浮かせる */
+function HintCard({ hint, text, onClose, onOpen }: { hint: Hint; text: string; onClose: () => void; onOpen?: () => void }) {
+  return createPortal(
+    <div className="fixed inset-x-0 flex justify-center px-3 pointer-events-none" style={{ zIndex: 241, bottom: 'calc(var(--sab) + 84px)' }}>
+      <div data-hint-bubble className="pointer-events-auto w-full max-w-[400px] rounded-[16px] pl-3.5 pr-2 py-2.5 shadow-float flex items-center gap-2"
+        style={{ backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)', animation: 'tourBubbleIn 0.3s cubic-bezier(0.32,0.72,0,1) both' }}>
+        <Body hint={hint} text={text} />
+        <Actions hint={hint} onClose={onClose} onOpen={onOpen} />
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+function HintBubble({ hint, text, el, onClose, onOpen }: { hint: Hint; text: string; el: Element; onClose: () => void; onOpen?: () => void }) {
   const [rect, setRect] = useState<DOMRect | null>(null);
   // 部品の位置を追う。スクロールで見えなくなったら閉じる（覚えないので、次に見えたときにまた出る）
   useEffect(() => {
@@ -107,7 +245,7 @@ function HintBubble({ hint, el, onClose }: { hint: Hint; el: Element; onClose: (
   useEffect(() => {
     const PAD = 32;
     const onDown = (ev: PointerEvent) => {
-      if (ref.current?.contains(ev.target as Node)) return; // 吹き出しの中は OK ボタンと同じに扱う（下で）
+      if (ref.current?.contains(ev.target as Node)) return; // 吹き出しの中はボタンで扱う（下で）
       const r = el.isConnected ? el.getBoundingClientRect() : null;
       if (r && ev.clientX >= r.left - PAD && ev.clientX <= r.right + PAD && ev.clientY >= r.top - PAD && ev.clientY <= r.bottom + PAD) closeRef.current();
     };
@@ -128,13 +266,12 @@ function HintBubble({ hint, el, onClose }: { hint: Hint; el: Element; onClose: (
       {/* 指している部品の縁取り（押すのは邪魔しない） */}
       <div className="fixed pointer-events-none rounded-[12px]"
         style={{ zIndex: 240, top: rect.top - 3, left: rect.left - 3, width: rect.width + 6, height: rect.height + 6, boxShadow: '0 0 0 2px var(--accent-color)', animation: 'tourPulse 1.4s ease-out infinite' }} />
-      <div ref={ref} data-hint-bubble onClick={onClose} className="fixed left-4 right-4 max-w-[360px] mx-auto rounded-[14px] pl-3.5 pr-2 py-2.5 shadow-float flex items-center gap-2"
+      <div ref={ref} data-hint-bubble onClick={onOpen ? undefined : onClose} className="fixed left-4 right-4 max-w-[360px] mx-auto rounded-[14px] pl-3.5 pr-2 py-2.5 shadow-float flex items-center gap-2"
         style={{ zIndex: 241, top, backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)', animation: 'tourBubbleIn 0.3s cubic-bezier(0.32,0.72,0,1) both' }}>
         <span className="absolute w-3 h-3 rotate-45"
           style={{ backgroundColor: 'var(--label-primary)', left: `calc(${arrowX}px - 6px - ${ref.current?.getBoundingClientRect().left ?? 16}px)`, ...(above ? { bottom: -5 } : { top: -5 }) }} />
-        <p className="flex-1 text-[13px] font-semibold leading-snug">{hint.text}</p>
-        <button className="pressable flex-shrink-0 px-3 h-8 rounded-full text-[13px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}
-          onClick={(ev) => { ev.stopPropagation(); onClose(); }}>OK</button>
+        <Body hint={hint} text={text} />
+        <Actions hint={hint} onClose={onClose} onOpen={onOpen} />
       </div>
     </>,
     document.body,

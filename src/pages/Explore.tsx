@@ -38,6 +38,7 @@ import BirthdayShelf from '../components/birthday/BirthdayShelf';
 import EmptyWorkNudge from '../components/EmptyWorkNudge';
 import { getLike, setLike } from '../lib/likeStore';
 import { syncNotifyWithLike } from '../lib/notifications';
+import { noteSearch } from '../lib/moments';
 
 const STATUS_ORDER: ItemStatus[] = ['preorder_soon', 'preorder', 'sale_soon', 'onsale', 'preorder_ended', 'ended', 'soldout'];
 
@@ -91,6 +92,12 @@ export default function Explore() {
     return [...extra, ...baseItems].sort((a, b) => d(a).localeCompare(d(b)) || a.id.localeCompare(b.id));
   }, [baseItems, pastItems]);
   const [query, setQuery] = useState(searchParams.get('q') ?? _ss.query ?? '');
+  // 検索の回数（絞り込みのヒントのきっかけ。打ち終えて少し待ったものだけ数える）
+  useEffect(() => {
+    if (query.trim().length < 2) return;
+    const t = setTimeout(() => noteSearch(query), 1500);
+    return () => clearTimeout(t);
+  }, [query]);
   // ホームの作品カードの「受付中」から来たとき（?work=…&st=preorder・2026-11-19）は、その状態だけで開く（保存はしない）
   const paramStatus = searchParams.get('work') ? searchParams.get('st') : null;
   const [selectedStatuses, setSelectedStatuses] = useState<Set<string>>(paramStatus ? new Set([paramStatus]) : new Set(_sf.statuses));
