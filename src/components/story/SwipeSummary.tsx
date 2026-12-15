@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Heart, Undo2, ChevronRight, Bell } from 'lucide-react';
 import type { CalendarEvent } from '../../types';
-import { itemDateLines } from '../../design/tokens';
+import { itemDateLines, todayStr } from '../../design/tokens';
 import { displayImageUrls } from '../../lib/image';
 import { NOTIFY_CHANGE_EVENT, isNotifyActive, setNotifyOn, setMutedEventId } from '../../lib/constants';
 import { notificationsSupported, ensurePermission, scheduleForEvent } from '../../lib/notifications';
@@ -15,6 +15,9 @@ import { useToast } from '../ui/Toast';
 import OptImg from '../ui/OptImg';
 import Sheet from '../ui/Sheet';
 import NoImageArt from '../item/NoImageArt';
+import { useAuth } from '../../contexts/AuthContext';
+import { listAutoAddRules, EMPTY_RULE } from '../../lib/autoAdd';
+import { matchesRule, eventCategories, ruleSummary, AUTO_ADD_GOODS_CATEGORIES, type AutoAddRule } from '../../lib/autoAddMatch';
 
 // カードを見終えたあとのまとめと、スキップした予定の一覧（2026-12-16 柴野）
 
@@ -46,7 +49,26 @@ function useNotifying(events: CalendarEvent[]): boolean {
   return notificationsSupported() && events.length > 0 && events.every((e) => isNotifyActive(e.id, instantAlerts));
 }
 
-export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, onClose, onShowPassed }: {
+/** この回に ♡ した中に、同じ作品・同じ種類のグッズが2件以上あれば、その条件をおまかせ登録にすすめる（2026-12-16）。
+ *  同じ種類を1件ずつ ♡ している人が、いちばん「自動で入れてほしい」と思う所なので、ここにだけ出す */
+function suggestRule(liked: CalendarEvent[]): { rule: AutoAddRule; workName: string; events: CalendarEvent[] } | null {
+  const groups = new Map<string, CalendarEvent[]>();
+  for (const e of liked) {
+    if (!e.workId || !e.workName) continue;
+    for (const c of eventCategories(e.category)) {
+      if (!AUTO_ADD_GOODS_CATEGORIES.includes(c)) continue;
+      const key = `${e.workId}|${c}`;
+      groups.set(key, [...(groups.get(key) ?? []), e]);
+    }
+  }
+  let best: [string, CalendarEvent[]] | null = null;
+  for (const g of groups) if (g[1].length >= 2 && (!best || g[1].length > best[1].length)) best = g;
+  if (!best) return null;
+  const [workId, category] = best[0].split('|');
+  return { rule: { ...EMPTY_RULE, workId, categories: [category] }, workName: best[1][0].workName!, events: best[1] };
+}
+
+export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, onClose, onShowPassed, onAutoAdd }: {
   /** この回に ♡ した予定（カードの順） */
   liked: CalendarEvent[];
   /** スキップした予定の数（前の回までの分も含む） */
@@ -56,7 +78,24 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
   onCalendar: () => void;
   onClose: () => void;
   onShowPassed: () => void;
+  /** すすめた条件で、おまかせ登録を開く */
+  onAutoAdd: (rule: AutoAddRule) => void;
 }) {
+  const { user } = useAuth();
+  const suggested = useMemo(() => suggestRule(liked), [liked]);
+  // プレミアムの人には「自動で入れる」、無料の人には「候補にまとめる」（できることをそのまま言う）
+  const autoAdd = useFeature('autoAdd');
+  // もう同じ条件を持っている人には、すすめない（条件が読めるまでは出さない）
+  const [covered, setCovered] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!suggested || !user) return;
+    let alive = true;
+    const today = todayStr();
+    listAutoAddRules(user.id)
+      .then((rs) => { if (alive) setCovered(suggested.events.every((e) => rs.some((r) => r.enabled && matchesRule(r.rule, e, today)))); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [suggested, user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const notifying = useNotifying(liked);
   const instantAlerts = useFeature('instantAlerts');
   const toast = useToast();
@@ -104,6 +143,17 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
               </div>
             ))}
           </div>
+          {suggested && covered === false && (
+            <button onClick={() => { haptic.select(); onAutoAdd(suggested.rule); }}
+              className="pressable mt-3 w-full flex items-center gap-2 pl-3.5 pr-2.5 py-2.5 rounded-[14px] text-left"
+              style={{ backgroundColor: 'var(--bg-secondary)', animation: 'fadeIn .25s ease both' }}>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[11px] font-semibold" style={{ color: 'var(--accent-text)' }}>おまかせ登録</span>
+                <span className="block text-[14px] font-semibold leading-snug">{ruleSummary(suggested.rule, suggested.workName)}{autoAdd ? 'は、次から自動で入れる' : 'を、候補にまとめる'}</span>
+              </span>
+              <ChevronRight size={18} className="text-label-tertiary flex-shrink-0" />
+            </button>
+          )}
         </div>
         {canNotify && (
           <button onClick={() => { haptic.select(); void notifyAll(); }} disabled={asking}

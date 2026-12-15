@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { haptic } from '../../lib/haptics';
 
 // 課金の案内の本体（2026-11-26 柴野「文字だけで説明していて、文字が多すぎる。オンボーディングの最後に急に出ると読む気が失せる」）。
@@ -14,6 +15,37 @@ function hex(cx: number, cy: number, r: number): string {
   const h = r * 0.866;
   return [[cx - r, cy], [cx - r / 2, cy - h], [cx + r / 2, cy - h], [cx + r, cy], [cx + r / 2, cy + h], [cx - r / 2, cy + h]]
     .map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+}
+
+/** 0. おまかせ登録（2026-12-16）: 条件のボタンに合う予定だけがカレンダーへ飛んで入り、合わない予定は薄くなる */
+function AutoAddArt() {
+  return (
+    <svg viewBox="0 0 320 220" className="w-full h-full" aria-hidden="true">
+      {[['アクスタ', 22], ['受注', 106]].map(([t, x]) => {
+        const w = (t as string).length * 15 + 26;
+        return (
+          <g key={t as string}>
+            <rect x={x as number} y="14" width={w} height="30" rx="15" fill={HONEY} stroke={INK} strokeWidth="2" />
+            <text x={(x as number) + w / 2} y="34" textAnchor="middle" fontSize="13" fontWeight="800" fill={INK}>{t}</text>
+          </g>
+        );
+      })}
+      <rect x="178" y="54" width="124" height="146" rx="14" fill="var(--bg-primary)" stroke="var(--label-primary)" strokeWidth="3" />
+      {Array.from({ length: 9 }, (_, i) => (
+        <rect key={i} x={192 + (i % 3) * 34} y={72 + Math.floor(i / 3) * 40} width="28" height="30" rx="5" fill="var(--fill-tertiary)" />
+      ))}
+      {[[1, 0, 0], [0, 2, 0.5]].map(([c, r, d], i) => (
+        <rect key={i} x={192 + c * 34} y={72 + r * 40} width="28" height="30" rx="5" fill={HONEY} style={{ animation: `pwNew 2.6s ${d}s ease-in-out infinite` }} />
+      ))}
+      {[[62, true, 0], [110, false, 0], [158, true, 0.5]].map(([y, hit, d], i) => (
+        <g key={i} style={{ animation: hit ? `pwSend 2.6s ${d}s ease-in-out infinite` : 'pwOld 2.6s ease-in-out infinite' }}>
+          <rect x="22" y={y as number} width="92" height="36" rx="9" fill={hit ? HONEY : 'var(--bg-secondary)'} stroke={hit ? INK : 'var(--separator)'} strokeWidth={hit ? 2.5 : 1.5} />
+          <rect x="32" y={(y as number) + 9} width="54" height="7" rx="3.5" fill={hit ? INK : 'var(--label-primary)'} opacity={hit ? 1 : 0.5} />
+          <rect x="32" y={(y as number) + 21} width="36" height="7" rx="3.5" fill={hit ? INK : 'var(--label-primary)'} opacity={hit ? 0.4 : 0.25} />
+        </g>
+      ))}
+    </svg>
+  );
 }
 
 /** 1. フォロー無制限: 作品の六角形が次々に増えていく */
@@ -232,13 +264,15 @@ function FilterArt() {
   );
 }
 
-type Slide = { key: string; art: JSX.Element; line: string; note?: string };
+/** to: 補足の代わりに、その機能を試せるページへのリンクを出す */
+type Slide = { key: string; art: JSX.Element; line: string; note?: string; to?: { path: string; label: string } };
 
 const LOOK: Slide = { key: 'look', art: <LookArt />, line: 'カレンダーを自分好みに', note: '背景画像・文字色・並び替え・予定の色とアイコン' };
 // 押した機能の絵から見せる（2026-12-05: 押した機能に合わせた案内のほうが効く）。ふだんの並びには入れない（長くしない）
 // 2026-12-17: 通知・新着・同期・広告は、機能の名前（PREMIUM_FEATURES のキー）と絵の名前が違っていて、
 // 押した機能と関係ない絵から始まっていた。機能の名前はここで全部受ける（足したらここにも足す）
 const FIRST: Record<string, Slide | string> = {
+  autoAdd: 'autoAdd',
   follow: 'follow',
   unlimitedFollow: 'follow',
   noAds: 'noads',
@@ -255,7 +289,11 @@ const FIRST: Record<string, Slide | string> = {
 
 /** from: どこから来たか（/premium?from=…）。その機能の一枚を先頭にする */
 export function PremiumSlides({ from }: { from?: string | null }) {
+  const navigate = useNavigate();
   const base: Slide[] = [
+    // 目玉なので先頭（2026-12-16 柴野。アンケートで「条件を決めて自動で入れてほしい」が35%）。無料の人も条件を作って、当たる予定まで見られる。
+    // その画面の保存から来た人（from=autoAdd）には、戻るリンクは出さない
+    { key: 'autoAdd', art: <AutoAddArt />, line: '条件に合う予定が自動で入る', to: from === 'autoAdd' ? undefined : { path: '/auto-add', label: '条件を作ってみる' } },
     { key: 'follow', art: <FollowArt />, line: '推しを、いくつでも' },
     { key: 'noads', art: <NoAdsArt />, line: '広告なし' },
     { key: 'alert', art: <AlertArt />, line: '受付開始の瞬間に通知' },
@@ -295,7 +333,13 @@ export function PremiumSlides({ from }: { from?: string | null }) {
             <div className="w-full max-w-[320px] aspect-[32/22]">{s.art}</div>
             {/* 長い一言は少し小さくして1行に収める（スライドごとに高さが変わって絵が跳ねないように） */}
             <p className={`${s.line.length > 14 ? 'text-[20px]' : 'text-[24px]'} font-extrabold mt-3 text-center leading-tight whitespace-nowrap`}>{s.line}</p>
-            <p className="text-[12px] text-label-secondary mt-1.5 min-h-[32px] px-2 text-center leading-snug">{s.note ?? ''}</p>
+            {s.to ? (
+              <div className="mt-1.5 min-h-[32px]">
+                <button onClick={() => { haptic.select(); navigate(s.to!.path); }} className="pressable text-[12px] underline px-2 py-1" style={{ color: 'var(--accent-text)' }}>{s.to.label}</button>
+              </div>
+            ) : (
+              <p className="text-[12px] text-label-secondary mt-1.5 min-h-[32px] px-2 text-center leading-snug">{s.note ?? ''}</p>
+            )}
           </div>
         ))}
       </div>

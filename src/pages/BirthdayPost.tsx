@@ -132,7 +132,7 @@ export default function BirthdayPost() {
           )}
 
           <div className={labelCls}>キャラの名前 <span style={{ color: 'var(--color-destructive)' }}>*</span></div>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="例: 影山飛雄" className={inputCls} style={inputStyle} />
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="キャラの名前" className={inputCls} style={inputStyle} />
 
           <div className={labelCls}>誕生日 <span style={{ color: 'var(--color-destructive)' }}>*</span></div>
           <div className="flex items-center gap-2">

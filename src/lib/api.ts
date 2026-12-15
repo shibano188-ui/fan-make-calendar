@@ -2399,7 +2399,8 @@ export function icsWebcalUrl(token: string): string {
 // 端末の通知欄は消えるので、見返す場所をアプリの中に持つ。
 
 // support … 運営から個別に送るお知らせ（問い合わせへの返事など）。path が https:// なら外のページを開く
-export type NoticeKind = 'price_drop' | 'restock' | 'preorder_start' | 'preorder_end' | 'new_events' | 'support';
+// auto_add … おまかせ登録で入れた予定（api/_autoadd.ts・2026-12-16）
+export type NoticeKind = 'price_drop' | 'restock' | 'preorder_start' | 'preorder_end' | 'new_events' | 'support' | 'auto_add';
 export type Notice = {
   id: string;
   kind: NoticeKind;
