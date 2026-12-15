@@ -10,6 +10,7 @@ import { isPremiumCached, canFollowMore, freeFollowLimit } from '../lib/premium'
 import { affiliatize, buildOffer, primaryOffer, isAffiliateUrl, offerUrl, isNoiseLink } from '../lib/affiliate';
 import { parseEventsApiWithMeta, verifyAgainstPost, type ParsedEvent, type ListMeta, type ParseProgress } from '../lib/parseEvents';
 import PostBuildDetail from '../components/post/PostBuildDetail';
+import { canShareToApp } from '../lib/appShare';
 import { holdReload } from '../lib/appUpdate';
 import { logAiExtraction, logSearch } from '../lib/dataLogs';
 import { maybeAddWorkAlias } from '../lib/workAliases';
@@ -1227,6 +1228,8 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
               <>
                 {/* 一番速い経路（Xアプリから共有）を先に、大きく出す。リンクを貼る欄を上に置くと
                     「毎回コピーしてくるもの」と読まれて、共有ひとつで済むことが伝わらない（2026-09-30 柴野: こちらをおすすめに） */}
+                {/* 共有先に FanHive が出るのはアプリだけ。ブラウザの人には、リンクを貼る欄だけを見せる */}
+                {canShareToApp() ? (<>
                 <div className="rounded-[10px] px-3 py-3" style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 12%, transparent)' }}>
                   <div className="flex items-center gap-1.5">
                     <span className="text-[10px] font-bold px-1.5 py-[1px] rounded-full" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>おすすめ</span>
@@ -1249,6 +1252,10 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                   {isStaff && <p className="text-[12px] text-label-secondary mt-2">公式通販の商品一覧のリンクを貼ると、シリーズごとの予定にまとめます。</p>}
                 </div>
                 <p className="text-[12px] text-label-secondary mt-3">リンクを貼って読み取ることもできます</p>
+                </>) : (<>
+                <p className="text-[14px] font-bold">Xのリンクを貼るだけ</p>
+                {isStaff && <p className="text-[12px] text-label-secondary mt-1">公式通販の商品一覧のリンクを貼ると、シリーズごとの予定にまとめます。</p>}
+                </>)}
                 <div className="flex gap-2 mt-1.5">
                   <div className="flex-1 relative">
                     <Link2 size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-label-tertiary pointer-events-none" />

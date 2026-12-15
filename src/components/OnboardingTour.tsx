@@ -64,6 +64,16 @@ export function tourEventId(): string | null {
   try { return localStorage.getItem(TOUR_EVENT_KEY); } catch { return null; }
 }
 
+// 案内を終えてから、課金の案内へ移り終えるまでの間か（トラッキングの許可を待っている間は、まだタブの画面に居る）
+let finishing = false;
+/** 案内が終わりきったときの知らせ（途中に受けた共有を開く合図・App.tsx） */
+export const TOUR_FINISHED_EVENT = 'fan-tour-finished';
+/** 案内の途中か（終えた直後、課金の案内へ移り終えるまでを含む）。
+ *  案内は決まった画面へ連れ戻すので、途中に受けた共有はここで止めておき、終わってから開く（App.tsx の NativeShareHandler） */
+export function tourBusy(): boolean {
+  return current !== null || finishing;
+}
+
 const FINISH_EVENT = 'fan-tour-finish';
 /** 案内をここで終える。いいねできる予定が1件も無いとき（探すが空）の逃げ道。ふだんは使わない */
 export function finishTourNow(): void {
@@ -185,6 +195,7 @@ export default function OnboardingTour() {
   }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const finish = async () => {
+    finishing = true;
     try { localStorage.setItem(ONBOARDING_KEY, '1'); } catch { /* ignore */ }
     // 案内を終えた日は、場面ごとのヒントを出さない（続けて出ると、案内がまだ続いているように見える）
     markHintShownToday();
@@ -192,10 +203,15 @@ export default function OnboardingTour() {
     markTourDoneToday();
     writeStep(null);
     setAdsSuppressed(false);
-    // トラッキングの許可は案内が終わってから（通知の許可のダイアログは閉じ終わっている）
-    await requestTracking();
-    // 決済が繋がるまでは買えない案内を出さない方針なので FEATURE_PREMIUM で止めてある
-    if (FEATURE_PREMIUM) navigate('/premium?from=tour');
+    try {
+      // トラッキングの許可は案内が終わってから（通知の許可のダイアログは閉じ終わっている）
+      await requestTracking();
+      // 決済が繋がるまでは買えない案内を出さない方針なので FEATURE_PREMIUM で止めてある
+      if (FEATURE_PREMIUM) navigate('/premium?from=tour');
+    } finally {
+      finishing = false;
+      window.dispatchEvent(new Event(TOUR_FINISHED_EVENT));
+    }
   };
 
   // 予定詳細では出さない（上の「戻る」に重なる）。詳細の ♡・ベルでも先へ進む
