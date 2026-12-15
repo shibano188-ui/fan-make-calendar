@@ -62,7 +62,8 @@ export default function OnboardingWorkPicker({ onCountChange, onRequested }: Pro
   useEffect(() => {
     if (!user) return;
     let alive = true;
-    listAllParticipatedWorks(user.id).then((ws) => alive && setFollows(ws)).catch(() => {});
+    // 読み終える前に押して選んだ作品を消さない（通信が遅いと、選んだチップがあとから外れて見えていた・2026-12-17）
+    listAllParticipatedWorks(user.id).then((ws) => alive && setFollows((cur) => [...cur, ...ws.filter((w) => !cur.some((c) => c.id === w.id))])).catch(() => {});
     return () => { alive = false; };
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
