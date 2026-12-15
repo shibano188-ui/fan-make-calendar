@@ -1181,10 +1181,11 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
             </p>
           )}
           {/* AI が読んでいる間は、予定の詳細ページが組み上がっていく。読み終えたら、そのまま確かめて投稿するだけ。
-              同じ部品を置いたままにする（読み終えた瞬間に作り直すと、出ていた所がもう一度動く） */}
+              同じ部品を置いたままにする（読み終えた瞬間に作り直すと、出ていた所がもう一度動く）。
+              画像が複数あるポストは、読んでいる間の画像も配列で届く（1枚目を出す。そのまま img に渡すと壊れた画像になる） */}
           {!personal && (build || review) && (
             <div className="mt-3">
-              <PostBuildDetail image={build ? build.image : (parseImageUrls(imageUrl)[0] ?? null)} event={build ? (build.events[0] ?? {}) : reviewEvent}
+              <PostBuildDetail image={parseImageUrls((build ? build.image : imageUrl) ?? undefined)[0] ?? null} event={build ? (build.events[0] ?? {}) : reviewEvent}
                 phase={build ? build.stage : 'done'} goods={build ? undefined : type === 'goods'} />
               {build && build.events.length > 1 && <p className="text-[12px] text-label-secondary mt-2 text-center">ほかに{build.events.length - 1}件の予定も読み取っています</p>}
             </div>

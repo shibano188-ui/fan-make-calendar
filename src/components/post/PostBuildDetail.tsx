@@ -1,38 +1,37 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MapPin, Sparkles } from 'lucide-react';
+import type { CalendarEvent } from '../../types';
 import type { PartialEvent } from '../../lib/partialEvents';
-import { MARKS } from '../board/boardModel';
+import { MARKS, type Mark } from '../board/boardModel';
+import StageStepper from '../item/StageStepper';
 import { spring, prefersReducedMotion } from '../../lib/fluid';
-import { todayStr } from '../../design/tokens';
+import { deriveItemType, isDateUncertain, itemDateLines, stageFlow, todayStr } from '../../design/tokens';
+import { countdownLabel } from '../../lib/relativeDay';
 
 // 投稿画面で、AI がポストを読んでいる間に見せる「予定の詳細ページ」（2026-12-17 柴野）。
 // 投稿の案内（PostGuide）で見せている組み上がり方と同じものを、本物のポストで見せる
-// （案内は詳細ページが組み上がるのに、実際の投稿は前のカードのままだった）。並びは pages/ItemDetail.tsx と同じ:
-//   作品 → 名前（1文字ずつ）→ 画像（上から落ちてくる）→ あと◯日と値段 → 日付の行（〆・受・発の印）→ 場所。
+// （案内は詳細ページが組み上がるのに、実際の投稿は前のカードのままだった）。
+// 中身は pages/ItemDetail.tsx と同じ並び・同じ言い方にする（投稿した後に開く詳細ページと食い違わないように）:
+//   作品 → 名前（1文字ずつ）→ 画像（上から落ちてくる）→ あと◯日と値段 → 段階の流れ → 日付の行（〆・受・発の印）→ 場所。
+// 段階の流れは詳細と同じ部品（StageStepper）、あと◯日は同じ関数（countdownLabel）、日付の行は詳細の dateRows と同じ書き方。
 // 演出で待たせているのではなく、AI が実際に書いた分をそのまま出している（api/parse-event.ts の stream）。
 // 読み終えたら、そのまま確かめる画面になる（同じ部品を置いたままにするので、出ている所は動き直さない）。
 //   phase: post = ポストを取りに行っている ／ ai = AI が書いている ／ done = できあがり（フォームの今の値を出す）
 
 const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
-function parseYmd(ymd?: string): Date | null {
-  const m = ymd?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+const isYmd = (s?: string): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s);
+/** 「11/20（金）」。今年でなければ年を頭に付ける（詳細の mdw と同じ） */
+function mdw(s: string, today: string): string {
+  const y = s.slice(0, 4) !== today.slice(0, 4) ? `${s.slice(0, 4)}/` : '';
+  return `${y}${Number(s.slice(5, 7))}/${Number(s.slice(8, 10))}（${WEEK[new Date(s + 'T00:00:00').getDay()]}）`;
 }
-function dayText(ymd?: string, label?: string): string | null {
-  const d = parseYmd(ymd);
-  if (!d) return null;
-  const year = d.getFullYear() !== new Date().getFullYear() ? `${d.getFullYear()}/` : '';
-  if (label) return `${year}${d.getMonth() + 1}月${label}`;
-  return `${year}${d.getMonth() + 1}/${d.getDate()}（${WEEK[d.getDay()]}）`;
-}
-function daysLeft(ymd?: string): number | null {
-  const d = parseYmd(ymd), t = parseYmd(todayStr());
-  if (!d || !t) return null;
-  return Math.round((d.getTime() - t.getTime()) / 86400000);
+/** X の画像は元の大きさ（name=orig）だと重く、読んでいる間に出てこない。ここで見せる分は小さい版にする */
+function lightImage(url: string): string {
+  return /^https:\/\/pbs\.twimg\.com\/media\//.test(url) ? url.replace(/([?&]name=)[a-z0-9]+/i, '$1small') : url;
 }
 
 // AI の返事は、短いポストだと一度にまとまって届く（本物で確かめた。2026-12-17）。そのときも上から順に組み上がって見えるように、
-// 下の段ほど少し遅れて出す（合わせて 0.6 秒ほど。読み終えた後の「投稿する」は待たせない）
+// 下の段ほど少し遅れて出す（合わせて 0.7 秒ほど。読み終えた後の「投稿する」は待たせない）
 const pop = (delay = 0) => `guidePop 0.42s cubic-bezier(0.34,1.56,0.64,1) ${delay}ms both`;
 const rise = (delay = 0) => `slideUpIn 0.36s cubic-bezier(0.2,0.9,0.3,1.2) ${delay}ms both`;
 const stamp = (delay = 0) => `guideStamp 0.4s cubic-bezier(0.34,1.56,0.64,1) ${delay}ms both`;
@@ -54,31 +53,39 @@ function useTyped(text: string, instant: boolean): string {
   }, [n, text]);
   return n >= text.length ? text : text.slice(0, n);
 }
+
 const Ghost = ({ w, h = 14, className = '' }: { w: string; h?: number; className?: string }) => (
   <span className={`block rounded-[8px] animate-pulse ${className}`} style={{ width: w, height: h, backgroundColor: 'var(--fill-tertiary)' }} />
 );
 
+type Row = { mark: Mark; label: string; value: string; time?: string; num: boolean; main?: boolean };
+
 export default function PostBuildDetail({ image, event, phase, goods }: {
   image: string | null; event: PartialEvent; phase: 'post' | 'ai' | 'done';
-  /** グッズか（日付の呼び方を「発売」にする）。読んでいる途中は分からないので渡さなくてよい */
+  /** グッズか。読んでいる途中は渡さなくてよい（カテゴリから決める） */
   goods?: boolean;
 }) {
   const working = phase !== 'done';
-  // できあがりから開いたとき（読み込み直し・「内容を直す」から戻った）と「動きを減らす」は、名前を打たない
+  // できあがりから開いたとき（読み込み直し・「内容を直す」から戻った）と「動きを減らす」は、動かさない
   const instant = useRef(!working || prefersReducedMotion()).current;
   const title = useTyped(event.title ?? '', instant);
   const typing = title.length < (event.title ?? '').length;
   const line = '0.5px solid var(--separator)';
-  const imgRef = useRef<HTMLDivElement>(null);
-  const dropped = useRef(false);
+  const today = todayStr();
 
-  // 画像はばねで上から落ちてきて、少しはずんで止まる（最初に届いたときだけ）
+  // 画像。読み込めてから、ばねで上から落ちてきて、少しはずんで止まる
+  // （読み込む前に動かすと、何も無い所が動いて、画像は後からふっと出るだけになる）
+  const src = image ? lightImage(image) : null;
+  const imgRef = useRef<HTMLDivElement>(null);
+  const [loaded, setLoaded] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const dropped = useRef(false);
+  const ready = !!src && loaded === src;
   useLayoutEffect(() => {
     const el = imgRef.current;
-    if (!el || !image || dropped.current) return;
+    if (!el || !ready || dropped.current) return;
     dropped.current = true;
-    // できあがりから開いたとき（読み込み直し・「内容を直す」から戻った）と「動きを減らす」は、動かさない
-    if (!working || prefersReducedMotion()) { el.style.opacity = '1'; return; }
+    if (instant) { el.style.opacity = '1'; return; }
     try {
       const s = spring({
         from: 0, to: 1000, damping: 0.52, response: 0.5,
@@ -91,35 +98,44 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
       });
       return () => { s.stop(); el.style.opacity = '1'; el.style.transform = ''; };
     } catch { el.style.opacity = '1'; el.style.transform = ''; }
-  }, [image]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, instant]);
 
-  // いちばん気になる日（締切がこれからなら締切、なければ発売・開催）まで
-  const endLeft = event.isOrderMade ? daysLeft(event.preorderEnd) : null;
-  const dateLeft = event.dateLabel ? null : daysLeft(event.date);
-  const count = endLeft !== null && endLeft >= 0 ? { label: '締切まで', n: endLeft }
-    : dateLeft !== null && dateLeft >= 0 ? { label: goods === false ? '開催まで' : goods ? '発売まで' : 'その日まで', n: dateLeft }
-    : null;
+  // 詳細と同じ関数に渡す形（読めた分だけ。日付は YYYY-MM-DD まで書けたものだけ）
+  const date = isYmd(event.date) ? event.date : '';
+  const endDate = isYmd(event.endDate) ? event.endDate : undefined;
+  const preStart = event.isOrderMade !== false && isYmd(event.preorderStart) ? event.preorderStart : undefined;
+  const preEnd = event.isOrderMade !== false && isYmd(event.preorderEnd) ? event.preorderEnd : undefined;
+  const isGoods = goods ?? (event.category ? deriveItemType({ type: 'event', category: event.category, date, endDate }) === 'goods' : true);
+  const ev = {
+    type: isGoods ? 'goods' : 'event', category: event.category, date, endDate, dateLabel: event.dateLabel,
+    time: event.time, preorderStart: preStart, preorderEnd: preEnd, isOrderMade: event.isOrderMade,
+  } as CalendarEvent;
+  const hasDate = !!(date || preStart || preEnd);
 
-  // 日付の行（〆・受・発の印）。読めた順に増える
-  const date = dayText(event.date, event.dateLabel);
-  const end = event.endDate && event.endDate !== event.date && !event.dateLabel ? dayText(event.endDate) : null;
-  const rows: { mark: keyof typeof MARKS; label: string; value: string }[] = [];
-  if (event.isOrderMade && event.preorderStart && event.preorderStart !== event.preorderEnd) {
-    const v = dayText(event.preorderStart);
-    if (v) rows.push({ mark: '受', label: '予約開始', value: v });
+  // あと◯日（詳細・カレンダーと同じ考え方）。「発売まで」「あと12日」に分ける
+  const countText = hasDate ? countdownLabel(ev, isGoods, today) : null;
+  const cm = countText?.match(/^(.+?まで)(あと.+)$/);
+  const count = countText ? (cm ? { label: cm[1], value: cm[2] } : { label: '', value: countText }) : null;
+  const vm = count?.value.match(/^あと(約)?(\d+)(.*)$/);
+  const soon = vm ? !vm[1] && Number(vm[2]) <= 3 && vm[3] === '日' : !!count && /^本日/.test(count.value);
+
+  // 日付の行（〆・受・発の印）。読めた順に増える。書き方は詳細の dateRows と同じ
+  const rows: Row[] = [];
+  if (preStart) rows.push({ mark: '受', label: isGoods ? '予約開始' : '受付開始', value: mdw(preStart, today), num: true });
+  if (preEnd) rows.push({ mark: '〆', label: isGoods ? '予約締切' : '受付締切', value: mdw(preEnd, today), num: true });
+  const mainLabel = isGoods ? '発売' : '開催';
+  if (event.dateLabel && date) {
+    const l = itemDateLines(ev).find((x) => x.startsWith(`${mainLabel} `));
+    rows.push({ mark: isGoods ? '発' : 'イ', label: mainLabel, value: l ? l.slice(mainLabel.length + 1) : '未定', num: false, main: true });
+  } else if (date) {
+    const end = endDate && endDate !== date ? endDate : null;
+    rows.push({ mark: isGoods ? '発' : 'イ', label: mainLabel, value: `${mdw(date, today)}${end ? `〜${mdw(end, today)}` : ''}`, time: event.time, num: true, main: true });
   }
-  if (event.isOrderMade && event.preorderEnd) {
-    const v = dayText(event.preorderEnd);
-    if (v) rows.push({ mark: '〆', label: '予約締切', value: v });
-  }
-  if (date) {
-    rows.push(goods === false
-      ? { mark: 'イ', label: '開催', value: `${date}${end ? ` 〜 ${end}` : ''}${event.time ? ` ${event.time}` : ''}` }
-      : { mark: '発', label: goods ? '発売' : '日付', value: `${date}${end ? ` 〜 ${end}` : ''}${event.time ? ` ${event.time}` : ''}` });
-  }
+  const uncertain = !!date && isDateUncertain(ev) && (() => { const f = stageFlow(ev); return f.current < f.steps.length - 1; })();
   // 行の遅れは、初めて出たときの位置で決めて変えない（後から上に行が足されても、出ている行は動き直さない）
   const rowDelay = useRef<Record<string, number>>({}).current;
-  rows.forEach((r, i) => { if (rowDelay[r.mark] === undefined) rowDelay[r.mark] = 320 + i * 110; });
+  rows.forEach((r, i) => { if (rowDelay[r.mark] === undefined) rowDelay[r.mark] = 420 + i * 110; });
+
   const place = [event.prefecture, event.locationDetail].filter(Boolean).join(' ');
   const hasTop = !!count || !!event.price;
 
@@ -151,14 +167,14 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
         </div>
       </div>
 
-      {/* 画像。ポストを取ってきたら落ちてくる（投稿した本人にだけ見える）。無いときは、読んでいる間だけ場所を取る */}
-      {(image || phase === 'post') && (
+      {/* 画像。ポストを取ってきて、読み込めたら落ちてくる（投稿した本人にだけ見える）。読み込めなかったら場所ごと出さない */}
+      {((src && failed !== src) || phase === 'post') && (
         <div className="px-4">
           <div className="relative rounded-[18px] overflow-hidden" style={{ aspectRatio: '16 / 9', backgroundColor: 'var(--fill-tertiary)' }}>
-            {!image && <span className="absolute inset-0 animate-pulse" style={{ backgroundColor: 'var(--fill-tertiary)' }} />}
-            {image && (
+            {!ready && <span className="absolute inset-0 animate-pulse" style={{ backgroundColor: 'var(--fill-tertiary)' }} />}
+            {src && (
               <div ref={imgRef} className="absolute inset-0" style={{ opacity: 0, transformOrigin: '50% 0%' }}>
-                <img src={image} alt="" className="w-full h-full object-cover" />
+                <img src={src} alt="" className="w-full h-full object-cover" onLoad={() => setLoaded(src)} onError={() => setFailed(src)} />
               </div>
             )}
           </div>
@@ -166,17 +182,19 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
       )}
 
       <div className="px-4 pt-4 pb-4">
-        {/* あと◯日と値段（数字の書体で大きく） */}
+        {/* あと◯日と値段（数字の書体で大きく。3日以内は締切の赤） */}
         {(hasTop || working) && (
           <div className="flex items-end justify-between gap-3 min-h-[58px]">
             {count
-              ? <div style={{ animation: pop(160), transformOrigin: 'left bottom' }}>
-                  <div className="text-[12px] font-bold text-label-secondary">{count.label}</div>
-                  <div className="flex items-baseline mt-0.5" style={{ color: count.label === '締切まで' && count.n <= 3 ? MARKS['〆'].color : undefined }}>
-                    {count.n === 0
-                      ? <span className="text-[30px] font-extrabold leading-[1.1]">今日</span>
-                      : <><span className="text-[13px] font-extrabold mr-0.5">あと</span><span className="num text-[44px] font-extrabold leading-[0.9]">{count.n}</span><span className="text-[15px] font-extrabold ml-0.5">日</span></>}
-                  </div>
+              ? <div className="min-w-0" style={{ animation: pop(160), transformOrigin: 'left bottom', color: soon ? MARKS['〆'].color : undefined }}>
+                  {count.label && <div className="text-[12px] font-bold" style={{ color: soon ? undefined : 'var(--label-secondary)' }}>{count.label}</div>}
+                  {vm
+                    ? <div className="flex items-baseline mt-0.5">
+                        <span className="text-[13px] font-extrabold mr-0.5">あと{vm[1] ?? ''}</span>
+                        <span className="num text-[46px] font-extrabold leading-[0.9]">{vm[2]}</span>
+                        <span className="text-[15px] font-extrabold ml-0.5">{vm[3]}</span>
+                      </div>
+                    : <div className="text-[26px] font-extrabold leading-tight">{count.value}</div>}
                 </div>
               : working ? <Ghost w="96px" h={44} /> : <span />}
             {event.price
@@ -185,19 +203,31 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
           </div>
         )}
 
+        {/* 段階の流れ（詳細と同じ部品。今いる段階に色） */}
+        {hasDate
+          ? <div className={hasTop || working ? 'mt-5' : ''} style={{ animation: rise(320) }}><StageStepper event={ev} /></div>
+          : working && <div className="mt-5"><Ghost w="100%" h={12} /></div>}
+
         {/* 日付の行。印が押される */}
         {(rows.length > 0 || working) && (
-          <div className={hasTop || working ? 'mt-4' : ''} style={{ borderTop: line, borderBottom: line }}>
+          <div className="mt-5" style={{ borderTop: line, borderBottom: line }}>
             {rows.map((r, i) => (
-              <div key={r.mark} className="flex items-center gap-2.5 min-h-[44px] py-1.5" style={{ borderTop: i ? line : undefined }}>
+              <div key={r.mark} className="flex items-center gap-2.5 min-h-[46px] py-1.5" style={{ borderTop: i ? line : undefined }}>
                 <b className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-[5px] text-[11px] flex-shrink-0"
                   style={{ backgroundColor: MARKS[r.mark].color, color: MARKS[r.mark].ink, animation: stamp(rowDelay[r.mark]) }}>{r.mark}</b>
                 <span className="w-[60px] flex-shrink-0 text-[12px] font-bold text-label-secondary" style={{ animation: rise(rowDelay[r.mark]) }}>{r.label}</span>
-                <span className="num text-[16px] font-extrabold min-w-0 truncate" style={{ animation: rise(rowDelay[r.mark] + 40) }}>{r.value}</span>
+                <span className="flex-1 min-w-0 flex items-baseline flex-wrap gap-x-1.5" style={{ animation: rise(rowDelay[r.mark] + 40) }}>
+                  <span className={r.num ? 'num text-[17px] font-extrabold' : 'text-[15px] font-extrabold'}>{r.value}</span>
+                  {r.time && <span className="num text-[14px] font-bold text-label-secondary">{r.time}</span>}
+                </span>
+                {r.main && uncertain && (
+                  <span className="flex-shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded"
+                    style={{ color: 'var(--status-info)', backgroundColor: 'color-mix(in srgb, var(--status-info) 14%, transparent)', animation: rise(rowDelay[r.mark] + 80) }}>未確定</span>
+                )}
               </div>
             ))}
             {working && rows.length < 2 && Array.from({ length: 2 - rows.length }, (_, i) => (
-              <div key={`g${i}`} className="flex items-center gap-2.5 min-h-[44px] py-1.5" style={{ borderTop: rows.length + i ? line : undefined }}>
+              <div key={`g${i}`} className="flex items-center gap-2.5 min-h-[46px] py-1.5" style={{ borderTop: rows.length + i ? line : undefined }}>
                 <Ghost w="18px" h={18} className="!rounded-[5px] flex-shrink-0" />
                 <Ghost w={i ? '38%' : '52%'} h={14} />
               </div>
@@ -206,7 +236,7 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
         )}
 
         {place && (
-          <div className="flex items-center gap-2 mt-3 text-[14px] font-semibold" style={{ animation: rise(560) }}>
+          <div className="flex items-center gap-2 mt-3 text-[14px] font-semibold" style={{ animation: rise(660) }}>
             <MapPin size={16} className="text-label-secondary flex-shrink-0" /><span className="min-w-0 truncate">{place}</span>
           </div>
         )}
