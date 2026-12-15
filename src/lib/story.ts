@@ -2,6 +2,7 @@ import type { CalendarEvent } from '../types';
 import { deriveItemType, deriveStatus, todayStr } from '../design/tokens';
 import { pushAppState } from './appState';
 import { seenKeyOf } from './constants';
+import { isBirthdayEvent } from './birthday';
 
 // ホームの新着（2026-10-04 柴野）。仕様 → Obsidian: Decisions/2026-10-04-fanhive-home-story-premium.md
 //   - 作品ごとに、フォロー中の作品の新着を1件ずつ見る。2026-12-16 から、1枚ずつ ♡・スキップを決めるカード（components/story/SwipeCards.tsx）
@@ -116,12 +117,13 @@ export function buildWeekGroup(items: CalendarEvent[], followIds: Set<string>, s
 }
 
 /** まだ ♡ していない、フォロー中の作品のこれからの予定（2026-12-17 柴野「いいねをどんどんして便利さを体験してもらうのが足りない」）。
- *  ♡ が少ない人に、ホームから新着と同じカードで ♡ してもらう。近い順（締切・発売の近いものから）に30件まで */
+ *  ♡ が少ない人に、ホームから新着と同じカードで ♡ してもらう。近い順（締切・発売の近いものから）に30件まで。
+ *  誕生日は毎年あって数も多く、♡ で入れるものでもないので外す */
 export const CATCHUP_KEY = 'catchup';
 export function buildCatchUpGroup(items: CalendarEvent[], followIds: Set<string>, likedIds: Set<string>, isHidden: (e: CalendarEvent) => boolean): StoryGroup {
   const today = todayStr();
   const pages = items
-    .filter((e) => e.workId && followIds.has(e.workId) && !likedIds.has(e.id) && !isHidden(e) && upcoming(e, today))
+    .filter((e) => e.workId && followIds.has(e.workId) && !likedIds.has(e.id) && !isHidden(e) && !isBirthdayEvent(e) && upcoming(e, today))
     .map((e) => ({ e, n: nextDateOf(e, today) }))
     .filter((x): x is { e: CalendarEvent; n: NextDate } => !!x.n)
     .sort((a, b) => a.n.date.localeCompare(b.n.date))
