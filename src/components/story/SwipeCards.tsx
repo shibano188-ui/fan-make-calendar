@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { X, Heart, Share2, ChevronRight, ChevronDown, Undo2, BellRing } from 'lucide-react';
 import type { CalendarEvent, Offer } from '../../types';
-import { WEEK_KEY, type StoryGroup, type StoryPage } from '../../lib/story';
+import { WEEK_KEY, CATCHUP_KEY, type StoryGroup, type StoryPage } from '../../lib/story';
 import { deriveStatus, deriveItemType, itemDateLines, todayStr } from '../../design/tokens';
 import { FEATURE_PREMIUM } from '../../lib/constants';
 import { useFeature, isPreorderSoon } from '../../lib/premium';
@@ -33,7 +33,7 @@ import type { AutoAddRule } from '../../lib/autoAddMatch';
 // ホームの新着を、1枚ずつ「いる・いらない」で決めていくカード（2026-12-16 柴野）。
 // 前は1件ずつめくるだけで、♡ は小さなボタンだった。アンケートで「情報が多すぎて追いきれない」が一番多く、
 // 満足している人ほど ♡ を押していたので、1枚ごとに決める形にした。
-//   右へ払う＝♡（カレンダーに入る）／左へ払う＝見送り（もうカードに出さない）／押す＝詳細へ／下へ払う＝閉じる
+//   右へ払う＝♡（カレンダーに入る）／左へ払う＝スキップ（もうカードに出さない）／押す＝詳細へ／下へ払う＝閉じる
 //   下のボタンでも同じことができる。「戻す」は1つ前のカードに戻り、この回に決めたことなら取り消す（♡ も外す）
 //   見終えたら、♡ した予定のまとめを出す。♡ が無ければそのまま閉じる
 // カードの動きは指の位置から直に決める（lib/fluid のばね）。CSS のアニメーションに頼らないので、
@@ -103,9 +103,9 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
   likedIds: Set<string>;
   /** 作品の色（画像の無い予定の絵に使う） */
   colors: Map<string, string>;
-  /** 見送った予定（新しい順）。まとめの下から見返す */
+  /** スキップした予定（新しい順）。まとめの下から見返す */
   passed: CalendarEvent[];
-  /** 見終えて ♡ が無かったときは、この回に見送った数を渡す */
+  /** 見終えて ♡ が無かったときは、この回にスキップした数を渡す */
   onClose: (passedNow?: number) => void;
   /** カードが一番上に出るたび */
   onSeen: (e: CalendarEvent) => void;
@@ -205,7 +205,7 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
     const t = threshold();
     const deg = Math.max(-12, Math.min(12, (p.x / width()) * 9));
     el.style.transform = `translate3d(${p.x}px, ${p.y + (1 - p.r) * UNDER_DROP}px, 0) rotate(${deg}deg) scale(${UNDER_SCALE + (1 - UNDER_SCALE) * p.r})`;
-    // 引いた向きの印（♡・見送り）の濃さ。カードの中の印が CSS の変数で読む
+    // 引いた向きの印（♡・スキップ）の濃さ。カードの中の印が CSS の変数で読む
     const k = Math.max(-1, Math.min(1, p.x / t));
     el.style.setProperty('--like', String(Math.max(0, k)));
     el.style.setProperty('--pass', String(Math.max(0, -k)));
@@ -293,7 +293,7 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
     pulseTimer.current = setTimeout(() => setPulse(null), 400);
   };
 
-  /** 一番上のカードを決める。dir: 1＝♡・-1＝見送り。vx は払った速さ（ボタンのときは 0） */
+  /** 一番上のカードを決める。dir: 1＝♡・-1＝スキップ。vx は払った速さ（ボタンのときは 0） */
   const decide = (dir: 1 | -1, vx = 0) => {
     const i = idxRef.current, page = pages[i];
     if (!page || closing.current) return;
@@ -301,7 +301,7 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
     closeHint();
     if (dir < 0) {
       haptic.select();
-      // もう ♡ している予定は、見送りにしない（♡ はそのまま。「見送った予定」にも並べない）
+      // もう ♡ している予定は、スキップにしない（♡ はそのまま。「スキップした予定」にも並べない）
       if (!isLiked(e)) passEvent(id);
       choose(id, 'pass');
     } else if (isLiked(e)) {
@@ -575,17 +575,21 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
             </span>
           </div>
           <div className="flex items-center gap-2 pl-4 pr-3 pt-2.5 pb-2">
-            <WorkBadge title={group.title} color={group.color} image={group.image} size={32} label={group.key === WEEK_KEY ? '今週' : undefined} />
+            <WorkBadge title={group.title} color={group.color} image={group.image} size={32} label={group.key === WEEK_KEY ? '今週' : group.key === CATCHUP_KEY ? '♡' : undefined} />
             <span className="text-[14px] font-semibold truncate">{group.title}</span>
-            <span className="text-[12px] text-label-tertiary flex-shrink-0">{timeAgo(shown.event.createdAt)}</span>
-            <button onClick={() => onClose()} aria-label="閉じる" className="pressable tap-44 ml-auto p-1"><ChevronDown size={26} /></button>
+            {group.key !== CATCHUP_KEY && <span className="text-[12px] text-label-tertiary flex-shrink-0">{timeAgo(shown.event.createdAt)}</span>}
+            {/* 閉じ方が分からないという声（2026-12-17 柴野）で、矢印だけでなく行き先を書く */}
+            <button onClick={() => onClose()} className="pressable ml-auto flex items-center gap-0.5 h-9 pl-2.5 pr-3 rounded-full text-[13px] font-semibold flex-shrink-0"
+              style={{ backgroundColor: 'var(--fill-tertiary)' }}>
+              <ChevronDown size={18} />ホームへ
+            </button>
           </div>
         </div>
 
         <div ref={areaRef} className="relative flex-1 min-h-0 mx-4 mb-5">
           {cards.map(({ page, role }) => (
             <Card key={page.event.id} page={page} role={role} cardRef={register(page.event.id, role)}
-              weekly={group.key === WEEK_KEY} color={colorOf(page.event)} likedInit={likedIds.has(page.event.id)}
+              weekly={group.key === WEEK_KEY || group.key === CATCHUP_KEY} color={colorOf(page.event)} likedInit={likedIds.has(page.event.id)}
               promo={FEATURE_PREMIUM && !instantAlerts}
               onClick={onCardClick}
               onShare={() => { haptic.select(); void shareEvent(page.event, page.event.workName); }}
@@ -594,13 +598,18 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
           ))}
           {/* 初めてのときだけ、右と左の意味をカードに重ねて見せる。どこかに触れたら消える */}
           {hint && !ended && (
-            <div aria-hidden className="absolute inset-0 z-[4] rounded-[20px] overflow-hidden flex text-white text-[15px] font-bold pointer-events-none"
+            <div aria-hidden className="absolute inset-0 z-[4] rounded-[20px] overflow-hidden flex flex-col text-white text-[15px] font-bold pointer-events-none"
               style={{ backgroundColor: 'rgba(0,0,0,0.6)', animation: 'fadeIn .2s ease both' }}>
-              <div className="flex-1 flex flex-col items-center justify-center gap-2" style={{ borderRight: '1px dashed rgba(255,255,255,0.5)' }}>
-                <X size={34} />見送り
+              <div className="flex-1 flex">
+                <div className="flex-1 flex flex-col items-center justify-center gap-2" style={{ borderRight: '1px dashed rgba(255,255,255,0.5)' }}>
+                  <X size={34} />スキップ
+                </div>
+                <div className="flex-1 flex flex-col items-center justify-center gap-2">
+                  <Heart size={34} fill="var(--accent-color)" style={{ color: 'var(--accent-color)' }} />カレンダーに入れる
+                </div>
               </div>
-              <div className="flex-1 flex flex-col items-center justify-center gap-2">
-                <Heart size={34} fill="var(--accent-color)" style={{ color: 'var(--accent-color)' }} />カレンダーに入れる
+              <div className="flex items-center justify-center gap-1.5 py-3.5 text-[14px]" style={{ borderTop: '1px dashed rgba(255,255,255,0.5)' }}>
+                <ChevronDown size={20} style={{ animation: 'swipeDownNudge 1.2s ease-in-out infinite' }} />下へ引くとホームへ
               </div>
             </div>
           )}
@@ -609,11 +618,11 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
         {/* 払う代わりに押せるボタン。♡ だけ目立たせる */}
         <div className="flex items-center justify-center gap-7 px-4" style={{ paddingBottom: 'calc(var(--sab) + 12px)', visibility: ended ? 'hidden' : undefined }}>
           <div className="flex flex-col items-center gap-1.5">
-            <button onClick={() => decide(-1)} aria-label="見送り"
+            <button onClick={() => decide(-1)} aria-label="スキップ"
               className="pressable w-[60px] h-[60px] rounded-full flex items-center justify-center border border-subtle" style={{ backgroundColor: 'var(--bg-secondary)' }}>
               <span key={pulse?.dir === -1 ? pulse.n : 0} className="flex" style={pulse?.dir === -1 ? { animation: 'countPop .3s ease' } : undefined}><X size={28} /></span>
             </button>
-            <span className="text-[11px] text-label-secondary leading-none">見送り</span>
+            <span className="text-[11px] text-label-secondary leading-none">スキップ</span>
           </div>
           <div className="flex flex-col items-center gap-1.5">
             <button onClick={undo} disabled={idx === 0} aria-label="戻す"
@@ -640,7 +649,7 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
       )}
       <PassedSheet open={passedOpen} events={passed} likedIds={likedIds} colorOf={colorOf}
         onClose={() => setPassedOpen(false)} onOpen={(e) => openDetail(e)} onLike={onLike}
-        // この束で見送った予定を ♡ したら、まとめの件数に足す（保存できなかったら見送りに戻る）
+        // この束でスキップした予定を ♡ したら、まとめの件数に足す（保存できなかったらスキップに戻る）
         onLiked={(e, ok) => setChoices((m) => (m.get(e.id) === (ok ? 'pass' : 'like') ? new Map(m).set(e.id, ok ? 'like' : 'pass') : m))} />
     </div>,
     document.body,
@@ -724,7 +733,7 @@ function Card({ page, role, cardRef, weekly, color, likedInit, promo, onClick, o
           <span className="w-[76px] h-[76px] rounded-full flex items-center justify-center text-white" style={{ backgroundColor: 'rgba(0,0,0,0.72)' }}>
             <X size={38} />
           </span>
-          <span className="px-2.5 py-1 rounded-full text-[13px] font-bold text-white" style={{ backgroundColor: 'rgba(0,0,0,0.72)' }}>見送り</span>
+          <span className="px-2.5 py-1 rounded-full text-[13px] font-bold text-white" style={{ backgroundColor: 'rgba(0,0,0,0.72)' }}>スキップ</span>
         </span>
       </div>
 
