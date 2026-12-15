@@ -5,7 +5,7 @@ import { Crown, X } from 'lucide-react';
 import { useTourStep } from './OnboardingTour';
 import { haptic } from '../lib/haptics';
 import { ONBOARDING_KEY } from '../lib/constants';
-import { usePremium } from '../lib/premium';
+import { usePremium, PREMIUM_FEATURES } from '../lib/premium';
 import { loadHintsSeen, markHintsSeen, hintShownToday, markHintShownToday, tourDoneToday } from '../lib/hintsSeen';
 import { loadMoments, noteAppDay, noteExploreDeep, recent, type Moments } from '../lib/moments';
 import { todayStr } from '../design/tokens';
@@ -78,7 +78,8 @@ const PREMIUM: Hint[] = [
   { id: 'p-filters', premium: 'filters', path: '/explore', find: visible('button[aria-label="絞り込み"]'),
     when: (m) => !!m.flags.exploreDeep || m.searches.length >= 2, text: () => '受付中・カテゴリ・地域で絞り込めます' },
   { id: 'p-autoadd', premium: 'autoAdd', path: LIKE_PLACES,
-    when: (m) => recent(m, 'sameKind'), text: () => '同じ種類の新しい予定を、自動でカレンダーに入れられます' },
+    // おまかせ登録（PR #130）が入るまでは出さない（機能が無いのにすすめない）
+    when: (m) => 'autoAdd' in PREMIUM_FEATURES && recent(m, 'sameKind'), text: () => '同じ種類の新しい予定を、自動でカレンダーに入れられます' },
   { id: 'p-instant', premium: 'instantAlerts', path: LIKE_PLACES,
     when: (m) => recent(m, 'preorderSoon'), text: () => '受付開始の瞬間に通知を受け取れます' },
   { id: 'p-restock', premium: 'priceAlerts', path: LIKE_PLACES,
