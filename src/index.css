@@ -344,6 +344,16 @@ body[data-tour-step] [data-bottom-nav] * {
   to   { transform: scale(1);    opacity: 1; }
 }
 
+/* ホームの「これからの予定」の ♡ */
+@keyframes heartBeatSoft {
+  0%, 60%, 100% { transform: scale(1); }
+  30% { transform: scale(1.15); }
+}
+/* カードの「下へ引くとホームへ」の矢印 */
+@keyframes swipeDownNudge {
+  0%, 100% { transform: translateY(-2px); }
+  50% { transform: translateY(4px); }
+}
 @keyframes countPop {
   0%   { transform: scale(1); }
   40%  { transform: scale(1.35); }
@@ -489,4 +499,38 @@ input[type='range']::-moz-range-thumb {
   border-radius: 50%;
   background: var(--accent-color);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+/* 投稿の案内（post/PostGuide.tsx・2026-12-17）。詳細ページが組み上がっていく動き */
+@keyframes guidePop {
+  0%   { transform: scale(0.6); opacity: 0; }
+  60%  { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes guideStamp {
+  0%   { transform: scale(2) rotate(-12deg); opacity: 0; }
+  55%  { transform: scale(0.9) rotate(0); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes guideLine {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
+/* 共有のシートで FanHive のアイコンを光らせる */
+@keyframes guideGlow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(251,192,0,0.0); transform: scale(1); }
+  50%      { box-shadow: 0 0 0 6px rgba(251,192,0,0.35), 0 0 18px 4px rgba(251,192,0,0.45); transform: scale(1.05); }
+}
+/* 押す所に出てくる指。近づいて、軽く押す */
+@keyframes guideTap {
+  0%   { transform: translate(14px, 18px); opacity: 0; }
+  35%  { transform: translate(0, 0); opacity: 1; }
+  70%  { transform: translate(0, 0) scale(1); opacity: 1; }
+  85%  { transform: translate(0, 0) scale(0.86); opacity: 1; }
+  100% { transform: translate(0, 0) scale(1); opacity: 1; }
+}
+/* 例のグッズの絵に、つやの線が流れる */
+@keyframes guideShine {
+  0%, 55% { transform: skewX(-18deg) translateX(0); }
+  100%    { transform: skewX(-18deg) translateX(320px); }
 }
