@@ -1,8 +1,10 @@
 // いいねの瞬間の演出。Nothing OS風の細線が連鎖しながら放射し、
 // カレンダータブへサーキット状のライン＋光点が走って「どこに追加されたか」を同時に教える。
 // React stateを使わず document.body に直接描画して自動削除する（どのカードからでも1関数で呼べる）。
+// 2026-12-17: シート・新着のカードの外では、線の代わりに予定の絵がカレンダーへ飛び込む（lib/likeFly.ts）。
 
 import { haptic } from './haptics';
+import { likeFly } from './likeFly';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -14,14 +16,18 @@ function accentColor(): string {
 export function likeEffect(el: HTMLElement): void {
   try {
     haptic.light(); // 各ページの haptic.select(selectionStart) は無振動なので、実振動はここで鳴らす
+    // シート・新着のカードの中では、下のタブが隠れているので今までどおり線で（カードは自分で右へ飛ぶ）。
+    // それ以外では、線の代わりに予定の絵がカレンダーへ飛び込む（lib/likeFly.ts）
+    const inDialog = !!el.closest('[role="dialog"]');
+    if (!inDialog) likeFly(el);
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const r = el.getBoundingClientRect();
     if (!r.width && !r.height) return;
-    run(r.left + r.width / 2, r.top + r.height / 2);
+    run(r.left + r.width / 2, r.top + r.height / 2, inDialog);
   } catch { /* 演出はベストエフォート。失敗してもいいね自体は成立する */ }
 }
 
-function run(cx: number, cy: number): void {
+function run(cx: number, cy: number, line: boolean): void {
   // viewBox を viewport サイズで明示し、パス座標(px)と画面座標を確実に1:1にする
   const vw = window.innerWidth;
   const vh = window.innerHeight;
@@ -86,7 +92,7 @@ function run(cx: number, cy: number): void {
   // （「いいね＝カレンダーに追加」の教育を全画面で一貫させる）。
   const tab = document.querySelector<HTMLElement>('[data-nav-cal]');
   const tr = tab?.getBoundingClientRect();
-  {
+  if (line) {
     let tx: number, ty: number;
     if (tab && tr && tr.width > 0) {
       tx = tr.left + tr.width / 2;

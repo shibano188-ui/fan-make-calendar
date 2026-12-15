@@ -49,6 +49,26 @@ export function logScreen(path: string, referrer: string | null = null): void {
   else if (queue.length < 50) queue.push(row);
 }
 
+// 画面の移り変わりではない「できごと」（課金の案内がどこから開かれたか・関所やヒントが出た／押された）を同じ表に残す
+// （2026-12-17: 103人が案内を見て課金0人。どの入口が効いているかが分からなかった）。
+// 名前は機能の名前だけ（/premium/from/filters・/gate/follow・/hint/p-new/go）。予定や作品の中身は入れない。
+// logScreen の「同じ画面は続けて残さない」には触らない（lastPath を書き換えない）。
+// 同じできごとは何度でも数えたいので、描き直しで続けて呼ばれた分（2秒以内）だけ間引く
+let lastMoment = '';
+let lastMomentAt = 0;
+export function logMoment(name: string): void {
+  try {
+    if (IS_AUTOMATED || !name) return;
+    const now = Date.now();
+    if (name === lastMoment && now - lastMomentAt < 2000) return;
+    lastMoment = name;
+    lastMomentAt = now;
+    const row = { path: name.slice(0, 80), platform: PLATFORM, referrer: null };
+    if (userId) send([row]);
+    else if (queue.length < 50) queue.push(row);
+  } catch { /* 記録できないだけ。画面は止めない */ }
+}
+
 /** Web の来た元。アプリの中は空。?utm_source= / ?src= があればそちらを優先する */
 export function entryReferrer(): string | null {
   try {

@@ -5,6 +5,7 @@ import OptImg from '../ui/OptImg';
 import { todayStr } from '../../design/tokens';
 import { daysBetween } from '../../lib/relativeDay';
 import { haptic } from '../../lib/haptics';
+import { likeEffect } from '../../lib/likeEffect';
 
 import { stripWorkName } from '../../lib/stripWorkName';
 import { REACTIONS, stampInfo } from '../../lib/reactions';
@@ -135,7 +136,8 @@ function StampCard({ s, next, today, liked, onOpen, onLike }: {
   return (
     <div className="relative min-w-0">
       <button className="pressable block w-full text-left" onClick={() => { haptic.select(); onOpen(e); }}>
-        <span className="relative block aspect-square rounded-[12px] overflow-hidden" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
+        {/* data-fly-art: ♡ を押したとき、この絵がカレンダーへ飛ぶ（lib/likeFly.ts） */}
+        <span data-fly-art className="relative block aspect-square rounded-[12px] overflow-hidden" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
           {src && !err && <OptImg src={src} w={384} alt="" loading="lazy" className="w-full h-full object-contain" onError={() => setErr(true)} />}
           {seal && (
             <img src={seal.image} alt={seal.label} className="stamp absolute right-1 bottom-1 w-9 h-9"
@@ -159,7 +161,7 @@ function StampCard({ s, next, today, liked, onOpen, onLike }: {
       {/* ♡ ＝カレンダーに入れる（ボードに並ぶ）。とっておいた予定を本気で追いかけるとき */}
       {!e.personal && (
         <button aria-label={liked ? 'カレンダーから外す' : 'カレンダーに入れる'} aria-pressed={liked}
-          onClick={() => { haptic.select(); onLike(e); }}
+          onClick={(ev) => { haptic.select(); if (!liked) likeEffect(ev.currentTarget); onLike(e); }}
           className="pressable absolute left-1 top-1 w-8 h-8 rounded-full flex items-center justify-center"
           style={{ backgroundColor: 'color-mix(in srgb, var(--bg-primary) 82%, transparent)' }}>
           <Heart size={16} fill={liked ? 'var(--accent-color)' : 'none'} style={{ color: liked ? 'var(--accent-color)' : 'var(--label-secondary)' }} />

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   X, ArrowLeft, Heart, SmilePlus, Bell, BellRing, Share2, Share, MessageCircle, Repeat2, BarChart2, Bookmark,
-  MessageSquare, Mail, StickyNote, MoreHorizontal, Copy, CalendarCheck, Hand,
+  MessageSquare, Mail, StickyNote, MoreHorizontal, Copy, CalendarCheck, Hand, ChevronRight,
 } from 'lucide-react';
 import FanHiveMark from '../FanHiveMark';
 import StageStepper from '../item/StageStepper';
@@ -41,6 +41,8 @@ const mdw = (d: Date) => `${d.getMonth() + 1}/${d.getDate()}（${WEEKDAYS[d.getD
 const END_IN = 12;
 
 type Stage = 'post' | 'sheet' | 'build' | 'done';
+// 上に並べる手順（今どこかを灯す）
+const STEPS = ['Xで共有', 'FanHive を選ぶ', '予定になる'];
 
 // 組み上がる順（build の中の段）。数字が大きいものほど後
 const S = { frame: 1, work: 2, image: 3, title: 4, count: 5, stepper: 6, row1: 7, row2: 8, actions: 9, tabs: 10, like: 11 } as const;
@@ -128,18 +130,40 @@ export default function PostGuide({ onStart, onClose }: { onStart: () => void; o
   }, [step, reduce]);
 
   const building = stage === 'build' || stage === 'done';
+  const stepAt = stage === 'post' ? 0 : stage === 'sheet' ? 1 : 2;
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label="投稿のしかた" className="fixed inset-0 z-[300] flex justify-center"
       style={{ backgroundColor: 'var(--bg-primary)', animation: 'slideUpPanel 0.32s cubic-bezier(0.32,0.72,0,1) both' }}>
       <div className="w-full max-w-app flex flex-col" style={{ paddingTop: 'calc(var(--sat) + 8px)', paddingBottom: 'max(20px, var(--sab))' }}>
+        {/* 何の案内かを先に言う（2026-12-17 柴野「＋を押した時に唐突に始まってしまう」）。
+            ページは足さず、上に「投稿のしかた」と3つの手順を置いて、今どこかを灯す */}
         <div className="flex items-center px-5">
-          <h2 key={stage === 'done' ? 'd' : 'p'} className="flex-1 text-[20px] font-extrabold leading-snug whitespace-nowrap" style={{ animation: 'fadeIn 0.3s both' }}>
-            {stage === 'done' ? '予定になりました' : 'Xで見つけたら、共有するだけ'}
-          </h2>
+          <div className="flex-1 min-w-0">
+            <p className="text-[12px] font-bold" style={{ color: 'var(--accent-text)' }}>投稿のしかた</p>
+            <h2 key={stage === 'done' ? 'd' : 'p'} className="font-extrabold leading-snug whitespace-nowrap" style={{ fontSize: 'clamp(16px, 5.3vw, 20px)', animation: 'fadeIn 0.3s both' }}>
+              {stage === 'done' ? '予定になりました' : 'Xで見つけたら、共有するだけ'}
+            </h2>
+          </div>
           <button onClick={() => { haptic.select(); onClose(); }} aria-label="閉じる" className="pressable tap-44 p-1 -mr-1 text-label-secondary"><X size={22} /></button>
         </div>
+        <ol className="flex items-center gap-1.5 px-5 mt-2.5" aria-label="手順">
+          {STEPS.map((label, i) => (
+            <li key={label} className="flex items-center gap-1.5 min-w-0">
+              {i > 0 && <ChevronRight size={12} aria-hidden className="text-label-tertiary flex-shrink-0" />}
+              <span className="flex items-center gap-1 text-[12px] font-bold whitespace-nowrap"
+                style={{ color: i === stepAt ? 'var(--label-primary)' : 'var(--label-tertiary)', transition: 'color 0.25s' }}>
+                <span className="w-[18px] h-[18px] rounded-full flex items-center justify-center text-[11px] flex-shrink-0"
+                  style={{
+                    backgroundColor: i <= stepAt ? 'var(--accent-color)' : 'var(--fill-tertiary)',
+                    color: i <= stepAt ? 'var(--accent-on)' : 'var(--label-tertiary)', transition: 'background-color 0.25s',
+                  }}>{i + 1}</span>
+                {label}
+              </span>
+            </li>
+          ))}
+        </ol>
 
-        <div className="relative flex-1 min-h-0 mt-4 mx-4 rounded-[24px] overflow-hidden"
+        <div className="relative flex-1 min-h-0 mt-3 mx-4 rounded-[24px] overflow-hidden"
           style={{ backgroundColor: 'var(--bg-secondary)', boxShadow: 'inset 0 0 0 0.5px var(--separator)' }}>
           {!building && <XPost onShare={openSheet} pointer={pointer && stage === 'post'} dim={stage === 'sheet'} />}
           {stage === 'sheet' && <ShareSheet onPick={pickFanHive} pointer={pointer} />}
@@ -161,8 +185,13 @@ export default function PostGuide({ onStart, onClose }: { onStart: () => void; o
           ) : (
             // 組み上がる間は、下の段の高さだけ取っておく（ボタンが出たときに上が動かないように）
             <div className="h-[52px] w-full flex items-center justify-center">
-              {stage === 'build' && (
+              {stage === 'build' ? (
                 <button onClick={() => { haptic.select(); finishNow(); }} className="pressable text-[13px] font-semibold text-label-tertiary px-3 py-2">すぐに見る</button>
+              ) : (
+                // 自分で押せることを伝える（押さなくても進む）
+                <p key={stage} className="text-[14px] font-bold text-label-secondary" style={{ animation: 'fadeIn 0.3s both' }}>
+                  {stage === 'post' ? '共有のボタンを押してみてください' : 'FanHive を選んでください'}
+                </p>
               )}
             </div>
           )}

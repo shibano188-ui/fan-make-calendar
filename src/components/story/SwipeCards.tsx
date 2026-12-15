@@ -594,7 +594,7 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
               onClick={onCardClick}
               onShare={() => { haptic.select(); void shareEvent(page.event, page.event.workName); }}
               onShops={() => { haptic.select(); openDetail(page.event, 'stock'); }}
-              onPromo={() => { onClose(); navigate('/premium'); }} />
+              onPromo={() => { onClose(); navigate('/premium?from=instantAlerts'); }} />
           ))}
           {/* 初めてのときだけ、右と左の意味をカードに重ねて見せる。どこかに触れたら消える */}
           {hint && !ended && (

@@ -40,6 +40,7 @@ import EmptyWorkNudge from '../components/EmptyWorkNudge';
 import { getLike, setLike } from '../lib/likeStore';
 import { syncNotifyWithLike } from '../lib/notifications';
 import { noteSearch } from '../lib/moments';
+import { likeFlyEvent } from '../lib/likeFly';
 
 const STATUS_ORDER: ItemStatus[] = ['preorder_soon', 'preorder', 'sale_soon', 'onsale', 'preorder_ended', 'ended', 'soldout'];
 
@@ -714,6 +715,7 @@ export default function Explore() {
     const prev = getLike(e.id) ?? { liked: false, count: e.likes ?? 0 };
     setLike(e.id, { liked: true, count: prev.count + 1 });
     setLikedIds((s) => new Set(s).add(e.id));
+    likeFlyEvent(e.id);
     const notify = syncNotifyWithLike(e, true);
     try {
       const r = await toggleLike(e.id, user.id, true);
