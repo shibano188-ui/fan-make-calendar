@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Home, Search, CalendarDays, User, Plus, type LucideIcon } from 'lucide-react';
 import { haptic } from '../../lib/haptics';
+import { prefersReducedMotion } from '../../lib/fluid';
 import { useTyping } from '../../hooks/useTyping';
 import PostChooser from '../PostChooser';
 import PostGuide, { postGuideSeen } from '../post/PostGuide';
@@ -13,6 +14,15 @@ const tabs: { label: string; icon: LucideIcon; path: string }[] = [
   { label: 'カレンダー', icon: CalendarDays, path: '/saved' },
   { label: 'マイページ', icon: User,  path: '/mypage' },
 ];
+
+// 押したタブのアイコンが、その絵らしく小さく動く（2026-12-17 柴野「使いたくなる仕掛け」。前は色と太さが変わるだけ）。
+// 家は跳ねる・虫めがねは振れる・カレンダーは上の留め具から揺れる・人はうなずく。0.3 秒・数 px だけ
+const TAB_MOVES: Record<string, { frames: Keyframe[]; origin?: string }> = {
+  '/': { frames: [{ transform: 'translateY(0) scale(1)' }, { transform: 'translateY(1px) scale(1.06, 0.9)', offset: 0.2 }, { transform: 'translateY(-4px) scale(0.97, 1.05)', offset: 0.55 }, { transform: 'translateY(0) scale(1)' }], origin: '50% 100%' },
+  '/explore': { frames: [{ transform: 'rotate(0)' }, { transform: 'rotate(-16deg) scale(1.06)', offset: 0.35 }, { transform: 'rotate(7deg)', offset: 0.7 }, { transform: 'rotate(0)' }], origin: '45% 45%' },
+  '/saved': { frames: [{ transform: 'rotate(0)' }, { transform: 'rotate(-11deg)', offset: 0.3 }, { transform: 'rotate(7deg)', offset: 0.62 }, { transform: 'rotate(-2deg)', offset: 0.84 }, { transform: 'rotate(0)' }], origin: '50% 8%' },
+  '/mypage': { frames: [{ transform: 'translateY(0) scale(1)' }, { transform: 'translateY(2.5px) scale(0.94)', offset: 0.35 }, { transform: 'translateY(-1.5px) scale(1.04)', offset: 0.7 }, { transform: 'translateY(0) scale(1)' }], origin: '50% 100%' },
+};
 
 function isActive(path: string, pathname: string): boolean {
   return path === '/' ? pathname === '/' : pathname.startsWith(path);
@@ -83,10 +93,23 @@ export default function BottomNav() {
 function TabButton({ label, icon: Icon, active, onClick, path, idx }: {
   label: string; icon: LucideIcon; active: boolean; onClick: () => void; path: string; idx: number;
 }) {
+  const iconRef = useRef<SVGSVGElement>(null);
+  const press = () => {
+    // 動きは飾り。失敗してもタブは切り替える
+    try {
+      const m = TAB_MOVES[path];
+      const el = iconRef.current;
+      if (m && el && !prefersReducedMotion()) {
+        el.style.transformOrigin = m.origin ?? '50% 50%';
+        el.animate(m.frames, { duration: 320, easing: 'ease-out' });
+      }
+    } catch { /* 動かないだけ */ }
+    onClick();
+  };
   return (
     // data-nav-cal: いいね演出（likeEffect）がカレンダータブへの線の到達点として参照する
     <button
-      onClick={onClick}
+      onClick={press}
       data-skin-part="nav-item"
       data-tab-idx={idx}
       data-nav-cal={path === '/saved' ? '' : undefined}
@@ -94,7 +117,7 @@ function TabButton({ label, icon: Icon, active, onClick, path, idx }: {
       aria-label={label}
       aria-current={active ? 'page' : undefined}
     >
-      <Icon size={22} aria-hidden strokeWidth={active ? 2.4 : 1.7}
+      <Icon ref={iconRef} size={22} aria-hidden strokeWidth={active ? 2.4 : 1.7}
         style={{ color: active ? 'var(--label-primary)' : 'var(--label-tertiary)' }} />
       <span className="text-[10px] leading-none whitespace-nowrap"
         style={{ color: active ? 'var(--label-primary)' : 'var(--label-tertiary)', fontWeight: active ? 700 : 500 }}>
