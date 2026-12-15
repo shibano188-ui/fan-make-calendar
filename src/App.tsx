@@ -135,7 +135,7 @@ function NativeShareHandler() {
         remove = () => { sub.remove(); };
         // コールドスタート（共有でアプリが起動された）場合はリスナー登録が間に合わない
         const launch = await CapApp.getLaunchUrl();
-        if (launch?.url) handleIOSUrl(launch.url);
+        if (launch?.url && firstUseOfLaunchUrl(launch.url, 'share')) handleIOSUrl(launch.url);
       })();
       return () => remove?.();
     }
@@ -147,6 +147,18 @@ function NativeShareHandler() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return null;
+}
+
+// 起動のきっかけになった URL（getLaunchUrl）は、画面を読み込み直すたびに同じものが返る。
+// そのまま使うと、新しい版への切り替えで読み込み直すたびに、前の予定・前の共有へ戻される（2026-12-17）。
+// 同じ画面の続き（sessionStorage が残っている）なら、同じ URL は1回だけ使う。アプリを起動し直せば消えるので、次の起動は止めない
+function firstUseOfLaunchUrl(url: string, who: string): boolean {
+  try {
+    const key = `fanhive_launch_url:${who}`;
+    if (sessionStorage.getItem(key) === url) return false;
+    sessionStorage.setItem(key, url);
+  } catch { /* 使えなければ今までどおり開く */ }
+  return true;
 }
 
 // 共有ページ（fanhive.jp/e/<id>）のリンク・Android のストアから来た予定を開く（lib/deepLink.ts）。
@@ -175,7 +187,7 @@ function DeepLinkHandler() {
       remove = () => { sub.remove(); };
       const launch = await CapApp.getLaunchUrl();
       const id = launch?.url ? eventIdFromUrl(launch.url) : null;
-      if (id) open(id);
+      if (id && firstUseOfLaunchUrl(launch!.url, 'event')) open(id);
       const ref = await readInstallReferrer();
       if (ref) open(ref);
     })();
