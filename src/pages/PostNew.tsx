@@ -9,7 +9,7 @@ import { DEMO_POST_TEXT } from '../lib/demoPost';
 import { isPremiumCached, canFollowMore, freeFollowLimit } from '../lib/premium';
 import { affiliatize, buildOffer, primaryOffer, isAffiliateUrl, offerUrl, isNoiseLink } from '../lib/affiliate';
 import { parseEventsApiWithMeta, verifyAgainstPost, type ParsedEvent, type ListMeta, type ParseProgress } from '../lib/parseEvents';
-import PostBuildCard from '../components/post/PostBuildCard';
+import PostBuildDetail from '../components/post/PostBuildDetail';
 import { holdReload } from '../lib/appUpdate';
 import { logAiExtraction, logSearch } from '../lib/dataLogs';
 import { maybeAddWorkAlias } from '../lib/workAliases';
@@ -174,7 +174,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
   const [parsedList, setParsedList] = useState<ParsedEvent[] | null>(draft0?.parsedList ?? null);
-  // AI が読んでいる途中の様子（予定のカードができていく。PostBuildCard）。読み終えたら null
+  // AI が読んでいる途中の様子（予定の詳細ページが組み上がっていく。PostBuildDetail）。読み終えたら null
   const [build, setBuild] = useState<ParseProgress | null>(null);
   // 読み終えた予定を、カードで確かめているところ（2026-12-16 柴野: 合っていれば「投稿する」を押すだけ。直すときだけフォームを開く）
   const [review, setReview] = useState<boolean>(draft0?.review ?? false);
@@ -249,6 +249,9 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
   useEffect(() => {
     if (isOrder && !preEndTouched) setPreEnd(dateTBD ? '' : (date || ''));
   }, [isOrder, date, dateTBD, preEndTouched]);
+
+  // 保存の間も、新しい版への切り替えで画面を読み込み直さない（投稿が途中で切れる・二重になるのを防ぐ）
+  useEffect(() => { if (!saving) return; return holdReload(); }, [saving]);
 
   // 共有シートから来た内容（?url / ?text）を受けて自動でAI解析。
   // アプリを閉じずに再度Xから共有すると、同じ /post に search だけ変えて遷移するので
@@ -1177,17 +1180,17 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
               <Lock size={12} /> あなたのカレンダーにだけ入ります。ほかの人には見えません。
             </p>
           )}
-          {/* AI が読んでいる間: 予定のカードができていく */}
-          {!personal && build && (
+          {/* AI が読んでいる間は、予定の詳細ページが組み上がっていく。読み終えたら、そのまま確かめて投稿するだけ。
+              同じ部品を置いたままにする（読み終えた瞬間に作り直すと、出ていた所がもう一度動く） */}
+          {!personal && (build || review) && (
             <div className="mt-3">
-              <PostBuildCard image={build.image} event={build.events[0] ?? {}} phase={build.stage} />
-              {build.events.length > 1 && <p className="text-[12px] text-label-secondary mt-2 text-center">ほかに{build.events.length - 1}件の予定も読み取っています</p>}
+              <PostBuildDetail image={build ? build.image : (parseImageUrls(imageUrl)[0] ?? null)} event={build ? (build.events[0] ?? {}) : reviewEvent}
+                phase={build ? build.stage : 'done'} goods={build ? undefined : type === 'goods'} />
+              {build && build.events.length > 1 && <p className="text-[12px] text-label-secondary mt-2 text-center">ほかに{build.events.length - 1}件の予定も読み取っています</p>}
             </div>
           )}
-          {/* 読み終えた: カードで確かめて、合っていれば投稿するだけ */}
           {!personal && review && !build && (
-            <div className="mt-3">
-              <PostBuildCard image={parseImageUrls(imageUrl)[0] ?? null} event={reviewEvent} phase="done" goods={type === 'goods'} />
+            <div>
               {dupBanner}
               {error && <div className="text-[13px] mt-3" style={{ color: 'var(--color-destructive)' }}>{error}</div>}
               <button onClick={onSubmit} disabled={!canSave}
