@@ -5,6 +5,7 @@ import { X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { usePremium, freeFollowLimit } from '../lib/premium';
 import { logMoment } from '../lib/screenLog';
+import { usePaywallFact } from '../lib/paywallFact';
 import { PLANS, planOf, trialAvailable, billingSupported, billingNotConfigured, startPurchase, restorePurchase, lastPurchaseError, yen, type PlanId } from '../lib/billing';
 import { useToast } from '../components/ui/Toast';
 import { haptic } from '../lib/haptics';
@@ -36,6 +37,7 @@ export default function Premium() {
   const { user } = useAuth();
   const toast = useToast();
   const premium = usePremium();
+  const fact = usePaywallFact(from, user?.id);
 
   // 初月無料は**初めて買う人全員**（2026-09-29 柴野。前は Android だけ「5件投稿で初月無料」だった）。
   //  App Store: 導入価格は Apple が「初めての人」を判定して自動で当てる。
@@ -179,6 +181,8 @@ export default function Premium() {
             {/* 説明は絵のスライドだけ。1枚に一言 */}
             <div className="flex-1 flex flex-col justify-center pb-2">
               <PremiumSlides from={from} />
+              {/* その人の数字を1行（lib/paywallFact.ts）。無いときは場所だけ空けておく（絵が上下に動かないように） */}
+              <p className="mt-3 min-h-[20px] px-6 text-center text-[13px] font-semibold leading-snug" style={{ color: 'var(--accent-text)' }}>{fact ?? ''}</p>
             </div>
 
             {/* 購入。プラン・金額・期間・規約はボタンのすぐそばに置く（別画面に逃がすと審査で落ちる） */}
