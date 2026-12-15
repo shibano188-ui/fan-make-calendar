@@ -28,6 +28,8 @@ import { useBeta } from '../../lib/beta';
 import { useMyRecords, type MyRecord } from '../../lib/records';
 import { RecordStack, RecordMonthSheet } from '../record/RecordCell';
 import { displayImageUrls } from '../../lib/image';
+import { pendingArrivals, clearArrivals } from '../../lib/calArrivals';
+import { prefersReducedMotion } from '../../lib/fluid';
 
 // カレンダーの「ボード」表示（2026-11-06 柴野と試作 → 表示の切り替えに「ボード」として足した）。
 // 上に月のカレンダー（下へスクロールすると上部バーの下へ滑り込み、今見ている週の帯だけが残る）、下に「あと○日」で並べた日ごとの予定。
@@ -489,9 +491,41 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
     return s;
   }, [allDays]);
 
+  // ♡ した予定がカレンダーに着く（2026-12-17 柴野「使いたくなる仕掛け」）: ♡ してからここを開くと、その予定の日の点が
+  // 上からぽとんと落ちる。見えている月（たたんでいるときは見えている週）にある分だけ1回。見えていない分は、その月を開いたときに。
+  // 月は勝手に動かさない。日が多いときは少しずつずらして、全部で1秒以内に終える
+  const [arrive, setArrive] = useState<Map<string, { delay: number; ids: Set<string> }>>(() => new Map());
+  const arriveTimer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => {
+    try {
+      const ids = new Set(pendingArrivals());
+      if (!ids.size) return;
+      const visible = (d: string) => (folded ? d >= stripWeek && d <= addDays(stripWeek, 6) : d.slice(0, 7) === anchor.slice(0, 7));
+      const hit = new Map<string, Set<string>>();
+      const shown = new Set<string>();
+      for (const [d, list] of days) {
+        if (!visible(d)) continue;
+        for (const m of list) {
+          if (m.mark === '行' || !ids.has(m.e.id)) continue;
+          (hit.get(d) ?? hit.set(d, new Set()).get(d)!).add(m.e.id);
+          shown.add(m.e.id);
+        }
+      }
+      if (!hit.size) return;
+      clearArrivals([...shown]);
+      if (prefersReducedMotion()) return;
+      const order = [...hit.keys()].sort();
+      const step = Math.min(110, 420 / order.length);
+      // 画面が切り替わった直後は目が追いつかないので、ひと呼吸おいてから
+      setArrive(new Map(order.map((d, i) => [d, { delay: 420 + i * step, ids: hit.get(d)! }])));
+      clearTimeout(arriveTimer.current);
+      arriveTimer.current = setTimeout(() => setArrive(new Map()), 1500);
+    } catch { /* 落ちないだけ。カレンダーはそのまま */ }
+  }, [days, anchor, folded, stripWeek]);
+
   const cell = (d: string, i: number, outside: boolean, compact?: boolean) => (
     <DayCell key={d} d={d} dow={i} today={today} list={days.get(d) ?? []} active={d === active} event={eventDays.has(d)}
-      outside={outside} compact={compact} dot={dot} styled={styled} onPick={jump}
+      outside={outside} compact={compact} dot={dot} styled={styled} onPick={jump} arrive={arrive.get(d)}
       recs={outside ? undefined : recByDay.get(d)} onRecords={(x) => { haptic.select(); setRecDay(x); }} />
   );
   const handle = (label: string, onClick: () => void) => (
@@ -809,9 +843,11 @@ function LongPress({ onLong, onTap, className, style, label, children }: {
 // ─ カレンダーの部品 ─
 
 /** カレンダーの1日。作品の点（最大3つ）・締切の〆・イベントの紫の輪。compact は週の帯（曜日を中に書く） */
-function DayCell({ d, dow, today, list: all, active, event, outside, compact, dot, styled, onPick, recs, onRecords }: {
+function DayCell({ d, dow, today, list: all, active, event, outside, compact, dot, styled, onPick, recs, onRecords, arrive }: {
   d: string; dow: number; today: string; list: Moment[]; active: boolean; event: boolean; outside: boolean; compact?: boolean;
   dot: DotFn; styled?: (eventId: string) => boolean; onPick: (d: string) => void; recs?: MyRecord[]; onRecords?: (d: string) => void;
+  /** ♡ したばかりの予定がこの日にある。その点を落とす（ids＝その予定、delay＝ずらす時間 ms） */
+  arrive?: { delay: number; ids: Set<string> };
 }) {
   if (outside) return <span className="h-[54px]" />;
   // 記録がある日（beta）: マスがその日の1枚になる。日付はマスの左上の小さな札。月を開くたびに日付の順に貼られる
@@ -832,11 +868,17 @@ function DayCell({ d, dow, today, list: all, active, event, outside, compact, do
   const list = all.filter((m) => m.mark !== '行');
   // 点は作品ごとに1つ。色とアイコンを選んだ予定だけは、その予定の丸を別に出す
   const ws: { key: string; workId?: string; eventId?: string }[] = [];
+  // ♡ したばかりの予定の点（落とす）
+  const fresh = new Set<string>();
   for (const m of list) {
     const own = styled?.(m.e.id);
     const key = own ? `e:${m.e.id}` : (m.e.workId ?? '');
     if (!ws.some((w) => w.key === key)) ws.push({ key, workId: m.e.workId, eventId: own ? m.e.id : undefined });
+    if (arrive?.ids.has(m.e.id)) fresh.add(key);
   }
+  const drop = arrive ? { animationDelay: `${arrive.delay}ms` } : undefined;
+  // 日付と輪は、点が着く瞬間に合わせる
+  const landed = arrive ? { animationDelay: `${arrive.delay + 250}ms` } : undefined;
   const deadline = list.some((m) => m.mark === '〆');
   const isToday = d === today, past = d < today;
   return (
@@ -844,13 +886,15 @@ function DayCell({ d, dow, today, list: all, active, event, outside, compact, do
       className={`pressable relative flex flex-col items-center gap-[3px] rounded-[10px] ${compact ? 'h-[56px] pt-[2px] gap-[2px]' : 'h-[54px] pt-[3px]'}`}
       style={{ backgroundColor: active && !isToday ? 'var(--fill-tertiary)' : undefined }}>
       {compact && <span className="text-[10px] font-semibold leading-none" style={{ color: dayColor(dow) ?? 'var(--label-secondary)' }}>{WEEKDAYS[dow]}</span>}
-      <span className={`num ${compact ? 'w-7 h-7 text-[14px]' : 'w-8 h-8 text-[16px]'} rounded-full flex items-center justify-center font-bold`}
-        style={isToday ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)', fontWeight: 700 }
-          : { color: past ? 'var(--label-tertiary)' : dayColor(dow) ?? 'var(--label-primary)', boxShadow: event ? `inset 0 0 0 2px ${MARKS['イ'].color}` : undefined }}>
+      <span className={`num ${compact ? 'w-7 h-7 text-[14px]' : 'w-8 h-8 text-[16px]'} rounded-full flex items-center justify-center font-bold ${arrive ? 'cal-arrive-num' : ''}`}
+        style={isToday ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)', fontWeight: 700, ...landed }
+          : { color: past ? 'var(--label-tertiary)' : dayColor(dow) ?? 'var(--label-primary)', boxShadow: event ? `inset 0 0 0 2px ${MARKS['イ'].color}` : undefined, ...landed }}>
         {parse(d).getDate()}
       </span>
+      {/* 点が着いた瞬間に、日付のまわりに輪が1回ひろがる */}
+      {arrive && <span aria-hidden className={`cal-arrive-ring absolute left-1/2 rounded-full pointer-events-none ${compact ? 'top-[14px] w-7 h-7 -ml-3.5' : 'top-[3px] w-8 h-8 -ml-4'}`} style={landed} />}
       <span className="flex items-center justify-center h-5" style={{ opacity: past ? 0.35 : 1 }}>
-        {ws.slice(0, 3).map((w, k) => <span key={w.key || k} style={{ marginLeft: k ? -3 : 0 }}>{dot(w.workId || undefined, list.length >= 6 ? 20 : 18, w.eventId)}</span>)}
+        {ws.slice(0, 3).map((w, k) => <span key={w.key || k} className={fresh.has(w.key) ? 'cal-arrive-dot' : undefined} style={{ marginLeft: k ? -3 : 0, ...(fresh.has(w.key) ? drop : undefined) }}>{dot(w.workId || undefined, list.length >= 6 ? 20 : 18, w.eventId)}</span>)}
         {ws.length > 3 && <span className="text-[10px] font-bold text-label-secondary ml-px">+</span>}
       </span>
       {deadline && (

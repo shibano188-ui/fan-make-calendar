@@ -9,6 +9,7 @@ import { requestDeviceCalendarSync } from './deviceCalendar';
 import { requestGoogleSync } from './googleLink';
 import { noteLikeForReview } from './review';
 import { noteLiked } from './moments';
+import { noteArrival, dropArrival } from './calArrivals';
 import { todayStr } from '../design/tokens';
 import { loadCachedLarge, setCachedLarge, EXPLORE_EVENTS_KEY } from './swrCache';
 
@@ -894,6 +895,9 @@ export async function toggleLike(eventId: string, userId: string, want?: boolean
   requestDeviceCalendarSync(userId);
   // Googleで連携していれば、FanHive カレンダーにも反映する
   requestGoogleSync();
+
+  // カレンダーを開いたときに、この予定の日の点を落とす（lib/calArrivals.ts。どの画面の ♡ でも）
+  if (liked && !existing) noteArrival(eventId); else if (!liked) dropArrival(eventId);
 
   // オンボーディングの案内は「いいねしたらカレンダーへ」なので、どの画面で押しても拾えるように知らせる
   if (!existing && liked) {

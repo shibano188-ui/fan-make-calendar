@@ -389,6 +389,29 @@ body[data-tour-step] [data-bottom-nav] * {
 @media (prefers-reduced-motion: reduce) {
   .rec-paste, .rec-gloss { animation: none !important; }
 }
+/* ♡ した予定がカレンダーに着く（components/board/SavedBoard.tsx）。点が上から落ちて1回弾み、日付が一瞬ふくらんで輪がひろがる。
+   動かすのは transform と opacity だけ（マスの大きさは変えない） */
+@keyframes calDotDrop {
+  0%   { opacity: 0; transform: translateY(-30px) scale(0.7); }
+  18%  { opacity: 1; }
+  52%  { transform: translateY(0) scale(1.12, 0.84); }
+  70%  { transform: translateY(-6px) scale(0.97, 1.05); }
+  86%  { transform: translateY(0) scale(1.05, 0.95); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes calNumPop { 0%, 100% { transform: scale(1); } 40% { transform: scale(1.2); } }
+@keyframes calRingOut {
+  0%   { opacity: 0; transform: scale(0.7); }
+  12%  { opacity: 0.9; }
+  100% { opacity: 0; transform: scale(1.7); }
+}
+.cal-arrive-dot { display: block; position: relative; z-index: 1; animation: calDotDrop 0.5s cubic-bezier(0.3, 0, 0.5, 1) both; }
+/* 輪と数字は、点が着く瞬間に合わせて遅らせる（遅れは SavedBoard が付ける） */
+.cal-arrive-num { animation: calNumPop 0.34s ease-out both; }
+.cal-arrive-ring { opacity: 0; box-shadow: inset 0 0 0 2px var(--accent-color); animation: calRingOut 0.5s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .cal-arrive-dot, .cal-arrive-num, .cal-arrive-ring { animation: none !important; }
+}
 @keyframes lineChain {
   from { stroke-dashoffset: 30; }
   to   { stroke-dashoffset: -100; }
