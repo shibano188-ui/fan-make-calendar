@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
+import { canShareToApp } from '../lib/appShare';
 import { X } from 'lucide-react';
 import { sendFeedback } from '../lib/api';
 import { haptic } from '../lib/haptics';
@@ -39,7 +40,9 @@ export default function EmptyWorkNudge({ works }: { works: { id: string; name: s
       <button onClick={close} aria-label="閉じる" className="pressable absolute top-1.5 right-1.5 p-1 text-label-tertiary"><X size={14} /></button>
       <p className="text-[13px] font-semibold pr-6 truncate">「{w.name}」のこれからの予定はまだありません</p>
       <p className="mt-1 text-[12px] text-label-secondary leading-relaxed">
-        Xで告知を見つけたら、共有から FanHive を選ぶだけで AI が予定にします。みんなで増やしましょう
+        {canShareToApp()
+          ? 'Xで告知を見つけたら、共有から FanHive を選ぶだけで AI が予定にします。みんなで増やしましょう'
+          : 'Xで告知を見つけたら、リンクを貼るだけで AI が予定にします。みんなで増やしましょう'}
       </p>
       <div className="mt-2 flex items-center gap-2">
         {sent === w.id ? (
