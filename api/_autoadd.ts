@@ -13,7 +13,11 @@
 //   - 自分が投稿した予定・ブロックした人の予定・もう ♡ している予定は入れない
 //   - 前におまかせで入れた予定は、本人が ♡ を外していても二度と入れない（auto_add_log の主キー）
 //
-// 知らせ方: 入れた分を1人1通にまとめて「おまかせで3件入れました」（notifyAutoAdded）。
+// 入れ方は条件ごとに2つ（auto_add_rules.mode・2026-12-17 柴野「候補だけ出してほしい人もいる」）:
+//   add … ♡ を入れる（カレンダーに入る）／suggest … ♡ は入れず、候補として知らせるだけ。
+//   同じ予定に両方の条件が当たったら add を取る。どちらも auto_add_log に書くので、同じ予定を二度知らせない
+//
+// 知らせ方: 入れた分を1人1通にまとめて「おまかせで3件入れました」（notifyAutoAdded）。候補は別の1通「新しい候補が3件」。
 //   ボットは GitHub Actions で回っていてプッシュの鍵を持たないので、送るのは5分おきの api/notify-preorder-starts.ts から。
 //   締切や受付開始の通知は、♡ が付いたので今までの仕組み（_alerts.ts の pushAlerts）でそのまま届く。
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -42,7 +46,9 @@ function asIdSet(v: unknown): Set<string> {
   return new Set(Array.isArray(v) ? (v as unknown[]).filter((x): x is string => typeof x === 'string') : []);
 }
 
-export type RuleEntry = { id: string; userId: string; updatedAt: string; rule: AutoAddRule };
+export type AutoAddMode = 'add' | 'suggest';
+export const modeOf = (v: unknown): AutoAddMode => (v === 'suggest' ? 'suggest' : 'add');
+export type RuleEntry = { id: string; userId: string; updatedAt: string; rule: AutoAddRule; mode: AutoAddMode };
 export type EventEntry = {
   id: string; authorId: string | null; pool: number;
   /** この時刻より後に、みんなに見えるようになった。新しく投稿された予定は投稿の時刻。確認中から公開に変わった予定は
@@ -52,7 +58,7 @@ export type EventEntry = {
 };
 /** その人について、サーバーで確かめたこと。**ここに居ない人には何も入れない** */
 export type UserFacts = { premium: boolean; follows: Set<string>; hidden: Set<string>; muted: Set<string>; blocked: Set<string> };
-export type Planned = { userId: string; eventId: string; ruleId: string };
+export type Planned = { userId: string; eventId: string; ruleId: string; mode: AutoAddMode };
 
 /** だれに・どの予定を入れるかを決める。DB を触らない（scratchpad のスクリプトで確かめられるように分けてある）。
  *  もう ♡ しているか・前に入れたかは、このあと DB で確かめる（applyPlanned） */
@@ -60,13 +66,17 @@ export function planAutoAdds(events: EventEntry[], rules: RuleEntry[], facts: Ma
   const out: Planned[] = [];
   const seen = new Set<string>();
   const perUser = new Map<string, number>();
-  for (const r of rules) {
-    const f = facts.get(r.userId);
-    if (!f || !f.premium) continue;
-    // 1人の条件は AUTO_ADD_MAX_RULES まで（画面でも止めているが、直接書かれても増やさない）
+  // 1人の条件の数は作った順で数え、照らすのは add の条件から（同じ予定に候補の条件も当たったら、入れるほうを取る）
+  const counted = rules.filter((r) => {
     const n = (perUser.get(r.userId) ?? 0) + 1;
     perUser.set(r.userId, n);
-    if (n > AUTO_ADD_MAX_RULES) continue;
+    return n <= AUTO_ADD_MAX_RULES;
+  });
+  const ordered = [...counted.filter((r) => r.mode !== 'suggest'), ...counted.filter((r) => r.mode === 'suggest')];
+  for (const r of ordered) {
+    const f = facts.get(r.userId);
+    // 1人の条件は AUTO_ADD_MAX_RULES まで（画面でも止めているが、直接書かれても増やさない。上の counted で数えた）
+    if (!f || !f.premium) continue;
     const ruleAt = Date.parse(r.updatedAt);
     for (const e of events) {
       const wid = e.event.workId;
@@ -80,7 +90,7 @@ export function planAutoAdds(events: EventEntry[], rules: RuleEntry[], facts: Ma
       const key = `${r.userId}|${e.id}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      out.push({ userId: r.userId, eventId: e.id, ruleId: r.id });
+      out.push({ userId: r.userId, eventId: e.id, ruleId: r.id, mode: r.mode });
     }
   }
   return out;
@@ -120,7 +130,7 @@ async function loadFacts(db: Db, userIds: string[]): Promise<Map<string, UserFac
   return facts;
 }
 
-/** 決めた分を入れる。もう ♡ している予定は飛ばし、記録（auto_add_log）に**書けた行だけ** ♡ を入れる。
+/** 決めた分を入れる。もう ♡ している予定は飛ばし、記録（auto_add_log）に**書けた行だけ** ♡ を入れる（候補の行は記録だけ）。
  *  記録が先なので、二度回っても・本人が ♡ を外したあとでも、同じ予定は入らない */
 async function applyPlanned(db: Db, planned: Planned[], deadline: number): Promise<{ added: number; done: boolean }> {
   const byUser = new Map<string, Planned[]>();
@@ -136,13 +146,15 @@ async function applyPlanned(db: Db, planned: Planned[], deadline: number): Promi
       if (error) throw new Error(`likes: ${error.message}`);
       for (const l of data ?? []) liked.add(l.event_id as string);
     }
-    const rows = list.filter((p) => !liked.has(p.eventId)).map((p) => ({ user_id: uid, event_id: p.eventId, rule_id: p.ruleId }));
+    const rows = list.filter((p) => !liked.has(p.eventId)).map((p) => ({ user_id: uid, event_id: p.eventId, rule_id: p.ruleId, mode: p.mode }));
     if (!rows.length) continue;
     // 入った行だけが返る（前に入れた予定は主キーに当たって返らない）
     const { data: logged, error: logError } = await db.from('auto_add_log')
-      .upsert(rows, { onConflict: 'user_id,event_id', ignoreDuplicates: true }).select('event_id');
+      .upsert(rows, { onConflict: 'user_id,event_id', ignoreDuplicates: true }).select('event_id, mode');
     if (logError) throw new Error(`auto_add_log: ${logError.message}`);
     for (const l of logged ?? []) {
+      // 候補は ♡ を入れない（知らせるのは notifyAutoAdded）
+      if (l.mode === 'suggest') { added++; continue; }
       const { error } = await db.from('likes').insert({ event_id: l.event_id, user_id: uid });
       if (error) { console.error('[auto-add] ♡ を入れられなかった:', uid, l.event_id, error.message); continue; }
       touched.add(l.event_id as string);
@@ -160,14 +172,14 @@ type State = { after?: string | null; afterId?: string | null; pending?: string[
 export async function autoAdd(db: Db, budgetMs: number): Promise<Record<string, unknown>> {
   const started = Date.now();
   const { data: ruleRows, error: ruleError } = await db.from('auto_add_rules')
-    .select('id, user_id, work_id, kind, categories, keywords, preorder_only, prefectures, updated_at')
+    .select('id, user_id, work_id, kind, categories, keywords, preorder_only, prefectures, mode, updated_at')
     .eq('enabled', true).order('created_at', { ascending: true }).limit(1000);
   // 表がまだ無い（SQL 未適用）・読めない → 何もしない。どこまで見たかも進めない
   if (ruleError) return { skipped: ruleError.message };
   // 条件を持つ人が居なければ、予定も読まない
   if (!ruleRows?.length) return { rules: 0 };
   const rules: RuleEntry[] = ruleRows.map((r) => ({
-    id: r.id as string, userId: r.user_id as string, updatedAt: r.updated_at as string, rule: ruleFromRow(r as Record<string, unknown>),
+    id: r.id as string, userId: r.user_id as string, updatedAt: r.updated_at as string, rule: ruleFromRow(r as Record<string, unknown>), mode: modeOf(r.mode),
   }));
 
   const { data: st } = await db.from('bot_state').select('value').eq('key', 'auto_add').maybeSingle();
@@ -242,7 +254,7 @@ export async function notifyAutoAdded(db: Db): Promise<Record<string, unknown>> 
   const { data: claimed, error } = await db.from('auto_add_log')
     .update({ notified_at: now.toISOString() })
     .is('notified_at', null).gte('added_at', new Date(now.getTime() - LOOKBACK_MS).toISOString())
-    .select('user_id, event_id');
+    .select('user_id, event_id, mode');
   // 表がまだ無い（SQL 未適用）→ 何もしない
   if (error) return { skipped: error.message };
   if (!claimed?.length) return { users: 0, sent: 0, failed: 0 };
@@ -253,14 +265,21 @@ export async function notifyAutoAdded(db: Db): Promise<Record<string, unknown>> 
     const { data } = await db.from('events').select('id, title, works(name)').eq('pool', 0).in('id', eventIds.slice(i, i + IN_CHUNK));
     for (const e of data ?? []) events.set(e.id as string, { title: String(e.title ?? ''), workName: ((e.works as { name?: string } | null)?.name) ?? '' });
   }
+  // 入れた分と候補は、別の1通にする（人＋入れ方ごと）
   const byUser = new Map<string, string[]>();
-  for (const c of claimed) byUser.set(c.user_id as string, [...(byUser.get(c.user_id as string) ?? []), c.event_id as string]);
+  for (const c of claimed) {
+    const key = `${c.user_id as string}|${modeOf(c.mode)}`;
+    byUser.set(key, [...(byUser.get(key) ?? []), c.event_id as string]);
+  }
 
   type Notice = { user_id: string; kind: string; title: string; body: string; path: string; event_id: string | null };
   const logs: Notice[] = [];
   const texts = new Map<string, { title: string; body: string; data: Record<string, string> }>();
-  for (const [uid, ids] of byUser) {
-    // 知らせる前に本人が ♡ を外した予定（夜のあいだに外した、など）は知らせない。消えた予定も知らせない
+  for (const [key, ids] of byUser) {
+    const [uid, mode] = key.split('|') as [string, AutoAddMode];
+    const suggest = mode === 'suggest';
+    // 知らせる前に本人が ♡ を外した予定（夜のあいだに外した、など）は知らせない。消えた予定も知らせない。
+    // 候補は逆に、知らせる前に本人がもう ♡ した予定を知らせない
     const still = new Set<string>();
     let readable = true;
     for (let i = 0; i < ids.length && readable; i += IN_CHUNK) {
@@ -269,19 +288,19 @@ export async function notifyAutoAdded(db: Db): Promise<Record<string, unknown>> 
       for (const l of likes ?? []) still.add(l.event_id as string);
     }
     if (!readable) continue;
-    const list = ids.filter((id) => still.has(id) && events.has(id)).map((id) => ({ id, ...events.get(id)! }));
+    const list = ids.filter((id) => still.has(id) !== suggest && events.has(id)).map((id) => ({ id, ...events.get(id)! }));
     if (!list.length) continue;
     // お知らせ履歴は1件ずつ（_alerts.ts と同じ。通知欄では1通でも、見返すときは予定ごとに辿りたい）
     for (const e of list) {
-      logs.push({ user_id: uid, kind: 'auto_add', title: `${e.workName ? `【${e.workName}】` : ''}おまかせで入れました`, body: `「${e.title}」`, path: `/item/${e.id}`, event_id: e.id });
+      logs.push({ user_id: uid, kind: 'auto_add', title: `${e.workName ? `【${e.workName}】` : ''}${suggest ? '新しい候補' : 'おまかせで入れました'}`, body: `「${e.title}」`, path: `/item/${e.id}`, event_id: e.id });
     }
     if (list.length === 1) {
       const one = logs[logs.length - 1];
-      texts.set(uid, { title: one.title, body: one.body, data: { eventId: list[0].id } });
+      texts.set(key, { title: one.title, body: one.body, data: { eventId: list[0].id } });
     } else {
       const works = [...new Set(list.map((e) => e.workName).filter(Boolean))];
-      // 押すとお知らせの一覧（入った予定が1件ずつ並んでいる。古いアプリにもあるページ）
-      texts.set(uid, { title: `おまかせで${list.length}件入れました`, body: works.slice(0, 3).join(' / ') || 'アプリで確認できます', data: { path: '/notices' } });
+      // 押すとお知らせの一覧（予定が1件ずつ並んでいる。古いアプリにもあるページ）
+      texts.set(key, { title: suggest ? `新しい候補が${list.length}件` : `おまかせで${list.length}件入れました`, body: works.slice(0, 3).join(' / ') || 'アプリで確認できます', data: { path: '/notices' } });
     }
   }
   if (!texts.size) return { users: 0, sent: 0, failed: 0 };
@@ -291,19 +310,21 @@ export async function notifyAutoAdded(db: Db): Promise<Record<string, unknown>> 
   const first = await write(logs);
   if (first.failed === logs.length) await write(logs.map((l) => ({ ...l, kind: 'new_events' })));
 
-  if (!fcmConfigured()) return { users: texts.size, sent: 0, failed: 0 };
-  const users = [...texts.keys()];
+  const users = [...new Set([...texts.keys()].map((k) => k.split('|')[0]))];
+  if (!fcmConfigured()) return { users: users.length, sent: 0, failed: 0 };
   const messages: PushMessage[] = [];
   for (let i = 0; i < users.length; i += IN_CHUNK) {
     const { data: tokenRows } = await db.from('push_tokens').select('user_id, token').in('user_id', users.slice(i, i + IN_CHUNK));
     for (const t of tokenRows ?? []) {
-      const text = texts.get(t.user_id as string);
-      if (text) messages.push({ token: t.token as string, ...text });
+      for (const mode of ['add', 'suggest'] as const) {
+        const text = texts.get(`${t.user_id as string}|${mode}`);
+        if (text) messages.push({ token: t.token as string, ...text });
+      }
     }
   }
-  if (!messages.length) return { users: texts.size, sent: 0, failed: 0 };
+  if (!messages.length) return { users: users.length, sent: 0, failed: 0 };
   const { sent, failed, deadTokens } = await sendPushes(messages);
   if (deadTokens.length) await db.from('push_tokens').delete().in('token', deadTokens);
-  await logPushRun(db, { kind: 'auto_add', users: texts.size, sent, failed, dead: deadTokens.length });
-  return { users: texts.size, sent, failed };
+  await logPushRun(db, { kind: 'auto_add', users: users.length, sent, failed, dead: deadTokens.length });
+  return { users: users.length, sent, failed };
 }

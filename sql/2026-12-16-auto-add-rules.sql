@@ -1,7 +1,7 @@
 -- おまかせ登録（2026-12-16 柴野）。先に決めた条件に合う新しい予定を、ボットが自動で ♡（＝カレンダー）に入れる。プレミアムの機能。
 -- **足すだけ**（表を2つ足す・お知らせの種類を1つ足す）。今ある表・行・ポリシーは変えない。
 -- 古い iOS の画面は新しい表を読まないので、何も変わらない。
--- ⚠ まだどこにも流していない（開発用 fanhive-dev にも本番にも）。流すまでは、画面は条件を保存できず、ボットは空振りするだけ（api/_autoadd.ts）。
+-- ⚠ 本番にはまだ流していない（開発用 fanhive-dev には流した）。流すまでは、画面は条件を保存できず、ボットは空振りするだけ（api/_autoadd.ts）。
 --   auto_add_rules … 条件（本人だけが読み書きできる。ボットは service role で読む）
 --   auto_add_log   … おまかせで入れた記録（同じ予定を二度入れない・「おまかせで入った予定」の一覧・通知を1回だけ送る）
 
@@ -25,6 +25,10 @@ create table if not exists public.auto_add_rules (
   -- 条件を直した・オンにし直した時刻。ボットは、これより後に投稿された予定だけを入れる（直す前の予定をさかのぼって入れない）
   updated_at    timestamptz not null default now()
 );
+-- 入れ方（2026-12-17 柴野「候補だけ出してほしい人もいる」）。add …自動で ♡（カレンダーに入る）／suggest …♡ は付けず、候補として知らせるだけ
+alter table public.auto_add_rules add column if not exists mode text not null default 'add';
+alter table public.auto_add_rules drop constraint if exists auto_add_rules_mode_check;
+alter table public.auto_add_rules add constraint auto_add_rules_mode_check check (mode in ('add', 'suggest'));
 create index if not exists auto_add_rules_user_idx on public.auto_add_rules (user_id, created_at);
 create index if not exists auto_add_rules_enabled_idx on public.auto_add_rules (created_at) where enabled;
 
@@ -45,6 +49,10 @@ create table if not exists public.auto_add_log (
   notified_at timestamptz,
   primary key (user_id, event_id)
 );
+-- mode … add＝♡ を入れた／suggest＝候補として知らせただけ（♡ は入れていない）。同じ予定を二度知らせないのは同じ
+alter table public.auto_add_log add column if not exists mode text not null default 'add';
+alter table public.auto_add_log drop constraint if exists auto_add_log_mode_check;
+alter table public.auto_add_log add constraint auto_add_log_mode_check check (mode in ('add', 'suggest'));
 create index if not exists auto_add_log_user_idx on public.auto_add_log (user_id, added_at desc);
 create index if not exists auto_add_log_event_idx on public.auto_add_log (event_id);
 create index if not exists auto_add_log_unnotified_idx on public.auto_add_log (added_at) where notified_at is null;
