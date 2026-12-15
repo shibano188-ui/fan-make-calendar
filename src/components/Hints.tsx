@@ -80,7 +80,7 @@ const PREMIUM: Hint[] = [
   { id: 'p-autoadd', premium: 'autoAdd', path: LIKE_PLACES,
     when: (m) => recent(m, 'sameKind'), text: () => '同じ種類の新しい予定を、自動でカレンダーに入れられます' },
   { id: 'p-instant', premium: 'instantAlerts', path: LIKE_PLACES,
-    when: (m) => recent(m, 'preorderSoon'), text: () => '予約受付が始まった瞬間に通知を受け取れます' },
+    when: (m) => recent(m, 'preorderSoon'), text: () => '受付開始の瞬間に通知を受け取れます' },
   { id: 'p-restock', premium: 'priceAlerts', path: LIKE_PLACES,
     when: (m) => recent(m, 'soldout'), text: () => '再入荷したら通知を受け取れます' },
   { id: 'p-new', premium: 'newEventDigest', path: '/', action: 'すぐ見る',
