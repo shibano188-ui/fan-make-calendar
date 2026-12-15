@@ -1,6 +1,7 @@
 import type { CalendarEvent } from '../../types';
 import { deriveItemType, todayStr } from '../../design/tokens';
 import { parseCategories } from '../../lib/constants';
+import { priceSpan } from '../../lib/affiliate';
 
 // カレンダーの「ボード」表示（2026-11-06 柴野）で使う、予定を「その日に何が起きるか」に分ける計算。
 // 月表示の rangesOf（SavedCalendar.tsx）と同じ材料（日付・受付・締切・日程・ピンした日）から作る。
@@ -155,4 +156,58 @@ export function splitTentative(undated: Moment[], tentative: Record<string, stri
     else rest.push(m);
   }
   return { placed, rest };
+}
+
+// ── その月に要るお金の目安（2026-12-16 試し） ──
+// ♡ した予定の値段を、月ごとに足す。払う時期は店で違う（予約のとき・発売のとき）ので、あくまで目安。
+// どの月に入れるか:
+//   グッズ … 予約の締切があれば締切の月、無ければ発売の月。同じ予定は1回だけ数える。
+//            締切がいくつもある（二次受付など）ときは、今日からいちばん近い締切。全部過ぎていたら最後の締切
+//   イベント … 値段（入場料など）が出ているものだけ。行く日を選んでいればその日、無ければ始まる日
+// 値段の無いグッズは足さずに、数だけ数える（「ほか2件は値段未定」）。季節だけ（春頃など）の予定は月が決まらないので入れない
+
+export type MoneyMark = '〆' | '発' | 'イ';
+/** min が null なら値段未定。open は「¥330〜」のように幅や種類違いがあるもの（足すのは安いほう） */
+export type MoneyItem = { e: CalendarEvent; mark: MoneyMark; day: string; min: number | null; open: boolean };
+export type MoneySum = { yen: number; n: number; open: boolean };
+export type MonthMoney = { items: MoneyItem[]; sum: Record<MoneyMark, MoneySum>; total: MoneySum; unpriced: number };
+
+function moneyDay(e: CalendarEvent, today: string): { mark: MoneyMark; day: string } | null {
+  if (e.personal) return null;
+  const firstSession = (e.schedules ?? []).filter((s) => s.kind === 'session').map((s) => s.start).sort()[0];
+  if (!isGoods(e)) {
+    const visit = (e.visits ?? []).map((v) => v.start).sort()[0];
+    const day = visit ?? firstSession ?? (e.dateLabel ? null : e.date);
+    return day ? { mark: 'イ', day } : null;
+  }
+  const ends = momentsOf(e).filter((m) => m.mark === '〆').map((m) => m.day).sort();
+  if (ends.length) return { mark: '〆', day: ends.find((d) => d >= today) ?? ends[ends.length - 1] };
+  if (e.dateLabel && SEASONS.includes(e.dateLabel)) return null;
+  const day = firstSession ?? e.date;
+  return day ? { mark: '発', day } : null;
+}
+
+/** ym = 'YYYY-MM'。値段のある予定が1つも無い月は null（何も出さない） */
+export function monthMoney(events: CalendarEvent[], ym: string, today = todayStr()): MonthMoney | null {
+  const items: MoneyItem[] = [];
+  for (const e of events) {
+    const at = moneyDay(e, today);
+    if (!at || at.day.slice(0, 7) !== ym) continue;
+    const span = priceSpan(e);
+    const priced = !!span && span.min > 0;
+    if (!priced && at.mark === 'イ') continue;
+    items.push({ e, ...at, min: priced ? span!.min : null, open: priced && span!.max > span!.min });
+  }
+  const zero = (): MoneySum => ({ yen: 0, n: 0, open: false });
+  const sum: Record<MoneyMark, MoneySum> = { '〆': zero(), '発': zero(), 'イ': zero() };
+  const total = zero();
+  let unpriced = 0;
+  for (const it of items) {
+    if (it.min == null) { unpriced++; continue; }
+    for (const s of [sum[it.mark], total]) { s.yen += it.min; s.n++; s.open = s.open || it.open; }
+  }
+  if (!total.n) return null;
+  // 日付の順。値段未定は後ろへ
+  items.sort((a, b) => Number(a.min == null) - Number(b.min == null) || a.day.localeCompare(b.day) || (b.min ?? 0) - (a.min ?? 0));
+  return { items, sum, total, unpriced };
 }
