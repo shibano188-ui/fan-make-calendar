@@ -6,22 +6,40 @@
 // 戻ってきた直後（数秒以内）だけにするのは、入力の途中で急に画面が作り直されないようにするため。
 // 投稿画面の入力は sessionStorage の下書きに残るので、読み込み直しても消えない。
 
+// 2026-12-17: 戻ってきた直後でも、もう画面に触っている・解析や保存の途中（holdReload）なら読み込み直さない。
+// X から共有して戻ってきた直後に読み込み直され、始まったばかりの解析が消えていた（柴野「何も解析が始まらない」）。
+// 見送った分は、次に戻ってきたときに読み込み直す。
+
 const RESUME_WINDOW_MS = 8000;
+
+let holds = 0;
+/** 終わるまで読み込み直してほしくない処理（解析・保存）の間だけ持つ。返ってきた関数を呼ぶと離す */
+export function holdReload(): () => void {
+  holds++;
+  let released = false;
+  return () => { if (!released) { released = true; holds = Math.max(0, holds - 1); } };
+}
 
 export function installAppUpdate(): void {
   if (!('serviceWorker' in navigator)) return;
   let resumedAt = 0;
+  let touched = false; // 戻ってきてから画面に触ったか
   let pending = false; // 切り替わったが、読み込み直す機会を待っている
 
+  const touch = () => { touched = true; };
+  window.addEventListener('pointerdown', touch, { capture: true, passive: true });
+  window.addEventListener('keydown', touch, { capture: true, passive: true });
+
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (Date.now() - resumedAt < RESUME_WINDOW_MS) window.location.reload();
+    if (Date.now() - resumedAt < RESUME_WINDOW_MS && !touched && holds === 0) window.location.reload();
     else pending = true;
   });
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
-    if (pending) { window.location.reload(); return; }
+    if (pending && holds === 0) { window.location.reload(); return; }
     resumedAt = Date.now();
+    touched = false;
     navigator.serviceWorker.getRegistration()
       .then((reg) => reg?.update())
       .catch(() => { /* オフラインなど。次に戻ってきたときにまた確かめる */ });
