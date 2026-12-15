@@ -8,14 +8,19 @@ import { cleanRule, ruleFromRow, AUTO_ADD_GOODS_CATEGORIES, AUTO_ADD_EVENT_CATEG
 import { PREFECTURES } from './prefectures';
 import type { CalendarEvent } from '../types';
 
-// おまかせ登録（/auto-add・プレミアム・2026-12-16 柴野）の、条件の読み書き。
+// おまかせ登録（/auto-add・2026-12-16 柴野）の、条件の読み書き。
 // 条件に合う新しい予定を入れるのはボット（api/_autoadd.ts）。ここは条件を保存するだけで、
 // プレミアムかどうかはサーバーが見る（無料のまま保存しても、ボットは入れない）。
+// 無料の人は条件を1つだけ持てて、合う予定は「候補」として画面に並ぶ（自分で ♡ する。pages/AutoAdd.tsx）。
+// 無料の条件も mode='add' で保存する（プレミアムに入った時点から、そのまま自動で入り始める）
 // 表がまだ無い環境（sql/2026-12-16-auto-add-rules.sql 未適用）では、一覧は空・保存は失敗になるだけ
 
 /** 入れ方。add＝自動でカレンダーに入れる／suggest＝候補として知らせるだけ（2026-12-17。sql/2026-12-16-auto-add-rules.sql の mode） */
 export type AutoAddMode = 'add' | 'suggest';
 export type SavedRule = { id: string; enabled: boolean; rule: AutoAddRule; mode: AutoAddMode };
+
+/** 無料の人が持てる条件の数（2026-12-17 柴野）。画面で守る。DB は1人20件まで（直接足しても、無料の人の画面は1つ目しか使わず、ボットは入れない） */
+export const AUTO_ADD_FREE_RULES = 1;
 
 export const EMPTY_RULE: AutoAddRule = { workId: null, kind: null, categories: [], keywords: [], preorderOnly: false, prefectures: [] };
 
@@ -99,7 +104,7 @@ export async function likeMany(userId: string, eventIds: string[], ruleId: strin
 
 const KNOWN_CATEGORIES = new Set([...AUTO_ADD_GOODS_CATEGORIES, ...AUTO_ADD_EVENT_CATEGORIES]);
 
-/** 「研磨のアクスタと缶バッジだけ」のような文を、条件の形に直す（サーバーの AI。api/parse-event.ts の autoAddText）。
+/** 「アクスタと缶バッジだけ」のような文を、条件の形に直す（サーバーの AI。api/parse-event.ts の autoAddText）。
  *  そのまま保存はしない。返した条件は選ぶ画面に入れて、人が確かめる。読めなければ null、混んでいれば 'busy' */
 export async function ruleFromText(text: string, works: { id: string; name: string }[]): Promise<AutoAddRule | 'busy' | null> {
   const apiBase = (import.meta.env.VITE_API_BASE as string | undefined) ?? '';

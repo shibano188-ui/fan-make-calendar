@@ -16,11 +16,13 @@ const FLY = 720;
 const MAX_FLY = 14;
 const THUMB = 30;
 
-export default function AutoAddDemo({ events, days, mode, renderThumb }: {
+export default function AutoAddDemo({ events, days, mode, free, renderThumb }: {
   /** この days 日に出た、条件に合う予定（古い順） */
   events: CalendarEvent[];
   days: number;
   mode: 'add' | 'suggest';
+  /** 無料の人に見せるとき。「プレミアムなら」を頭に付ける（今は入らないので、入ったように言わない） */
+  free?: boolean;
   renderThumb: (e: CalendarEvent, size: number) => React.ReactNode;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
@@ -83,7 +85,7 @@ export default function AutoAddDemo({ events, days, mode, renderThumb }: {
     <div className="rounded-[16px] px-3.5 pt-3 pb-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
       <div className="flex items-center gap-2">
         <span className="text-[13px] flex-1 leading-snug">
-          この{days}日なら
+          {free ? `プレミアムなら、この${days}日で` : `この${days}日なら`}
           <b key={count} className="inline-block text-[18px] mx-1 tabular-nums" style={{ color: 'var(--accent-text)', animation: count ? 'countPop 0.25s ease-out' : undefined }}>{count}件</b>
           {mode === 'suggest' ? 'をお知らせしていました' : 'が自動で入っていました'}
         </span>

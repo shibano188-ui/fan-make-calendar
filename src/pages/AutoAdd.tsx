@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowUp, Bell, CalendarDays, Check, ChevronDown, ChevronRight, Crown, Heart, Plus, Trash2, X } from 'lucide-react';
-import { listAllParticipatedWorks, listExploreEvents, listLikedEventIds, type Work } from '../lib/api';
-import { listAutoAddRules, saveAutoAddRule, setAutoAddRuleEnabled, deleteAutoAddRule, listAutoAdded, likeMany, ruleFromText, loadAutoAddDraft, saveAutoAddDraft, EMPTY_RULE, type SavedRule, type AutoAddMode } from '../lib/autoAdd';
+import { listAllParticipatedWorks, listExploreEvents, listLikedEventIds, toggleLike, type Work } from '../lib/api';
+import { listAutoAddRules, saveAutoAddRule, setAutoAddRuleEnabled, deleteAutoAddRule, listAutoAdded, likeMany, ruleFromText, loadAutoAddDraft, saveAutoAddDraft, EMPTY_RULE, AUTO_ADD_FREE_RULES, type SavedRule, type AutoAddMode } from '../lib/autoAdd';
+import { sendLike } from '../lib/likeQueue';
 import { matchesRule, eventCategories, ruleSummary, cleanRule, AUTO_ADD_GOODS_CATEGORIES, AUTO_ADD_EVENT_CATEGORIES, AUTO_ADD_MAX_KEYWORDS, AUTO_ADD_MAX_KEYWORD_LENGTH, AUTO_ADD_MAX_RULES, type AutoAddRule } from '../lib/autoAddMatch';
 import { getCached, setCached, EXPLORE_EVENTS_KEY } from '../lib/swrCache';
 import { loadHiddenWorkIds, loadMutedWorkIds, FEATURE_PREMIUM } from '../lib/constants';
@@ -39,6 +40,11 @@ import type { CalendarEvent } from '../types';
 //   ・無料の人に見せるのは件数まで（今ある予定 ◯件・この30日なら◯件）。当たる予定の一覧と「まとめて入れる」はプレミアム。
 //     条件を作って件数を見る所までは触れる（体験）。作った条件は覚えておき、入ったあとに続きから登録できる
 //   ・探すの絞り込みから、その条件のままここを開ける（Explore.tsx → ruleFromFilters）。絞り込み＝今ある予定、おまかせ＝これから出る予定
+// 2026-12-17（決まった形）柴野「無料の形は、それがいいのかなと思っている」:
+//   ・無料 … 条件は1つまで。合う予定は「候補」としてここに並び、自分で1件ずつ ♡ する。自動では入らない
+//   ・プレミアム … 条件は何個でも。新しい予定が出るたびに自動で入る。まとめて入れるも使える
+//   無料の不便（開いて、1件ずつ押す・条件は1つ）が、そのままプレミアムの中身になる。
+//   2つ目の条件・「まとめて入れる」・「自動で入れる」を押したら、プレミアムの案内へ（/premium?from=autoAdd）
 // 実際に入れるのはボット（api/_autoadd.ts・10分おき）。当たるかどうかは同じ関数（lib/autoAddMatch.ts）で決める
 
 function shiftMonths(base: string, n: number): string {
@@ -62,16 +68,29 @@ function Thumb({ e, size }: { e: CalendarEvent; size: number }) {
   );
 }
 
-function EventRow({ e, liked, onOpen }: { e: CalendarEvent; liked?: boolean; onOpen: () => void }) {
+function EventRow({ e, liked, onOpen, onLike }: {
+  e: CalendarEvent; liked?: boolean; onOpen: () => void;
+  /** 渡すと、右に ♡ のボタンが付く（候補を1件ずつ入れる） */
+  onLike?: (want: boolean) => void;
+}) {
   return (
-    <button onClick={onOpen} className="pressable w-full flex items-center gap-3 text-left py-1.5">
-      <Thumb e={e} size={52} />
-      <div className="flex-1 min-w-0">
-        <div className="text-[13px] font-semibold leading-snug line-clamp-2">{e.title}</div>
-        <div className="text-[11px] text-label-secondary truncate mt-0.5">{formatItemDate(e, deriveStatus(e))}{e.workName ? `・${e.workName}` : ''}</div>
-      </div>
-      {liked && <Heart size={14} fill="currentColor" className="flex-shrink-0" style={{ color: 'var(--accent-color)' }} />}
-    </button>
+    <div className="flex items-center gap-1">
+      <button onClick={onOpen} className="pressable flex-1 min-w-0 flex items-center gap-3 text-left py-1.5">
+        <Thumb e={e} size={52} />
+        <div className="flex-1 min-w-0">
+          <div className="text-[13px] font-semibold leading-snug line-clamp-2">{e.title}</div>
+          <div className="text-[11px] text-label-secondary truncate mt-0.5">{formatItemDate(e, deriveStatus(e))}{e.workName ? `・${e.workName}` : ''}</div>
+        </div>
+        {!onLike && liked && <Heart size={14} fill="currentColor" className="flex-shrink-0" style={{ color: 'var(--accent-color)' }} />}
+      </button>
+      {onLike && (
+        <button onClick={() => onLike(!liked)} aria-label={liked ? 'カレンダーから外す' : 'カレンダーに入れる'} aria-pressed={!!liked}
+          className="pressable tap-44 flex-shrink-0 w-11 h-11 flex items-center justify-center"
+          style={{ color: liked ? 'var(--accent-color)' : 'var(--label-tertiary)' }}>
+          <Heart key={liked ? 'on' : 'off'} size={22} fill={liked ? 'currentColor' : 'none'} style={{ animation: liked ? 'swipePop 0.25s ease-out' : undefined }} />
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -90,14 +109,22 @@ const DAY_MS = 86400000;
 /** 「今ある◯件を入れる」を出す上限（広い条件で何百件も入らないように） */
 const ADD_NOW_MAX = 50;
 
-/** 頭の一言。プレミアムの機能だと分かるように王冠を付ける */
+/** 頭の一言。プレミアムの人には王冠と「自動で」、無料の人には「候補に並ぶ」（できることをそのまま言う） */
 function Hero({ premium, compact }: { premium: boolean; compact?: boolean }) {
+  if (!premium) {
+    return (
+      <div className={compact ? 'px-1 pt-1 pb-3' : 'px-1 pt-2 pb-4'}>
+        <h1 className={`${compact ? 'text-[20px]' : 'text-[23px]'} font-extrabold leading-snug`}>ほしい予定だけ、<br />候補にまとめる</h1>
+        {!compact && <p className="text-[13px] text-label-secondary mt-1.5 leading-relaxed">条件を登録しておくと、合う予定がここに並びます</p>}
+      </div>
+    );
+  }
   return (
     <div className={compact ? 'px-1 pt-1 pb-3' : 'px-1 pt-2 pb-4'}>
       {FEATURE_PREMIUM && (
         <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-1 rounded-full"
           style={{ color: 'var(--accent-on)', backgroundColor: 'var(--accent-color)' }}>
-          <Crown size={12} strokeWidth={2.5} />{premium ? 'プレミアム' : 'プレミアムの機能'}
+          <Crown size={12} strokeWidth={2.5} />プレミアム
         </span>
       )}
       <h1 className={`${compact ? 'text-[20px]' : 'text-[23px]'} font-extrabold leading-snug mt-2`}>新しい予定を、<br />自動でカレンダーに</h1>
@@ -105,6 +132,22 @@ function Hero({ premium, compact }: { premium: boolean; compact?: boolean }) {
     </div>
   );
 }
+
+/** 無料の人に、プレミアムなら自動で入ることを1行で（押すと案内へ） */
+function AutoLine({ text, onClick, className = '' }: { text: string; onClick: () => void; className?: string }) {
+  if (!FEATURE_PREMIUM) return null;
+  return (
+    <button onClick={onClick} className={`pressable w-full flex items-center gap-2 px-3.5 py-2.5 rounded-[12px] text-left ${className}`}
+      style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 12%, transparent)' }}>
+      <Crown size={15} strokeWidth={2.5} className="flex-shrink-0" style={{ color: 'var(--accent-text)' }} />
+      <span className="text-[13px] font-semibold flex-1 leading-snug">{text}</span>
+      <ChevronRight size={16} className="text-label-tertiary flex-shrink-0" />
+    </button>
+  );
+}
+
+/** 候補を一度に見せる数（「もっと見る」で足す） */
+const CAND_PAGE = 20;
 
 export default function AutoAdd() {
   const navigate = useNavigate();
@@ -120,6 +163,9 @@ export default function AutoAdd() {
   const [works, setWorks] = useState<Work[]>(() => (user ? getCached<Work[]>(`follows:${user.id}`) ?? [] : []));
   const [events, setEvents] = useState<CalendarEvent[]>(() => getCached<CalendarEvent[]>(EXPLORE_EVENTS_KEY) ?? []);
   const [likedIds, setLikedIds] = useState<Set<string>>(new Set());
+  // 開いた時点でもう ♡ していた予定（候補には出さない。ここで ♡ した分は、押し直せるように候補に残す）
+  const [likedAtOpen, setLikedAtOpen] = useState<Set<string> | null>(null);
+  const [candShown, setCandShown] = useState(CAND_PAGE);
   const [recent, setRecent] = useState<CalendarEvent[]>([]);
   const [editing, setEditing] = useState<Editing | null>(null);
   // 探すの絞り込みから来たとき（Explore.tsx）。その条件で作る所を開き、閉じたら探すへ戻る
@@ -142,7 +188,7 @@ export default function AutoAdd() {
       else if (!rs.length) setEditing({ rule: EMPTY_RULE, mode: 'add' });
     });
     listAllParticipatedWorks(user.id).then((ws) => { if (alive) { setWorks(ws); setCached(`follows:${user.id}`, ws); } }).catch(() => {});
-    listLikedEventIds(user.id).then((ids) => { if (alive) setLikedIds(ids); }).catch(() => {});
+    listLikedEventIds(user.id).then((ids) => { if (alive) { setLikedIds(ids); setLikedAtOpen(new Set(ids)); } }).catch(() => { if (alive) setLikedAtOpen(new Set()); });
     listAutoAdded(user.id).then((es) => { if (alive) setRecent(es); }).catch(() => {});
     // 探すと同じ期間・同じ覚え書き（すでに探すを開いていれば取り直さない）
     listExploreEvents(shiftMonths(today, -12), shiftMonths(today, 18)).then((es) => { if (alive) setEvents(es); }).catch(() => {});
@@ -159,6 +205,35 @@ export default function AutoAdd() {
       && !e.pending && !e.personal && e.authorId !== user?.id && !isHidden(e));
   }, [events, works, user?.id, isHidden]);
 
+  // 無料の人: 使えるのは1つ目の条件だけ。合う予定を、新しく出た順に候補として並べる
+  const free = !premium;
+  const freeRule = free ? rules?.[0] ?? null : null;
+  const candidates = useMemo(() => {
+    if (!freeRule || !likedAtOpen) return null;
+    return pool.filter((e) => matchesRule(freeRule.rule, e, today) && !likedAtOpen.has(e.id))
+      .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
+  }, [freeRule, pool, likedAtOpen, today]);
+  const toPremium = () => { haptic.select(); navigate('/premium?from=autoAdd'); };
+
+  // 候補を1件 ♡ する（＝カレンダーに入る）。押し直せば外れる
+  const onLikeOne = (e: CalendarEvent, want: boolean) => {
+    if (!user) return;
+    haptic.light();
+    setLikedIds((s) => { const n = new Set(s); if (want) n.add(e.id); else n.delete(e.id); return n; });
+    void sendLike(e, want, !want, (w) => toggleLike(e.id, user.id, w)).then((ok) => {
+      if (ok) return;
+      setLikedIds((s) => { const n = new Set(s); if (want) n.delete(e.id); else n.add(e.id); return n; });
+      toast('変更できませんでした。時間をおいてお試しください', 'error');
+    });
+  };
+
+  // 条件を足す。無料の人の2つ目からは、プレミアムの案内へ
+  const onAddRule = async () => {
+    haptic.select();
+    if (free && (rules?.length ?? 0) >= AUTO_ADD_FREE_RULES && await gate('autoAdd')) return;
+    setEditing({ rule: EMPTY_RULE, mode: 'add' });
+  };
+
   const closeEditor = () => {
     saveAutoAddDraft(null);
     // 条件が1つも無いときは一覧に戻っても何も無いので、前の画面へ。探すから来たときも探すへ
@@ -168,7 +243,6 @@ export default function AutoAdd() {
 
   const onToggle = async (r: SavedRule, next: boolean) => {
     haptic.select();
-    if (next && await gate('autoAdd')) return;
     setRules((rs) => (rs ?? []).map((x) => (x.id === r.id ? { ...x, enabled: next } : x)));
     if (!(await setAutoAddRuleEnabled(r.id, next))) {
       setRules((rs) => (rs ?? []).map((x) => (x.id === r.id ? { ...x, enabled: !next } : x)));
@@ -203,6 +277,7 @@ export default function AutoAdd() {
   if (editing) {
     return (
       <Editor key={editing.id ?? 'new'} editing={editing} works={works} pool={pool} likedIds={likedIds} today={today} premium={premium}
+        overFree={free && !editing.id && (rules?.length ?? 0) >= AUTO_ADD_FREE_RULES}
         onClose={closeEditor} onSaved={onSaved} onLiked={onLiked} onDelete={editing.id ? () => void onDelete(editing.id!) : undefined} gate={() => gate('autoAdd')} />
     );
   }
@@ -219,34 +294,71 @@ export default function AutoAdd() {
           {rules === null ? <SkeletonList count={3} /> : (
             <>
               <Hero premium={premium} compact />
-              {/* 期限が切れた人の条件は残っているが、動いていない。入り直す入口だけ出す */}
-              {!premium && rules.length > 0 && (
-                <button onClick={() => { haptic.select(); navigate('/premium?from=autoAdd'); }}
-                  className="pressable w-full flex items-center gap-2 mb-3 px-3.5 py-3 rounded-[12px] text-left" style={{ border: '1.5px solid var(--accent-color)' }}>
-                  <Crown size={16} style={{ color: 'var(--accent-color)' }} />
-                  <span className="text-[14px] font-semibold flex-1">プレミアムで再開</span>
-                  <ChevronRight size={16} className="text-label-tertiary" />
-                </button>
-              )}
-              <div className="flex flex-col gap-2" style={{ opacity: premium ? 1 : 0.55 }}>
-                {rules.map((r) => (
-                  <div key={r.id} className="flex items-center gap-2 rounded-[12px] pl-3.5 pr-3 py-3" style={{ backgroundColor: 'var(--bg-secondary)', animation: 'slideUpIn 0.25s ease-out' }}>
-                    <button onClick={() => { haptic.select(); setEditing({ id: r.id, rule: r.rule, mode: r.mode }); }} className="pressable flex-1 min-w-0 text-left" style={{ opacity: r.enabled ? 1 : 0.5 }}>
-                      <span className="text-[14px] font-semibold leading-snug line-clamp-2">{ruleSummary(r.rule, workName(r.rule.workId))}</span>
-                      <span className="flex items-center gap-1 text-[11px] text-label-secondary mt-0.5">
-                        {r.mode === 'suggest' ? <><Bell size={11} />候補を知らせる</> : <><CalendarDays size={11} />自動で入れる</>}
-                      </span>
-                    </button>
-                    <Toggle checked={r.enabled && premium} onChange={(v) => void onToggle(r, v)} />
-                  </div>
-                ))}
+              <div className="flex flex-col gap-2">
+                {rules.map((r, i) => {
+                  // 無料の人が使えるのは1つ目だけ。2つ目から（プレミアムだった頃の条件）は薄く見せて、押すと案内へ
+                  const locked = free && i >= AUTO_ADD_FREE_RULES;
+                  return (
+                    <div key={r.id} className="flex items-center gap-2 rounded-[12px] pl-3.5 pr-3 py-3" style={{ backgroundColor: 'var(--bg-secondary)', animation: 'slideUpIn 0.25s ease-out', opacity: locked ? 0.55 : 1 }}>
+                      <button onClick={() => { haptic.select(); if (locked) void gate('autoAdd'); else setEditing({ id: r.id, rule: r.rule, mode: r.mode }); }}
+                        className="pressable flex-1 min-w-0 text-left" style={{ opacity: free || r.enabled ? 1 : 0.5 }}>
+                        <span className="text-[14px] font-semibold leading-snug line-clamp-2">{ruleSummary(r.rule, workName(r.rule.workId))}</span>
+                        <span className="flex items-center gap-1 text-[11px] text-label-secondary mt-0.5">
+                          {locked ? <><Crown size={11} />プレミアムで再開</>
+                            : free ? <><Heart size={11} />候補に出す</>
+                            : r.mode === 'suggest' ? <><Bell size={11} />候補を知らせる</> : <><CalendarDays size={11} />自動で入れる</>}
+                        </span>
+                      </button>
+                      {free ? <ChevronRight size={16} className="text-label-tertiary flex-shrink-0" /> : <Toggle checked={r.enabled} onChange={(v) => void onToggle(r, v)} />}
+                    </div>
+                  );
+                })}
               </div>
-              {rules.length < AUTO_ADD_MAX_RULES && (
-                <button onClick={() => { haptic.select(); setEditing({ rule: EMPTY_RULE, mode: 'add' }); }}
+              {rules.length < AUTO_ADD_MAX_RULES && (free && rules.length >= AUTO_ADD_FREE_RULES ? (
+                // 無料の人の2つ目から。押すとプレミアムの案内へ
+                <button onClick={() => void onAddRule()}
+                  className="pressable w-full flex items-center justify-center gap-1.5 mt-3 py-3 rounded-full text-[14px] font-bold"
+                  style={{ border: '1.5px solid var(--accent-color)', color: 'var(--accent-text)' }}>
+                  {FEATURE_PREMIUM && <Crown size={15} strokeWidth={2.5} />} 条件を足す
+                </button>
+              ) : (
+                <button onClick={() => void onAddRule()}
                   className="pressable w-full flex items-center justify-center gap-1.5 mt-3 py-3 rounded-full text-[14px] font-bold"
                   style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
                   <Plus size={17} /> 条件を足す
                 </button>
+              ))}
+
+              {/* 無料の人: 条件に合う予定を候補として並べる。入れるのは自分で1件ずつ（まとめて・自動はプレミアム） */}
+              {freeRule && (
+                <div className="mt-7">
+                  <AutoLine text="プレミアムなら、出るたびに自動で入ります" onClick={toPremium} />
+                  <div className="flex items-center gap-2 px-1 mt-4 mb-1">
+                    <span className="text-[13px] font-bold flex-1">候補{candidates ? <span className="ml-1" style={{ color: 'var(--accent-text)' }}>{candidates.length}件</span> : null}</span>
+                    {!!candidates?.some((e) => !likedIds.has(e.id)) && FEATURE_PREMIUM && (
+                      <button onClick={() => { haptic.select(); void gate('autoAdd'); }}
+                        className="pressable flex items-center gap-1 px-3 py-1.5 rounded-full text-[12px] font-bold"
+                        style={{ border: '1.5px solid var(--accent-color)', color: 'var(--accent-text)' }}>
+                        <Crown size={13} strokeWidth={2.5} />まとめて入れる
+                      </button>
+                    )}
+                  </div>
+                  {candidates === null ? <SkeletonList count={3} /> : candidates.length === 0 ? (
+                    <p className="text-[13px] text-label-secondary px-1 py-4">いまは候補がありません。新しい予定が出ると、ここに並びます</p>
+                  ) : (
+                    <div className="flex flex-col">
+                      {candidates.slice(0, candShown).map((e) => (
+                        <EventRow key={e.id} e={e} liked={likedIds.has(e.id)} onOpen={() => { haptic.select(); navigate(`/item/${e.id}`); }} onLike={(want) => onLikeOne(e, want)} />
+                      ))}
+                      {candidates.length > candShown && (
+                        <button onClick={() => { haptic.select(); setCandShown((n) => n + CAND_PAGE); }}
+                          className="pressable self-center mt-2 px-4 py-2 rounded-full text-[13px] font-semibold" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
+                          もっと見る（残り{candidates.length - candShown}件）
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
               )}
 
               {recent.length > 0 && (
@@ -266,8 +378,10 @@ export default function AutoAdd() {
 }
 
 /** 条件を作る・直す所。押して選ぶと、下の「この30日なら」の絵と今ある予定がその場で変わる */
-function Editor({ editing, works, pool, likedIds, today, premium, onClose, onSaved, onLiked, onDelete, gate }: {
+function Editor({ editing, works, pool, likedIds, today, premium, overFree, onClose, onSaved, onLiked, onDelete, gate }: {
   editing: Editing; works: Work[]; pool: CalendarEvent[]; likedIds: Set<string>; today: string; premium: boolean;
+  /** 無料の人が、2つ目の条件を作ろうとしている（登録はプレミアムの案内へ） */
+  overFree: boolean;
   onClose: () => void; onSaved: (saved: SavedRule) => void; onLiked: (addedNow: CalendarEvent[]) => void; onDelete?: () => void; gate: () => Promise<boolean>;
 }) {
   const navigate = useNavigate();
@@ -350,11 +464,13 @@ function Editor({ editing, works, pool, likedIds, today, premium, onClose, onSav
   const onSave = async () => {
     if (!user || saving) return;
     haptic.select();
-    // 無料の人はここで止める。作った条件は覚えておき、入ったあとに続きから登録できるようにする
-    if (!premium && await toPremium()) return;
+    // 無料の人の2つ目からはここで止める。作った条件は覚えておき、入ったあとに続きから登録できるようにする
+    if (overFree && await toPremium()) return;
     setSaving(true);
     try {
-      const saved = await saveAutoAddRule(user.id, rule, mode, editing.id);
+      // 無料の人の新しい条件は「自動で入れる」で保存する（今は候補に並ぶだけ。プレミアムに入った時点から自動で入り始める）。
+      // 前からある条件を直すときは、入れ方はそのまま（プレミアムだった頃に「候補だけ知らせる」にしていた人の選びを変えない）
+      const saved = await saveAutoAddRule(user.id, rule, premium ? mode : editing.id ? editing.mode : 'add', editing.id);
       if (!saved) { toast('登録できませんでした。時間をおいてお試しください', 'error'); return; }
       onSaved(saved);
     } finally {
@@ -362,7 +478,7 @@ function Editor({ editing, works, pool, likedIds, today, premium, onClose, onSav
     }
   };
 
-  // 無料の人が「まとめて入れる」「登録」を押したとき。作った条件を覚えて、プレミアムの案内へ
+  // 無料の人が「まとめて入れる」「自動で入れる」・2つ目の「登録」を押したとき。作った条件を覚えて、プレミアムの案内へ
   const toPremium = async () => {
     if (!editing.id) saveAutoAddDraft(rule, mode);
     return gate();
@@ -405,10 +521,11 @@ function Editor({ editing, works, pool, likedIds, today, premium, onClose, onSav
           {!editing.id && <Hero premium={premium} />}
           {/* この30日（少なければ90日）に出た予定が、カレンダーへ吸い込まれていく（絞り込みではなく、出るたびに入ることを見せる）。
               いちばん先に目に入るよう、条件を選ぶ所より上に置く */}
-          <AutoAddDemo events={recent.events} days={recent.days} mode={mode} renderThumb={(e, size) => <Thumb e={e} size={size} />} />
+          <AutoAddDemo events={recent.events} days={recent.days} mode={premium ? mode : 'add'} free={!premium} renderThumb={(e, size) => <Thumb e={e} size={size} />} />
 
-          {/* 入れ方 */}
-          <div className="mt-3 mb-5 grid grid-cols-2 gap-2">
+          {/* 入れ方。無料の人は候補に並ぶだけなので、選ぶ所の代わりに「自動で入れる」の入口を1行 */}
+          {!premium && <AutoLine className="mt-3 mb-5" text="出るたびに自動で入れる" onClick={() => { haptic.select(); void toPremium(); }} />}
+          {premium && <div className="mt-3 mb-5 grid grid-cols-2 gap-2">
             {([['add', CalendarDays, '自動で入れる'], ['suggest', Bell, '候補だけ知らせる']] as const).map(([m, Icon, label]) => (
               <button key={m} onClick={() => { haptic.select(); setMode(m); }} aria-pressed={mode === m}
                 className="pressable flex items-center justify-center gap-1.5 py-2.5 rounded-[12px] text-[13px] font-semibold"
@@ -418,7 +535,7 @@ function Editor({ editing, works, pool, likedIds, today, premium, onClose, onSav
                 <Icon size={15} />{label}
               </button>
             ))}
-          </div>
+          </div>}
 
           {/* 言葉で伝える。読み取った条件は下の選ぶ所に入るだけで、保存は人が確かめてから */}
           <div className="flex items-center gap-2 rounded-[14px] pl-3.5 pr-1.5 py-1.5" style={{ backgroundColor: 'var(--bg-secondary)' }}>
@@ -507,7 +624,7 @@ function Editor({ editing, works, pool, likedIds, today, premium, onClose, onSav
             </Section>
           )}
 
-          {/* 今ある予定のうち、この条件に当たるもの。無料の人には件数だけ（一覧とまとめて入れるはプレミアム） */}
+          {/* 今ある予定のうち、この条件に当たるもの。まとめて入れるのはプレミアム（無料の人は、登録したあとの候補から1件ずつ） */}
           {matches.length > 0 && (
             <div className="mt-6">
               <div className="flex items-center gap-2 px-1 mb-1">
@@ -526,15 +643,15 @@ function Editor({ editing, works, pool, likedIds, today, premium, onClose, onSav
                   <span className="flex items-center gap-1 text-[12px] font-semibold" style={{ color: 'var(--accent-text)' }}><Check size={14} />入っています</span>
                 )}
               </div>
-              {premium && matches.slice(0, 5).map((e) => (
+              {matches.slice(0, 5).map((e) => (
                 <EventRow key={e.id} e={e} liked={likedIds.has(e.id)} onOpen={() => { haptic.select(); navigate(`/item/${e.id}`); }} />
               ))}
-              {premium && matches.length > 5 && <div className="text-[12px] text-label-tertiary pt-1.5 pl-[64px]">ほか{matches.length - 5}件</div>}
+              {matches.length > 5 && <div className="text-[12px] text-label-tertiary pt-1.5 pl-[64px]">ほか{matches.length - 5}件</div>}
             </div>
           )}
         </div>
 
-        {/* 下に貼りつく帯: これから出る予定の登録（プレミアム）。今ある分を入れたあとは、続けてここをすすめる */}
+        {/* 下に貼りつく帯: 条件の登録。プレミアムの人は、今ある分を入れたあとに続けてここをすすめる。無料の人は「候補を見る」 */}
         <div className="sticky bottom-0 z-20 px-3 pt-2.5 material-bar" style={{ paddingBottom: 'max(12px, var(--sab))', borderTop: '0.5px solid var(--separator)' }}>
           {likedNow > 0 && (
             <div className="flex items-center gap-1.5 text-[13px] font-semibold mb-2" style={{ animation: 'slideUpIn 0.3s ease-out both' }}>
@@ -544,8 +661,8 @@ function Editor({ editing, works, pool, likedIds, today, premium, onClose, onSav
           <button onClick={() => void onSave()} disabled={saving}
             className="pressable w-full flex items-center justify-center gap-1.5 py-3.5 rounded-full text-[15px] font-bold disabled:opacity-50"
             style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)', animation: likedNow > 0 && !editing.id ? 'countPop 0.4s 0.2s ease-out both' : undefined }}>
-            {!premium && FEATURE_PREMIUM && <Crown size={16} strokeWidth={2.5} />}
-            {editing.id ? '登録' : likedNow > 0
+            {overFree && FEATURE_PREMIUM && <Crown size={16} strokeWidth={2.5} />}
+            {editing.id ? '登録' : !premium ? (overFree ? 'この条件を足す' : 'この条件で候補を見る') : likedNow > 0
               ? (mode === 'suggest' ? 'これから出る予定も知らせる' : 'これから出る予定も自動で入れる')
               : (mode === 'suggest' ? 'これから出る予定を知らせる' : 'これから出る予定を自動で入れる')}
           </button>

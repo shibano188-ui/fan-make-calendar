@@ -371,14 +371,11 @@ export default function MyPage() {
           <span className="text-[13px] text-label-tertiary">{works.length}作品</span>
           <ChevronRight size={16} className="text-label-tertiary" />
         </button>
-        {/* おまかせ登録（2026-12-16）。条件に合う新しい予定が自動でカレンダーに入る。無料の人も開いて条件を作れる（保存でプレミアムの案内） */}
+        {/* おまかせ登録（2026-12-16）。無料の人は条件1つ・合う予定が候補に並ぶ。プレミアムは自動でカレンダーに入る（2026-12-17 に形を決めた）。
+            無料でも使えるので、プレミアムの印は付けない */}
         <button onClick={() => { haptic.select(); navigate('/auto-add'); }} className="w-full flex items-center gap-2 px-3 py-2.5 pressable text-left">
           <CalendarPlus size={16} className="text-label-secondary" />
           <span className="text-[14px] flex-1">おまかせ登録</span>
-          {!premium && FEATURE_PREMIUM && (
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded"
-              style={{ color: 'var(--accent-on)', backgroundColor: 'var(--accent-color)' }}>プレミアム</span>
-          )}
           <ChevronRight size={16} className="text-label-tertiary" />
         </button>
         {/* 届いたお知らせの履歴。端末の通知欄は消えると戻せないので、見返す場所をここに置く */}

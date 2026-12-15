@@ -103,7 +103,7 @@ export const PREMIUM_FEATURE_ORDER: PremiumFeature[] = [
 /** 案内画面に出す一行説明。使う人の言葉で書く（機能名だけでは何が嬉しいか伝わらない）。
  */
 export const PREMIUM_FEATURE_NOTES: Record<PremiumFeature, string> = {
-  autoAdd: '条件を登録しておくと、新しい予定が出るたびに自動でカレンダーに入ります。',
+  autoAdd: '条件を登録しておくと、新しい予定が出るたびに自動でカレンダーに入ります。条件はいくつでも作れて、今ある分もまとめて入れられます。',
   instantAlerts: 'いいねしたグッズの予約受付が始まった瞬間と、締切の直前に届きます。無料プランは、ベルを押した予定を前もって・当日の朝にお知らせします。',
   priceAlerts: 'いいねしたグッズが過去の最安値を更新したとき、売り切れから在庫が戻ったときに知らせます。',
   newEventDigest: 'フォロー中の作品に予定が追加されたら、朝を待たずにホームで見られます。通知も「すぐ」「1日3回」から、作品ごとに選べます。無料プランは毎朝9時です。',
@@ -124,6 +124,8 @@ export const PREMIUM_GATE_TITLES: Partial<Record<PremiumFeature, string>> = {
   customLook: 'この設定はプレミアム',
   eventStyle: '色とアイコンはプレミアム',
   themes: 'AIテーマは無料で1回まで',
+  // おまかせ登録そのものは無料でも使える（条件1つ・候補を自分で ♡）。止めるのは、自動・まとめて・2つ目の条件
+  autoAdd: '自動で入れるのはプレミアム',
 };
 
 /** もう1作品フォローできるか。`count` は今フォローしている数。 */

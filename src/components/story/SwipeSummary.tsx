@@ -83,6 +83,8 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
 }) {
   const { user } = useAuth();
   const suggested = useMemo(() => suggestRule(liked), [liked]);
+  // プレミアムの人には「自動で入れる」、無料の人には「候補にまとめる」（できることをそのまま言う）
+  const autoAdd = useFeature('autoAdd');
   // もう同じ条件を持っている人には、すすめない（条件が読めるまでは出さない）
   const [covered, setCovered] = useState<boolean | null>(null);
   useEffect(() => {
@@ -147,7 +149,7 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
               style={{ backgroundColor: 'var(--bg-secondary)', animation: 'fadeIn .25s ease both' }}>
               <span className="min-w-0 flex-1">
                 <span className="block text-[11px] font-semibold" style={{ color: 'var(--accent-text)' }}>おまかせ登録</span>
-                <span className="block text-[14px] font-semibold leading-snug">{ruleSummary(suggested.rule, suggested.workName)}は、次から自動で入れる</span>
+                <span className="block text-[14px] font-semibold leading-snug">{ruleSummary(suggested.rule, suggested.workName)}{autoAdd ? 'は、次から自動で入れる' : 'を、候補にまとめる'}</span>
               </span>
               <ChevronRight size={18} className="text-label-tertiary flex-shrink-0" />
             </button>
