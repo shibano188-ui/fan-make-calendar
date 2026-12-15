@@ -25,6 +25,8 @@ import { ScrollMemory } from './lib/scrollMemory';
 
 // ピボット後IA（feat/pivot-rebuild）。旧 Calendar 中心の画面は順次置換。
 const AppShell        = lazy(() => import('./components/AppShell'));
+// 通知を押したときの受け手（どの画面でも働くように、ルートの外に置く）
+const NotificationTapHandler = lazy(() => import('./components/NotificationTapHandler'));
 const Home            = lazy(() => import('./pages/Home'));
 const Explore         = lazy(() => import('./pages/Explore'));
 const Saved           = lazy(() => import('./pages/Saved'));
@@ -351,6 +353,7 @@ export default function App() {
         <ToastProvider>
           <NativeShareHandler />
           <DeepLinkHandler />
+          <Suspense fallback={null}><NotificationTapHandler /></Suspense>
           <ExternalLinkHandler />
           <AdMobController />
           <AdBannerController />
