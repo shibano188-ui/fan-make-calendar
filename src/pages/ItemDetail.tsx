@@ -25,6 +25,7 @@ import { haptic } from '../lib/haptics';
 import { likeEffect } from '../lib/likeEffect';
 import { useLike, setLike, getLike } from '../lib/likeStore';
 import { sendLike } from '../lib/likeQueue';
+import { followEffect } from '../lib/followEffect';
 import ImageCarousel from '../components/item/ImageCarousel';
 import { imageCredit } from '../lib/imageCredit';
 import { openExternal } from '../lib/openExternal';
@@ -48,6 +49,7 @@ import FanHiveMark from '../components/FanHiveMark';
 import { VisitPicker } from '../components/board/VisitSheet';
 import { splitCountdown } from '../components/item/ItemCard';
 import { MARKS, type Mark } from '../components/board/boardModel';
+import RollNumber from '../components/ui/RollNumber';
 import { stripWorkName } from '../lib/stripWorkName';
 import { noteViewed } from '../lib/moments';
 import { displayImageUrls } from '../lib/image';
@@ -272,13 +274,14 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
     }
     try { const r = await toggleCalendarAdd(event.id, user.id); setCalAdded(r.added); setCalCount(r.count); } catch { setCalAdded(prev); }
   };
-  const onFollow = async () => {
+  const onFollow = async (btn?: HTMLElement) => {
     if (!user || !event.workId) return;
     // 解除は常に可。追加だけ無料プランの上限で止める（今フォロー中のものは取り上げない）
     if (!following && await followGate(followCount)) return;
     haptic.select();
     const prev = following;
     setFollowing(!prev);
+    if (!prev) followEffect(event.workId, btn);
     try {
       if (prev) { await leaveCalendar(event.workId, user.id); setFollowCount((n) => Math.max(0, n - 1)); }
       else { await upsertParticipation(event.workId, user.id); setFollowCount((n) => n + 1); }
@@ -482,7 +485,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                 {cats.length > 0 && <span className="flex-shrink-0">{cats.join('・')}</span>}
               </div>
               {event.workId && !shared && (
-                <button onClick={onFollow} className="pressable flex-shrink-0 h-7 px-3 rounded-full text-[12px] font-bold"
+                <button onClick={(ev) => void onFollow(ev.currentTarget)} className="pressable flex-shrink-0 h-7 px-3 rounded-full text-[12px] font-bold"
                   style={following
                     ? { color: 'var(--label-secondary)', boxShadow: 'inset 0 0 0 0.5px var(--border-default)' }
                     : { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
@@ -539,7 +542,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
             {/* あと○日（一番気になる日まで・カレンダーと同じ考え方）と値段。どちらも数字の書体で大きく */}
             {(countdown || priceText) && (
               <div className="flex items-end justify-between gap-3 flex-wrap">
-                {countdown ? <BigCountdown label={countdown.label} value={countdown.value} /> : <span />}
+                {countdown ? <BigCountdown label={countdown.label} value={countdown.value} rollKey={`left:${event.id}:${countdown.label}`} /> : <span />}
                 {priceText && (
                   <div className="text-right ml-auto">
                     <div className={`num font-extrabold leading-none ${range ? 'text-[22px]' : 'text-[28px]'}`}>{priceText}</div>
@@ -915,7 +918,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
 }
 
 /** 「締切まで」「あと3日」→ 小さい見出しと、大きな数字（カレンダーのボードと同じ見せ方）。3日以内は締切の赤 */
-function BigCountdown({ label, value }: { label: string; value: string }) {
+function BigCountdown({ label, value, rollKey }: { label: string; value: string; rollKey: string }) {
   const m = value.match(/^あと(約)?(\d+)(.*)$/);
   const soon = m ? !m[1] && Number(m[2]) <= 3 && m[3] === '日' : /^本日/.test(value);
   const ink = soon ? MARKS['〆'].color : 'var(--label-primary)';
@@ -925,7 +928,7 @@ function BigCountdown({ label, value }: { label: string; value: string }) {
       {m ? (
         <div className="flex items-baseline mt-0.5">
           <span className="text-[13px] font-extrabold mr-0.5">あと{m[1] ?? ''}</span>
-          <span className="num text-[46px] font-extrabold leading-[0.9]">{m[2]}</span>
+          <span className="num text-[46px] font-extrabold leading-[0.9]"><RollNumber value={Number(m[2])} rollKey={rollKey} from="down" /></span>
           <span className="text-[15px] font-extrabold ml-0.5">{m[3]}</span>
         </div>
       ) : <div className="text-[26px] font-extrabold leading-tight">{value}</div>}

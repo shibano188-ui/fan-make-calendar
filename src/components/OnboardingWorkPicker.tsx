@@ -9,6 +9,7 @@ import { loadPickerCandidates, loadFeaturedWorks } from '../lib/onboardingPreloa
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from './ui/Toast';
 import { haptic } from '../lib/haptics';
+import { followEffect } from '../lib/followEffect';
 import { usePremium, canFollowMore, freeFollowLimit } from '../lib/premium';
 import { FOLLOWS_EVENT } from '../lib/constants';
 
@@ -62,7 +63,8 @@ export default function OnboardingWorkPicker({ onCountChange, onRequested }: Pro
   useEffect(() => {
     if (!user) return;
     let alive = true;
-    listAllParticipatedWorks(user.id).then((ws) => alive && setFollows(ws)).catch(() => {});
+    // 読み終える前に押して選んだ作品を消さない（通信が遅いと、選んだチップがあとから外れて見えていた・2026-12-17）
+    listAllParticipatedWorks(user.id).then((ws) => alive && setFollows((cur) => [...cur, ...ws.filter((w) => !cur.some((c) => c.id === w.id))])).catch(() => {});
     return () => { alive = false; };
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -131,6 +133,8 @@ export default function OnboardingWorkPicker({ onCountChange, onRequested }: Pro
     if (!on && !canAdd) return; // 押せないようにしてあるが、連打で上限を越えないように
     haptic.select();
     const fromSearch = searching;
+    // フォローした瞬間、チップにその作品の色が満ちる（検索から選んだときは、並びに戻って先頭に出たチップで）
+    if (!on) followEffect(w.id);
     // 「query と入力して w.name を選んだ」＝表記ゆれ辞書の別名ペア
     if (!on && fromSearch && w.name !== query.trim()) { logSearch('work_follow', query, results?.length ?? null, user.id, w.name); maybeAddWorkAlias(w, query); }
     setBusyId(w.id);
@@ -219,7 +223,7 @@ export default function OnboardingWorkPicker({ onCountChange, onRequested }: Pro
             return (
               // 保存中（busyId）でも disabled にしない。disabled:opacity-50 で全部のチップが一瞬薄くなり、押すたびに点滅して見える。
               // 二重に押されるのは toggle の先頭で止めている
-              <button key={w.id} onClick={() => toggle(w)} disabled={!on && !canAdd} aria-pressed={on}
+              <button key={w.id} onClick={() => toggle(w)} disabled={!on && !canAdd} aria-pressed={on} data-follow-work={w.id}
                 className="pressable flex items-center h-9 px-3.5 rounded-full text-[14px] font-medium max-w-full disabled:opacity-50"
                 // 選択中は塗りをアクセント色にし、枠も太く濃くする（色だけに頼らない）。
                 // 枠は border ではなく内側の影で描く。border は太さが幅に足されるので、太くすると
