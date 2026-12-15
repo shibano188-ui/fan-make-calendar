@@ -677,7 +677,7 @@ async function crawlAmnibus(db: Db, authorId: string): Promise<{ added: number; 
 // 一覧 /shopbrand/all_items/pageN/order/ が登録の新しい順（50件ずつ・EUC-JP）。一覧には名前と画像しか無いので、
 // フォローされている作品の未登録の商品だけ商品ページを読む（値段・JAN・お届け予定・在庫）。
 // 1回の実行で読むのは一覧1ページと商品ページ MAKESHOP_DETAILS_PER_RUN 件まで。読み切れなかった分は次の回に同じページを読む（登録済みは外れる）。
-// 画像は規約で使ってよいと書かれていないので、DB には入れるが画面には出さない（src/lib/image.ts に足していない）
+// 画像: プリンセスカフェ・GK Store は問い合わせて使ってよいとなった（2026-12-15・src/lib/image.ts に足した）。ペンパレは返事待ちで、DB には入れるが画面には出さない
 // next: 新しい作りの MakeShop（プリンセスカフェ・2026-12-14 A8 提携）。一覧 /view/category/all_items?sort=order&page=N（新着順・50件・UTF-8）に
 // 名前・値段・画像・「【 01/15 発送予定】」があり、商品ページの JSON-LD に在庫、説明に JANコードがある
 const MAKESHOP_SHOPS: { key: string; name: string; origin: string; next?: boolean }[] = [

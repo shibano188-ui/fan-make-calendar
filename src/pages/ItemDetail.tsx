@@ -49,6 +49,7 @@ import { VisitPicker } from '../components/board/VisitSheet';
 import { splitCountdown } from '../components/item/ItemCard';
 import { MARKS, type Mark } from '../components/board/boardModel';
 import { stripWorkName } from '../lib/stripWorkName';
+import { noteViewed } from '../lib/moments';
 import { displayImageUrls } from '../lib/image';
 
 // 外部カレンダー連携（Google/ics への追加）は一旦保留。再開時は true に戻す。
@@ -198,6 +199,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
       }
       setEv(e);
       if (!e) return;
+      noteViewed(e); // 売り切れを開いたら、再入荷の通知のヒントのきっかけ（lib/moments.ts）
       // まだ操作されていなければDBの値でストアを初期化（既存状態は保持）
       if (getLike(e.id) === undefined) setLike(e.id, { liked: !!e.likedByMe, count: e.likes ?? 0 });
       if (e.workId) getWorkById(e.workId).then((w) => alive && setWorkName(w?.name ?? ''));

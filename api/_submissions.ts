@@ -6,6 +6,7 @@ import { fetchProductList, excludeRegistered } from './_listsource.js';
 import { listEvents } from './_listgroup.js';
 import { registerEvents, workKey } from './_crawl.js';
 import { botCanFetch } from './_pace.js';
+import { enrichNow } from './_enrich.js';
 
 // ボットが最優先でやる2つ（2026-09-29 投稿の方法の作り直し）。10分おきの巡回の最初に呼ぶ（api/metrics.ts）。
 //
@@ -342,7 +343,7 @@ export async function processSubmissions(db: Db, budgetMs: number): Promise<Reco
  *   止めるのは「はっきり食い違う」ときだけにする。確かめられないものまで止めると、誰にも見えない予定がたまる） */
 export async function checkPending(db: Db, budgetMs: number): Promise<Record<string, number>> {
   const started = Date.now();
-  const out = { published: 0, merged: 0, review: 0 };
+  const out = { published: 0, merged: 0, review: 0, filled: 0 };
   const since = new Date(Date.now() - 60_000).toISOString();
   const { data: evs } = await db.from('events')
     .select('id, work_id, title, event_date, end_date, preorder_start_date, preorder_end_date, source_url, author_id, prefecture, location_detail, memo, created_at')
@@ -384,6 +385,9 @@ export async function checkPending(db: Db, budgetMs: number): Promise<Record<str
       // 公開できたら、照らし合わせた印を残す（おまかせ登録は、この印のある予定とボットの投稿だけを入れる。_checked.ts）
       if ((await db.from('events').update({ pool: 0 }).eq('id', e.id).eq('pool', PENDING_POOL).select('id')).data?.length) await markCheckedPublished(db, e.id as string);
       out.published++;
+      // 空いているところ（購入リンク・値段・画像・発売日）を、毎日の手直しの順番を待たずに今埋める。
+      // 1つの予定に書くので、投稿した本人のカレンダーの分も一緒に埋まる
+      if (Date.now() - started < budgetMs && await enrichNow(db, e.id as string).catch(() => false)) out.filled++;
     }
   }
   return out;

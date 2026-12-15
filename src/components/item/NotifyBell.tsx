@@ -7,6 +7,7 @@ import { useToast } from '../ui/Toast';
 import { haptic } from '../../lib/haptics';
 import { useFeature, isPreorderSoon } from '../../lib/premium';
 import { todayStr } from '../../design/tokens';
+import { noteBellOn } from '../../lib/moments';
 
 /** 予定ごとの通知ベル。押すたびに ON／OFF が切り替わる（前はシートを開いてトグルを押す2段階だった）。
  *  ON にするもの:
@@ -77,6 +78,7 @@ export function useEventNotify(event: CalendarEvent, liked: boolean, onSave?: ()
     if (prefs.reminder) {
       setNotifyOn(event.id, true);
       setBell(true);
+      noteBellOn();
       if (supported) { await scheduleForEvent(event); const lead = loadNotifyLeadDays(); msg = lead > 0 ? `${lead}日前と当日の朝にお知らせします` : '当日の朝にお知らせします'; }
       else msg = '保存しました。通知の配信はアプリ版のみです';
     }

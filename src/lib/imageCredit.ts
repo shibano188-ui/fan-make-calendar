@@ -25,6 +25,12 @@ const SHOP_HOSTS: [RegExp, string][] = [
   [/(^|\.)anime-store\.jp$/, 'Anime Store.JP'],
 ];
 
+// MakeShop の画像は makeshop-multi-images.akamaized.net/<店のID>/itemimages/ に置かれるので、店のIDで名前と商品ページを決める
+const MAKESHOP_SHOPS: [string, string, RegExp, string][] = [
+  ['pricafe', 'プリンセスカフェ', /(^|\.)pricafe\.shop$/, 'https://www.pricafe.shop/'],
+  ['gokurakuyu', 'GK Store', /(^|\.)store-gk\.com$/, 'https://www.store-gk.com/'],
+];
+
 const hostOf = (url: string) => { try { return new URL(url).hostname; } catch { return null; } };
 // サイトの単位。movic.jp / kadokawa.co.jp（co.jp などは3つ）。同じサイトのリンクを飛び先にする
 const site = (host: string) => {
@@ -44,6 +50,12 @@ export function imageCredit(imageUrl: string | undefined, links: string[], sourc
     const link = links.find((l) => hostOf(l));
     const lh = link ? hostOf(link)! : null;
     return lh ? { label: SHOP_HOSTS.find(([re]) => re.test(lh))?.[1] ?? bare(lh), href: link! } : null;
+  }
+  if (host === 'makeshop-multi-images.akamaized.net') {
+    const shop = MAKESHOP_SHOPS.find(([id]) => imageUrl.startsWith(`https://${host}/${id}/`));
+    if (!shop) return null;
+    const link = links.find((l) => { const h = hostOf(l); return !!h && shop[2].test(h); });
+    return { label: shop[1], href: link ?? shop[3] };
   }
   // X の画像は元のポストへ
   if (host.endsWith('twimg.com')) return { label: 'X', href: sourceUrl ?? null };
