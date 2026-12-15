@@ -7,7 +7,6 @@ import { primaryOffer, getOffers, isSearchPageUrl } from './affiliate';
 import { unstretchImage } from './image';
 import { requestDeviceCalendarSync } from './deviceCalendar';
 import { requestGoogleSync } from './googleLink';
-import { noteLikeForReview } from './review';
 import { noteLiked } from './moments';
 import { noteArrival, dropArrival } from './calArrivals';
 import { todayStr } from '../design/tokens';
@@ -902,7 +901,6 @@ export async function toggleLike(eventId: string, userId: string, want?: boolean
   // オンボーディングの案内は「いいねしたらカレンダーへ」なので、どの画面で押しても拾えるように知らせる
   if (!existing && liked) {
     window.dispatchEvent(new CustomEvent(LIKED_EVENT, { detail: { id: eventId } }));
-    noteLikeForReview();
     // ヒントを出す瞬間を数える（components/Hints.tsx）
     // 全員の ♡ が通る所なので、ここで何かあっても ♡ は成功のままにする
     try { noteLiked(likeIndex.get(eventId) ?? null); } catch { /* 数えないだけ */ }

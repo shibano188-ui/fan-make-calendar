@@ -4,6 +4,7 @@ import SubPageHeader from '../components/SubPageHeader';
 import { useAuth } from '../contexts/AuthContext';
 import { loadMyGot, loadSampleGot, imageOf, canvasSafe, type MyGot } from '../lib/gotItems';
 import { shareImage, saveImage, canShareImage } from '../lib/shareImage';
+import { askReviewLater } from '../lib/review';
 import { loadSaved } from '../lib/savedStore';
 import { buildWorkColorMap, eventColorFrom } from '../lib/workColors';
 import { monthRows, drawTimetable, roundRectPath, type Row } from '../lib/timetableImage';
@@ -180,8 +181,9 @@ export default function Matome() {
 
   const blob = () => new Promise<Blob | null>((ok) => { const cv = mode === 'plan' ? planRef.current : cvRef.current; if (cv) cv.toBlob(ok, 'image/png'); else ok(null); });
   const name = mode === 'plan' ? `fanhive-${month}-plan.png` : `fanhive-${month}.png`;
-  const save = async () => { const b = await blob(); if (b) await saveImage(b, name); };
-  const share = async () => { const b = await blob(); if (b) await shareImage(b, name, `${month}月の${mode === 'plan' ? '予定' : 'まとめ'} #FanHive`); };
+  // 保存・共有できたあとは、評価をお願いする良い場面（lib/review.ts。やめたときは頼まない）
+  const save = async () => { const b = await blob(); if (b && await saveImage(b, name) !== 'cancel') askReviewLater(); };
+  const share = async () => { const b = await blob(); if (b && await shareImage(b, name, `${month}月の${mode === 'plan' ? '予定' : 'まとめ'} #FanHive`) !== 'cancel') askReviewLater(); };
   const pill = (on: boolean) => `rounded-full px-3 py-1.5 text-[13px] font-semibold ${on ? 'bg-label-primary text-bg-primary' : 'bg-bg-secondary text-label-primary'}`;
 
   const empty = useMemo(() => items !== null && items.length === 0, [items]);
