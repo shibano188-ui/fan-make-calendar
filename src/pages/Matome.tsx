@@ -7,12 +7,15 @@ import { shareImage, saveImage, canShareImage } from '../lib/shareImage';
 import { loadSaved } from '../lib/savedStore';
 import { buildWorkColorMap, eventColorFrom } from '../lib/workColors';
 import { monthRows, drawTimetable, roundRectPath, type Row } from '../lib/timetableImage';
+import { monthReceipt, drawReceipt, type Receipt } from '../lib/receiptImage';
 
 // 今月のまとめ画像（2026-11-26 柴野「コラージュの方がいい」）。その月に「買った」「行った」を押した予定を、
 // 切り抜いたステッカーにしてコラージュで並べる。一番の物（値段の高い物）を大きく、ほかは大きさ・向きを変えて重ねる。
 // 「買った」「行った」の文字と件数は書かない。試作 → Obsidian: Projects/fanhive-room-mock/matome.html
 // 2026-12-16: もう1枚「予定」を足した。♡した予定の、その月の締切・発売・開催を時刻表のように並べる（lib/timetableImage.ts）。
 // 予定の画像を使わないので、画像の無い予定でも作れる。♡した予定がその月にあれば、こちらを先に出す
+// 2026-12-17: 3枚目「レシート」。♡した予定のうち、その月に買う・行くものを値段つきで並べる（lib/receiptImage.ts）。
+// カレンダーの「◯月 ¥◯◯」から来たとき（?t=receipt）は、この枚を先に出す
 
 const W = 1080, H = 1350, K = 2; // 下書きは 540×675 の座標で、2 倍で描く
 
@@ -130,18 +133,25 @@ export default function Matome() {
   const cvRef = useRef<HTMLCanvasElement>(null);
   // 予定表
   const [rows, setRows] = useState<Row[] | null>(null);
-  const [picked, setPicked] = useState<'plan' | 'got' | null>(null);
+  // レシート
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const receiptRef = useRef<HTMLCanvasElement>(null);
+  // レシートは行の数で高さが変わるので、描いたあとの縦横の比を覚える
+  const [receiptRatio, setReceiptRatio] = useState('1080 / 1500');
+  const [picked, setPicked] = useState<'plan' | 'got' | 'receipt' | null>(params.get('t') === 'receipt' ? 'receipt' : null);
   const planRef = useRef<HTMLCanvasElement>(null);
   const mode = picked ?? (rows === null ? null : rows.length ? 'plan' : 'got');
 
   useEffect(() => {
-    if (!user) { setRows([]); return; }
+    const none: Receipt = { lines: [], total: 0, priced: 0, range: false };
+    if (!user) { setRows([]); setReceipt(none); return; }
     let alive = true;
     void loadSaved(user.id).then((evs) => {
       if (!alive) return;
       const colors = buildWorkColorMap();
       setRows(monthRows(evs, now.getFullYear(), now.getMonth(), (e) => eventColorFrom(colors, e)));
-    }).catch(() => { if (alive) setRows([]); });
+      setReceipt(monthReceipt(evs, now.getFullYear(), now.getMonth()));
+    }).catch(() => { if (alive) { setRows([]); setReceipt(none); } });
     return () => { alive = false; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
@@ -157,6 +167,19 @@ export default function Matome() {
     return () => { alive = false; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, rows, month]);
+
+  useEffect(() => {
+    if (mode !== 'receipt' || !receipt?.lines.length || !receiptRef.current) return;
+    const cv = receiptRef.current;
+    const paint = () => setReceiptRatio(`1080 / ${drawReceipt(cv, receipt, now.getFullYear(), month)}`);
+    paint();
+    // 字体があとから届いたら描き直す
+    let alive = true;
+    void Promise.all(['800 60px Outfit', '500 22px "DM Mono"'].map((f) => document.fonts?.load(f).catch(() => null)))
+      .then(() => { if (alive) paint(); });
+    return () => { alive = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, receipt, month]);
 
   useEffect(() => {
     linkFonts();
@@ -178,10 +201,10 @@ export default function Matome() {
 
   useEffect(() => { if (mode === 'got' && items?.length && cvRef.current) draw(cvRef.current, items, month, showTotal); }, [mode, items, showTotal, month]);
 
-  const blob = () => new Promise<Blob | null>((ok) => { const cv = mode === 'plan' ? planRef.current : cvRef.current; if (cv) cv.toBlob(ok, 'image/png'); else ok(null); });
-  const name = mode === 'plan' ? `fanhive-${month}-plan.png` : `fanhive-${month}.png`;
+  const blob = () => new Promise<Blob | null>((ok) => { const cv = mode === 'plan' ? planRef.current : mode === 'receipt' ? receiptRef.current : cvRef.current; if (cv) cv.toBlob(ok, 'image/png'); else ok(null); });
+  const name = mode === 'plan' ? `fanhive-${month}-plan.png` : mode === 'receipt' ? `fanhive-${month}-receipt.png` : `fanhive-${month}.png`;
   const save = async () => { const b = await blob(); if (b) await saveImage(b, name); };
-  const share = async () => { const b = await blob(); if (b) await shareImage(b, name, `${month}月の${mode === 'plan' ? '予定' : 'まとめ'} #FanHive`); };
+  const share = async () => { const b = await blob(); if (b) await shareImage(b, name, `${month}月の${mode === 'plan' ? '予定' : mode === 'receipt' ? 'レシート' : 'まとめ'} #FanHive`); };
   const pill = (on: boolean) => `rounded-full px-3 py-1.5 text-[13px] font-semibold ${on ? 'bg-label-primary text-bg-primary' : 'bg-bg-secondary text-label-primary'}`;
 
   const empty = useMemo(() => items !== null && items.length === 0, [items]);
@@ -200,12 +223,23 @@ export default function Matome() {
         <div className="flex gap-2 px-4 pb-3">
           <button className={pill(mode === 'plan')} onClick={() => setPicked('plan')}>予定</button>
           <button className={pill(mode === 'got')} onClick={() => setPicked('got')}>買った・行った</button>
+          <button className={pill(mode === 'receipt')} onClick={() => setPicked('receipt')}>レシート</button>
         </div>
       )}
       {mode === null && <p className="px-4 pt-10 text-center text-[14px] text-label-tertiary">作っています…</p>}
       {mode === 'plan' && (rows?.length ? (
         <>
           <div className="px-4"><canvas ref={planRef} className="w-full rounded-xl" style={{ aspectRatio: '4 / 5', boxShadow: '0 8px 24px rgba(0,0,0,.12)' }} /></div>
+          {shareRow(true)}
+        </>
+      ) : <p className="px-4 pt-10 text-center text-[14px] text-label-secondary">この月に♡した予定はまだない</p>)}
+      {mode === 'receipt' && receipt === null && <p className="px-4 pt-10 text-center text-[14px] text-label-tertiary">作っています…</p>}
+      {mode === 'receipt' && receipt !== null && (receipt.lines.length ? (
+        <>
+          {/* 縦に長いので、画面の幅いっぱいにはせず少し小さく置く */}
+          <div className="px-4 flex justify-center">
+            <canvas ref={receiptRef} className="w-full max-w-[340px] rounded-xl" style={{ aspectRatio: receiptRatio, boxShadow: '0 8px 24px rgba(0,0,0,.12)' }} />
+          </div>
           {shareRow(true)}
         </>
       ) : <p className="px-4 pt-10 text-center text-[14px] text-label-secondary">この月に♡した予定はまだない</p>)}

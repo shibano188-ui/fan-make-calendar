@@ -18,6 +18,7 @@ import { loadWorkImages } from '../lib/workImages';
 import { useTheme } from '../contexts/ThemeContext';
 import { EventStyleSheet } from '../components/item/EventStylePicker';
 import { peekSaved, loadSaved, updateSaved } from '../lib/savedStore';
+import { monthReceipt } from '../lib/receiptImage';
 import { parseCategories, isNotifyOn, setNotifyOn, isNotifyActive, loadMutedEventIds, setMutedEventId, FEATURE_PREMIUM } from '../lib/constants';
 
 import { buildWorkColorMap } from '../lib/workColors';
@@ -399,6 +400,8 @@ export default function Saved() {
   if (!typing) screenH.current = window.innerHeight;
 
   const year = anchor.slice(0, 4), month = Number(anchor.slice(5, 7));
+  // 見ている月の合計（♡した予定のうち、その月に買う・行くものの値段。レシートの合計と同じ数え方）
+  const sum = useMemo(() => monthReceipt(items ?? [], Number(year), month - 1), [items, year, month]);
   return (
     // ⚠️ ルートに上の余白を付けないこと。上部バーは自分で var(--sat) を持っているので、
     // ここに余白を足すと**帯の外側に地の色の帯**ができる（外皮で帯の色が変わると目立つ）
@@ -524,6 +527,7 @@ export default function Saved() {
           lockFold={tourStep === 'calendar' || tourStep === 'bell' || tourStep === 'done'}
           tourId={tourStep === 'calendar' || tourStep === 'bell' || tourStep === 'done' ? tourEvent?.id ?? null : null}
           restore={restoreBoard && !tourStep}
+          monthSum={sum.priced ? { text: `${month}月 ¥${sum.total.toLocaleString()}${sum.range ? '〜' : ''}`, onOpen: () => navigate(`/matome?m=${year}-${month}&t=receipt`) } : undefined}
           onAddPersonal={() => navigate(`/personal/new?date=${anchor.slice(0, 7) === today.slice(0, 7) ? today : `${anchor.slice(0, 7)}-01`}`)} />
       )}
       {styling && <EventStyleSheet eventId={styling.id} workId={styling.workId} onClose={() => setStyling(null)} onChange={() => setStyleTick((t) => t + 1)} />}

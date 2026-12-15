@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { BellRing, CalendarPlus, ChevronDown } from 'lucide-react';
+import { BellRing, CalendarPlus, ChevronDown, ChevronRight, ReceiptText } from 'lucide-react';
 import type { CalendarEvent, EventVisit } from '../../types';
 import Sheet from '../ui/Sheet';
 import OptImg from '../ui/OptImg';
@@ -71,11 +71,13 @@ type Props = {
   tourId?: string | null;
   /** 詳細から戻ってきたとき（POP）。見ていた位置・カレンダーのたたみ具合を戻す */
   restore?: boolean;
+  /** 見ている月の合計（「12月 ¥12,340」）。押すとその月のレシートへ。値段の付いた予定が無い月は渡さない */
+  monthSum?: { text: string; onOpen: () => void };
 };
 
 type SheetState = { kind: 'day'; day: string } | { kind: 'undated' } | { kind: 'icons' } | { kind: 'visit'; id: string } | null;
 
-export default function SavedBoard({ events, anchor, setAnchor, workImages, stickyTop, onOpen: openDetail, onRemove, userId, onVisits, todayTick = 0, onAddPersonal, autoFold = true, foldTick = 0, lockFold = false, tourId = null, restore = false }: Props) {
+export default function SavedBoard({ events, anchor, setAnchor, workImages, stickyTop, onOpen: openDetail, onRemove, userId, onVisits, todayTick = 0, onAddPersonal, autoFold = true, foldTick = 0, lockFold = false, tourId = null, restore = false, monthSum }: Props) {
   const today = todayStr();
   const toast = useToast();
   // beta の人だけ（2026-11-19）: 過ぎた日で記録がある日は、マスがその日の1枚になる。押すとその月の記録をめくれる
@@ -555,6 +557,13 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
       {/* 2026-11-07 デザインの一新: 箱をやめ、色の付いた大きな数字だけを並べる。押すとその種類だけに絞る */}
       <div className="flex items-baseline gap-1.5 pt-4 pb-1 text-[13px] font-extrabold">
         これから7日<span className="num text-[12px] font-bold text-label-tertiary">{md(today)}–{md(addDays(today, 6))}</span>
+        {/* 見ている月の合計。押すとレシート（まとめ画像の1枚）へ */}
+        {monthSum && (
+          <button onClick={() => { haptic.select(); monthSum.onOpen(); }}
+            className="pressable ml-auto -my-2 py-2 pl-3 flex items-center gap-0.5 num text-[13px] font-extrabold" style={{ color: 'var(--label-primary)' }}>
+            <ReceiptText size={14} aria-hidden className="mr-0.5 text-label-secondary" />{monthSum.text}<ChevronRight size={14} aria-hidden className="text-label-tertiary" />
+          </button>
+        )}
       </div>
       <div className={`grid ${canVisit ? 'grid-cols-4' : 'grid-cols-3'} -mx-1`}>
         {((canVisit ? ['〆', '発', '受', '行'] : ['〆', '発', '受']) as Mark[]).map((k) => {
