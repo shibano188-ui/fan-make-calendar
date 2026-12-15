@@ -4,7 +4,7 @@ import { pushAppState } from './appState';
 import { seenKeyOf } from './constants';
 
 // ホームの新着（2026-10-04 柴野）。仕様 → Obsidian: Decisions/2026-10-04-fanhive-home-story-premium.md
-//   - 作品ごとに、フォロー中の作品の新着を1件ずつ見る。2026-12-16 から、1枚ずつ ♡・見送りを決めるカード（components/story/SwipeCards.tsx）
+//   - 作品ごとに、フォロー中の作品の新着を1件ずつ見る。2026-12-16 から、1枚ずつ ♡・スキップを決めるカード（components/story/SwipeCards.tsx）
 //   - 新着＝「数え始めた時刻」より後に投稿され、まだ見ていない予定。数え始めは初めて開いた日の7日前（以降は前回見たあとの全部）
 //   - 無料の人は、毎朝9時（日本時間）までに投稿された分だけ。課金の人は投稿された時点で入る
 //   - 先頭に「今週のまとめ」（今週発売・締切が近い・人気）。ホームの区画だったものをここへ移した
@@ -113,6 +113,21 @@ export function buildWeekGroup(items: CalendarEvent[], followIds: Set<string>, s
     key: WEEK_KEY, workId: null, title: '今週のまとめ', color: 'var(--accent-color)',
     pages, start: Math.max(0, firstUnseen), unseen: pages.filter((p) => !seen.has(seenKeyOf(p.event))).length,
   };
+}
+
+/** まだ ♡ していない、フォロー中の作品のこれからの予定（2026-12-17 柴野「いいねをどんどんして便利さを体験してもらうのが足りない」）。
+ *  ♡ が少ない人に、ホームから新着と同じカードで ♡ してもらう。近い順（締切・発売の近いものから）に30件まで */
+export const CATCHUP_KEY = 'catchup';
+export function buildCatchUpGroup(items: CalendarEvent[], followIds: Set<string>, likedIds: Set<string>, isHidden: (e: CalendarEvent) => boolean): StoryGroup {
+  const today = todayStr();
+  const pages = items
+    .filter((e) => e.workId && followIds.has(e.workId) && !likedIds.has(e.id) && !isHidden(e) && upcoming(e, today))
+    .map((e) => ({ e, n: nextDateOf(e, today) }))
+    .filter((x): x is { e: CalendarEvent; n: NextDate } => !!x.n)
+    .sort((a, b) => a.n.date.localeCompare(b.n.date))
+    .slice(0, 30)
+    .map(({ e, n }): StoryPage => ({ event: e, badge: n.label === '予約締切' && n.days <= 7 ? (n.days === 0 ? '今日締切' : `締切まであと${n.days}日`) : undefined }));
+  return { key: CATCHUP_KEY, workId: null, title: 'これからの予定', color: 'var(--accent-color)', pages, start: 0, unseen: pages.length };
 }
 
 // ─── 作品カードの「次の予定」 ───────────────────────────────────

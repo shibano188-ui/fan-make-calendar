@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react';
 
-// ホームのカードで左へ払って「見送り」にした予定（2026-12-16 柴野）。
-// 見送った予定はもうカードに出さない。まとめの「見送った予定」から見返せて、♡ を押せばカレンダーに入る。
-// 探すの「非表示」（dismissed.ts）とは別に持つ: 見送りはカードから外すだけで、探す・カレンダー・詳細には出る。
+// ホームのカードで左へ払って「スキップ」にした予定（2026-12-16 柴野）。
+// スキップした予定はもうカードに出さない。まとめの「スキップした予定」から見返せて、♡ を押せばカレンダーに入る。
+// 探すの「非表示」（dismissed.ts）とは別に持つ: スキップはカードから外すだけで、探す・カレンダー・詳細には出る。
 // 端末にだけ覚える（アカウントに上げるには user_app_state に列が要る。今回は足していない）
 
 const KEY = 'fan_passed_event_ids';
@@ -41,7 +41,7 @@ function subscribe(cb: () => void): () => void {
   return () => window.removeEventListener(CHANGE, cb);
 }
 
-/** 見送った予定の id（並びは見送った順） */
+/** スキップした予定の id（並びはスキップした順） */
 export function usePassed(): Set<string> {
   return useSyncExternalStore(subscribe, current, current);
 }

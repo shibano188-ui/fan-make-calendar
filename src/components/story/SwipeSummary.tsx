@@ -16,7 +16,7 @@ import OptImg from '../ui/OptImg';
 import Sheet from '../ui/Sheet';
 import NoImageArt from '../item/NoImageArt';
 
-// カードを見終えたあとのまとめと、見送った予定の一覧（2026-12-16 柴野）
+// カードを見終えたあとのまとめと、スキップした予定の一覧（2026-12-16 柴野）
 
 type ColorOf = (e: CalendarEvent) => string;
 
@@ -49,7 +49,7 @@ function useNotifying(events: CalendarEvent[]): boolean {
 export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, onClose, onShowPassed }: {
   /** この回に ♡ した予定（カードの順） */
   liked: CalendarEvent[];
-  /** 見送った予定の数（前の回までの分も含む） */
+  /** スキップした予定の数（前の回までの分も含む） */
   passedCount: number;
   colorOf: ColorOf;
   onUndo: () => void;
@@ -118,12 +118,12 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
           カレンダーを見る
         </button>
         <button onClick={() => { haptic.select(); onClose(); }} className="pressable w-full mt-1 py-3 text-[15px] font-semibold text-label-secondary">
-          閉じる
+          ホームに戻る
         </button>
         {passedCount > 0 && (
           <button onClick={() => { haptic.select(); onShowPassed(); }}
             className="pressable self-center flex items-center gap-0.5 py-1.5 text-[13px] text-label-secondary">
-            見送った{passedCount}件を見る<ChevronRight size={14} className="text-label-tertiary" />
+            スキップした{passedCount}件を見る<ChevronRight size={14} className="text-label-tertiary" />
           </button>
         )}
       </div>
@@ -131,10 +131,10 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
   );
 }
 
-/** 見送った予定の一覧。♡ を押すとカレンダーに入り、ここから消える。行を押すと詳細へ */
+/** スキップした予定の一覧。♡ を押すとカレンダーに入り、ここから消える。行を押すと詳細へ */
 export function PassedSheet({ open, events, likedIds, colorOf, onClose, onOpen, onLike, onLiked }: {
   open: boolean;
-  /** 見送った予定（新しい順） */
+  /** スキップした予定（新しい順） */
   events: CalendarEvent[];
   likedIds: Set<string>;
   colorOf: ColorOf;
@@ -147,7 +147,7 @@ export function PassedSheet({ open, events, likedIds, colorOf, onClose, onOpen, 
   const toast = useToast();
   const like = (e: CalendarEvent, el: HTMLElement) => {
     restorePassed(e.id);
-    // ♡ したまま見送っていた予定は、一覧から戻すだけ
+    // ♡ したままスキップしていた予定は、一覧から戻すだけ
     if (getLike(e.id)?.liked ?? likedIds.has(e.id)) { haptic.select(); return; }
     likeEffect(el);
     onLiked?.(e, true);
@@ -159,7 +159,7 @@ export function PassedSheet({ open, events, likedIds, colorOf, onClose, onOpen, 
     });
   };
   return (
-    <Sheet open={open && events.length > 0} onClose={onClose} title={<b className="text-[16px]">見送った予定 {events.length}件</b>}>
+    <Sheet open={open && events.length > 0} onClose={onClose} title={<b className="text-[16px]">スキップした予定 {events.length}件</b>}>
       <div className="flex flex-col pb-6">
         {events.map((e) => (
           <PassedRow key={e.id} event={e} likedInit={likedIds.has(e.id)} color={colorOf(e)} onOpen={() => { haptic.select(); onOpen(e); }} onLike={(el) => like(e, el)} />

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import { backValue, rememberBackValue } from '../lib/scrollMemory';
-import { TrendingDown, ChevronRight } from 'lucide-react';
+import { TrendingDown, ChevronRight, Heart } from 'lucide-react';
 import type { CalendarEvent } from '../types';
 import { deriveItemType, deriveStatus, todayStr } from '../design/tokens';
 import { loadSeenEventIds, addSeenEventId, seenKeyOf, FOLLOWS_EVENT, PAYWALL_SEEN_KEY, ONBOARDING_KEY, FEATURE_PREMIUM } from '../lib/constants';
@@ -24,7 +24,7 @@ import ExpandingSearch from '../components/ui/ExpandingSearch';
 import { loadWorkImages } from '../lib/workImages';
 import {
   storySince, freeCutoff, buildWorkGroups, buildWeekGroup, workNext, daysBetween, loadStoryLast, saveStoryLast,
-  loadStreak, currentStreak, markStreakToday, WEEK_KEY, type StoryGroup,
+  loadStreak, currentStreak, markStreakToday, buildCatchUpGroup, WEEK_KEY, type StoryGroup,
 } from '../lib/story';
 import SwipeCards, { type DeckState } from '../components/story/SwipeCards';
 import { PassedSheet } from '../components/story/SwipeSummary';
@@ -48,7 +48,7 @@ function shiftMonths(base: string, n: number): string {
 
 
 // 詳細を開いて「戻る」で帰ってきたら、同じカードから続ける。
-// 束ごと覚える（作り直すと、この回に見送ったカードが消えて「戻す」で取り消せなくなる）
+// 束ごと覚える（作り直すと、この回にスキップしたカードが消えて「戻す」で取り消せなくなる）
 let storyResume: DeckState | null = null;
 
 
@@ -177,14 +177,22 @@ export default function Home() {
   // 無料の人は毎朝9時までの投稿だけ。課金の人は投稿された時点で入る
   const cutoff = useMemo(() => (premium ? null : freeCutoff()), [premium, today]);
   const since = useMemo(() => storySince(), []);
-  // カードで見送った予定は、もうカードに出さない（探す・カレンダー・「次の締切・発売」には出る）
+  // カードでスキップした予定は、もうカードに出さない（探す・カレンダー・「次の締切・発売」には出る）
   const passed = usePassed();
   const offCards = useCallback((e: CalendarEvent) => isHidden(e) || passed.has(e.id), [isHidden, passed]);
   const workGroups = useMemo(() => buildWorkGroups(items ?? [], follows, {
     seen, since, cutoff, colors: workColorMap, images: workImages, isHidden: offCards,
   }), [items, follows, seen, since, cutoff, workColorMap, workImages, offCards]);
   const weekGroup = useMemo(() => buildWeekGroup(items ?? [], followIds, seen, offCards), [items, followIds, seen, offCards]);
-  // 見送った予定（新しい順）。カードのまとめの下から見返す。終わった予定は出さない
+  // ♡ がまだ少ない人には、まだ ♡ していないこれからの予定をカードで出す（今使っている人にも）。
+  // これからの予定に ♡ が5件たまったら、もう出さない
+  const catchUp = useMemo(() => buildCatchUpGroup(items ?? [], followIds, likedIds, offCards), [items, followIds, likedIds, offCards]);
+  const likedUpcoming = useMemo(() => {
+    if (!likedIds.size) return 0;
+    return (items ?? []).filter((e) => likedIds.has(e.id) && deriveStatus(e, today) !== 'ended').length;
+  }, [items, likedIds, today]);
+  const showCatchUp = likedUpcoming < 5 && catchUp.pages.length >= 3;
+  // スキップした予定（新しい順）。カードのまとめの下から見返す。終わった予定は出さない
   const passedEvents = useMemo(() => {
     if (!passed.size) return [];
     const byId = new Map((items ?? []).map((e) => [e.id, e]));
@@ -210,7 +218,7 @@ export default function Home() {
     return new Map(follows.map((w) => [w.id, workNext(byWork.get(w.id) ?? [], likedIds, isHidden)]));
   }, [items, follows, likedIds, isHidden]);
 
-  // 開いている間は、開いた時点の並びを固定する（「見た」「見送った」が増えるたびに並びが変わらないように）。
+  // 開いている間は、開いた時点の並びを固定する（「見た」「スキップした」が増えるたびに並びが変わらないように）。
   // 1回に開くのは1作品ぶん（見終えたらまとめを出す。前は次の作品へ続いていた）
   const [story, setStory] = useState<DeckState | null>(null);
   const openStory = (key: string, eventId?: string) => {
@@ -235,11 +243,11 @@ export default function Home() {
     setPassedOpen(false);
     setStory({ group: groups[g], page });
   };
-  // 見終えて ♡ が無かったときは、まとめの代わりに一言だけ（見送った予定はここから見返せる）
+  // 見終えて ♡ が無かったときは、まとめの代わりに一言だけ（スキップした予定はここから見返せる）
   const closeStory = (passedNow?: number) => {
     setStory(null);
     setSeen(loadSeenEventIds());
-    if (passedNow) toast(`${passedNow}件を見送りました`, 'success', { label: '見る', onClick: () => setPassedOpen(true) });
+    if (passedNow) toast(`${passedNow}件をスキップしました`, 'success', { label: '見る', onClick: () => setPassedOpen(true) });
   };
   const onSeen = (e: CalendarEvent) => {
     if (story) saveStoryLast(story.group.key, e.id);
@@ -394,6 +402,20 @@ export default function Home() {
             <span className="block text-[12px] text-label-secondary">作品を押してチェック</span>
           </span>
           <ChevronRight size={20} aria-hidden className="text-label-tertiary flex-shrink-0 mb-1" />
+        </button>
+      )}
+      {!loading && showCatchUp && (
+        <button onClick={() => { haptic.select(); setPassedOpen(false); setStory({ group: catchUp, page: 0 }); }}
+          className="pressable mx-4 mt-3 w-[calc(100%-32px)] flex items-center gap-3 p-3 rounded-[16px] text-left"
+          style={{ backgroundColor: 'var(--bg-secondary)' }}>
+          <span className="w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
+            <Heart size={22} fill="currentColor" style={{ animation: 'heartBeatSoft 1.6s ease-in-out infinite' }} />
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-[15px] font-extrabold leading-tight">これからの予定 <span className="num">{catchUp.pages.length}</span>件</span>
+            <span className="block text-[12px] text-label-secondary mt-0.5">♡ するとカレンダーに入ります</span>
+          </span>
+          <ChevronRight size={20} aria-hidden className="text-label-tertiary flex-shrink-0" />
         </button>
       )}
       {alertRow}
