@@ -28,6 +28,7 @@ import ReactionButton from '../item/ReactionButton';
 import NoImageArt from '../item/NoImageArt';
 import WorkBadge from './WorkBadge';
 import { SwipeSummary, PassedSheet } from './SwipeSummary';
+import type { AutoAddRule } from '../../lib/autoAddMatch';
 
 // ホームの新着を、1枚ずつ「いる・いらない」で決めていくカード（2026-12-16 柴野）。
 // 前は1件ずつめくるだけで、♡ は小さなボタンだった。アンケートで「情報が多すぎて追いきれない」が一番多く、
@@ -93,7 +94,7 @@ function cardShops(e: CalendarEvent): { shown: Offer[]; rest: number } {
   return { shown: sorted.slice(0, CARD_SHOPS), rest: Math.max(0, offers.length - CARD_SHOPS) };
 }
 
-export default function SwipeCards({ group, initial, initialChoices, likedIds, colors, passed, onClose, onSeen, onOpenDetail, onLike, onCalendar }: {
+export default function SwipeCards({ group, initial, initialChoices, likedIds, colors, passed, onClose, onSeen, onOpenDetail, onLike, onCalendar, onAutoAdd }: {
   group: StoryGroup;
   /** 最初に出すカード（group.pages の何枚目か） */
   initial: number;
@@ -112,6 +113,8 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
   onOpenDetail: (e: CalendarEvent, at: { page: number; choices: Map<string, SwipeChoice> }, tab?: 'stock') => void;
   onLike: (e: CalendarEvent, want: boolean) => Promise<LikeState | void>;
   onCalendar: () => void;
+  /** まとめですすめた条件で、おまかせ登録を開く */
+  onAutoAdd: (rule: AutoAddRule) => void;
 }) {
   const pages = group.pages;
   const n = pages.length;
@@ -515,6 +518,14 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
     if (alive.current) onCalendar();
   };
 
+  // おまかせ登録へ。カレンダーへ行くときと同じく、♡ の保存を待ってから
+  const toAutoAdd = async (rule: AutoAddRule) => {
+    if (leavingForCalendar.current) return;
+    leavingForCalendar.current = true;
+    await Promise.race([Promise.all([...saving.current]), new Promise((r) => setTimeout(r, 2000))]);
+    if (alive.current) onAutoAdd(rule);
+  };
+
   const openDetail = (e: CalendarEvent, tab?: 'stock') => onOpenDetail(e, { page: idxRef.current, choices }, tab);
   const onCardClick = (ev: React.MouseEvent) => {
     if (!inside(ev) || !top) return;
@@ -634,7 +645,7 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
 
       {summary && (
         <SwipeSummary liked={likedNow} passedCount={passed.length} colorOf={colorOf}
-          onUndo={undo} onCalendar={() => void toCalendar()} onClose={() => onClose()} onShowPassed={() => setPassedOpen(true)} />
+          onUndo={undo} onCalendar={() => void toCalendar()} onClose={() => onClose()} onShowPassed={() => setPassedOpen(true)} onAutoAdd={(rule) => void toAutoAdd(rule)} />
       )}
       <PassedSheet open={passedOpen} events={passed} likedIds={likedIds} colorOf={colorOf}
         onClose={() => setPassedOpen(false)} onOpen={(e) => openDetail(e)} onLike={onLike}
