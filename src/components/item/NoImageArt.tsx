@@ -44,7 +44,8 @@ export default function NoImageArt({ category, color, size = 'md', note, classNa
   if (size === 'sm') {
     return (
       <div className={`w-full h-full flex items-center justify-center ${className}`} style={{ background: bg }}>
-        <Icon size={26} color="#fff" strokeWidth={1.8} />
+        {/* 箱の大きさに合わせる（カレンダーの行の小さな絵から、64px の絵まで） */}
+        <Icon color="#fff" strokeWidth={1.8} style={{ width: '46%', height: '46%' }} />
       </div>
     );
   }

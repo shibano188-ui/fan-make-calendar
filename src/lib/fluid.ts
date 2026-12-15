@@ -59,7 +59,8 @@ export function spring(opts: SpringOptions): SpringHandle {
       return;
     }
     opts.onUpdate(x);
-    raf = requestAnimationFrame(tick);
+    // onUpdate の中で stop() されたら続けない（画面の外へ出たカードをその場で片づけるのに使う）
+    if (running) raf = requestAnimationFrame(tick);
   };
   raf = requestAnimationFrame(tick);
 
