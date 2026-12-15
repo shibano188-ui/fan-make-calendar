@@ -64,6 +64,7 @@ const FREE: Hint[] = [
   { id: 'ex-birthday', path: '/explore', find: visible('[data-hint="ex-birthday"]'), day: 4, text: () => '推しの誕生日はここに' },
   { id: 'cal-matome', path: '/saved', find: visible('[data-hint="cal-matome"]'), day: 5,
     when: (m) => (m.byMonth[thisMonth()] ?? 0) >= 3, text: () => 'その月の予定を1枚の画像にできます' },
+  // カレンダー連携の行はプレミアムの人にだけある（無料の人には下の p-sync）
   { id: 'my-sync', path: '/mypage', find: visible('[data-hint="my-sync"]'), day: 6,
     when: (m) => m.likes >= 5, text: () => 'いつものカレンダーに予定を入れられます' },
   { id: 'my-notify', path: '/mypage', find: visible('[data-hint="my-notify"]'), day: 7,
@@ -85,6 +86,8 @@ const PREMIUM: Hint[] = [
   { id: 'p-new', premium: 'newEventDigest', path: '/', action: 'すぐ見る',
     when: (m) => !!m.lateNew && m.lateNew.day === todayStr() && m.lateNew.n > 0,
     text: (m) => `新着${m.lateNew?.n ?? 0}件は${m.lateNew?.when ?? '明日'}9時に表示されます` },
+  { id: 'p-sync', premium: 'calendarAutoSync', path: '/saved',
+    when: (m) => m.likes >= 5, text: () => '♡ した予定を、いつものカレンダーにも自動で入れられます' },
   { id: 'p-style', premium: 'eventStyle', path: '/saved',
     when: (m) => maxOf(m.byMonth) >= 10, text: () => '予定ごとに色とアイコンを付けて見分けられます' },
   { id: 'p-visit', premium: 'visits', path: '/saved',
