@@ -25,6 +25,7 @@ import { haptic } from '../lib/haptics';
 import { likeEffect } from '../lib/likeEffect';
 import { useLike, setLike, getLike } from '../lib/likeStore';
 import { sendLike } from '../lib/likeQueue';
+import { followEffect } from '../lib/followEffect';
 import ImageCarousel from '../components/item/ImageCarousel';
 import { imageCredit } from '../lib/imageCredit';
 import { openExternal } from '../lib/openExternal';
@@ -271,13 +272,14 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
     }
     try { const r = await toggleCalendarAdd(event.id, user.id); setCalAdded(r.added); setCalCount(r.count); } catch { setCalAdded(prev); }
   };
-  const onFollow = async () => {
+  const onFollow = async (btn?: HTMLElement) => {
     if (!user || !event.workId) return;
     // 解除は常に可。追加だけ無料プランの上限で止める（今フォロー中のものは取り上げない）
     if (!following && await followGate(followCount)) return;
     haptic.select();
     const prev = following;
     setFollowing(!prev);
+    if (!prev) followEffect(event.workId, btn);
     try {
       if (prev) { await leaveCalendar(event.workId, user.id); setFollowCount((n) => Math.max(0, n - 1)); }
       else { await upsertParticipation(event.workId, user.id); setFollowCount((n) => n + 1); }
@@ -481,7 +483,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                 {cats.length > 0 && <span className="flex-shrink-0">{cats.join('・')}</span>}
               </div>
               {event.workId && !shared && (
-                <button onClick={onFollow} className="pressable flex-shrink-0 h-7 px-3 rounded-full text-[12px] font-bold"
+                <button onClick={(ev) => void onFollow(ev.currentTarget)} className="pressable flex-shrink-0 h-7 px-3 rounded-full text-[12px] font-bold"
                   style={following
                     ? { color: 'var(--label-secondary)', boxShadow: 'inset 0 0 0 0.5px var(--border-default)' }
                     : { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
