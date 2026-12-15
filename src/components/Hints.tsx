@@ -9,6 +9,7 @@ import { usePremium, PREMIUM_FEATURES } from '../lib/premium';
 import { loadHintsSeen, markHintsSeen, hintShownToday, markHintShownToday, tourDoneToday } from '../lib/hintsSeen';
 import { loadMoments, noteAppDay, noteExploreDeep, recent, type Moments } from '../lib/moments';
 import { todayStr } from '../design/tokens';
+import { logMoment } from '../lib/screenLog';
 
 // 場面ごとのヒント（2026-11-07 柴野）。最初の案内（OnboardingTour）は「♡・カレンダー・ベル」だけにして、ほかはここで1回ずつ。
 //   ・**1日に1つだけ**（2026-12-16 柴野「連続でヒントが出るならそれはオンボーディングと同じ」）。最初の案内を終えた日も出さない
@@ -167,6 +168,7 @@ export default function HintLayer() {
       if (found) {
         markHintShownToday();
         if (found.h.premium) markPremiumShown();
+        logMoment(`/hint/${found.h.id}`);
         setHint(found);
         return;
       }
@@ -179,7 +181,7 @@ export default function HintLayer() {
 
   if (!hint || tour) return null;
   const close = () => { haptic.select(); markHintsSeen(hint.h.id); setHint(null); };
-  const open = hint.h.premium ? () => { close(); navigate(`/premium?from=${hint.h.premium}`); } : undefined;
+  const open = hint.h.premium ? () => { close(); logMoment(`/hint/${hint.h.id}/go`); navigate(`/premium?from=${hint.h.premium}`); } : undefined;
   const text = hint.h.text(loadMoments());
   return hint.el
     ? <HintBubble key={hint.h.id} hint={hint.h} text={text} el={hint.el} onClose={close} onOpen={open} />

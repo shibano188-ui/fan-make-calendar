@@ -560,7 +560,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                 一番ほしくなるのは「予約開始前」を見ているときなので、段階の表示のすぐ下に置く */}
             {!shared && FEATURE_PREMIUM && !instantAlerts && isPreorderSoon({ type: deriveItemType(eff), preorderStart: eff.preorderStart }, todayStr()) && (
               <PromoLine className="mt-3" icon={<BellRing size={15} />} text="予約受付が始まった瞬間に通知" badge="プレミアム"
-                onClick={() => navigate('/premium')} />
+                onClick={() => navigate('/premium?from=instantAlerts')} />
             )}
 
             {/* 日付と場所の表（〆受発の印・名前・日付）。過ぎた日は薄く */}
