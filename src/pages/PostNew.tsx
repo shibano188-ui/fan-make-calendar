@@ -9,7 +9,8 @@ import { DEMO_POST_TEXT } from '../lib/demoPost';
 import { isPremiumCached, canFollowMore, freeFollowLimit } from '../lib/premium';
 import { affiliatize, buildOffer, primaryOffer, isAffiliateUrl, offerUrl, isNoiseLink } from '../lib/affiliate';
 import { parseEventsApiWithMeta, verifyAgainstPost, type ParsedEvent, type ListMeta, type ParseProgress } from '../lib/parseEvents';
-import PostBuildCard from '../components/post/PostBuildCard';
+import PostBuildDetail from '../components/post/PostBuildDetail';
+import { holdReload } from '../lib/appUpdate';
 import { logAiExtraction, logSearch } from '../lib/dataLogs';
 import { maybeAddWorkAlias } from '../lib/workAliases';
 import { searchProductCandidates, searchProductCandidatesWithMeta, titleMatchScore, retailerSearchUrls, highConfidenceCandidates, labelVariants, offerFromCandidate, buildPinnedOffer, variantMismatch, searchKeyword, type ProductCandidate } from '../lib/searchProduct';
@@ -39,6 +40,20 @@ const DRAFT_KEY = 'fanhive_post_draft';
 // 解析済みの共有内容。別の予定を確認しに行って戻ると画面が作り直され、同じ共有をまた解析していた
 // （入力し直した内容も上書きされる）。下書きと同じく sessionStorage に持つ。
 const SHARE_HANDLED_KEY = 'fanhive_post_share_handled';
+// 解析が終わりまで進んだ共有内容。始めた印（上）だけだと、解析の途中で画面が読み込み直されたとき
+// （新しい版への切り替え lib/appUpdate.ts）に「もう済んだ」扱いになり、何も始まらなかった（2026-12-17 柴野）
+const SHARE_DONE_KEY = 'fanhive_post_share_done';
+// 画面が閉じられる・読み込み直される所か（途中で切れた解析を「済んだ」と数えない）
+let pageLeaving = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => { pageLeaving = true; });
+  window.addEventListener('beforeunload', () => { pageLeaving = true; });
+  // 戻る・進むで同じ画面が生き返ったとき
+  window.addEventListener('pageshow', () => { pageLeaving = false; });
+}
+function readShareDone(): string | null {
+  try { return sessionStorage.getItem(SHARE_DONE_KEY); } catch { return null; }
+}
 // 一覧から「使わない」で消した候補の購入リンク。同じ一覧をまた解析しても出さない（端末ごと）
 const DISMISSED_KEY = 'fanhive_post_dismissed_offers';
 function loadDismissed(): Set<string> {
@@ -105,7 +120,9 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
   // 共有から来たときは「新しい予定」なので下書きを引き継がない（前の予定の入力が残るのを防ぐ）
   const share = readShare(personal ? new URLSearchParams() : searchParams);
   // 自分用の予定は下書きを使わない（みんなへの投稿の下書きと混ざらないように）
-  const draft0 = useRef(share.url || personal ? null : readDraft()).current;
+  // ただし、この共有をもう解析し終えているなら（読み込み直し・別の画面から戻ってきた）、そのときの入力を戻す
+  const shareParsed = useRef(!!share.url && readShareDone() === `${share.url} | ${share.text}`).current;
+  const draft0 = useRef((share.url && !shareParsed) || personal ? null : readDraft()).current;
   const today = todayStr();
   // カレンダーの「この日に追加」から来たときは、その日付を入れて開く（下書きの日付より優先）
   const dateParam = searchParams.get('date');
@@ -157,7 +174,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
   const [parsedList, setParsedList] = useState<ParsedEvent[] | null>(draft0?.parsedList ?? null);
-  // AI が読んでいる途中の様子（予定のカードができていく。PostBuildCard）。読み終えたら null
+  // AI が読んでいる途中の様子（予定の詳細ページが組み上がっていく。PostBuildDetail）。読み終えたら null
   const [build, setBuild] = useState<ParseProgress | null>(null);
   // 読み終えた予定を、カードで確かめているところ（2026-12-16 柴野: 合っていれば「投稿する」を押すだけ。直すときだけフォームを開く）
   const [review, setReview] = useState<boolean>(draft0?.review ?? false);
@@ -221,7 +238,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     else navigate('/', { replace: true });
   };
   // 閉じた・投稿した後に同じポストをまた共有したら、もう一度解析する
-  const forgetShare = () => { try { sessionStorage.removeItem(SHARE_HANDLED_KEY); } catch { /* ignore */ } };
+  const forgetShare = () => { try { sessionStorage.removeItem(SHARE_HANDLED_KEY); sessionStorage.removeItem(SHARE_DONE_KEY); } catch { /* ignore */ } };
   // 一覧から候補を選んだ状態で閉じたら、画面を閉じずに一覧へ戻る（下の「戻る」と同じ）
   const onClose = () => {
     if (fromList) { navigate(-1); return; }
@@ -233,11 +250,15 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     if (isOrder && !preEndTouched) setPreEnd(dateTBD ? '' : (date || ''));
   }, [isOrder, date, dateTBD, preEndTouched]);
 
+  // 保存の間も、新しい版への切り替えで画面を読み込み直さない（投稿が途中で切れる・二重になるのを防ぐ）
+  useEffect(() => { if (!saving) return; return holdReload(); }, [saving]);
+
   // 共有シートから来た内容（?url / ?text）を受けて自動でAI解析。
   // アプリを閉じずに再度Xから共有すると、同じ /post に search だけ変えて遷移するので
   // このコンポーネントは再マウントされない。共有内容が変わったらフォームを初期化してから解析する。
   const shareKey = `${share.url} | ${share.text}`;
-  const handledShare = useRef<string | null>((() => { try { return sessionStorage.getItem(SHARE_HANDLED_KEY); } catch { return null; } })());
+  // 「済んだ」と見るのは、解析が終わりまで進んだ共有だけ（途中で読み込み直されたら、もう一度解析する）
+  const handledShare = useRef<string | null>(readShareDone());
   useEffect(() => {
     if (!share.url || handledShare.current === shareKey) return;
     const isFirst = handledShare.current === null;
@@ -245,7 +266,14 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     try { sessionStorage.setItem(SHARE_HANDLED_KEY, shareKey); } catch { /* 覚えられなくても動く */ }
     if (!isFirst) resetForm(); // 2回目以降＝前の予定の入力が残っているので消す
     setAiText(share.url);
-    runParse({ url: share.url, sharedText: share.text || undefined });
+    void runParse({ url: share.url, sharedText: share.text || undefined }).finally(() => {
+      // 少し待ってから印を付ける。画面が読み込み直されると通信が切れて「失敗で終わった」形でここへ来るが、
+      // そのときは画面ごと無くなるので、この待ちは走らない（＝読み込み直した後にもう一度解析する）
+      setTimeout(() => {
+        if (pageLeaving) return;
+        try { sessionStorage.setItem(SHARE_DONE_KEY, shareKey); } catch { /* 覚えられなくても動く */ }
+      }, 500);
+    });
   }, [shareKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 初回オンボーディングのAI体験（?demo=1）。例のポストを**本番と同じ経路で**解析する。
@@ -489,6 +517,8 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
         : /^https?:\/\//.test(body.url ?? '')
           ? { sourceKind: 'url', sourceUrl: body.url }
           : { sourceKind: 'url', sourceText: body.url };
+    // 解析の間は、新しい版への切り替えで画面を読み込み直さない（終わってから）
+    const releaseReload = holdReload();
     setAiLoading(true); setAiError(''); setParsedList(null); setPendingParsed([]); setListMeta(null); setReview(false);
     // Xのポスト・貼った文章は、読めた順に少しずつ届く。届く前からカードの枠を出しておく（店の一覧は今までどおり）
     const input = body.url ?? '';
@@ -526,6 +556,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
         : 'このリンクは自動で読み取れません。下に入力して投稿できます');
       else openManual(isStaff ? '解析に失敗しました' : '読み取りに失敗しました。もう一度試すか、下に入力して投稿できます');
     } finally {
+      releaseReload();
       setAiLoading(false);
       setBuild(null);
     }
@@ -1149,17 +1180,17 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
               <Lock size={12} /> あなたのカレンダーにだけ入ります。ほかの人には見えません。
             </p>
           )}
-          {/* AI が読んでいる間: 予定のカードができていく */}
-          {!personal && build && (
+          {/* AI が読んでいる間は、予定の詳細ページが組み上がっていく。読み終えたら、そのまま確かめて投稿するだけ。
+              同じ部品を置いたままにする（読み終えた瞬間に作り直すと、出ていた所がもう一度動く） */}
+          {!personal && (build || review) && (
             <div className="mt-3">
-              <PostBuildCard image={build.image} event={build.events[0] ?? {}} phase={build.stage} />
-              {build.events.length > 1 && <p className="text-[12px] text-label-secondary mt-2 text-center">ほかに{build.events.length - 1}件の予定も読み取っています</p>}
+              <PostBuildDetail image={build ? build.image : (parseImageUrls(imageUrl)[0] ?? null)} event={build ? (build.events[0] ?? {}) : reviewEvent}
+                phase={build ? build.stage : 'done'} goods={build ? undefined : type === 'goods'} />
+              {build && build.events.length > 1 && <p className="text-[12px] text-label-secondary mt-2 text-center">ほかに{build.events.length - 1}件の予定も読み取っています</p>}
             </div>
           )}
-          {/* 読み終えた: カードで確かめて、合っていれば投稿するだけ */}
           {!personal && review && !build && (
-            <div className="mt-3">
-              <PostBuildCard image={parseImageUrls(imageUrl)[0] ?? null} event={reviewEvent} phase="done" goods={type === 'goods'} />
+            <div>
               {dupBanner}
               {error && <div className="text-[13px] mt-3" style={{ color: 'var(--color-destructive)' }}>{error}</div>}
               <button onClick={onSubmit} disabled={!canSave}
