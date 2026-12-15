@@ -10,7 +10,7 @@ import { loadNotifyLeadDays, saveNotifyLeadDays, loadBellPrefs, saveBellPrefs, t
 import { ensurePermission, notificationPermission, rescheduleAll } from '../lib/notifications';
 import { pushSupported, isDigestOn, setDigestOn, getNotifyMode, setNotifyMode, getWorkNotifyModes, setWorkNotifyMode, registerPush, type NotifyMode } from '../lib/push';
 import { authHeaders } from '../lib/apiAuth';
-import { useFeature, usePremium } from '../lib/premium';
+import { useFeature, usePremium, type PremiumFeature } from '../lib/premium';
 import { FEATURE_PREMIUM } from '../lib/constants';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/ui/Toast';
@@ -154,7 +154,8 @@ export default function NotificationSettings() {
     }
   };
 
-  const goPremium = () => { haptic.select(); navigate('/premium'); };
+  // 押した行の機能の話から始める（from）
+  const goPremium = (from: PremiumFeature) => { haptic.select(); navigate(`/premium?from=${from}`); };
   const card = 'rounded-[12px] overflow-hidden';
   const cardBg = { backgroundColor: 'var(--bg-secondary)' };
   const row = 'flex items-center gap-2.5 px-3 py-3';
@@ -226,12 +227,12 @@ export default function NotificationSettings() {
                 {[0, 1, 2, 3, 5, 7].map((d) => <option key={d} value={d}>{d === 0 ? '当日の朝' : `${d}日前と当日`}</option>)}
               </select>
             </div>
-            <button onClick={instantAlerts ? undefined : goPremium} className={`${row} w-full text-left ${instantAlerts ? '' : 'pressable'}`} style={line}>
+            <button onClick={instantAlerts ? undefined : () => goPremium('instantAlerts')} className={`${row} w-full text-left ${instantAlerts ? '' : 'pressable'}`} style={line}>
               <Zap size={17} className={icon} />
               <span className="text-[14px] flex-1">受付開始の瞬間</span>
               {premiumMark}
             </button>
-            <button onClick={() => (priceAlerts ? (haptic.select(), navigate('/price-drops')) : goPremium())} className={`${row} w-full text-left pressable`} style={line}>
+            <button onClick={() => (priceAlerts ? (haptic.select(), navigate('/price-drops')) : goPremium('priceAlerts'))} className={`${row} w-full text-left pressable`} style={line}>
               <TrendingDown size={17} className={icon} />
               <span className="text-[14px] flex-1">値下げ・再入荷</span>
               {priceAlerts ? <ChevronRight size={16} className="text-label-tertiary" /> : premiumMark}
@@ -262,7 +263,7 @@ export default function NotificationSettings() {
                   </select>
                 </div>
               ) : (
-                <button onClick={FEATURE_PREMIUM ? goPremium : undefined} className={`${row} w-full text-left ${FEATURE_PREMIUM ? 'pressable' : ''}`} style={line}>
+                <button onClick={FEATURE_PREMIUM ? () => goPremium('newEventDigest') : undefined} className={`${row} w-full text-left ${FEATURE_PREMIUM ? 'pressable' : ''}`} style={line}>
                   <span className="w-[17px] flex-shrink-0" />
                   <span className="text-[14px] flex-1 text-label-secondary">届き方</span>
                   <span className="text-[14px] text-label-secondary">毎朝9時</span>

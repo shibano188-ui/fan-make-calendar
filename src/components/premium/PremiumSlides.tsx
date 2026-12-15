@@ -30,15 +30,15 @@ function FollowArt() {
   );
 }
 
-/** 2. 広告なし: スマホの下の広告の帯が外れて飛んでいく */
+/** 2. 広告なし: スマホの上の広告の帯が外れて飛んでいく（実際の広告は画面の上。2026-12-17 に下から直した） */
 function NoAdsArt() {
   return (
     <svg viewBox="0 0 320 220" className="w-full h-full" aria-hidden="true">
       <rect x="110" y="14" width="100" height="192" rx="16" fill="var(--bg-primary)" stroke="var(--label-primary)" strokeWidth="3" />
-      {[0, 1, 2, 3].map((i) => <rect key={i} x="124" y={34 + i * 34} width="72" height="26" rx="5" fill={COLORS[i + 1]} />)}
+      {[0, 1, 2, 3].map((i) => <rect key={i} x="124" y={62 + i * 34} width="72" height="26" rx="5" fill={COLORS[i + 1]} />)}
       <g style={{ animation: 'pwFlyAway 2.6s ease-in-out infinite' }}>
-        <rect x="120" y="172" width="80" height="22" rx="4" fill="var(--fill-tertiary)" stroke="var(--label-primary)" strokeWidth="2" />
-        <text x="160" y="188" textAnchor="middle" fontSize="13" fontWeight="800" fill="var(--label-primary)" opacity="0.55">AD</text>
+        <rect x="120" y="28" width="80" height="22" rx="4" fill="var(--fill-tertiary)" stroke="var(--label-primary)" strokeWidth="2" />
+        <text x="160" y="44" textAnchor="middle" fontSize="13" fontWeight="800" fill="var(--label-primary)" opacity="0.55">AD</text>
       </g>
     </svg>
   );
@@ -236,8 +236,16 @@ type Slide = { key: string; art: JSX.Element; line: string; note?: string };
 
 const LOOK: Slide = { key: 'look', art: <LookArt />, line: 'カレンダーを自分好みに', note: '背景画像・文字色・並び替え・予定の色とアイコン' };
 // 押した機能の絵から見せる（2026-12-05: 押した機能に合わせた案内のほうが効く）。ふだんの並びには入れない（長くしない）
+// 2026-12-17: 通知・新着・同期・広告は、機能の名前（PREMIUM_FEATURES のキー）と絵の名前が違っていて、
+// 押した機能と関係ない絵から始まっていた。機能の名前はここで全部受ける（足したらここにも足す）
 const FIRST: Record<string, Slide | string> = {
   follow: 'follow',
+  unlimitedFollow: 'follow',
+  noAds: 'noads',
+  instantAlerts: 'alert',
+  priceAlerts: 'price',
+  newEventDigest: 'new',
+  calendarAutoSync: 'sync',
   themes: 'theme',
   customLook: LOOK,
   eventStyle: LOOK,

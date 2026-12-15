@@ -7,6 +7,7 @@ import { PREMIUM_FEATURES, PREMIUM_FEATURE_ORDER, PREMIUM_FEATURE_NOTES } from '
 import { ensurePermission, notificationPermission, rescheduleAll } from '../lib/notifications';
 import CalendarSubscribe from '../components/CalendarSubscribe';
 import AccountSheet from '../components/AccountSheet';
+import WorkFollowSheet from '../components/WorkFollowSheet';
 import { accountEmail, accountState } from '../lib/account';
 import { useToast } from '../components/ui/Toast';
 import { haptic } from '../lib/haptics';
@@ -31,6 +32,8 @@ export default function PremiumWelcome() {
   const [step, setStep] = useState(params.get('step') === 'settings' ? 1 : 0);
   const [perm, setPerm] = useState<'granted' | 'denied' | 'prompt' | 'unsupported' | null>(null);
   const [linkOpen, setLinkOpen] = useState(false);
+  // 作品を足すシート
+  const [followOpen, setFollowOpen] = useState(false);
 
   // 引き継ぎのメール登録は**購入の前ではなくここで**案内する。
   // 購入の条件にすると iOS 5.1.1(v) で落ちる（2026-08-17 却下）。
@@ -98,6 +101,13 @@ export default function PremiumWelcome() {
                 あとからマイページのプレミアムでも設定できます。
               </p>
 
+              {/* 一番上は、買ってすぐ体で分かるもの（2026-12-17）。無料は2作品までだったのが、ここからいくつでも足せる */}
+              <div className="rounded-[12px] p-3.5 mb-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                <p className="text-[14px] font-semibold">作品をいくつでもフォローできます</p>
+                <button onClick={() => { haptic.select(); setFollowOpen(true); }}
+                  className={actionBtn} style={accent}>作品を足す</button>
+              </div>
+
               {/* 引き継ぎ（任意）。**購入画面には登録の入口を置かない**（5.1.1(v)）ので、
                   加入した人にはここが入口になる。3つのうち「今やらないと後で困る」のは
                   これだけなので一番上に置く。
@@ -147,6 +157,8 @@ export default function PremiumWelcome() {
           </>
         )}
       </div>
+
+      <WorkFollowSheet open={followOpen} onClose={() => setFollowOpen(false)} />
 
       {linkOpen && (
         <AccountSheet

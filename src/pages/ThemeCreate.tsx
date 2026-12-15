@@ -371,7 +371,7 @@ export default function ThemeCreate() {
         )}
 
         {made && !premium && !draft.editingId && userThemes.length >= FREE_THEME_LIMIT && (
-          <button onClick={() => navigate('/premium')} className="text-xs text-left leading-relaxed pressable" style={{ color: 'var(--accent-color)' }}>
+          <button onClick={() => navigate('/premium?from=themes')} className="text-xs text-left leading-relaxed pressable" style={{ color: 'var(--accent-color)' }}>
             保存できるテーマは無料で{FREE_THEME_LIMIT}つまで。プレミアムなら無制限。
           </button>
         )}

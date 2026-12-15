@@ -10,7 +10,7 @@ import { addToCalendar } from '../lib/googleCalendar';
 import { useToast } from '../components/ui/Toast';
 import { parseCategories, getPrimaryCategoryColor, addSeenEventId, seenKeyOf, ANON_NAME, isOfficialUser, FEATURE_PREMIUM, parseLinks } from '../lib/constants';
 import OfficialBadge from '../components/ui/OfficialBadge';
-import { deriveItemType, itemDateLines, todayStr, isDateUncertain, stageFlow } from '../design/tokens';
+import { deriveItemType, deriveStatus, itemDateLines, todayStr, isDateUncertain, stageFlow } from '../design/tokens';
 import PrBadge from '../components/PrBadge';
 import { resolveBuy, getOffers, offerUrl, primaryOffer, isSearchPageUrl, isSourceOnlyLink, priceSpan, isStockStale, stockBadge, cheapestOfferUrl } from '../lib/affiliate';
 import { buildPinnedOffer } from '../lib/searchProduct';
@@ -149,6 +149,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
   }, [user]);
   const followGate = useFollowGate();
   const instantAlerts = useFeature('instantAlerts');
+  const priceAlerts = useFeature('priceAlerts');
   const [following, setFollowing] = useState(false);
   const [followCount, setFollowCount] = useState(0);
   const [visits, setVisits] = useState<EventVisit[]>([]);
@@ -563,7 +564,13 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                 一番ほしくなるのは「予約開始前」を見ているときなので、段階の表示のすぐ下に置く */}
             {!shared && FEATURE_PREMIUM && !instantAlerts && isPreorderSoon({ type: deriveItemType(eff), preorderStart: eff.preorderStart }, todayStr()) && (
               <PromoLine className="mt-3" icon={<BellRing size={15} />} text="予約受付が始まった瞬間に通知" badge="プレミアム"
-                onClick={() => navigate('/premium')} />
+                onClick={() => navigate('/premium?from=instantAlerts')} />
+            )}
+            {/* 売り切れを見ているときが、再入荷の通知をいちばんほしい時（2026-12-17。無料の人にだけ）。
+                何年も前に売り切れたものは、まず戻らないので出さない（発売から半年まで） */}
+            {!shared && FEATURE_PREMIUM && !priceAlerts && deriveStatus(eff) === 'soldout' && !!eff.date && eff.date >= todayStr(new Date(Date.now() - 180 * 86400000)) && (
+              <PromoLine className="mt-3" icon={<BellRing size={15} />} text="再入荷したら通知" badge="プレミアム"
+                onClick={() => navigate('/premium?from=priceAlerts')} />
             )}
 
             {/* 日付と場所の表（〆受発の印・名前・日付）。過ぎた日は薄く */}
