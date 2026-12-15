@@ -12,6 +12,7 @@ import { parseCategories, getPrimaryCategoryColor, addSeenEventId, seenKeyOf, AN
 import OfficialBadge from '../components/ui/OfficialBadge';
 import { deriveItemType, deriveStatus, itemDateLines, todayStr, isDateUncertain, stageFlow } from '../design/tokens';
 import PrBadge from '../components/PrBadge';
+import { noteBuyTap } from '../lib/review';
 import { resolveBuy, getOffers, offerUrl, primaryOffer, isSearchPageUrl, isSourceOnlyLink, priceSpan, isStockStale, stockBadge, cheapestOfferUrl } from '../lib/affiliate';
 import { buildPinnedOffer } from '../lib/searchProduct';
 import { openBuyLink } from '../lib/dataLogs';
@@ -288,7 +289,8 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
       toast(prev ? 'フォローを解除しました' : 'フォローしました');
     } catch { setFollowing(prev); }
   };
-  const openBuy = () => { haptic.select(); if (buyUrl) openBuyLink(event, 'item', user?.id); };
+  // 通知から開いた予定を買いに行って戻ってきたら、評価をお願いする良い場面（lib/review.ts）
+  const openBuy = () => { haptic.select(); if (buyUrl) { noteBuyTap(event); openBuyLink(event, 'item', user?.id); } };
   // X で共有（タイトル・日付・#作品名 #FanHive ＋ LP）。中身は lib/share.ts（ストーリーと共通）
   const onShare = () => { haptic.select(); void shareEvent(eff, workName); };
 
@@ -722,7 +724,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                     {getOffers(eff).map((o, i) => (
                       <div key={`b${i}`} style={{ borderBottom: line }}>
                         <div className="flex items-center gap-2 min-h-[52px] py-2">
-                          <a href={offerUrl(o)} target="_blank" rel="noopener nofollow" onClick={() => haptic.select()}
+                          <a href={offerUrl(o)} target="_blank" rel="noopener nofollow" onClick={() => { haptic.select(); noteBuyTap(event); }}
                             className="pressable flex-1 min-w-0 flex items-center justify-between gap-2">
                             {/* 検索ページは商品ページと区別する（商品が特定できず価格も在庫も出ないため） */}
                             <span className="text-[14px] font-semibold truncate" style={o.inStock === false && !isStockStale(eff, o) ? { opacity: 0.55 } : undefined}>
@@ -771,7 +773,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                     ))}
                     {contribs.map((c) => (
                       <div key={c.id} className="flex items-center gap-2 min-h-[52px] py-2" style={{ borderBottom: line }}>
-                        <a href={offerUrl(c.offer)} target="_blank" rel="noopener nofollow" onClick={() => haptic.select()} className="pressable flex-1 min-w-0 flex items-center justify-between gap-2">
+                        <a href={offerUrl(c.offer)} target="_blank" rel="noopener nofollow" onClick={() => { haptic.select(); noteBuyTap(event); }} className="pressable flex-1 min-w-0 flex items-center justify-between gap-2">
                           <span className="text-[14px] font-semibold truncate">{c.offer.label && <span className="font-bold">{c.offer.label} ・ </span>}{c.offer.retailer || 'リンク'}{c.offer.shop ? `（${c.offer.shop}）` : ''}{isSearchPageUrl(c.offer.url) ? '（検索）' : ''}<span className="text-[10px] font-normal text-label-tertiary"> ・ユーザー追加</span></span>
                           {c.offer.price
                             ? <span className="num text-[16px] font-extrabold flex-shrink-0">¥{c.offer.price.toLocaleString()}</span>
