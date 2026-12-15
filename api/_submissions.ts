@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { readEvidence, judgeClaim, isReadableStore } from './_factcheck.js';
+import { markCheckedPublished } from './_checked.js';
 import { isXPostUrl, fetchTweetContent, extractWithRetry, forceOrderMade, EXTRACT_PROMPT_TWEET } from './parse-event.js';
 import { fetchProductList, excludeRegistered } from './_listsource.js';
 import { listEvents } from './_listgroup.js';
@@ -380,7 +381,8 @@ export async function checkPending(db: Db, budgetMs: number): Promise<Record<str
       if (sub) await db.from('info_submissions').update({ result_event_ids: [dup.id] }).eq('id', sub.id);
       out.merged++;
     } else {
-      await db.from('events').update({ pool: 0 }).eq('id', e.id).eq('pool', PENDING_POOL);
+      // 公開できたら、照らし合わせた印を残す（おまかせ登録は、この印のある予定とボットの投稿だけを入れる。_checked.ts）
+      if ((await db.from('events').update({ pool: 0 }).eq('id', e.id).eq('pool', PENDING_POOL).select('id')).data?.length) await markCheckedPublished(db, e.id as string);
       out.published++;
     }
   }
