@@ -563,8 +563,9 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
               <PromoLine className="mt-3" icon={<BellRing size={15} />} text="予約受付が始まった瞬間に通知" badge="プレミアム"
                 onClick={() => navigate('/premium?from=instantAlerts')} />
             )}
-            {/* 売り切れを見ているときが、再入荷の通知をいちばんほしい時（2026-12-17。無料の人にだけ） */}
-            {!shared && FEATURE_PREMIUM && !priceAlerts && deriveStatus(eff) === 'soldout' && (
+            {/* 売り切れを見ているときが、再入荷の通知をいちばんほしい時（2026-12-17。無料の人にだけ）。
+                何年も前に売り切れたものは、まず戻らないので出さない（発売から半年まで） */}
+            {!shared && FEATURE_PREMIUM && !priceAlerts && deriveStatus(eff) === 'soldout' && !!eff.date && eff.date >= todayStr(new Date(Date.now() - 180 * 86400000)) && (
               <PromoLine className="mt-3" icon={<BellRing size={15} />} text="再入荷したら通知" badge="プレミアム"
                 onClick={() => navigate('/premium?from=priceAlerts')} />
             )}
