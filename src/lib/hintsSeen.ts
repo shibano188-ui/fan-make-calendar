@@ -22,3 +22,12 @@ export function hintShownToday(): boolean {
 export function markHintShownToday(): void {
   try { localStorage.setItem(DAY_KEY, today()); } catch { /* 覚えられなければ出さない側に倒してある */ }
 }
+
+// 最初の案内（OnboardingTour）を終えた日。投稿の声かけ（post/PostNudge）はこの日には出さない
+const TOUR_DAY_KEY = 'fan_tour_done_day';
+export function markTourDoneToday(): void {
+  try { localStorage.setItem(TOUR_DAY_KEY, today()); } catch { /* 覚えられなければ出す側 */ }
+}
+export function tourDoneToday(): boolean {
+  try { return localStorage.getItem(TOUR_DAY_KEY) === today(); } catch { return false; }
+}

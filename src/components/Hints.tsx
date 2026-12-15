@@ -68,7 +68,7 @@ export default function HintLayer() {
     const look = () => {
       // シート・ダイアログ・案内が開いているときは待つ
       // シート・検索の候補が開いている間は出さない
-      if (document.querySelector('[role="dialog"], [data-search-suggest]') || document.body.dataset.tourStep) { timer = setTimeout(look, 1000); return; }
+      if (document.querySelector('[role="dialog"], [data-search-suggest], [data-post-nudge]') || document.body.dataset.tourStep) { timer = setTimeout(look, 1000); return; }
       const seen = loadSeen();
       const onPath = (h: Hint) => (h.path.length > 1 && h.path.endsWith('/') ? pathname.startsWith(h.path) : h.path === pathname);
       const found = HINTS.filter((h) => onPath(h) && !seen.has(h.id))
@@ -128,7 +128,7 @@ function HintBubble({ hint, el, onClose }: { hint: Hint; el: Element; onClose: (
       {/* 指している部品の縁取り（押すのは邪魔しない） */}
       <div className="fixed pointer-events-none rounded-[12px]"
         style={{ zIndex: 240, top: rect.top - 3, left: rect.left - 3, width: rect.width + 6, height: rect.height + 6, boxShadow: '0 0 0 2px var(--accent-color)', animation: 'tourPulse 1.4s ease-out infinite' }} />
-      <div ref={ref} onClick={onClose} className="fixed left-4 right-4 max-w-[360px] mx-auto rounded-[14px] pl-3.5 pr-2 py-2.5 shadow-float flex items-center gap-2"
+      <div ref={ref} data-hint-bubble onClick={onClose} className="fixed left-4 right-4 max-w-[360px] mx-auto rounded-[14px] pl-3.5 pr-2 py-2.5 shadow-float flex items-center gap-2"
         style={{ zIndex: 241, top, backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)', animation: 'tourBubbleIn 0.3s cubic-bezier(0.32,0.72,0,1) both' }}>
         <span className="absolute w-3 h-3 rotate-45"
           style={{ backgroundColor: 'var(--label-primary)', left: `calc(${arrowX}px - 6px - ${ref.current?.getBoundingClientRect().left ?? 16}px)`, ...(above ? { bottom: -5 } : { top: -5 }) }} />

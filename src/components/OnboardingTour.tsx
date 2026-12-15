@@ -8,7 +8,7 @@ import { setAdsSuppressed } from '../lib/adSuppress';
 import { requestTracking } from '../lib/att';
 import { haptic } from '../lib/haptics';
 import { logScreen } from '../lib/screenLog';
-import { markHintShownToday } from '../lib/hintsSeen';
+import { markHintShownToday, markTourDoneToday } from '../lib/hintsSeen';
 import { ONBOARDING_KEY, TOUR_STEP_KEY, TOUR_EVENT_KEY, TOUR_EVENT, LIKED_EVENT, BELL_EVENT, FEATURE_PREMIUM, loadNotifyLeadDays } from '../lib/constants';
 
 // オンボーディングの続き: **本物の画面**で、これから使う操作を1回ずつやってもらう（2026-09-29 柴野）。
@@ -188,6 +188,8 @@ export default function OnboardingTour() {
     try { localStorage.setItem(ONBOARDING_KEY, '1'); } catch { /* ignore */ }
     // 案内を終えた日は、場面ごとのヒントを出さない（続けて出ると、案内がまだ続いているように見える）
     markHintShownToday();
+    // 投稿の声かけ（post/PostNudge）も、案内を終えた日は出さない
+    markTourDoneToday();
     writeStep(null);
     setAdsSuppressed(false);
     // トラッキングの許可は案内が終わってから（通知の許可のダイアログは閉じ終わっている）
