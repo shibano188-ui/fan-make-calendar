@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MapPin, Sparkles } from 'lucide-react';
 import type { PartialEvent } from '../../lib/partialEvents';
 import { MARKS } from '../board/boardModel';
@@ -31,9 +31,29 @@ function daysLeft(ymd?: string): number | null {
   return Math.round((d.getTime() - t.getTime()) / 86400000);
 }
 
-const POP = 'guidePop 0.42s cubic-bezier(0.34,1.56,0.64,1) both';
-const RISE = 'slideUpIn 0.36s cubic-bezier(0.2,0.9,0.3,1.2) both';
-const STAMP = 'guideStamp 0.4s cubic-bezier(0.34,1.56,0.64,1) both';
+// AI の返事は、短いポストだと一度にまとまって届く（本物で確かめた。2026-12-17）。そのときも上から順に組み上がって見えるように、
+// 下の段ほど少し遅れて出す（合わせて 0.6 秒ほど。読み終えた後の「投稿する」は待たせない）
+const pop = (delay = 0) => `guidePop 0.42s cubic-bezier(0.34,1.56,0.64,1) ${delay}ms both`;
+const rise = (delay = 0) => `slideUpIn 0.36s cubic-bezier(0.2,0.9,0.3,1.2) ${delay}ms both`;
+const stamp = (delay = 0) => `guideStamp 0.4s cubic-bezier(0.34,1.56,0.64,1) ${delay}ms both`;
+const TYPE_MS = 22;
+
+// 名前を1文字ずつ出す。届いた分より先には進まない。少しずつ届くときは、届くのと同じ速さになる
+function useTyped(text: string, instant: boolean): string {
+  const [n, setN] = useState(instant ? text.length : 0);
+  const [prev, setPrev] = useState(text);
+  // 途中で別の名前に変わった（読み終えて正式な名前に直った）ときは、打ち直さずにそのまま出す
+  if (prev !== text) {
+    setPrev(text);
+    if (!text.startsWith(prev.slice(0, n))) setN(text.length);
+  }
+  useEffect(() => {
+    if (n >= text.length) return;
+    const id = window.setTimeout(() => setN((v) => Math.min(text.length, v + 1)), TYPE_MS);
+    return () => window.clearTimeout(id);
+  }, [n, text]);
+  return n >= text.length ? text : text.slice(0, n);
+}
 const Ghost = ({ w, h = 14, className = '' }: { w: string; h?: number; className?: string }) => (
   <span className={`block rounded-[8px] animate-pulse ${className}`} style={{ width: w, height: h, backgroundColor: 'var(--fill-tertiary)' }} />
 );
@@ -44,6 +64,10 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
   goods?: boolean;
 }) {
   const working = phase !== 'done';
+  // できあがりから開いたとき（読み込み直し・「内容を直す」から戻った）と「動きを減らす」は、名前を打たない
+  const instant = useRef(!working || prefersReducedMotion()).current;
+  const title = useTyped(event.title ?? '', instant);
+  const typing = title.length < (event.title ?? '').length;
   const line = '0.5px solid var(--separator)';
   const imgRef = useRef<HTMLDivElement>(null);
   const dropped = useRef(false);
@@ -93,6 +117,9 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
       ? { mark: 'イ', label: '開催', value: `${date}${end ? ` 〜 ${end}` : ''}${event.time ? ` ${event.time}` : ''}` }
       : { mark: '発', label: goods ? '発売' : '日付', value: `${date}${end ? ` 〜 ${end}` : ''}${event.time ? ` ${event.time}` : ''}` });
   }
+  // 行の遅れは、初めて出たときの位置で決めて変えない（後から上に行が足されても、出ている行は動き直さない）
+  const rowDelay = useRef<Record<string, number>>({}).current;
+  rows.forEach((r, i) => { if (rowDelay[r.mark] === undefined) rowDelay[r.mark] = 320 + i * 110; });
   const place = [event.prefecture, event.locationDetail].filter(Boolean).join(' ');
   const hasTop = !!count || !!event.price;
 
@@ -107,7 +134,7 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
         {/* 作品とカテゴリ */}
         <div className="flex items-center gap-1.5 min-h-[18px]">
           {event.work
-            ? <span className="flex items-center gap-1.5 text-[12px] font-semibold text-label-secondary min-w-0" style={{ animation: POP, transformOrigin: 'left center' }}>
+            ? <span className="flex items-center gap-1.5 text-[12px] font-semibold text-label-secondary min-w-0" style={{ animation: pop(), transformOrigin: 'left center' }}>
                 <span className="truncate">{event.work}</span>
                 {event.category && <><span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: 'var(--accent-color)' }} /><span className="flex-shrink-0">{event.category}</span></>}
               </span>
@@ -117,8 +144,8 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
         <div className="mt-1.5 min-h-[30px]">
           {event.title
             ? <h3 className="text-[21px] font-extrabold leading-[1.4]">
-                {event.title}
-                {working && <span className="inline-block w-[2px] h-[1em] align-[-0.12em] ml-0.5" style={{ backgroundColor: 'var(--accent-color)', animation: 'introDot 0.7s infinite' }} />}
+                {title}
+                {(working || typing) && <span className="inline-block w-[2px] h-[1em] align-[-0.12em] ml-0.5" style={{ backgroundColor: 'var(--accent-color)', animation: 'introDot 0.7s infinite' }} />}
               </h3>
             : working && <div className="flex flex-col gap-2 pt-1.5"><Ghost w="92%" h={20} /><Ghost w="55%" h={20} /></div>}
         </div>
@@ -143,7 +170,7 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
         {(hasTop || working) && (
           <div className="flex items-end justify-between gap-3 min-h-[58px]">
             {count
-              ? <div style={{ animation: POP, transformOrigin: 'left bottom' }}>
+              ? <div style={{ animation: pop(160), transformOrigin: 'left bottom' }}>
                   <div className="text-[12px] font-bold text-label-secondary">{count.label}</div>
                   <div className="flex items-baseline mt-0.5" style={{ color: count.label === '締切まで' && count.n <= 3 ? MARKS['〆'].color : undefined }}>
                     {count.n === 0
@@ -153,7 +180,7 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
                 </div>
               : working ? <Ghost w="96px" h={44} /> : <span />}
             {event.price
-              ? <div className="num text-[28px] font-extrabold leading-none tabular-nums" style={{ animation: POP, transformOrigin: 'right bottom' }}>¥{event.price.toLocaleString()}</div>
+              ? <div className="num text-[28px] font-extrabold leading-none tabular-nums" style={{ animation: pop(240), transformOrigin: 'right bottom' }}>¥{event.price.toLocaleString()}</div>
               : working && <Ghost w="84px" h={26} />}
           </div>
         )}
@@ -164,9 +191,9 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
             {rows.map((r, i) => (
               <div key={r.mark} className="flex items-center gap-2.5 min-h-[44px] py-1.5" style={{ borderTop: i ? line : undefined }}>
                 <b className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-[5px] text-[11px] flex-shrink-0"
-                  style={{ backgroundColor: MARKS[r.mark].color, color: MARKS[r.mark].ink, animation: STAMP }}>{r.mark}</b>
-                <span className="w-[60px] flex-shrink-0 text-[12px] font-bold text-label-secondary" style={{ animation: RISE }}>{r.label}</span>
-                <span className="num text-[16px] font-extrabold min-w-0 truncate" style={{ animation: RISE }}>{r.value}</span>
+                  style={{ backgroundColor: MARKS[r.mark].color, color: MARKS[r.mark].ink, animation: stamp(rowDelay[r.mark]) }}>{r.mark}</b>
+                <span className="w-[60px] flex-shrink-0 text-[12px] font-bold text-label-secondary" style={{ animation: rise(rowDelay[r.mark]) }}>{r.label}</span>
+                <span className="num text-[16px] font-extrabold min-w-0 truncate" style={{ animation: rise(rowDelay[r.mark] + 40) }}>{r.value}</span>
               </div>
             ))}
             {working && rows.length < 2 && Array.from({ length: 2 - rows.length }, (_, i) => (
@@ -179,7 +206,7 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
         )}
 
         {place && (
-          <div className="flex items-center gap-2 mt-3 text-[14px] font-semibold" style={{ animation: RISE }}>
+          <div className="flex items-center gap-2 mt-3 text-[14px] font-semibold" style={{ animation: rise(560) }}>
             <MapPin size={16} className="text-label-secondary flex-shrink-0" /><span className="min-w-0 truncate">{place}</span>
           </div>
         )}
