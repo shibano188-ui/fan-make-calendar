@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, CalendarDays, RotateCcw } from 'lucide-react';
+import { Bell, CalendarDays } from 'lucide-react';
 import { prefersReducedMotion } from '../../lib/fluid';
 import type { CalendarEvent } from '../../types';
 
@@ -28,7 +28,6 @@ export default function AutoAddDemo({ events, days, mode, renderThumb }: {
   const headRef = useRef<HTMLSpanElement>(null);
   const thumbRefs = useRef(new Map<string, HTMLDivElement>());
   const [count, setCount] = useState(0);
-  const [run, setRun] = useState(0);
   const sig = events.map((e) => e.id).join(',');
   const SPAN = days * DAY;
   const start = Date.now() - SPAN;
@@ -76,7 +75,7 @@ export default function AutoAddDemo({ events, days, mode, renderThumb }: {
       }
     }, 450);
     return () => { clearTimeout(go); timers.forEach(clearTimeout); anims.forEach((a) => a.cancel()); };
-  }, [sig, days, run]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [sig, days]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!events.length) return null;
   const Icon = mode === 'suggest' ? Bell : CalendarDays;
@@ -88,7 +87,6 @@ export default function AutoAddDemo({ events, days, mode, renderThumb }: {
           <b key={count} className="inline-block text-[18px] mx-1 tabular-nums" style={{ color: 'var(--accent-text)', animation: count ? 'countPop 0.25s ease-out' : undefined }}>{count}件</b>
           {mode === 'suggest' ? 'をお知らせしていました' : 'が自動で入っていました'}
         </span>
-        <button onClick={() => setRun((r) => r + 1)} aria-label="もう一度見る" className="pressable tap-44 p-1 -mr-1 text-label-tertiary"><RotateCcw size={16} /></button>
       </div>
       <div ref={trackRef} className="relative h-[84px] mt-1 overflow-hidden">
         {/* 30日の線と、今どこを流しているかの点 */}

@@ -130,3 +130,23 @@ export function loadAutoAddDraft(): { rule: AutoAddRule; mode: AutoAddMode } | n
 export function saveAutoAddDraft(rule: AutoAddRule | null, mode: AutoAddMode = 'add'): void {
   try { if (rule) localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...rule, mode })); else localStorage.removeItem(DRAFT_KEY); } catch { /* noop */ }
 }
+
+/** 探すの絞り込み（作品・グッズ／イベント・カテゴリ・地域）を、おまかせ登録の条件に写す。
+ *  写せるのは条件で言えるものだけ。写すと意味が変わるとき（選んだカテゴリが条件に無い・作品を2つ以上残している）と、
+ *  作品もカテゴリも決まっていないときは null（入口を出さない）。状態は写さない（今の状態で、これから出る予定には当たらない） */
+export function ruleFromFilters(f: {
+  /** 1つに絞った作品。絞っていなければ null */
+  workId: string | null;
+  /** 作品を外しているが、1つには決まっていない */
+  worksPartial: boolean;
+  kind: 'goods' | 'event';
+  categories: string[];
+  prefectures: string[];
+}): AutoAddRule | null {
+  if (f.worksPartial) return null;
+  const allowed: readonly string[] = f.kind === 'goods' ? AUTO_ADD_GOODS_CATEGORIES : AUTO_ADD_EVENT_CATEGORIES;
+  const rule = cleanRule({ workId: f.workId, kind: f.kind, categories: f.categories, prefectures: f.kind === 'event' ? f.prefectures : [] });
+  if (rule.categories.some((c) => !allowed.includes(c))) return null;
+  rule.prefectures = rule.prefectures.filter((p) => (PREFECTURES as readonly string[]).includes(p));
+  return rule.workId || rule.categories.length ? rule : null;
+}
