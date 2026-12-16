@@ -155,7 +155,10 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
   const [followCount, setFollowCount] = useState(0);
   const [visits, setVisits] = useState<EventVisit[]>([]);
   const [schedules, setSchedules] = useState<EventSchedule[]>([]);
-  const [addOpen, setAddOpen] = useState(false); // 「＋α」で開く情報追加パネル
+  // 「＋α」で開く情報追加パネル。?add=price なら値段の欄で開いておく（カレンダーの「◯月の目安」の値段未定から・2026-12-16）。
+  // 別の画面から「戻る」で帰ってきたときは開かない
+  const addPrice = searchParams.get('add') === 'price';
+  const [addOpen, setAddOpen] = useState(addPrice && !isBack);
   const [editing, setEditing] = useState(false); // 投稿者だけのその場編集（日付）
   const rootRef = useRef<HTMLDivElement>(null);
   const [getAppOpen, setGetAppOpen] = useState(false);
@@ -897,7 +900,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
 
       {addOpen && (
         <AddInfoSheet
-          event={eff}
+          event={eff} initialTab={addPrice ? 'link' : undefined} priceFirst={addPrice}
           onClose={() => setAddOpen(false)}
           onSaveEdit={onSaveEdit}
           onAddLink={addLink}

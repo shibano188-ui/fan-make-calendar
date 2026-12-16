@@ -15,7 +15,7 @@ import { priceSpan } from '../../lib/affiliate';
 import { stripWorkName } from '../../lib/stripWorkName';
 import { buildWorkColorMap, eventStyleOf, eventColorFrom } from '../../lib/workColors';
 import { usePremium } from '../../lib/premium';
-import { MARKS, buildDays, longEvents, undatedMoments, splitTentative, monthMoney, type Mark, type Moment, type MoneyMark, type MoneySum } from './boardModel';
+import { MARKS, buildDays, longEvents, undatedMoments, splitTentative, monthMoney, type Mark, type Moment, type MoneyItem, type MoneyMark, type MoneySum } from './boardModel';
 import WorkIconSheet, { type BoardWork } from './WorkIconSheet';
 import { useWorkIcons, WorkDot } from './WorkDot';
 import VisitSheet from './VisitSheet';
@@ -55,7 +55,7 @@ type Props = {
   workImages: Record<string, string>;
   /** 上部バーの高さ。カレンダーをその下に貼り付ける */
   stickyTop: number;
-  onOpen: (e: CalendarEvent) => void;
+  onOpen: (e: CalendarEvent, query?: string) => void;
   /** 左へスワイプしたとき（いいねを外す＝カレンダーから外す。元に戻すは親がトーストで出す） */
   onRemove: (e: CalendarEvent) => void;
   /** 行く日を選ぶシートで使う。ログイン前は出さない */
@@ -301,9 +301,9 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
 
   const fold = () => setFolded(true);
   // 詳細を開く。戻ってきたときのために、今の位置とたたみ具合・絞り込みを覚えておく
-  const onOpen = (e: CalendarEvent) => {
+  const onOpen = (e: CalendarEvent, query?: string) => {
     try { sessionStorage.setItem(RETURN_KEY, JSON.stringify({ y: window.scrollY, folded, evOpen, marks: [...onlyMarks] } satisfies ReturnPoint)); } catch { /* noop */ }
-    openDetail(e);
+    openDetail(e, query);
   };
   // たたんだときに、カレンダーと一覧を上へずらす量
   const shift = folded ? monthH : 0;
@@ -595,27 +595,22 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
 
       {/* カレンダーより下は、たたんだときにカレンダーと一緒に上へずらす */}
       <div ref={listRef} style={slide}>
-      {/* ── 見ている月に要るお金の目安（試し・2026-12-16）。値段のある予定が無い月は出さない。押すと内訳 ── */}
-      {money && (
-        <button data-month-money className="pressable w-full flex items-baseline flex-wrap gap-x-2.5 gap-y-0.5 pt-3 text-left"
-          onClick={() => { haptic.select(); logMoment('/money/open'); setSheet({ kind: 'money' }); }}>
-          <span className="text-[13px] font-extrabold whitespace-nowrap">{moneyMonth}月の目安</span>
-          {(['〆', '発', 'イ'] as MoneyMark[]).filter((k) => money.sum[k].n > 0).map((k) => (
-            // 色は足さない（締切・発売の色は上のカレンダーと下の「これから7日」で十分に出ている）。数字だけを濃く
-            <span key={k} className="flex items-baseline gap-1 whitespace-nowrap text-[11px] text-label-secondary">
-              <span className="font-bold">{MARKS[k].short}</span>
-              <b className="num text-[15px] font-extrabold text-label-primary tabular-nums">{yenOf(money.sum[k])}</b>
-              <span className="num">{money.sum[k].n}件</span>
-            </span>
-          ))}
-          <ChevronRight size={15} aria-hidden className="ml-auto self-center flex-shrink-0 text-label-tertiary" />
-          {money.unpriced > 0 && <span className="basis-full text-[11px] text-label-tertiary">ほか{money.unpriced}件は値段未定</span>}
-        </button>
-      )}
       {/* ── これから7日 ── */}
       {/* 2026-11-07 デザインの一新: 箱をやめ、色の付いた大きな数字だけを並べる。押すとその種類だけに絞る */}
-      <div className="flex items-baseline gap-1.5 pt-4 pb-1 text-[13px] font-extrabold">
-        これから7日<span className="num text-[12px] font-bold text-label-tertiary">{md(today)}–{md(addDays(today, 6))}</span>
+      {/* 右端は、見ている月に要るお金の目安（2026-12-16）。欄を増やすとボードが窮屈になるので、見出しの行の空きに置く。
+          値段のある予定が無い月は出さない。押すと内訳 */}
+      <div className="flex items-baseline gap-1.5 pt-4 pb-1 text-[13px] font-extrabold whitespace-nowrap">
+        {/* 幅が足りないときは、日付が途中で切れないように丸ごと隠す（折り返した2行目を見せない） */}
+        <span className="min-w-0 flex flex-wrap items-baseline gap-x-1.5 h-5 leading-5 overflow-hidden">
+          <span>これから7日</span><span className="num text-[12px] font-bold text-label-tertiary">{md(today)}–{md(addDays(today, 6))}</span>
+        </span>
+        {money && (
+          <button data-month-money className="pressable tap-44 ml-auto flex items-baseline gap-1 flex-shrink-0 text-[12px] font-bold text-label-secondary"
+            onClick={() => { haptic.select(); logMoment('/money/open'); setSheet({ kind: 'money' }); }}>
+            {moneyMonth}月の目安<b className="num text-[15px] font-extrabold text-label-primary tabular-nums">{yenOf(money.total)}</b>
+            <ChevronRight size={14} aria-hidden className="self-center -ml-0.5 text-label-tertiary" />
+          </button>
+        )}
       </div>
       <div className={`grid ${canVisit ? 'grid-cols-4' : 'grid-cols-3'} -mx-1`}>
         {((canVisit ? ['〆', '発', '受', '行'] : ['〆', '発', '受']) as Mark[]).map((k) => {
@@ -773,28 +768,34 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
           })}
         </div>
       </Sheet>
-      {/* その月の内訳。日付の順に並べ、押すと詳細へ */}
+      {/* その月の内訳。日付の順に並べ、押すと詳細へ。値段の出ていないグッズは下に分けて、＋α の値段の欄へつなぐ */}
       <Sheet open={sheet?.kind === 'money' && !!money} onClose={() => setSheet(null)}
-        title={money && <span className="flex items-baseline gap-2"><b className="text-[16px]">{moneyMonth}月の目安</b><b className="num text-[16px] font-extrabold">{yenOf(money.total)}</b><span className="text-[12px] text-label-secondary">{money.total.n}件</span></span>}>
-        <div className="px-4 pb-6">
-          {money?.items.map((it) => (
-            <button key={it.e.id} className="pressable w-full flex items-center gap-2.5 py-2.5 text-left" style={{ borderBottom: '0.5px solid var(--separator)' }}
-              onClick={() => { haptic.select(); setSheet(null); onOpen(it.e); }}>
-              <Pic e={it.e} size={48} />
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1.5 text-[11px] text-label-secondary">
-                  <MarkChip mark={it.mark} small /><span className="num font-semibold text-label-primary">{md(it.day)}</span>
-                  <span className="truncate">{it.e.workName}</span>
+        title={money && <span className="flex items-baseline gap-2"><b className="text-[16px]">{moneyMonth}月の目安</b><b className="num text-[16px] font-extrabold">{yenOf(money.total)}</b></span>}>
+        {money && (
+          <div className="px-4 pb-6">
+            <div className="flex flex-wrap gap-x-4 gap-y-1 pb-2">
+              {(['〆', '発', 'イ'] as MoneyMark[]).filter((k) => money.sum[k].n > 0).map((k) => (
+                <span key={k} className="flex items-baseline gap-1 whitespace-nowrap text-[12px] text-label-secondary">
+                  <b style={{ color: MARKS[k].color }}>{MARKS[k].short}</b>
+                  <b className="num text-[15px] font-extrabold text-label-primary tabular-nums">{yenOf(money.sum[k])}</b>
+                  <span className="num">{money.sum[k].n}件</span>
                 </span>
-                <span className="block mt-0.5 text-[13px] font-semibold leading-snug line-clamp-2">{stripWorkName(it.e.title, it.e.workName)}</span>
-              </span>
-              {it.min != null
-                ? <b className="num flex-shrink-0 text-[15px] font-extrabold">¥{it.min.toLocaleString('ja-JP')}{it.open ? '〜' : ''}</b>
-                : <span className="flex-shrink-0 text-[11px] text-label-tertiary">値段未定</span>}
-            </button>
-          ))}
-          <p className="pt-3 text-[11px] text-label-tertiary">予定に出ている値段を足しています</p>
-        </div>
+              ))}
+            </div>
+            {money.items.filter((it) => it.min != null).map((it) => (
+              <MoneyRow key={it.e.id} it={it} onOpen={() => { haptic.select(); setSheet(null); onOpen(it.e); }}>
+                <b className="num flex-shrink-0 text-[15px] font-extrabold">¥{it.min!.toLocaleString('ja-JP')}{it.open ? '〜' : ''}</b>
+              </MoneyRow>
+            ))}
+            {money.unpriced > 0 && <div className="pt-5 pb-0.5 text-[13px] font-extrabold">値段未定<span className="num ml-1.5 text-[12px] font-bold text-label-tertiary">{money.unpriced}件</span></div>}
+            {money.items.filter((it) => it.min == null).map((it) => (
+              <MoneyRow key={it.e.id} it={it} onOpen={() => { haptic.select(); setSheet(null); onOpen(it.e); }}>
+                <button className="pressable tap-44 flex-shrink-0 h-8 px-3 rounded-full text-[12px] font-bold" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}
+                  onClick={() => { haptic.select(); logMoment('/money/price'); setSheet(null); onOpen(it.e, '?add=price'); }}>値段を追加</button>
+              </MoneyRow>
+            ))}
+          </div>
+        )}
       </Sheet>
       {sheet?.kind === 'icons' && <WorkIconSheet works={works} colors={colors} icons={icons} workImages={workImages} own={dotImages.own} onClose={() => setSheet(null)} />}
       {visitEvent && userId && (
@@ -805,6 +806,25 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
       )}
     </div>
     </PicColor.Provider>
+  );
+}
+
+/** 「◯月の目安」の内訳の1行。右に値段か「値段を追加」 */
+function MoneyRow({ it, onOpen, children }: { it: MoneyItem; onOpen: () => void; children: ReactNode }) {
+  return (
+    <div className="flex items-center gap-2.5" style={{ borderBottom: '0.5px solid var(--separator)' }}>
+      <button className="pressable min-w-0 flex-1 flex items-center gap-2.5 py-2.5 text-left" onClick={onOpen}>
+        <Pic e={it.e} size={48} />
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-1.5 text-[11px] text-label-secondary">
+            <MarkChip mark={it.mark} small /><span className="num font-semibold text-label-primary">{md(it.day)}</span>
+            <span className="truncate">{it.e.workName}</span>
+          </span>
+          <span className="block mt-0.5 text-[13px] font-semibold leading-snug line-clamp-2">{stripWorkName(it.e.title, it.e.workName)}</span>
+        </span>
+      </button>
+      {children}
+    </div>
   );
 }
 
