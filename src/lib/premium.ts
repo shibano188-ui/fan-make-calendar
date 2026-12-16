@@ -32,6 +32,8 @@ export const FREE_SUBSCRIPTION: Subscription = { status: 'free', plan: null, exp
 
 /** 有料ゲートをかける機能。増やすときはここに足してから使う（散らばった文字列判定にしない）。 */
 export const PREMIUM_FEATURES = {
+  /** おまかせ登録: 先に決めた条件に合う新しい予定が、自動でカレンダーに入る（2026-12-16 追加。/auto-add・api/_autoadd.ts） */
+  autoAdd: 'おまかせ登録',
   /** 受付開始を検知した時点で即プッシュ */
   instantAlerts: '即時通知',
   /** フォロー作品の新着を、朝を待たずに知る（2026-10-04 見直し。毎朝9時のまとめは無料にも送るようにしたので、
@@ -94,13 +96,14 @@ export function followLimitTitle(): string {
 /** 案内画面に出す並び順。効き目の大きい順に置く（上から読まれて途中でやめられる前提）。
  *  PREMIUM_FEATURES に足したらここにも足す（漏れると案内に出ない）。 */
 export const PREMIUM_FEATURE_ORDER: PremiumFeature[] = [
-  'instantAlerts', 'priceAlerts', 'unlimitedFollow', 'noAds', 'newEventDigest',
+  'autoAdd', 'instantAlerts', 'priceAlerts', 'unlimitedFollow', 'noAds', 'newEventDigest',
   'calendarAutoSync', 'filters', 'visits', 'themes', 'customLook', 'eventStyle',
 ];
 
 /** 案内画面に出す一行説明。使う人の言葉で書く（機能名だけでは何が嬉しいか伝わらない）。
  */
 export const PREMIUM_FEATURE_NOTES: Record<PremiumFeature, string> = {
+  autoAdd: '条件を登録しておくと、新しい予定が出るたびに自動でカレンダーに入ります。条件はいくつでも作れて、今ある分もまとめて入れられます。',
   instantAlerts: 'いいねしたグッズの予約受付が始まった瞬間と、締切の直前に届きます。無料プランは、ベルを押した予定を前もって・当日の朝にお知らせします。',
   priceAlerts: 'いいねしたグッズが過去の最安値を更新したとき、売り切れから在庫が戻ったときに知らせます。',
   newEventDigest: 'フォロー中の作品に予定が追加されたら、朝を待たずにホームで見られます。通知も「すぐ」「1日3回」から、作品ごとに選べます。無料プランは毎朝9時です。',
@@ -121,6 +124,8 @@ export const PREMIUM_GATE_TITLES: Partial<Record<PremiumFeature, string>> = {
   customLook: 'この設定はプレミアム',
   eventStyle: '色とアイコンはプレミアム',
   themes: 'AIテーマは無料で1回まで',
+  // おまかせ登録そのものは無料でも使える（条件1つ・候補を自分で ♡）。止めるのは、自動・まとめて・2つ目の条件
+  autoAdd: '自動で入れるのはプレミアム',
 };
 
 /** もう1作品フォローできるか。`count` は今フォローしている数。 */

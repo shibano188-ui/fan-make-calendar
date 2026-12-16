@@ -3,20 +3,33 @@ import { AppReview } from '@capawesome/capacitor-app-review';
 import { supabase } from './supabase';
 import { ONBOARDING_KEY } from './constants';
 import { surveyShownThisLaunch } from './survey';
+import { openInApp } from './openExternal';
+import { todayStr } from '../design/tokens';
+import type { CalendarEvent } from '../types';
 
 // ストアの評価をお願いする（2026-10-31 柴野）。星のカードは OS のもので、出すかどうかも OS が決める。
 // 自前の「評価をお願いします」は出さない。Google は表示の前に質問することを認めておらず、
 // ボタンから呼ぶことも勧めていない（回数の上限で何も出ないことがある）。良い場面で黙って呼ぶ。
-// 良い場面 = ♡が5件たまった・通知から予定を開いた。使い始めて7日たった人だけ、120日に1回まで。
+//
+// 良い場面 = うまくいった直後（2026-12-16 見直し。前は「♡が5件たまった」「通知から予定を開いた」で、
+// 操作の途中・開いた直後に重なっていた。評価は4件で平均3.0）:
+//   ① 「買った」「行った」を付けた（lib/stampStore.ts）
+//   ② 月のまとめ画像を保存・共有した（pages/Matome.tsx）
+//   ③ 通知から開いた予定の買うところを押して、アプリに戻ってきた（締切がまだ過ぎていない予定だけ。締切に間に合った場面）
+// 使い始めた次の日からの人だけ、120日に1回まで。
 
 const KEY = 'fan_review_v1';
 const DAY_MS = 86_400_000;
-const MIN_ACCOUNT_DAYS = 7;
+// 前は7日。使った日数の真ん中は1日なので、7日待つとほとんどの人に届かない。うまくいった直後だけに絞ったので短くした
+const MIN_ACCOUNT_DAYS = 1;
 const RETRY_DAYS = 120;
-const LIKES_NEEDED = 5;
 // 操作の直後や画面の切り替えの途中に重ならないよう、少し待つ
 const DELAY_MS = 2000;
+// 通知から開いた予定を覚えておく長さ・買うところへ行っていた時間の下限（すぐ戻ったのは見ただけ）
+const NOTICE_KEEP_MS = 30 * 60_000;
+const AWAY_MIN_MS = 15_000;
 
+// likes は前の決まり（♡ 5件）の名残。前に覚えた値を壊さないよう形は残す
 type State = { likes: number; askedAt: number };
 
 function load(): State {
@@ -38,21 +51,78 @@ async function canAsk(now: number): Promise<boolean> {
   return !!createdAt && now - Date.parse(createdAt) >= MIN_ACCOUNT_DAYS * DAY_MS;
 }
 
+// 待っている間に重ねて呼ばれても、頼むのは1回
+let waiting = false;
+
 /** 良い場面で呼ぶ。条件に合わなければ何もしない */
 export function askReviewLater(): void {
-  setTimeout(() => {
+  if (waiting) return;
+  waiting = true;
+  const run = () => setTimeout(() => {
+    // 共有の画面や買うところから戻る途中なら、戻ってきてから
+    if (document.visibilityState !== 'visible') {
+      document.addEventListener('visibilitychange', function back() {
+        if (document.visibilityState !== 'visible') return;
+        document.removeEventListener('visibilitychange', back);
+        run();
+      });
+      return;
+    }
     const now = Date.now();
     void canAsk(now).then((ok) => {
       if (!ok) return;
       save({ ...load(), askedAt: now });
       return AppReview.requestReview();
-    }).catch(() => { /* 出なくても困らない */ });
+    }).catch(() => { /* 出なくても困らない */ }).finally(() => { waiting = false; });
   }, DELAY_MS);
+  run();
 }
 
-/** ♡を押したときに呼ぶ */
-export function noteLikeForReview(): void {
-  const s = load();
-  save({ ...s, likes: s.likes + 1 });
-  if (s.likes + 1 >= LIKES_NEEDED) askReviewLater();
+// ③ 通知から開いた予定 → 買うところを押した → 戻ってきた
+let noticeEvent: { id: string; at: number } | null = null;
+let away: { at: number } | null = null;
+let returnBound = false;
+
+/** 通知を押して予定を開いたときに呼ぶ（path は /item/<id>） */
+export function noteOpenedFromNotice(path: string): void {
+  const id = /^\/item\/([^/?#]+)/.exec(path)?.[1];
+  noticeEvent = id ? { id, at: Date.now() } : null;
+}
+
+function onReturn(): void {
+  if (!away) return;
+  const gone = Date.now() - away.at;
+  away = null;
+  if (gone >= AWAY_MIN_MS) askReviewLater();
+}
+
+/** 買うところ（購入先・公式サイト）を開いたときに呼ぶ */
+export function noteBuyTap(e: Pick<CalendarEvent, 'id' | 'preorderEnd'>): void {
+  try {
+    if (!Capacitor.isNativePlatform()) return;
+    if (!noticeEvent || noticeEvent.id !== e.id || Date.now() - noticeEvent.at > NOTICE_KEEP_MS) return;
+    if (e.preorderEnd && e.preorderEnd < todayStr()) return;
+    away = { at: Date.now() };
+    if (returnBound) return;
+    returnBound = true;
+    // アプリの中のブラウザを閉じたとき（iOS は画面が隠れた扱いにならない）と、別のアプリから戻ったとき
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') onReturn(); });
+    if (Capacitor.isPluginAvailable('Browser')) {
+      void import('@capacitor/browser').then(({ Browser }) => Browser.addListener('browserFinished', onReturn)).catch(() => { /* 戻りは上で拾う */ });
+    }
+  } catch { /* 頼まないだけ。リンクは開く */ }
+}
+
+/** マイページの「レビューを書く」の行き先。アプリの中だけ（ブラウザの人には出さない） */
+export function storeReviewUrl(): string | null {
+  const p = Capacitor.getPlatform();
+  if (p === 'ios') return 'https://apps.apple.com/app/id6801161205?action=write-review';
+  if (p === 'android') return 'https://play.google.com/store/apps/details?id=jp.llp.fanhive';
+  return null;
+}
+
+/** ストアのレビューを書く画面を開く（自分から書きたい人向け。OS の星のカードとは別） */
+export function openStoreReview(): void {
+  const url = storeReviewUrl();
+  if (url) void openInApp(url);
 }

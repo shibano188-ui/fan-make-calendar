@@ -7,7 +7,7 @@ import { ActionSheetProvider } from './components/ui/ActionSheet';
 import { ToastProvider } from './components/ui/Toast';
 import PhoneFrame from './components/PhoneFrame';
 import Onboarding from './components/Onboarding';
-import OnboardingTour, { useTourStep } from './components/OnboardingTour';
+import OnboardingTour, { useTourStep, tourBusy, TOUR_FINISHED_EVENT } from './components/OnboardingTour';
 import HintLayer from './components/Hints';
 import LaunchSplash, { markPageLoading } from './components/LaunchSplash';
 import { Capacitor } from '@capacitor/core';
@@ -43,6 +43,7 @@ const PriceDrops      = lazy(() => import('./pages/PriceDrops'));
 const Follows         = lazy(() => import('./pages/Follows'));
 const NotificationSettings = lazy(() => import('./pages/NotificationSettings'));
 const Notices         = lazy(() => import('./pages/Notices'));
+const AutoAdd         = lazy(() => import('./pages/AutoAdd'));
 const Premium         = lazy(() => import('./pages/Premium'));
 const PremiumWelcome  = lazy(() => import('./pages/PremiumWelcome'));
 const WidgetCountdown = lazy(() => import('./pages/WidgetCountdown'));
@@ -75,8 +76,17 @@ function PageLoader() {
 // iOS で send-intent の iOS 実装を使わないのは、AppDelegate から
 // `import SendIntent` が要るが、Capacitor の SPM 構成では App ターゲットから
 // その依存を解決できないため（CapApp-SPM 経由の間接依存になる）。
+//
+// 最初の案内（探すで ♡ → カレンダー → 通知）の途中に受けた共有は、すぐには開かない。
+// 案内は決まった画面へ連れ戻すので、投稿画面へ行ってもすぐ戻され、共有が消えていた（2026-12-16）。
+// 行き先を覚えておき、案内が終わってタブの画面に戻ってから開く（下の DeepLinkHandler と同じ形）。
+// 覚えるのは同じ画面の続きの間だけ（sessionStorage。読み込み直しでは残り、アプリを起動し直せば消える）
+const HELD_SHARE_KEY = 'fanhive_held_share';
 function NativeShareHandler() {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const tourStep = useTourStep();
+  const [heldTick, setHeldTick] = useState(0);
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
     const isIOS = Capacitor.getPlatform() === 'ios';
@@ -87,7 +97,13 @@ function NativeShareHandler() {
       if (url)   params.set('url',   url);
       if (text)  params.set('text',  text);
       if (title) params.set('title', title);
-      navigate(`/post?${params.toString()}`, { replace: true });
+      const to = `/post?${params.toString()}`;
+      if (tourBusy()) {
+        try { sessionStorage.setItem(HELD_SHARE_KEY, to); } catch { /* 覚えられなければ開かないだけ */ }
+        setHeldTick((n) => n + 1);
+        return;
+      }
+      navigate(to, { replace: true });
     };
 
     // ── Android: send-intent ──
@@ -148,6 +164,22 @@ function NativeShareHandler() {
     return () => window.removeEventListener('sendIntentReceived', onIntent);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // 案内が終わりきったら（課金の案内へ移らない場合もここで分かる）、覚えている共有を見に行く
+  useEffect(() => {
+    const onFinished = () => setHeldTick((n) => n + 1);
+    window.addEventListener(TOUR_FINISHED_EVENT, onFinished);
+    return () => window.removeEventListener(TOUR_FINISHED_EVENT, onFinished);
+  }, []);
+  // 覚えている共有を開く。案内の途中・課金の案内などタブ以外の画面にいる間は待つ
+  useEffect(() => {
+    if (tourStep || tourBusy() || !TAB_ROOTS.includes(pathname)) return;
+    let to: string | null = null;
+    try {
+      to = sessionStorage.getItem(HELD_SHARE_KEY);
+      if (to) sessionStorage.removeItem(HELD_SHARE_KEY);
+    } catch { /* 開かないだけ */ }
+    if (to) navigate(to);
+  }, [pathname, tourStep, heldTick, navigate]);
   return null;
 }
 
@@ -407,6 +439,7 @@ export default function App() {
                     <Route path="/ranking" element={<Navigate to="/mypage" replace />} />
                     <Route path="/notifications" element={<NotificationSettings />} />
                     <Route path="/notices" element={<Notices />} />
+                    <Route path="/auto-add" element={<AutoAdd />} />
                     <Route path="/premium" element={<Premium />} />
                     <Route path="/premium/welcome" element={<PremiumWelcome />} />
                     <Route path="*"         element={<NotFound />} />

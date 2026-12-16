@@ -30,6 +30,8 @@ interface Props {
   onToggleNeighbor: () => void;
   onClear: () => void;
   resultCount: number;
+  /** 下の帯のすぐ上に置く行（探す: この条件でおまかせ登録へ） */
+  action?: React.ReactNode;
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -46,7 +48,7 @@ export default function FilterPanel({
   statuses, works, categories, prefectures, regions,
   selectedStatuses, selectedWorks, selectedCategories, selectedPrefs, selectedRegions,
   onToggleStatus, onToggleWork, onToggleCategory, onTogglePref, onToggleRegion,
-  homePref, neighborActive, onToggleNeighbor, onClear, resultCount,
+  homePref, neighborActive, onToggleNeighbor, onClear, resultCount, action,
 }: Props) {
   const [prefOpen, setPrefOpen] = useState(false);
   // 都道府県チップを地方ごとにグルーピング（結果に出る県のみ）。
@@ -130,6 +132,7 @@ export default function FilterPanel({
           </Section>
         )}
       </div>
+      {action}
       <div className="flex items-center justify-between px-3 py-2 border-t border-subtle">
         <button onClick={onClear} className="text-[13px] text-label-secondary pressable">クリア</button>
         <span className="text-[13px] font-semibold" style={{ color: 'var(--accent-text)' }}>{resultCount}件</span>

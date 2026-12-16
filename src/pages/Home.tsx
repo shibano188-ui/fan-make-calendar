@@ -32,6 +32,7 @@ import {
 import SwipeCards, { type DeckState } from '../components/story/SwipeCards';
 import { PassedSheet } from '../components/story/SwipeSummary';
 import { usePassed } from '../lib/passed';
+import { saveAutoAddDraft } from '../lib/autoAdd';
 import { WorkStoryCard, WeekStoryCard, AddWorkCard, type CardBeta } from '../components/story/WorkStoryCard';
 import { useBeta } from '../lib/beta';
 import { useWorkImagePicker } from '../components/story/useWorkImagePicker';
@@ -482,6 +483,7 @@ export default function Home() {
         <SwipeCards group={story.group} initial={story.page} initialChoices={story.choices} likedIds={likedIds} colors={workColorMap} passed={passedEvents}
           onClose={closeStory} onSeen={onSeen} onLike={onLike}
           onCalendar={() => { closeStory(); navigate('/saved'); }}
+          onAutoAdd={(rule) => { saveAutoAddDraft(rule); closeStory(); navigate('/auto-add'); }}
           onOpenDetail={(e, at, tab) => {
             storyResume = { group: story.group, page: at.page, choices: at.choices };
             setStory(null);

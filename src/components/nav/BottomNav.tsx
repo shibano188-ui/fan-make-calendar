@@ -7,6 +7,7 @@ import { useTyping } from '../../hooks/useTyping';
 import PostChooser from '../PostChooser';
 import PostGuide, { postGuideSeen } from '../post/PostGuide';
 import PostNudge from '../post/PostNudge';
+import { canShareToApp } from '../../lib/appShare';
 
 const tabs: { label: string; icon: LucideIcon; path: string }[] = [
   { label: 'ホーム', icon: Home,     path: '/' },
@@ -40,7 +41,9 @@ export default function BottomNav() {
   // ＋は「予定を投稿」「誕生日を投稿」を選ぶシートを開く（2026-09-29。2026-12-16 に投稿の入口を1つにした）
   const [chooser, setChooser] = useState(false);
   // 初めて＋を押したとき・声かけの「やってみる」で、投稿の案内を出す（2026-12-16。今使っている人にも1回）
+  // 案内は「X の共有から送る」体験なので、アプリの人にだけ。ブラウザの人は、リンクを貼る入口（シート）をそのまま開く
   const [guide, setGuide] = useState(false);
+  const openPost = () => { if (postGuideSeen() || !canShareToApp()) setChooser(true); else setGuide(true); };
   // 入力中は隠す（Android はキーボードの分だけ画面が縮み、バーがキーボードの上に乗ってしまう）
   const typing = useTyping();
   const activeIdx = tabs.findIndex((t) => isActive(t.path, location.pathname));
@@ -67,7 +70,7 @@ export default function BottomNav() {
         {/* 中央＋（投稿） */}
         <div className="flex-1 flex items-center justify-center">
           <button
-            onClick={() => { haptic.select(); if (postGuideSeen()) setChooser(true); else setGuide(true); }}
+            onClick={() => { haptic.select(); openPost(); }}
             aria-label="情報を追加"
             data-tour="post"
             data-skin-part="nav-add"
@@ -83,7 +86,7 @@ export default function BottomNav() {
         ))}
       </div>
       {/* しばらく使ったら「予定を投稿してみませんか？」（2026-12-17。＋を知らない人にも届くように） */}
-      {!guide && !chooser && <PostNudge onTry={() => setGuide(true)} />}
+      {!guide && !chooser && <PostNudge onTry={openPost} />}
       <PostChooser open={chooser} onClose={() => setChooser(false)} />
       {guide && <PostGuide onStart={() => { setGuide(false); setChooser(true); }} onClose={() => setGuide(false)} />}
     </nav>
