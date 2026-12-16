@@ -21,7 +21,7 @@ import { requestTracking } from './lib/att';
 import { closeTopOverlay } from './lib/backStack';
 import { entryReferrer, logScreen, screenName } from './lib/screenLog';
 import { recordAcquisition } from './lib/acquisition';
-import { eventIdFromUrl, setPendingEvent, takePendingEvent, hasPendingEvent, readInstallReferrer } from './lib/deepLink';
+import { eventIdFromUrl, widgetPathFromUrl, setPendingEvent, takePendingEvent, hasPendingEvent, readInstallReferrer } from './lib/deepLink';
 import { ScrollMemory } from './lib/scrollMemory';
 
 // ピボット後IA（feat/pivot-rebuild）。旧 Calendar 中心の画面は順次置換。
@@ -45,6 +45,7 @@ const Follows         = lazy(() => import('./pages/Follows'));
 const NotificationSettings = lazy(() => import('./pages/NotificationSettings'));
 const Notices         = lazy(() => import('./pages/Notices'));
 const AutoAdd         = lazy(() => import('./pages/AutoAdd'));
+const Widgets         = lazy(() => import('./pages/Widgets'));
 const Premium         = lazy(() => import('./pages/Premium'));
 const PremiumWelcome  = lazy(() => import('./pages/PremiumWelcome'));
 const WidgetCountdown = lazy(() => import('./pages/WidgetCountdown'));
@@ -218,9 +219,15 @@ function DeepLinkHandler() {
     let remove: (() => void) | undefined;
     (async () => {
       const { App: CapApp } = await import('@capacitor/app');
-      const sub = await CapApp.addListener('appUrlOpen', (e) => { const id = eventIdFromUrl(e.url); if (id) open(id); });
+      const sub = await CapApp.addListener('appUrlOpen', (e) => {
+        const path = widgetPathFromUrl(e.url);
+        if (path) { if (onboardingDone()) navigate(path); return; }
+        const id = eventIdFromUrl(e.url); if (id) open(id);
+      });
       remove = () => { sub.remove(); };
       const launch = await CapApp.getLaunchUrl();
+      const path = launch?.url ? widgetPathFromUrl(launch.url) : null;
+      if (path && onboardingDone() && firstUseOfLaunchUrl(launch!.url, 'widget')) navigate(path);
       const id = launch?.url ? eventIdFromUrl(launch.url) : null;
       if (id && firstUseOfLaunchUrl(launch!.url, 'event')) open(id);
       const ref = await readInstallReferrer();
@@ -443,6 +450,7 @@ export default function App() {
                     <Route path="/notifications" element={<NotificationSettings />} />
                     <Route path="/notices" element={<Notices />} />
                     <Route path="/auto-add" element={<AutoAdd />} />
+                    <Route path="/widgets" element={<Widgets />} />
                     <Route path="/premium" element={<Premium />} />
                     <Route path="/premium/welcome" element={<PremiumWelcome />} />
                     <Route path="*"         element={<NotFound />} />

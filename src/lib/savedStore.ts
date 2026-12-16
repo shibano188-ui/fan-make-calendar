@@ -31,6 +31,7 @@ function readStored(userId: string): CalendarEvent[] | null {
 
 function remember(userId: string, events: CalendarEvent[]) {
   mem = { userId, events };
+  void import('./widget').then((w) => w.syncWidget(events)).catch(() => {});   // ホーム画面のウィジェット
   // 端末の保存は容量超過でも黙って諦める（背景画像の data URL と同じ場所を使うため）
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ userId, events })); } catch { /* 表示は続ける */ }
 }

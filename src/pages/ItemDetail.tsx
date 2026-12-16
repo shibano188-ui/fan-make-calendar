@@ -37,6 +37,7 @@ import NotifyBell from '../components/item/NotifyBell';
 import SchedulePanel from '../components/item/SchedulePanel';
 import EventStylePicker from '../components/item/EventStylePicker';
 import AddInfoSheet from '../components/item/AddInfoSheet';
+import SameWorkBuys from '../components/item/SameWorkBuys';
 import PendingProposals, { samePatch } from '../components/item/PendingProposals';
 import LineLoader from '../components/ui/LineLoader';
 import UserProfileModal from '../components/UserProfileModal';
@@ -705,6 +706,9 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
             <PendingProposals event={eff} proposals={proposals} userId={user?.id ?? null}
               onAgree={(p) => { void submitProposal(p.patch, p.evidenceUrls); }} />
 
+            {/* もう買えない予定では、同じ作品で今買えるものを */}
+            {!shared && !!event.workId && ['soldout', 'ended', 'preorder_ended'].includes(deriveStatus(eff)) && <SameWorkBuys event={eff} />}
+
             {/* ここから下はタブで切り替える */}
             <DetailTabs tab={tab} onChange={(t) => { haptic.select(); setTab(t); }} />
             {tab === 'detail' && (
@@ -870,7 +874,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
           <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-app px-4 pt-2.5"
             style={{ backgroundColor: 'var(--bg-primary)', borderTop: line, paddingBottom: 'calc(var(--sab) + 10px)' }}>
             <div className="flex items-center gap-2.5">
-            <button onClick={openBuy} className="pressable flex-1 min-w-0 h-12 rounded-full font-bold flex items-center justify-center gap-2"
+            <button onClick={openBuy} className="pressable flex-1 min-w-0 h-12 px-4 rounded-full text-[15px] font-bold flex items-center justify-center gap-2"
               style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
               {buyMode === 'cart' ? <ShoppingCart size={18} /> : <ExternalLink size={18} />}
               {/* 店名が分かる販路（アフィ未提携のアニメイト等も）は「購入する」。前は一律「公式サイトを開く」で、

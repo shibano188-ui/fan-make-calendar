@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronRight, Bell, Crown, CalendarSync, CalendarPlus, Palette, Pencil, Check, MessageCircle, MessageSquareText, MapPin, UserRound, Star, Trash2, Lightbulb, Images, PenLine } from 'lucide-react';
+import { ChevronRight, Bell, Crown, CalendarSync, CalendarPlus, Palette, Pencil, Check, MessageCircle, MessageSquareText, MapPin, UserRound, Star, Trash2, Lightbulb, Images, PenLine, LayoutGrid } from 'lucide-react';
 
 // マイページ下部の規約類。iOS は画面を同梱していて住所が capacitor://localhost になるので、
 // 本番の URL を固定で開く（openExternal は http(s) しか開かない）
@@ -34,6 +34,7 @@ import { openExternal } from '../lib/openExternal';
 import { storeReviewUrl, openStoreReview } from '../lib/review';
 import { haptic, hapticsDebug } from '../lib/haptics';
 import { notificationPermission } from '../lib/notifications';
+import { widgetSupported } from '../lib/widget';
 import { useAutoAddRules } from '../hooks/useAutoAddRules';
 
 const ALL_PREFS = REGIONS.flatMap((r) => r.prefectures);
@@ -376,7 +377,7 @@ export default function MyPage() {
           </button>
         )}
       </div>
-      <div className="mt-2 pt-2 divide-y border-t-[6px]" style={{ borderColor: 'var(--separator)' }}>
+      <div className="mt-2 pt-2 divide-y border-t" style={{ borderColor: 'var(--separator)' }}>
         {/* フォロー中の作品（フォロー解除・作品ごとの通知はここから） */}
         <button onClick={() => { haptic.select(); navigate('/follows'); }} className="w-full flex items-center gap-3 px-1 min-h-[52px] pressable text-left">
           <Star size={20} className="text-label-secondary" />
@@ -416,7 +417,7 @@ export default function MyPage() {
           <ChevronRight size={16} className="text-label-tertiary" />
         </button>
       </div>
-      <div className="mt-2 pt-2 divide-y border-t-[6px]" style={{ borderColor: 'var(--separator)' }}>
+      <div className="mt-2 pt-2 divide-y border-t" style={{ borderColor: 'var(--separator)' }}>
         {/* 通知の設定（許可の状態・リマインダー・まとめ・値下げ）は1ページにまとめてある。
             「通知が来ない」ときに見る場所が分かれていると直せないため。 */}
         <button data-hint="my-notify" onClick={() => { haptic.select(); navigate('/notifications'); }}
@@ -429,6 +430,14 @@ export default function MyPage() {
           )}
           <ChevronRight size={16} className="text-label-tertiary" />
         </button>
+        {/* ホーム画面のウィジェット（プラグインの入った新しいアプリだけ） */}
+        {widgetSupported() && (
+          <button onClick={() => { haptic.select(); navigate('/widgets'); }} className="w-full flex items-center gap-3 px-1 min-h-[52px] pressable text-left">
+            <LayoutGrid size={20} className="text-label-secondary" />
+            <span className="text-[15px] flex-1">ウィジェット</span>
+            <ChevronRight size={16} className="text-label-tertiary" />
+          </button>
+        )}
         {/* テーマ・カレンダーの配色（カスタマイズ）。カラーモードとアクセントカラーもこの先に移した */}
         <button onClick={() => { haptic.select(); navigate('/customize'); }} className="w-full flex items-center gap-3 px-1 min-h-[52px] pressable text-left">
           <Palette size={20} className="text-label-secondary" />
@@ -471,7 +480,7 @@ export default function MyPage() {
           </div>
         ) : null}
       </div>
-      <div className="mt-2 pt-2 divide-y border-t-[6px]" style={{ borderColor: 'var(--separator)' }}>
+      <div className="mt-2 pt-2 divide-y border-t" style={{ borderColor: 'var(--separator)' }}>
         {/* アカウント（デバイス間のデータ引き継ぎ） */}
         {acctState === 'email' ? (
           <div className="px-1 py-3.5">
@@ -589,7 +598,7 @@ export default function MyPage() {
 
       {/* 規約類（審査・ストア要件で辿れる必要がある）。static HTML をアプリ内ブラウザで開く。
           WebView の中で開くと iOS はスワイプで戻れず、ページ側の「戻る」も上端が見切れていたため */}
-      <div className="mt-2 pt-2 border-t-[6px]" style={{ borderColor: 'var(--separator)' }}>
+      <div className="mt-2 pt-2 border-t" style={{ borderColor: 'var(--separator)' }}>
         {LEGAL_LINKS.map(([label, path], i) => (
           <button key={path} onClick={() => { haptic.select(); openExternal(`https://fanhive.jp${path}`); }}
             className={`pressable w-full flex items-center px-1 min-h-[48px] text-left ${i > 0 ? 'border-t border-subtle' : ''}`}>

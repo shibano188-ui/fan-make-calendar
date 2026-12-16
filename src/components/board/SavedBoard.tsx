@@ -11,7 +11,7 @@ import { todayStr, deriveItemType } from '../../design/tokens';
 import { daysBetween } from '../../lib/relativeDay';
 import { haptic } from '../../lib/haptics';
 
-import { priceSpan } from '../../lib/affiliate';
+import { priceSpan, resolveBuy } from '../../lib/affiliate';
 import { stripWorkName } from '../../lib/stripWorkName';
 import { buildWorkColorMap, eventStyleOf, eventColorFrom } from '../../lib/workColors';
 import { usePremium } from '../../lib/premium';
@@ -1135,7 +1135,7 @@ function Thumbs({ list, dot, onOpen, more }: { list: { e: CalendarEvent; mark?: 
 
 /** 予定1件の行。押すと詳細、左へスワイプでカレンダーから外す */
 function ItemRow({ m, today, dot, onOpen, onRemove, hideMark, onDrag }: {
-  m: Moment; today: string; dot: DotFn; onOpen: (e: CalendarEvent) => void; onRemove: (e: CalendarEvent) => void; hideMark?: boolean;
+  m: Moment; today: string; dot: DotFn; onOpen: (e: CalendarEvent, query?: string) => void; onRemove: (e: CalendarEvent) => void; hideMark?: boolean;
   onDrag?: (m: Moment, x: number, y: number, pid: number) => void;
 }) {
   const e = m.e;
@@ -1166,6 +1166,7 @@ function ItemRow({ m, today, dot, onOpen, onRemove, hideMark, onDrag }: {
   }
   // ＋αで直した値段（幅も）・種類違いのリンクの幅を出す（「¥330〜」）
   const span = priceSpan(e);
+  const toShop = m.mark === '〆' && m.day >= today && m.day <= addDays(today, 3) && resolveBuy(e).mode !== 'none';
   const sub = m.mark === '行' || (m.mark === 'イ' && m.end)
     ? `${m.mark === '行' ? (m.end ? `${md(m.day)}〜${md(m.end)}・` : '') : ''}会期 ${e.date ? mdy(e.date, today) : ''}${e.endDate ? `〜${mdy(e.endDate, today)}` : ''}`
     : null;
@@ -1184,10 +1185,15 @@ function ItemRow({ m, today, dot, onOpen, onRemove, hideMark, onDrag }: {
           <span className="text-[15px] font-bold leading-snug line-clamp-2">
             {notify && <BellRing aria-label="通知ON" size={13} className="inline -mt-0.5 mr-1" style={{ color: 'var(--accent-color)' }} />}{stripWorkName(e.title, e.workName)}
           </span>
-          <span className="text-[13px] tabular-nums">
+          <span className="flex items-center text-[13px] tabular-nums">
             {sub ? <span className="text-label-secondary">{sub}</span>
               : span ? <b className="num text-[15px] font-extrabold">¥{span.min.toLocaleString('ja-JP')}{span.max > span.min ? '〜' : ''}</b>
               : deriveIsGoods(e) ? <span className="text-label-tertiary text-[11px]">価格未定</span> : null}
+            {/* 締切が3日以内で、買えるページが分かっているもの。押すと詳細のリンクのタブへ（2026-12-16） */}
+            {toShop && (
+              <span role="button" className="pressable tap-44 flex-shrink-0 ml-auto h-7 px-3 rounded-full flex items-center text-[13px] font-bold" style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}
+                onClick={(ev) => { ev.stopPropagation(); haptic.select(); logMoment('/board/shop'); onOpen(e, '?tab=links'); }}>お店を見る</span>
+            )}
           </span>
         </span>
       </button>

@@ -24,11 +24,16 @@ export const AUTO_ADD_FREE_RULES = 1;
 
 export const EMPTY_RULE: AutoAddRule = { workId: null, kind: null, categories: [], keywords: [], preorderOnly: false, prefectures: [] };
 
+const HAS_KEY = 'fan_auto_add_has';
+/** 条件を持っているか（最後に読んだときの控え。案内を出すかどうかだけに使う） */
+export const hasAutoAddRules = (): boolean => { try { return localStorage.getItem(HAS_KEY) === '1'; } catch { return false; } };
+
 export async function listAutoAddRules(userId: string): Promise<SavedRule[]> {
   const { data, error } = await supabase.from('auto_add_rules')
     .select('id, work_id, kind, categories, keywords, preorder_only, prefectures, mode, enabled')
     .eq('user_id', userId).order('created_at', { ascending: true });
   if (error) return [];
+  try { localStorage.setItem(HAS_KEY, data?.length ? '1' : '0'); } catch { /* noop */ }
   return (data ?? []).map((r) => ({ id: r.id as string, enabled: r.enabled === true, rule: ruleFromRow(r as Record<string, unknown>), mode: r.mode === 'suggest' ? 'suggest' : 'add' }));
 }
 

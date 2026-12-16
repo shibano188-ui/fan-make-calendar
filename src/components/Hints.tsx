@@ -9,6 +9,8 @@ import { usePremium, PREMIUM_FEATURES } from '../lib/premium';
 import { loadHintsSeen, markHintsSeen, hintShownToday, markHintShownToday, tourDoneToday } from '../lib/hintsSeen';
 import { loadMoments, noteAppDay, noteExploreDeep, recent, type Moments } from '../lib/moments';
 import { todayStr } from '../design/tokens';
+import { hasAutoAddRules } from '../lib/autoAdd';
+import { widgetSupported } from '../lib/widget';
 import { logMoment } from '../lib/screenLog';
 import { useAuth } from '../contexts/AuthContext';
 import { accountState } from '../lib/account';
@@ -81,8 +83,9 @@ const FREE: Hint[] = [
     when: (m) => (m.byMonth[thisMonth()] ?? 0) >= 3, text: () => 'その月の予定を1枚の画像にできます' },
   // おまかせ登録。上の p-autoadd は無料の人にだけ出るので、すでにプレミアムの人には一度も知らせていなかった（2026-12-16 柴野）。
   // カレンダーに「はじめる」の行が出ている間は、そちらに任せる
-  { id: 'm-autoadd', path: ['/', '/saved', '/explore'], day: 1, memberOnly: true, go: '/auto-add', action: '選ぶ',
-    when: () => !document.querySelector('[data-autoadd-nudge]'), text: () => '新しい予定を、自動でカレンダーに入れられます' },
+  { id: 'm-autoadd', path: ['/', '/saved', '/explore'], memberOnly: true, go: '/auto-add', action: '選ぶ',
+    when: () => !hasAutoAddRules() && !document.querySelector('[data-autoadd-nudge]'), text: () => '新しい予定を、自動でカレンダーに入れられます' },
+  { id: 'widget', path: ['/', '/saved'], go: '/widgets', action: '見る', when: (m) => widgetSupported() && m.likes >= 3, text: () => 'ホーム画面に締切を置けます' },
   // カレンダー連携の行はプレミアムの人にだけある（無料の人には下の p-sync）
   { id: 'my-sync', path: '/mypage', find: visible('[data-hint="my-sync"]'), day: 6,
     when: (m) => m.likes >= 5, text: () => 'いつものカレンダーに予定を入れられます' },

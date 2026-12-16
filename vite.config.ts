@@ -9,7 +9,8 @@ const dropWoff = {
   enforce: 'pre' as const,
   transform(code: string, id: string) {
     if (!id.includes('@fontsource/line-seed-jp') || !id.includes('.css')) return;
-    return code.replace(/,\s*url\([^)]*\.woff\)\s*format\((['"])woff\1\)/g, '');
+    // 〆 は、この書体だと崩し字になって小さいと読めない。この字だけ端末の書体で出す
+    return code.replace('U+3006,', '').replace(/,\s*url\([^)]*\.woff\)\s*format\((['"])woff\1\)/g, '');
   },
 };
 
