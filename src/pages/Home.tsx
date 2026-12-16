@@ -366,7 +366,11 @@ export default function Home() {
     };
     measure();
     window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
+    // 上の知らせなどが後から消えると、測ったときの位置のままカードが短く残り、下が空いていた（2026-12-16）
+    const ro = new ResizeObserver(measure);
+    const root = cardsRef.current?.parentElement;
+    if (root) ro.observe(root);
+    return () => { window.removeEventListener('resize', measure); ro.disconnect(); };
   }, [followsReady, items === null, unseenTotal > 0, alertTotal > 0]);
 
   // 値下がり・再入荷があればその件数（中身は専用ページ）。2026-11-07 デザインの一新: 見出しの下に1行で出す。

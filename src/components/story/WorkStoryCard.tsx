@@ -7,6 +7,7 @@ import NoImageArt from '../item/NoImageArt';
 import OptImg from '../ui/OptImg';
 import WorkBadge from './WorkBadge';
 import { haptic } from '../../lib/haptics';
+import { buildWorkColorMap, eventColorFrom } from '../../lib/workColors';
 import { displayImageUrls } from '../../lib/image';
 
 // ホームの作品カード（2026-10-04 柴野）。長方形の上に、半分はみ出した作品の丸。
@@ -42,6 +43,12 @@ function md(d: string): string {
 
 function daysText(days: number): string {
   return days === 0 ? '今日' : days === 1 ? '明日' : `あと${days}日`;
+}
+
+/** 残りの日数。数字だけを大きく */
+function BigDays({ days }: { days: number }) {
+  if (days <= 1) return <span className="block text-[24px] font-extrabold leading-none">{days === 0 ? '今日' : '明日'}</span>;
+  return <span className="num block font-extrabold leading-none whitespace-nowrap tracking-[-0.03em]" style={{ fontSize: days >= 100 ? 24 : 34 }}>{days}<span className="text-[13px] ml-0.5 tracking-normal">日</span></span>;
 }
 
 /** beta の人だけのカードの中身（2026-11-19 柴野「新着に何があるか、ここからすぐ探せるかが大事」）。
@@ -97,16 +104,16 @@ export function WorkStoryCard({ group, followDays, next, height, onStory, onPick
         {next.main ? (
           <button onClick={() => { haptic.select(); onOpenEvent(next.main!.event); }} className="pressable text-left mt-1.5">
             <span className="flex items-center gap-2">
-              <span className="w-12 h-12 rounded-[8px] overflow-hidden bg-fill-3 flex-shrink-0 flex items-center justify-center">
+              <span className="w-14 h-14 rounded-[12px] overflow-hidden bg-fill-3 flex-shrink-0 flex items-center justify-center">
                 <Thumb src={displayImageUrls(next.main.event.imageUrl, next.main.event.authorId)[0]} category={next.main.event.category} color={group.color} />
               </span>
-              <span className="min-w-0 text-[11px] text-label-secondary leading-tight">{next.main.label}まで（{md(next.main.date)}）</span>
+              {/* 残りの日数を主役に。3日以内の締切だけ赤（2026-12-16） */}
+              <span className="min-w-0" style={{ color: next.main.label.includes('締切') && next.main.days <= 3 ? 'var(--color-destructive)' : 'var(--label-primary)' }}>
+                <BigDays days={next.main.days} />
+                <span className="block mt-1 text-[11px] font-bold leading-tight whitespace-nowrap">{next.main.label}</span>
+              </span>
             </span>
-            {/* 画像の横は狭く「あと135日」が2行に折れていたので、下にカードの幅いっぱいで1行に出す */}
-            <span className={`num block font-extrabold leading-tight whitespace-nowrap mt-1 ${next.main.days >= 100 ? 'text-[20px]' : 'text-[24px]'}`} style={{ color: 'var(--label-primary)' }}>
-              {daysText(next.main.days)}
-            </span>
-            <span className="block text-[13px] leading-snug line-clamp-2 mt-0.5">{next.main.event.title}</span>
+            <span className="block text-[13px] font-bold leading-snug line-clamp-2 mt-1.5">{next.main.event.title}</span>
           </button>
         ) : (
           <div className="text-[13px] text-label-tertiary mt-1">予定なし</div>
@@ -135,8 +142,8 @@ export function WorkStoryCard({ group, followDays, next, height, onStory, onPick
       <div className="mx-3 pt-2.5 pb-3 border-t border-subtle mt-2">
         {/* 件数はボタンに入れる（別の行にするとカードの高さを食う） */}
         <button onClick={() => { haptic.select(); onNew(); }} disabled={group.unseen === 0}
-          className="pressable relative w-full py-1.5 rounded-full text-[13px] font-bold whitespace-nowrap"
-          style={group.unseen > 0 ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }}>
+          className="pressable relative w-full h-9 rounded-full text-[13px] font-bold whitespace-nowrap"
+          style={group.unseen > 0 ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { color: 'var(--label-tertiary)' }}>
           {group.unseen > 0 ? '新着を見る' : '新着なし'}
           {/* 件数は右上の丸に（文字に入れると狭い画面で2行に折れる） */}
           {group.unseen > 0 && (
@@ -147,8 +154,8 @@ export function WorkStoryCard({ group, followDays, next, height, onStory, onPick
           )}
         </button>
         <button onClick={() => { haptic.select(); onSearch(); }}
-          className="pressable w-full mt-1.5 py-1.5 rounded-full text-[13px] font-bold"
-          style={{ backgroundColor: 'var(--fill-tertiary)' }}>
+          className="pressable w-full mt-1.5 h-9 rounded-full text-[13px] font-bold"
+          style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>
           この作品を探す
         </button>
       </div>
@@ -243,8 +250,10 @@ export function WeekStoryCard({ group, height, counts, onStory }: {
 }) {
   // 今週の予定の画像は、空いた高さのぶんだけ段を並べる（1段 = カードの幅の3分の1 ＋ すき間）
   const fit = useFitRows(56, 4, [height, group.pages.length]);
-  // 画像のある予定から、今週のまとめに並ぶ順で
-  const thumbs = group.pages.map((p) => displayImageUrls(p.event.imageUrl, p.event.authorId)[0]).filter((u): u is string => !!u);
+  // 今週のまとめに並ぶ順で。画像のある予定を先に、無いものは作品の色の絵で
+  const colors = buildWorkColorMap();
+  const thumbs = group.pages.map(({ event: e }) => ({ id: e.id, src: displayImageUrls(e.imageUrl, e.authorId)[0], category: e.category, color: eventColorFrom(colors, e) }))
+    .sort((a, b) => Number(!!b.src) - Number(!!a.src));
   const rows = [['締切間近', counts.deadline], ['今週発売', counts.release], ['人気', counts.popular]] as const;
   return (
     <CardFrame height={height} badge={
@@ -268,15 +277,15 @@ export function WeekStoryCard({ group, height, counts, onStory }: {
         {/* 今週の予定の画像。背の高い画面で空いた高さのぶんだけ（2026-10-05）。押すとまとめが開く */}
         {fit.rows > 0 && thumbs.length > 0 && (
           <button onClick={() => { haptic.select(); onStory(); }} aria-label="今週のまとめを1件ずつ見る" className="pressable grid grid-cols-3 gap-1 mt-0.5">
-            {thumbs.slice(0, fit.rows * 3).map((src, i) => (
-              <span key={i} className="aspect-square rounded-[8px] overflow-hidden bg-fill-3 flex items-center justify-center"><Thumb src={src} /></span>
+            {thumbs.slice(0, fit.rows * 3).map((t, i) => (
+              <span key={`${t.id}:${i}`} className="aspect-square rounded-[8px] overflow-hidden bg-fill-3 flex items-center justify-center"><Thumb src={t.src} category={t.category} color={t.color} /></span>
             ))}
           </button>
         )}
       </div>
       <div className="mx-3 pt-2.5 pb-3 border-t border-subtle mt-2">
         <button onClick={() => { haptic.select(); onStory(); }} disabled={!group.pages.length}
-          className="pressable w-full py-2 rounded-full text-[13px] font-bold"
+          className="pressable w-full h-9 rounded-full text-[13px] font-bold"
           style={group.pages.length ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-tertiary)' }}>
           {group.pages.length ? 'まとめて見る' : '今週はなし'}
         </button>
@@ -290,8 +299,8 @@ export function WeekStoryCard({ group, height, counts, onStory }: {
 export function AddWorkCard({ height, onAdd, note }: { height: number; onAdd: () => void; note?: string | null }) {
   return (
     <button onClick={() => { haptic.select(); onAdd(); }}
-      className="pressable snap-start flex-shrink-0 rounded-[16px] border-2 border-dashed flex flex-col items-center justify-center gap-2"
-      style={{ width: CARD_W, height: height - BADGE / 2, marginTop: BADGE / 2, borderColor: 'var(--accent-color)', color: 'var(--accent-text)' }}>
+      className="pressable snap-start flex-shrink-0 rounded-[16px] flex flex-col items-center justify-center gap-2"
+      style={{ width: CARD_W, height: height - BADGE / 2, marginTop: BADGE / 2, border: '1px solid var(--border-default)' }}>
       <Plus size={28} />
       <span className="text-[15px] font-bold">作品を追加</span>
       {note && <span className="text-[13px] text-label-secondary -mt-1">{note}</span>}
@@ -383,7 +392,7 @@ function CardFrame({ height, badge, children }: { height: number; badge?: React.
   return (
     <div className="snap-start flex-shrink-0 relative" style={{ width: CARD_W, height, paddingTop: BADGE / 2 }}>
       {/* data-skin-part='card': テーマ（角の形・縁・影・飾り）をほかのカードと同じように当てるための印 */}
-      <div data-skin-part="card" className="h-full rounded-[16px] border border-subtle flex flex-col" style={{ backgroundColor: 'var(--bg-secondary)', paddingTop: BADGE / 2 }}>
+      <div data-skin-part="card" className="h-full rounded-[16px] flex flex-col" style={{ backgroundColor: 'var(--bg-primary)', border: '1px solid var(--border-default)', paddingTop: BADGE / 2 }}>
         {children}
       </div>
       {/* アイコンはカードの外に置く。中に置くと、テーマがカードの形を切り抜いたとき（角を落とす形など）に

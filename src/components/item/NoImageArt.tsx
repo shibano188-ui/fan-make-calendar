@@ -40,8 +40,8 @@ export default function NoImageArt({ category, color, size = 'md', note, classNa
   const { label, Icon } = noImageKind(category);
   // 2026-12-16 大型アップデート: 濃い色のグラデーション・点の模様・透かしのアイコンをやめ、
   // 作品の色を薄く敷いた面に、同じ色の濃いアイコンを1つだけ置く（濃い色の面が並ぶと、一覧が重く見えていた）
-  const bg = `color-mix(in srgb, ${c} 20%, #fff)`;
-  const ink = `color-mix(in srgb, ${c} 78%, #14121a)`;
+  const bg = `color-mix(in srgb, ${c} 20%, var(--bg-primary))`;
+  const ink = `color-mix(in srgb, ${c} 78%, var(--label-primary))`;
 
   if (size === 'sm' || size === 'md') {
     return (

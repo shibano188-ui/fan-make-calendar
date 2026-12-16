@@ -876,10 +876,10 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
             <div className="flex items-center gap-2.5">
             <button onClick={openBuy} className="pressable flex-1 min-w-0 h-12 px-4 rounded-full text-[15px] font-bold flex items-center justify-center gap-2"
               style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
-              {buyMode === 'cart' ? <ShoppingCart size={18} /> : <ExternalLink size={18} />}
+              {buyMode === 'cart' ? <ShoppingCart size={18} className="flex-shrink-0" /> : <ExternalLink size={18} className="flex-shrink-0" />}
               {/* 店名が分かる販路（アフィ未提携のアニメイト等も）は「購入する」。前は一律「公式サイトを開く」で、
                   購入リンクなのに公式サイトに見えていた。店名が取れずホスト名のままのものだけ「販売ページを開く」 */}
-              {buyMode === 'cart' || (retailer && !retailer.includes('.')) ? `購入する${retailer ? `（${retailer}）` : ''}` : '販売ページを開く'}
+              <span className="min-w-0 truncate">{deriveStatus(eff) !== 'soldout' && (buyMode === 'cart' || (retailer && !retailer.includes('.'))) ? `購入する${retailer ? `（${retailer}）` : ''}` : '販売ページを開く'}</span>
             </button>
             {user && <AlphaButton onClick={() => { haptic.select(); setAddOpen(true); }} />}
             </div>

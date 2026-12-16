@@ -357,7 +357,7 @@ export default function MyPage() {
       {/* 2026-12-05 作り直し（柴野「マイページは改善されていない・文字を多くしすぎず直感的に」）。
           「設定」の見出しの下に9つが同じ並びだったのを、意味のまとまりごとの箱に分けた（見出しは付けない）:
           報告（声を集めたいのでいちばん上・柴野）／自分のもの（作品・お知らせ・まとめ画像）／アプリの設定（通知・見た目・連携）／アカウント */}
-      <div className="mt-4 divide-y" style={{ borderColor: 'var(--separator)' }}>
+      <div className="mt-4 divide-y divide-[color:var(--separator)]" style={{ borderColor: 'var(--separator)' }}>
         {/* バグ・改善の報告（2026-09-30）。何でも自由に書いてもらい、運営だけが読む。
             今は声を集めたい時期なので設定の一番上に置く（柴野） */}
         <button onClick={() => { haptic.select(); navigate('/feedback'); }}
@@ -377,7 +377,7 @@ export default function MyPage() {
           </button>
         )}
       </div>
-      <div className="mt-2 pt-2 divide-y border-t" style={{ borderColor: 'var(--separator)' }}>
+      <div className="mt-2 pt-2 divide-y divide-[color:var(--separator)] border-t" style={{ borderColor: 'var(--separator)' }}>
         {/* フォロー中の作品（フォロー解除・作品ごとの通知はここから） */}
         <button onClick={() => { haptic.select(); navigate('/follows'); }} className="w-full flex items-center gap-3 px-1 min-h-[52px] pressable text-left">
           <Star size={20} className="text-label-secondary" />
@@ -417,7 +417,7 @@ export default function MyPage() {
           <ChevronRight size={16} className="text-label-tertiary" />
         </button>
       </div>
-      <div className="mt-2 pt-2 divide-y border-t" style={{ borderColor: 'var(--separator)' }}>
+      <div className="mt-2 pt-2 divide-y divide-[color:var(--separator)] border-t" style={{ borderColor: 'var(--separator)' }}>
         {/* 通知の設定（許可の状態・リマインダー・まとめ・値下げ）は1ページにまとめてある。
             「通知が来ない」ときに見る場所が分かれていると直せないため。 */}
         <button data-hint="my-notify" onClick={() => { haptic.select(); navigate('/notifications'); }}
@@ -480,7 +480,7 @@ export default function MyPage() {
           </div>
         ) : null}
       </div>
-      <div className="mt-2 pt-2 divide-y border-t" style={{ borderColor: 'var(--separator)' }}>
+      <div className="mt-2 pt-2 divide-y divide-[color:var(--separator)] border-t" style={{ borderColor: 'var(--separator)' }}>
         {/* アカウント（デバイス間のデータ引き継ぎ） */}
         {acctState === 'email' ? (
           <div className="px-1 py-3.5">
