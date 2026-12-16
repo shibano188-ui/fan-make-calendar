@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center_horizontal" android:orientation="vertical">
+    <TextView android:id="@+id/widget_label" style="@style/WidgetText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="@color/widget_sub" android:textSize="11sp" android:textStyle="normal" />
+    <ImageView android:id="@+id/widget_number" android:layout_width="30dp" android:layout_height="30dp" android:layout_marginTop="3dp" android:background="@drawable/widget_today"
+        android:contentDescription="@null" android:scaleType="center" android:tint="@color/widget_on_yellow" />
+    <LinearLayout android:id="@+id/widget_dots" android:layout_width="wrap_content" android:layout_height="6dp" android:layout_marginTop="4dp" android:orientation="horizontal" />
+</LinearLayout>

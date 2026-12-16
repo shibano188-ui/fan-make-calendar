@@ -1,0 +1,126 @@
+package jp.llp.fanhive.widget;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
+import java.util.TimeZone;
+import org.junit.Test;
+
+public class WidgetPlanTest {
+
+    private static final TimeZone TOKYO = TimeZone.getTimeZone("Asia/Tokyo");
+
+    private static String item(String id, String kind, String date, String time) {
+        return "{\"id\":\"" + id + "\",\"title\":\"" + id + "\",\"kind\":\"" + kind + "\",\"date\":\"" + date + "\",\"time\":" + (time == null ? "null" : "\"" + time + "\"") + "}";
+    }
+
+    private static WidgetPlan plan(String now, TimeZone zone, Collection<String> done, String... items) {
+        WidgetPlan clock = new WidgetPlan(Collections.emptyList(), Collections.emptyList(), 0, zone);
+        long at = clock.millis(WidgetPlan.parseDay(now), WidgetPlan.parseTime(now.substring(11)));
+        return WidgetPlan.parse("{\"v\":1,\"items\":[" + String.join(",", items) + "]}", done, at, zone);
+    }
+
+    private static List<String> ids(List<WidgetPlan.Item> items) {
+        List<String> out = new ArrayList<>();
+        for (WidgetPlan.Item i : items) out.add(i.id);
+        return out;
+    }
+
+    @Test
+    public void 残り日数は端末の時間帯の暦の日で数える() {
+        for (String now : new String[] { "2026-12-16 00:00", "2026-12-16 12:00", "2026-12-16 23:59" }) {
+            WidgetPlan p = plan(now, TOKYO, Collections.emptyList(), item("a", "deadline", "2026-12-20", null));
+            assertEquals(now, 4, p.daysTo(p.items.get(0)));
+        }
+        assertEquals(3, daysFrom("2026-12-17 00:00", TOKYO, "2026-12-20"));
+        // 年・うるう年の2月をまたぐ
+        assertEquals(1, daysFrom("2026-12-31 23:59", TOKYO, "2027-01-01"));
+        assertEquals(2, daysFrom("2028-02-28 09:00", TOKYO, "2028-03-01"));
+        assertEquals(-1, daysFrom("2026-12-17 09:00", TOKYO, "2026-12-16"));
+    }
+
+    @Test
+    public void 夏時間の切り替わりをまたいでも日数はずれない() {
+        TimeZone ny = TimeZone.getTimeZone("America/New_York");
+        assertEquals(1, daysFrom("2026-03-07 23:30", ny, "2026-03-08")); // 23時間の日
+        assertEquals(1, daysFrom("2026-03-08 00:10", ny, "2026-03-09"));
+        assertEquals(1, daysFrom("2026-11-01 00:10", ny, "2026-11-02")); // 25時間の日
+        assertEquals(0, daysFrom("2026-11-01 23:50", ny, "2026-11-01"));
+    }
+
+    private static int daysFrom(String now, TimeZone zone, String date) {
+        WidgetPlan p = plan(now, zone, Collections.emptyList(), item("a", "release", date, null));
+        return p.daysTo(p.items.get(0));
+    }
+
+    @Test
+    public void 同じ日は時刻のある物が先で次に種類の順() {
+        WidgetPlan p = plan("2026-12-16 09:00", TOKYO, Collections.emptyList(),
+            item("event", "event", "2026-12-20", null), item("release", "release", "2026-12-20", null),
+            item("start", "start", "2026-12-20", null), item("deadline", "deadline", "2026-12-20", null),
+            item("late", "event", "2026-12-20", "23:59"), item("early", "event", "2026-12-20", "9:00"),
+            item("today", "event", "2026-12-16", null));
+        assertEquals(Arrays.asList("today", "early", "late", "deadline", "start", "release", "event"), ids(p.open()));
+    }
+
+    @Test
+    public void 過ぎた予定と済にした締切は出さない() {
+        WidgetPlan p = plan("2026-12-16 18:00", TOKYO, Collections.singletonList("done"),
+            item("yesterday", "release", "2026-12-15", null), item("passed", "deadline", "2026-12-16", "18:00"),
+            item("done", "deadline", "2026-12-16", "21:00"), item("done", "release", "2026-12-22", null), item("next", "deadline", "2026-12-16", "23:59"));
+        // 同じ予定が締切と発売で入ることがある。済にするのは締切だけ
+        assertEquals(Arrays.asList("next", "done"), ids(p.open()));
+        assertEquals(Arrays.asList("done", "next"), ids(p.todayDeadlines()));
+        assertEquals(1, p.todayOpen().size());
+    }
+
+    @Test
+    public void 済にしていくと次の予定が繰り上がる() {
+        String[] five = new String[5];
+        for (int i = 0; i < 5; i++) five[i] = item("i" + i, "deadline", "2026-12-16", "2" + (i < 4 ? i : 3) + ":0" + i);
+        assertEquals(Arrays.asList("i0", "i1", "i2"), ids(plan("2026-12-16 09:00", TOKYO, Collections.emptyList(), five).todayRows(3)));
+        assertEquals(Arrays.asList("i1", "i2", "i3"), ids(plan("2026-12-16 09:00", TOKYO, Arrays.asList("i0", "i1"), five).todayRows(3)));
+        assertEquals(Arrays.asList("i2", "i3", "i4"), ids(plan("2026-12-16 09:00", TOKYO, Arrays.asList("i0", "i1", "i2", "i3", "i4"), five).todayRows(3)));
+    }
+
+    @Test
+    public void 次に変わる時刻() {
+        WidgetPlan p = plan("2026-12-16 09:00", TOKYO, Collections.emptyList(), item("a", "start", "2026-12-16", "18:00"));
+        assertEquals(8 * WidgetPlan.HOUR, p.nextChange() - p.now);
+        assertEquals(0, p.countdown(p.items.get(0)));
+        p = plan("2026-12-16 17:42", TOKYO, Collections.emptyList(), item("a", "start", "2026-12-16", "18:00"));
+        assertEquals(18 * 60_000, p.nextChange() - p.now);
+        assertEquals(18 * 60_000, p.countdown(p.items.get(0)));
+        p = plan("2026-12-16 18:00", TOKYO, Collections.emptyList(), item("a", "start", "2026-12-16", "18:00"));
+        assertEquals(6 * WidgetPlan.HOUR, p.nextChange() - p.now);
+        // 24:00 は次の日の0時
+        p = plan("2026-12-16 23:30", TOKYO, Collections.emptyList(), item("a", "deadline", "2026-12-16", "24:00"));
+        assertEquals(30 * 60_000, p.countdown(p.items.get(0)));
+    }
+
+    @Test
+    public void 読めない物があっても落ちない() {
+        for (String json : new String[] { null, "", "x", "[]", "{}", "{\"items\":3}" }) {
+            WidgetPlan p = WidgetPlan.parse(json, Collections.emptyList(), 0, TOKYO);
+            assertTrue(p.items.isEmpty());
+        }
+        WidgetPlan p = plan("2026-12-16 09:00", TOKYO, Collections.emptyList(), "null", "{\"id\":\"a\"}",
+            item("kind", "", "2026-12-20", null), item("date", "event", "2026-13-20", null), item("time", "event", "2026-12-20", "99:99"));
+        assertEquals(Collections.singletonList("time"), ids(p.items));
+        assertEquals(-1, p.items.get(0).minutes);
+    }
+
+    @Test
+    public void 誕生日と知らない種類は言葉なしで出す() {
+        WidgetPlan p = plan("2026-12-16 09:00", TOKYO, Collections.emptyList(),
+            item("new", "anniversary", "2026-12-18", null), item("ミオの誕生日", "birthday", "2026-12-18", null), item("event", "event", "2026-12-18", null));
+        assertEquals(Arrays.asList("event", "ミオの誕生日", "new"), ids(p.open()));
+        assertEquals("", p.items.get(1).kind.word);
+        assertEquals(WidgetPlan.Kind.OTHER, p.items.get(2).kind);
+    }
+}
