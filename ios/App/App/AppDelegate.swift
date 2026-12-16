@@ -78,7 +78,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 class MainViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(TrackingPlugin())
-        bridge?.registerPluginInstance(FanWidgetPlugin())
+        // ウィジェットは iOS 17 から。古い iOS では登録しないので、アプリの中の入口も出ない（src/lib/widget.ts の widgetSupported）
+        if #available(iOS 17, *) { bridge?.registerPluginInstance(FanWidgetPlugin()) }
     }
 }
 
