@@ -22,15 +22,15 @@ export default function PostChooser({ open, onClose }: { open: boolean; onClose:
       <div className="px-4 pb-4 flex flex-col gap-2">
         {CHOICES.map(({ path, icon: Icon, title, body }) => (
           <button key={path} onClick={() => { haptic.select(); onClose(); navigate(path); }}
-            className="pressable w-full flex items-center gap-3 rounded-[14px] px-3.5 py-3.5 text-left"
+            className="pressable w-full flex items-center gap-3 rounded-[16px] px-3.5 py-3.5 text-left"
             style={{ backgroundColor: 'var(--bg-secondary)' }}>
             <span className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
               style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 16%, transparent)', color: 'var(--accent-text)' }}>
               <Icon size={19} />
             </span>
             <span className="flex-1 min-w-0">
-              <span className="block text-[15px] font-semibold">{title}</span>
-              <span className="block text-[12px] text-label-secondary leading-snug mt-0.5">{body}</span>
+              <span className="block text-[15px] font-bold">{title}</span>
+              <span className="block text-[13px] text-label-secondary leading-snug mt-0.5">{body}</span>
             </span>
             <ChevronRight size={16} className="text-label-tertiary flex-shrink-0" />
           </button>

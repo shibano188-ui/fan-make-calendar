@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { BANNER_ADS } from './ads';
 import { supabase } from './supabase';
 import { scheduleTrialEndReminder } from './notifications';
 
@@ -96,7 +97,7 @@ export function followLimitTitle(): string {
 /** 案内画面に出す並び順。効き目の大きい順に置く（上から読まれて途中でやめられる前提）。
  *  PREMIUM_FEATURES に足したらここにも足す（漏れると案内に出ない）。 */
 export const PREMIUM_FEATURE_ORDER: PremiumFeature[] = [
-  'autoAdd', 'instantAlerts', 'priceAlerts', 'unlimitedFollow', 'noAds', 'newEventDigest',
+  'autoAdd', 'instantAlerts', 'priceAlerts', 'unlimitedFollow', ...(BANNER_ADS ? ['noAds' as const] : []), 'newEventDigest',
   'calendarAutoSync', 'filters', 'visits', 'themes', 'customLook', 'eventStyle',
 ];
 

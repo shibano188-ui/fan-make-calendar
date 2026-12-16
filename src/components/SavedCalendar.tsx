@@ -175,7 +175,7 @@ export default function SavedCalendar({ events, scope, anchor, setAnchor, onOpen
       {/* 日付未定はカレンダーに乗らない。月表示はスクロールさせないので出さない（リスト表示で見られる） */}
       {scope !== 'month' && undated.length > 0 && (
         <div className="mt-5">
-          <div className="px-1 text-[12px] text-label-secondary mb-2">日付未定 {undated.length}件</div>
+          <div className="px-1 text-[13px] text-label-secondary mb-2">日付未定 {undated.length}件</div>
           <div className="flex flex-col gap-2">
             {undated.map((e) => (
               <div key={e.id} className={deriveStatus(e) === 'preorder_ended' ? 'opacity-55' : undefined}>
@@ -338,7 +338,7 @@ function MonthView({ events, anchor, setAnchor, today, colorOf, selected, onTapD
       {/* 曜日見出し */}
       <div className="grid grid-cols-7 mb-1">
         {WEEKDAYS.map((w, i) => (
-          <div key={w} className="text-center text-[11px] font-semibold py-1"
+          <div key={w} className="text-center text-[11px] font-bold py-1"
             style={{ color: i === 0 ? 'var(--cal-sunday-color)' : i === 6 ? 'var(--cal-saturday-color)' : 'var(--label-secondary)' }}>
             {w}
           </div>
@@ -377,14 +377,14 @@ function MonthView({ events, anchor, setAnchor, today, colorOf, selected, onTapD
                     onClick={() => { haptic.select(); onTapDay(day); }}
                     className="relative h-full min-h-0 overflow-hidden flex flex-col items-center pt-1 pressable cursor-pointer"
                     style={{ backgroundColor: cellBg(isSel) }}>
-                    <span className="flex-shrink-0 text-[12px] leading-none flex items-center justify-center w-5 h-5 rounded-full"
+                    <span className="flex-shrink-0 text-[13px] leading-none flex items-center justify-center w-5 h-5 rounded-full"
                       style={isToday
                         ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)', fontWeight: 700 }
                         : { color: dayColor }}>
                       {d.getDate()}
                     </span>
                     {over > 0 && (
-                      <span className="absolute top-[3px] right-[3px] text-[9px] leading-none font-semibold text-label-secondary">
+                      <span className="absolute top-[3px] right-[3px] text-[9px] leading-none font-bold text-label-secondary">
                         +{over}
                       </span>
                     )}
@@ -401,7 +401,7 @@ function MonthView({ events, anchor, setAnchor, today, colorOf, selected, onTapD
                   const span = s.end - s.start + 1;
                   return (
                     <div key={`${s.e.id}-${s.start}-${s.label ?? ''}`}
-                      className="absolute h-[14px] px-[3px] text-[10px] leading-[14px] font-medium whitespace-nowrap overflow-hidden"
+                      className="absolute h-[14px] px-[3px] text-[11px] leading-[14px] font-normal whitespace-nowrap overflow-hidden"
                       style={{
                         top: BAR_TOP + s.lane * CHIP_H,
                         left: `calc(${(s.start / 7) * 100}% + ${s.contL ? 0 : 1}px)`,
@@ -466,11 +466,11 @@ function DayHeading({ day, count, today }: { day: string; count: number; today: 
   const color = dow === 0 ? 'var(--cal-sunday-color)' : dow === 6 ? 'var(--cal-saturday-color)' : 'var(--label-primary)';
   return (
     <div className="flex items-baseline gap-2 px-1 flex-1 min-w-0">
-      <span className="text-[14px] font-bold" style={{ color }}>
+      <span className="text-[15px] font-bold" style={{ color }}>
         {d.getMonth() + 1}月{d.getDate()}日（{WEEKDAYS[dow]}）
       </span>
       <RelativeBadge day={day} today={today} />
-      <span className="text-[12px] text-label-tertiary ml-auto">{count > 0 ? `${count}件` : ''}</span>
+      <span className="text-[13px] text-label-tertiary ml-auto">{count > 0 ? `${count}件` : ''}</span>
     </div>
   );
 }
@@ -478,12 +478,12 @@ function DayHeading({ day, count, today }: { day: string; count: number; today: 
 /** 選んだ日が今日から何日後か。今日なら「今日」、それ以外は「あと4日」「6日前」。 */
 function RelativeBadge({ day, today }: { day: string; today: string }) {
   if (day === today) {
-    return <span className="text-[10px] font-bold rounded-full px-1.5 py-0.5" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>今日</span>;
+    return <span className="text-[11px] font-bold rounded-full px-1.5 py-0.5" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>今日</span>;
   }
   const label = relativeDayLabel(day, today);
   const past = day < today;
   return (
-    <span className="text-[10px] font-bold rounded-full px-1.5 py-0.5"
+    <span className="text-[11px] font-bold rounded-full px-1.5 py-0.5"
       style={{ backgroundColor: 'var(--fill-tertiary)', color: past ? 'var(--label-tertiary)' : 'var(--accent-text)' }}>
       {label}
     </span>
@@ -494,7 +494,7 @@ function RelativeBadge({ day, today }: { day: string; today: string }) {
 function DayList({ events, day, colorOf, onOpen, onLike, onCalendar, onStyle, onRemove }: { events: CalendarEvent[]; day: string; onRemove?: (e: CalendarEvent) => void } & Pick<ViewProps, 'colorOf' | 'onOpen' | 'onLike' | 'onCalendar' | 'onStyle'>) {
   if (events.length === 0) {
     return (
-      <div className="flex items-center gap-2 text-[12px] text-label-tertiary py-3 px-1">
+      <div className="flex items-center gap-2 text-[13px] text-label-tertiary py-3 px-1">
         <CalendarDays size={14} /> 予定なし
       </div>
     );
@@ -506,7 +506,7 @@ function DayList({ events, day, colorOf, onOpen, onLike, onCalendar, onStyle, on
         const labels = rangesOf(e).filter((r) => r.label && r.start <= day && day <= r.end).map((r) => r.label);
         return (
           <div key={e.id}>
-            {labels.length > 0 && <div className="px-1 pb-1 text-[12px] font-bold" style={{ color: 'var(--accent-text)' }}>{labels.join('・')}</div>}
+            {labels.length > 0 && <div className="px-1 pb-1 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>{labels.join('・')}</div>}
             <CalendarSwipeRow event={e} radius={12} disabled={!onRemove} onRemove={(x) => onRemove?.(x)}>
               <ItemCard event={e} layout="list" likedInit={e.likedByMe} workColor={colorOf(e)}
                 onOpen={() => onOpen(e)} onLike={() => onLike(e)} onCalendar={() => onCalendar(e)} onStyle={() => onStyle(e)} />

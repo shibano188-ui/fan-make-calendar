@@ -65,7 +65,7 @@
   }
   /* 数字（あと○日・日付・値段）。丸みのある太い書体で、数字だけを主役にする（2026-11-07 デザインの一新） */
   .num {
-    font-family: 'Outfit', ui-rounded, -apple-system, 'Hiragino Sans', sans-serif;
+    font-family: 'Outfit', 'LINE Seed JP', ui-rounded, -apple-system, 'Hiragino Sans', sans-serif;
     font-variant-numeric: tabular-nums;
   }
   /* 横スクロールのスクロールバーを隠す（チップ行など） */
@@ -421,7 +421,8 @@ body {
   margin: 0;
   background-color: var(--bg-primary);
   color: var(--label-primary);
-  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN",
+  /* 画面の字は LINE Seed JP（2026-12-16 大型アップデート）。読み込むまで・無い字は端末の書体 */
+  font-family: "LINE Seed JP", -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN",
     "Yu Gothic", YuGothic, "Noto Sans JP", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }

@@ -131,7 +131,7 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
 
   return (
     <div>
-      <div className="relative rounded-[18px] overflow-hidden aspect-square" style={{ backgroundColor: 'var(--fill-quaternary)' }}>
+      <div className="relative rounded-[16px] overflow-hidden aspect-square" style={{ backgroundColor: 'var(--fill-quaternary)' }}>
         {slides.length === 0 ? (
           <BirthdayArt name={name} color={color} className="w-full h-full" />
         ) : (
@@ -162,7 +162,7 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
         )}
         {burst && <StampBurst key={burst.key} label={burst.label} image={burst.image} color={color} />}
         {cur?.kind === 'official' && (
-          <span className="absolute top-2 left-2 text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: 'rgba(0,0,0,.5)', color: '#fff' }}>公式</span>
+          <span className="absolute top-2 left-2 text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: 'rgba(0,0,0,.5)', color: '#fff' }}>公式</span>
         )}
       </div>
 
@@ -180,7 +180,7 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
                   ? { backgroundColor: 'color-mix(in srgb, var(--accent-color) 22%, transparent)', boxShadow: 'inset 0 0 0 2px var(--accent-color)' }
                   : { backgroundColor: 'var(--fill-tertiary)' }}>
                 <img src={st.image} alt="" className="stamp w-6 h-6" />
-                {n > 0 && <span className="num text-[12px] font-bold leading-none" style={{ color: on ? 'var(--accent-text)' : 'var(--label-secondary)' }}>{n}</span>}
+                {n > 0 && <span className="num text-[13px] font-bold leading-none" style={{ color: on ? 'var(--accent-text)' : 'var(--label-secondary)' }}>{n}</span>}
               </button>
             );
           })}

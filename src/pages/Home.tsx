@@ -376,7 +376,7 @@ export default function Home() {
       className="pressable mx-4 mt-3 w-[calc(100%-32px)] flex items-center gap-2 py-2.5 text-left"
       style={{ borderTop: '0.5px solid var(--separator)', borderBottom: '0.5px solid var(--separator)' }}>
       <TrendingDown size={18} aria-hidden style={{ color: 'var(--color-success)' }} className="flex-shrink-0" />
-      <span className="flex-1 min-w-0 truncate text-[14px] font-semibold">{alertLabel}</span>
+      <span className="flex-1 min-w-0 truncate text-[15px] font-bold">{alertLabel}</span>
       <span className="num text-[15px] font-extrabold" style={{ color: 'var(--color-success)' }}>{alertTotal}</span>
       <ChevronRight size={16} aria-hidden className="text-label-tertiary flex-shrink-0" />
     </button>
@@ -394,7 +394,7 @@ export default function Home() {
         {adShown && FEATURE_PREMIUM && (
           <div className="flex justify-end -mt-1.5 -mb-1">
             <button onClick={() => { haptic.select(); navigate('/premium?from=noAds'); }}
-              className="pressable py-1 pl-3 text-[10px] text-label-tertiary">広告を消す</button>
+              className="pressable py-1 pl-3 text-[11px] text-label-tertiary">広告を消す</button>
           </div>
         )}
         <div className="flex items-center h-11">
@@ -419,7 +419,7 @@ export default function Home() {
           <span className="flex-1 min-w-0 pb-0.5">
             <span className="block text-[17px] font-extrabold leading-tight">件の新着</span>
             {/* 「ストーリー」は Instagram の呼び名なので出さず、何ができるかで書く（2026-10-04 柴野） */}
-            <span className="block text-[12px] text-label-secondary">作品を押してチェック</span>
+            <span className="block text-[13px] text-label-secondary">作品を押してチェック</span>
           </span>
           <ChevronRight size={20} aria-hidden className="text-label-tertiary flex-shrink-0 mb-1" />
         </button>
@@ -427,7 +427,7 @@ export default function Home() {
       {/* 無料の人の、9時の締めより後に入った新着。数だけ見せて、すぐ見たい人を案内へ */}
       {!loading && FEATURE_PREMIUM && lateNew && lateNew.n > 0 && (
         <button onClick={() => { haptic.select(); logMoment('/late-new/go'); navigate('/premium?from=newEventDigest'); }}
-          className="pressable mx-4 mt-2 flex items-center gap-1.5 text-[12px] text-label-secondary text-left">
+          className="pressable mx-4 mt-2 flex items-center gap-1.5 text-[13px] text-label-secondary text-left">
           <Clock size={13} aria-hidden className="flex-shrink-0" />
           <span>あと<span className="num font-bold text-label-primary">{lateNew.n}</span>件は、{lateNew.when}9時に表示されます</span>
           <span className="inline-flex items-center gap-0.5 font-bold flex-shrink-0" style={{ color: 'var(--accent-text)' }}>
@@ -444,7 +444,7 @@ export default function Home() {
           </span>
           <span className="flex-1 min-w-0">
             <span className="block text-[15px] font-extrabold leading-tight">これからの予定 <span className="num">{catchUp.pages.length}</span>件</span>
-            <span className="block text-[12px] text-label-secondary mt-0.5">♡ するとカレンダーに入ります</span>
+            <span className="block text-[13px] text-label-secondary mt-0.5">♡ するとカレンダーに入ります</span>
           </span>
           <ChevronRight size={20} aria-hidden className="text-label-tertiary flex-shrink-0" />
         </button>

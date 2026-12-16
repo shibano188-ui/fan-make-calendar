@@ -31,11 +31,11 @@ const GOODS_CATS = [...GOODS_SUBCATEGORIES, 'グルメ', '書籍'];
 const EVENT_CATS = ['イベント', 'アニメ・映画', '誕生日', 'キャンペーン', GOODS_TAG];
 
 
-const inputCls = 'w-full rounded-[10px] px-3 py-2.5 text-[14px] outline-none';
-const dateCls = 'flex-1 rounded-[10px] px-3 py-2.5 text-[14px] outline-none';
-const timeCls = 'rounded-[10px] px-3 py-2.5 text-[14px] outline-none';
+const inputCls = 'w-full rounded-[12px] px-3 py-2.5 text-[15px] outline-none';
+const dateCls = 'flex-1 rounded-[12px] px-3 py-2.5 text-[15px] outline-none';
+const timeCls = 'rounded-[12px] px-3 py-2.5 text-[15px] outline-none';
 const inputStyle = { backgroundColor: 'var(--fill-tertiary)', color: 'var(--input-text)' };
-const labelCls = 'text-[12px] text-label-secondary mb-1 mt-4';
+const labelCls = 'text-[13px] text-label-secondary mb-1 mt-4';
 
 const DRAFT_KEY = 'fanhive_post_draft';
 // 解析済みの共有内容。別の予定を確認しに行って戻ると画面が作り直され、同じ共有をまた解析していた
@@ -1107,15 +1107,15 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
   // 重複検知バナー（フォームと、確かめるカードの両方に出す）
   const dupBanner = !personal && dupMatches.length > 0 && !dupDismissed && (
             <div className="mt-3 rounded-[12px] p-3" style={{ border: '1px solid var(--color-warning)', backgroundColor: 'var(--bg-secondary)' }}>
-              <div className="text-[13px] font-semibold mb-1.5">{dupStrong ? '同じ予定がもう投稿されています' : '似た投稿があります'}</div>
+              <div className="text-[13px] font-bold mb-1.5">{dupStrong ? '同じ予定がもう投稿されています' : '似た投稿があります'}</div>
               {dupMatches.map((m) => (
                 <div key={m.id} className="text-[13px] py-0.5">「{m.title}」</div>
               ))}
               <div className="flex gap-2 mt-2">
-                <button onClick={() => navigate(`/item/${dupMatches[0].id}`)} className="pressable flex-1 py-2 rounded-[8px] text-[12px] font-semibold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>投稿を確認</button>
+                <button onClick={() => navigate(`/item/${dupMatches[0].id}`)} className="pressable flex-1 py-2 rounded-[8px] text-[13px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>投稿を確認</button>
                 {/* 同じ予定と言い切れるときは閉じさせない（閉じて投稿すると同じ予定が2つになる） */}
                 {!dupStrong && (
-                  <button onClick={() => setDupDismissed(true)} className="pressable flex-1 py-2 rounded-[8px] text-[12px]" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>違う予定として投稿</button>
+                  <button onClick={() => setDupDismissed(true)} className="pressable flex-1 py-2 rounded-[8px] text-[13px]" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>違う予定として投稿</button>
                 )}
               </div>
             </div>
@@ -1142,7 +1142,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
               触れた瞬間はフォーカスを外さない（preventDefault）だけにする */}
           <div className="flex items-center gap-1 min-w-0">
             <button onPointerDown={(e) => e.preventDefault()} onClick={onClose} aria-label="閉じる" className="pressable tap-44 p-1"><X size={22} /></button>
-            <span className="font-semibold truncate">{personal ? (editingPersonal ? '自分の予定を直す' : '自分の予定を追加') : demo ? '投稿（例）' : '投稿'}</span>
+            <span className="font-bold truncate">{personal ? (editingPersonal ? '自分の予定を直す' : '自分の予定を追加') : demo ? '投稿（例）' : '投稿'}</span>
           </div>
           <div className="flex items-center gap-2 flex-shrink-0">
             {/* カレンダーに登録するか。前は自分の投稿が必ず入っていた（外せなかった）。自分用の予定は必ず入る */}
@@ -1153,14 +1153,14 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                 try { localStorage.setItem('fan_post_add_calendar', next ? '1' : '0'); } catch { /* 覚えられなくても動く */ }
               }}
               aria-pressed={addToCalendar} aria-label="カレンダーに登録"
-              className="pressable flex items-center gap-1 px-2.5 h-8 rounded-full text-[12px] font-semibold"
+              className="pressable flex items-center gap-1 px-2.5 h-8 rounded-full text-[13px] font-bold"
               style={addToCalendar
                 ? { backgroundColor: 'var(--fill-primary)', border: '1px solid var(--accent-color)', color: 'var(--accent-text)' }
                 : { backgroundColor: 'var(--fill-tertiary)', border: '1px solid transparent', color: 'var(--label-tertiary)' }}>
               <CalendarPlus size={15} />カレンダー
             </button>}
             {(personal || formOpen) && <button onClick={onSubmit} disabled={!canSave}
-              className="pressable px-3 py-1.5 rounded-full text-[13px] font-semibold"
+              className="pressable px-3 py-1.5 rounded-full text-[13px] font-bold"
               style={canSave ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-tertiary)' }}>
               {personal ? (saving ? '保存中…' : '保存') : saving ? '投稿中…' : '投稿'}
             </button>}
@@ -1171,13 +1171,13 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           {/* オンボーディングの体験中であることを常に見せる（本当に投稿されると思わせない） */}
           {demo && (
             <div className="mt-3 rounded-[12px] px-3 py-2.5" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
-              <p className="text-[12px] leading-relaxed">
+              <p className="text-[13px] leading-relaxed">
                 今は投稿を押しても登録はされません。
               </p>
             </div>
           )}
           {personal && (
-            <p className="text-[12px] text-label-tertiary mt-3 flex items-center gap-1">
+            <p className="text-[13px] text-label-tertiary mt-3 flex items-center gap-1">
               <Lock size={12} /> あなたのカレンダーにだけ入ります。ほかの人には見えません。
             </p>
           )}
@@ -1188,7 +1188,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
             <div className="mt-3">
               <PostBuildDetail image={parseImageUrls((build ? build.image : imageUrl) ?? undefined)[0] ?? null} event={build ? (build.events[0] ?? {}) : reviewEvent}
                 phase={build ? build.stage : 'done'} goods={build ? undefined : type === 'goods'} />
-              {build && build.events.length > 1 && <p className="text-[12px] text-label-secondary mt-2 text-center">ほかに{build.events.length - 1}件の予定も読み取っています</p>}
+              {build && build.events.length > 1 && <p className="text-[13px] text-label-secondary mt-2 text-center">ほかに{build.events.length - 1}件の予定も読み取っています</p>}
             </div>
           )}
           {!personal && review && !build && (
@@ -1196,12 +1196,12 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
               {dupBanner}
               {error && <div className="text-[13px] mt-3" style={{ color: 'var(--color-destructive)' }}>{error}</div>}
               <button onClick={onSubmit} disabled={!canSave}
-                className="pressable w-full mt-4 py-3.5 rounded-full text-[16px] font-bold flex items-center justify-center gap-2"
+                className="pressable w-full mt-4 py-3.5 rounded-full text-[17px] font-bold flex items-center justify-center gap-2"
                 style={canSave ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-tertiary)' }}>
                 <Check size={18} /> {saving ? '投稿中…' : '投稿する'}
               </button>
               <button onClick={() => { haptic.select(); setReview(false); window.scrollTo(0, 0); }}
-                className="pressable w-full mt-2 py-2.5 rounded-full text-[14px] font-semibold" style={{ color: 'var(--accent-text)' }}>
+                className="pressable w-full mt-2 py-2.5 rounded-full text-[15px] font-bold" style={{ color: 'var(--accent-text)' }}>
                 内容を直す
               </button>
               <p className="text-[11px] text-label-tertiary mt-2 text-center leading-relaxed">
@@ -1214,12 +1214,12 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           {!personal && !review && !build && <div className="mt-3 rounded-[12px] border border-subtle p-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
             <div className="flex items-center gap-1.5 mb-2">
               <Sparkles size={15} style={{ color: 'var(--accent-color)' }} />
-              <span className="text-[13px] font-semibold">AIで入力</span>
+              <span className="text-[13px] font-bold">AIで入力</span>
             </div>
             {!parsedList && fromList && (
               // 一覧から選んだ候補が気に入らなかったとき用（閉じる・スマホの戻るでも同じ）
               <button onClick={() => { haptic.select(); navigate(-1); }}
-                className="pressable w-full mb-2 py-2 rounded-[10px] text-[13px] font-semibold flex items-center justify-center gap-1"
+                className="pressable w-full mb-2 py-2 rounded-[12px] text-[13px] font-bold flex items-center justify-center gap-1"
                 style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--accent-text)' }}>
                 <ChevronLeft size={16} /> 解析結果の一覧に戻る
               </button>
@@ -1230,10 +1230,10 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                     「毎回コピーしてくるもの」と読まれて、共有ひとつで済むことが伝わらない（2026-09-30 柴野: こちらをおすすめに） */}
                 {/* 共有先に FanHive が出るのはアプリだけ。ブラウザの人には、リンクを貼る欄だけを見せる */}
                 {canShareToApp() ? (<>
-                <div className="rounded-[10px] px-3 py-3" style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 12%, transparent)' }}>
+                <div className="rounded-[12px] px-3 py-3" style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 12%, transparent)' }}>
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-bold px-1.5 py-[1px] rounded-full" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>おすすめ</span>
-                    <span className="text-[14px] font-bold">Xのアプリから共有するだけ</span>
+                    <span className="text-[11px] font-bold px-1.5 py-[1px] rounded-full" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>おすすめ</span>
+                    <span className="text-[15px] font-bold">Xのアプリから共有するだけ</span>
                   </div>
                   {/* 手順は縦に番号で（横に並べると小さい画面で細切れに折り返す） */}
                   <ol className="mt-2 flex flex-col gap-1.5 text-[13px]">
@@ -1249,40 +1249,40 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                       </li>
                     ))}
                   </ol>
-                  {isStaff && <p className="text-[12px] text-label-secondary mt-2">公式通販の商品一覧のリンクを貼ると、シリーズごとの予定にまとめます。</p>}
+                  {isStaff && <p className="text-[13px] text-label-secondary mt-2">公式通販の商品一覧のリンクを貼ると、シリーズごとの予定にまとめます。</p>}
                 </div>
-                <p className="text-[12px] text-label-secondary mt-3">リンクを貼って読み取ることもできます</p>
+                <p className="text-[13px] text-label-secondary mt-3">リンクを貼って読み取ることもできます</p>
                 </>) : (<>
-                <p className="text-[14px] font-bold">Xのリンクを貼るだけ</p>
-                {isStaff && <p className="text-[12px] text-label-secondary mt-1">公式通販の商品一覧のリンクを貼ると、シリーズごとの予定にまとめます。</p>}
+                <p className="text-[15px] font-bold">Xのリンクを貼るだけ</p>
+                {isStaff && <p className="text-[13px] text-label-secondary mt-1">公式通販の商品一覧のリンクを貼ると、シリーズごとの予定にまとめます。</p>}
                 </>)}
                 <div className="flex gap-2 mt-1.5">
                   <div className="flex-1 relative">
                     <Link2 size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-label-tertiary pointer-events-none" />
                     <input value={aiText} onChange={(e) => setAiText(e.target.value)} placeholder={isStaff ? 'Xのポスト・公式通販の一覧のリンク' : 'Xのポストのリンク'}
                       onKeyDown={(e) => e.key === 'Enter' && onAnalyzeText()}
-                      className="w-full rounded-[10px] pl-8 pr-3 py-2.5 text-[13px] outline-none" style={inputStyle} />
+                      className="w-full rounded-[12px] pl-8 pr-3 py-2.5 text-[13px] outline-none" style={inputStyle} />
                   </div>
                   <button onClick={onAnalyzeText} disabled={aiLoading || !aiText.trim()}
-                    className="pressable px-3 rounded-[10px] text-[13px] font-semibold flex items-center"
+                    className="pressable px-3 rounded-[12px] text-[13px] font-bold flex items-center"
                     style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
                     解析
                   </button>
                 </div>
                 {aiLoading && <div className="mt-3 py-1"><LineLoader label="AIが読み取っています…" /></div>}
-                {aiError && <p className="text-[12px] mt-2" style={{ color: 'var(--color-destructive)' }}>{aiError}</p>}
+                {aiError && <p className="text-[13px] mt-2" style={{ color: 'var(--color-destructive)' }}>{aiError}</p>}
               </>
             ) : (
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-[12px] text-label-secondary">
+                  <p className="text-[13px] text-label-secondary">
                     {parsedList.length ? `${parsedList.length}件あります。選んで1件ずつ投稿できます（投稿するとこの一覧に戻ります）：` : 'この一覧の商品はすべて登録済みです'}
                     {listMeta && listMeta.excluded > 0 && <><br />登録済みの{listMeta.excluded}商品は除いています</>}
                   </p>
                   {/* 公式通販のシリーズだけ、チェックした行を1件にまとめられる */}
                   {seriesList && (
                     <button onClick={mergeSelected} disabled={mergePick.size < 2}
-                      className="pressable flex-shrink-0 px-3 py-1.5 rounded-full text-[12px] font-semibold"
+                      className="pressable flex-shrink-0 px-3 py-1.5 rounded-full text-[13px] font-bold"
                       style={mergePick.size >= 2 ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-tertiary)' }}>
                       まとめる
                     </button>
@@ -1298,8 +1298,8 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                       {mergePick.has(i) && <Check size={14} strokeWidth={3} />}
                     </button>
                   )}
-                  <button onClick={() => pickFromList(i)} className="pressable flex-1 min-w-0 text-left px-3 py-2 rounded-[10px] text-[13px]" style={{ backgroundColor: 'var(--bg-primary)' }}>
-                    <div className="font-medium truncate">{p.title ?? '（タイトルなし）'}</div>
+                  <button onClick={() => pickFromList(i)} className="pressable flex-1 min-w-0 text-left px-3 py-2 rounded-[12px] text-[13px]" style={{ backgroundColor: 'var(--bg-primary)' }}>
+                    <div className="font-normal truncate">{p.title ?? '（タイトルなし）'}</div>
                     {(p.date || p.prefecture || p.offers?.length) && <div className="text-[11px] text-label-tertiary">{[p.date?.slice(5).replace('-', '/'), p.prefecture, p.offers && p.offers.length > 1 ? `${p.offers.length}商品` : ''].filter(Boolean).join(' ')}</div>}
                   </button>
                   <button onClick={() => dismissFromList(i)} aria-label="この候補を使わない"
@@ -1308,19 +1308,19 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                 ))}
                 {listMeta?.nextPage && (
                   <button onClick={loadMore} disabled={loadingMore}
-                    className="pressable mt-1 py-2 rounded-[10px] text-[13px] font-semibold flex items-center justify-center gap-1.5"
+                    className="pressable mt-1 py-2 rounded-[12px] text-[13px] font-bold flex items-center justify-center gap-1.5"
                     style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--accent-text)' }}>
                     {loadingMore ? <><Loader2 size={15} className="animate-spin" /> 読んでいます…</> : '次のページを読む'}
                   </button>
                 )}
                 {seriesList && parsedList.length > 1 && (
                   <button onClick={bulkPost} disabled={bulkSaving}
-                    className="pressable mt-1 py-2.5 rounded-[10px] text-[13px] font-semibold flex items-center justify-center gap-1.5"
+                    className="pressable mt-1 py-2.5 rounded-[12px] text-[13px] font-bold flex items-center justify-center gap-1.5"
                     style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
                     {bulkSaving ? <><Loader2 size={15} className="animate-spin" /> 投稿しています…</> : `${parsedList.length}件をまとめて投稿`}
                   </button>
                 )}
-                <button onClick={() => { setParsedList(null); setMergePick(new Set()); setListMeta(null); }} className="text-[12px] text-label-tertiary mt-1 pressable">キャンセル</button>
+                <button onClick={() => { setParsedList(null); setMergePick(new Set()); setListMeta(null); }} className="text-[13px] text-label-tertiary mt-1 pressable">キャンセル</button>
               </div>
             )}
           </div>}
@@ -1332,7 +1332,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           {imageUrl && (
             <div className="mt-3 flex gap-2 overflow-x-auto no-scrollbar">
               {parseImageUrls(imageUrl).map((src, i) => (
-                <div key={i} className="relative w-24 h-24 flex-shrink-0 rounded-[10px] overflow-hidden">
+                <div key={i} className="relative w-24 h-24 flex-shrink-0 rounded-[12px] overflow-hidden">
                   <img src={src} alt="" className="w-full h-full object-cover" />
                   <button
                     onClick={() => setImageUrl(serializeImageUrls(parseImageUrls(imageUrl).filter((_, j) => j !== i)) ?? '')}
@@ -1348,7 +1348,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           {dupBanner}
 
           {!personal && otherPlaces.length > 0 && prefecture.trim() && !title.includes(prefecture.trim().replace(/[都府県]$/, '')) && (
-            <div className="mt-3 rounded-[12px] p-3 text-[12px] text-label-secondary" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+            <div className="mt-3 rounded-[12px] p-3 text-[13px] text-label-secondary" style={{ backgroundColor: 'var(--bg-secondary)' }}>
               同じ名前の予定が別の場所（{otherPlaces.join('・')}）にあります。区別できるよう、タイトルの後ろに「{prefecture.trim().replace(/[都府県]$/, '')}」を付けて投稿します
             </div>
           )}
@@ -1375,37 +1375,37 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           <div className="flex items-end justify-between">
             <div className={labelCls}>作品 <span style={{ color: 'var(--color-destructive)' }}>*</span></div>
             <button onClick={() => { haptic.select(); setWorkSheetOpen(true); }}
-              className="pressable flex items-center gap-0.5 text-[12px] font-medium mb-1" style={{ color: 'var(--accent-text)' }}>
+              className="pressable flex items-center gap-0.5 text-[13px] font-normal mb-1" style={{ color: 'var(--accent-text)' }}>
               <Search size={13} /> フォロー中から選ぶ
             </button>
           </div>
           {workId ? (
-            <div className="flex items-center justify-between rounded-[10px] px-3 py-2.5" style={inputStyle}>
-              <span className="text-[14px]">{workName}</span>
-              <button onClick={() => { setWorkId(null); setWorkName(''); setWorkQuery(''); }} className="pressable text-[12px] text-label-secondary">変更</button>
+            <div className="flex items-center justify-between rounded-[12px] px-3 py-2.5" style={inputStyle}>
+              <span className="text-[15px]">{workName}</span>
+              <button onClick={() => { setWorkId(null); setWorkName(''); setWorkQuery(''); }} className="pressable text-[13px] text-label-secondary">変更</button>
             </div>
           ) : (
             <div className="relative">
               <input value={workQuery} onChange={(e) => setWorkQuery(e.target.value)} placeholder="作品名を入力" className={inputCls} style={inputStyle} />
               {/* 候補は重ねずに下へ押し出す。AIが入れた作品名が未確定のまま残ると、重ねた一覧がタイトル欄を隠していた */}
               {(workResults.length > 0 || masterNames.length > 0 || workQuery.trim()) && (
-                <div className="mt-1 rounded-[10px] border border-subtle overflow-hidden" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                <div className="mt-1 rounded-[12px] border border-subtle overflow-hidden" style={{ backgroundColor: 'var(--bg-secondary)' }}>
                   {workResults.map((w) => (
                     <button key={w.id} onClick={() => { haptic.select(); if (workQuery.trim() && w.name !== workQuery.trim()) { logSearch('post_work', workQuery, workResults.length, user?.id, w.name); maybeAddWorkAlias(w, workQuery); } setWorkId(w.id); setWorkName(w.name); setWorkResults([]); }}
-                      className="pressable w-full text-left px-3 py-2.5 text-[14px] border-b border-subtle">{w.name}</button>
+                      className="pressable w-full text-left px-3 py-2.5 text-[15px] border-b border-subtle">{w.name}</button>
                   ))}
                   {(workResults.some((w) => sameWorkName(w.name, workQuery)) ? [] : masterNames)
                     .filter((n) => !workResults.some((w) => sameWorkName(w.name, n)))
                     .map((n) => (
                     <button key={n} onClick={() => pickWorkName(n)}
-                      className="pressable w-full text-left px-3 py-2.5 text-[14px] border-b border-subtle flex items-center justify-between gap-2">
+                      className="pressable w-full text-left px-3 py-2.5 text-[15px] border-b border-subtle flex items-center justify-between gap-2">
                       <span className="truncate">{n}</span>
                       <span className="text-[11px] text-label-tertiary flex-shrink-0">正式名</span>
                     </button>
                   ))}
                   {workQuery.trim() && !workResults.some((w) => w.name === workQuery.trim()) && (
                     <button onClick={() => { haptic.select(); setWorkName(workQuery.trim()); setWorkId(null); setWorkResults([]); }}
-                      className="pressable w-full text-left px-3 py-2.5 text-[14px] flex items-center gap-2" style={{ color: 'var(--accent-text)' }}>
+                      className="pressable w-full text-left px-3 py-2.5 text-[15px] flex items-center gap-2" style={{ color: 'var(--accent-text)' }}>
                       <Plus size={16} /> 「{workQuery.trim()}」を新規作成
                     </button>
                   )}
@@ -1431,7 +1431,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
               <input value={newCat} onChange={(e) => setNewCat(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addCustomCat()}
                 placeholder="カテゴリを自分で追加" className={inputCls} style={inputStyle} />
               <button onClick={addCustomCat} disabled={!newCat.trim()}
-                className="pressable px-3 rounded-[10px] text-[13px] font-semibold flex-shrink-0" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>追加</button>
+                className="pressable px-3 rounded-[12px] text-[13px] font-bold flex-shrink-0" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>追加</button>
             </div>
           )}
 
@@ -1501,7 +1501,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
 
           {/* 受注・予約 */}
           <div className="flex items-center justify-between mt-4">
-            <span className="text-[14px]">予約・受注</span>
+            <span className="text-[15px]">予約・受注</span>
             <button onClick={() => { haptic.select(); setIsOrder((v) => !v); }} aria-label="予約・受注"
               className="pressable w-12 h-7 rounded-full relative transition-colors"
               style={{ backgroundColor: isOrder ? 'var(--accent-color)' : 'var(--fill-tertiary)' }}>
@@ -1546,7 +1546,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
               <div className="flex flex-col gap-1">
                 {parsedSchedules.map((s, i) => (
                   <div key={i} className="flex items-center gap-2 text-[13px]">
-                    <span className="font-semibold truncate">{s.label}</span>
+                    <span className="font-bold truncate">{s.label}</span>
                     <span className="text-label-secondary flex-shrink-0">{s.end && s.end !== s.start ? `${s.start.slice(5).replace('-', '/')}〜${s.end.slice(5).replace('-', '/')}` : s.start.slice(5).replace('-', '/')}</span>
                     <button type="button" onClick={() => { haptic.select(); setParsedSchedules((prev) => prev.filter((_, k) => k !== i)); }} aria-label={`${s.label}を外す`} className="pressable ml-auto text-label-tertiary"><X size={15} /></button>
                   </div>
@@ -1568,14 +1568,14 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
             <input value={link} onChange={(e) => setLink(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addManualLink()}
               placeholder="購入・予約ページのURL" inputMode="url" className={inputCls} style={inputStyle} />
             <button onClick={addManualLink} disabled={!link.trim()}
-              className="pressable px-3 rounded-[10px] text-[13px] font-semibold flex-shrink-0" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>追加</button>
+              className="pressable px-3 rounded-[12px] text-[13px] font-bold flex-shrink-0" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>追加</button>
           </div>
 
           {/* 追加済みの販路 */}
           {offers.length > 0 && (
             <div className="mt-2 flex flex-col gap-1.5">
               {offers.map((o) => (
-                <div key={o.url} className="flex items-center gap-2 rounded-[10px] px-3 py-2" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
+                <div key={o.url} className="flex items-center gap-2 rounded-[12px] px-3 py-2" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
                   <div className="flex-1 min-w-0">
                     {/* 押すと開いて確かめられる（投稿画面を離れても下書きは残る） */}
                     <button onClick={() => { haptic.select(); void openExternal(o.url); }} className="pressable block w-full text-left">
@@ -1586,7 +1586,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                     </button>
                     {/* 種類の名前（キャラ名など）。自動で付いたものも直せる */}
                     <input value={o.label ?? ''} onChange={(e) => setOfferLabel(o.url, e.target.value)} placeholder="名前（キャラ名など・任意）"
-                      className="w-full mt-1 rounded-[6px] px-2 py-1 text-[12px] outline-none" style={{ backgroundColor: 'var(--bg-primary)', color: 'var(--input-text)' }} />
+                      className="w-full mt-1 rounded-[8px] px-2 py-1 text-[13px] outline-none" style={{ backgroundColor: 'var(--bg-primary)', color: 'var(--input-text)' }} />
                   </div>
                   <button onClick={() => removeOffer(o.url)} aria-label="削除" className="pressable tap-44 text-label-secondary"><X size={16} /></button>
                 </div>
@@ -1600,7 +1600,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
             {searchingProduct ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />} 販売先を探す
           </button>
           {title.trim() && (
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]">
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
               <span className="text-label-tertiary">検索結果を追加:</span>
               {retailerSearchUrls(searchKeyword(workName || workQuery, title)).map((r) => {
                 const added = offers.some((o) => o.url === r.url);
@@ -1613,9 +1613,9 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           )}
           {candidates && (
             candidates.length === 0 ? (
-              <p className="text-[12px] text-label-tertiary mt-1">候補が見つかりませんでした</p>
+              <p className="text-[13px] text-label-tertiary mt-1">候補が見つかりませんでした</p>
             ) : (
-              <div className="mt-2 flex flex-col gap-1.5 rounded-[10px] border border-subtle p-2" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+              <div className="mt-2 flex flex-col gap-1.5 rounded-[12px] border border-subtle p-2" style={{ backgroundColor: 'var(--bg-secondary)' }}>
                 <p className="text-[11px] text-label-tertiary">商品を特定できなかったので、リンクはまだ付けていません。同じ商品を選んでください（種類違いはまとめて選べます）</p>
                 {candidates.map((c, i) => {
                   // 一致度は自動添付(highConfidenceCandidates)と揃えてタイトル基準で見る
@@ -1632,12 +1632,12 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                         style={picked.has(i) ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { border: '1.5px solid var(--label-tertiary)' }}>
                         {picked.has(i) && <Check size={13} strokeWidth={3} />}
                       </span>
-                      <div className="w-12 h-12 flex-shrink-0 rounded-[6px] overflow-hidden bg-fill-3">
+                      <div className="w-12 h-12 flex-shrink-0 rounded-[8px] overflow-hidden bg-fill-3">
                         {c.image && <img src={c.image} alt="" className="w-full h-full object-cover" />}
                       </div>
                       <div className="flex-1 min-w-0">
-                        <div className="text-[12px] line-clamp-2 leading-snug">{c.title}</div>
-                        <div className="text-[12px] font-bold" style={{ color: 'var(--accent-text)' }}>
+                        <div className="text-[13px] line-clamp-2 leading-snug">{c.title}</div>
+                        <div className="text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>
                           ¥{c.price?.toLocaleString()} <span className="font-normal text-label-tertiary">{c.retailer}{c.shop ? `（${c.shop}）` : ''}</span>
                           {c.official && <span className="font-normal" style={{ color: 'var(--color-success)' }}>・公式店</span>}
                           {!ok && <span className="font-normal text-label-tertiary">・タイトル不一致</span>}
@@ -1650,7 +1650,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                   );
                 })}
                 <button onClick={addPicked} disabled={!picked.size}
-                  className="pressable mt-1 py-2 rounded-[8px] text-[13px] font-semibold"
+                  className="pressable mt-1 py-2 rounded-[8px] text-[13px] font-bold"
                   style={picked.size ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-tertiary)' }}>
                   {picked.size ? `選んだ${picked.size}件を追加` : '追加する商品を選んでください'}
                 </button>
@@ -1658,7 +1658,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
             )
           )}
           {import.meta.env.DEV && linkInfo && (
-            <div className="text-[12px] mt-1" style={{ color: linkInfo.hasAffiliate ? 'var(--color-success)' : 'var(--label-secondary)' }}>
+            <div className="text-[13px] mt-1" style={{ color: linkInfo.hasAffiliate ? 'var(--color-success)' : 'var(--label-secondary)' }}>
               {linkInfo.hasAffiliate ? `✓ ${linkInfo.retailer}（アフィ対応）` : `${linkInfo.retailer || 'リンク'}（アフィ非対応・B2B送客）`}
             </div>
           )}
@@ -1684,7 +1684,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
 
           {/* 投稿ボタン（下部にも） */}
           <button onClick={onSubmit} disabled={!canSave}
-            className="pressable w-full mt-6 py-3 rounded-[10px] font-semibold flex items-center justify-center gap-2"
+            className="pressable w-full mt-6 py-3 rounded-[12px] font-bold flex items-center justify-center gap-2"
             style={canSave ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-tertiary)' }}>
             <Check size={18} /> {personal ? (saving ? '保存中…' : '保存する') : saving ? '投稿中…' : '投稿する'}
           </button>
@@ -1696,7 +1696,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
             </p>
           )}
           {editingPersonal && (
-            <button onClick={removePersonal} className="pressable mt-8 flex items-center gap-1.5 text-[14px]" style={{ color: 'var(--color-destructive)' }}>
+            <button onClick={removePersonal} className="pressable mt-8 flex items-center gap-1.5 text-[15px]" style={{ color: 'var(--color-destructive)' }}>
               <Trash2 size={16} /> この予定を消す
             </button>
           )}

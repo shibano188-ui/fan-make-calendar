@@ -401,7 +401,7 @@ function SourceQuestion({ onAnswer }: { onAnswer: (value: string) => void }) {
         <div className="grid grid-cols-2 gap-2 mt-3.5">
           {SOURCES.map((s) => (
             <button key={s.value} onClick={() => pick(s.value)} disabled={done}
-              className="pressable min-h-[44px] px-2 py-2 rounded-[12px] text-[13px] font-semibold leading-snug"
+              className="pressable min-h-[44px] px-2 py-2 rounded-[12px] text-[13px] font-bold leading-snug"
               style={{ backgroundColor: 'color-mix(in srgb, var(--bg-primary) 14%, transparent)', color: 'var(--bg-primary)' }}>
               {s.label}
             </button>
@@ -409,7 +409,7 @@ function SourceQuestion({ onAnswer }: { onAnswer: (value: string) => void }) {
         </div>
         <div className="flex justify-center mt-2">
           <button onClick={() => pick('skipped')} disabled={done}
-            className="pressable tap-44 px-4 py-2 text-[13px] font-semibold" style={{ opacity: 0.7 }}>
+            className="pressable tap-44 px-4 py-2 text-[13px] font-bold" style={{ opacity: 0.7 }}>
             スキップ
           </button>
         </div>
@@ -456,7 +456,7 @@ function Bubble({ step, arrow, arrowX, onNext }: { step: TourStep; arrow?: 'up' 
       </div>
       <div className="flex-1 min-w-0">
         <p className="text-[15px] font-bold leading-snug">{title}</p>
-        {body && <p className="text-[12px] leading-snug mt-0.5" style={{ opacity: 0.75 }}>{body}</p>}
+        {body && <p className="text-[13px] leading-snug mt-0.5" style={{ opacity: 0.75 }}>{body}</p>}
       </div>
       </div>
       {/* 「次へ」は文の下に置く（横に並べると文が細切れに折り返す） */}

@@ -52,7 +52,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             onClick={e => e.stopPropagation()}
           >
             <div className="px-4 pt-5 pb-4 text-center">
-              <p className="text-[17px] font-semibold text-label-primary leading-snug">{opts.title}</p>
+              <p className="text-[17px] font-bold text-label-primary leading-snug">{opts.title}</p>
               {opts.message && (
                 <p className="text-[13px] text-label-secondary mt-1.5 leading-relaxed whitespace-pre-line">{opts.message}</p>
               )}
@@ -72,7 +72,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
               )}
               <button
                 onClick={() => close(true)}
-                className="flex-1 py-3 text-[17px] font-semibold pressable"
+                className="flex-1 py-3 text-[17px] font-bold pressable"
                 style={{ color: opts.destructive ? 'var(--color-destructive)' : 'var(--accent-text)' }}
               >
                 {opts.confirmLabel ?? 'OK'}

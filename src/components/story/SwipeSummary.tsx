@@ -128,28 +128,28 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
           <span className="self-start" style={{ animation: 'swipePop .45s cubic-bezier(0.34,1.56,0.64,1) .1s both' }}>
             <Heart size={40} fill="var(--accent-color)" style={{ color: 'var(--accent-color)' }} aria-hidden />
           </span>
-          <h2 className="mt-3 text-[22px] font-extrabold leading-snug">
+          <h2 className="mt-3 text-[24px] font-extrabold leading-snug">
             <span className="num">{liked.length}</span>件をカレンダーに入れました
           </h2>
-          {notifying && <p className="mt-1 text-[14px] text-label-secondary">締め切りの前にお知らせします</p>}
+          {notifying && <p className="mt-1 text-[15px] text-label-secondary">締め切りの前にお知らせします</p>}
           <div className="mt-4 overflow-y-auto" style={{ maxHeight: '36vh', touchAction: 'pan-y' }}>
             {liked.map((e) => (
               <div key={e.id} className="flex items-center gap-3 py-2" style={{ borderBottom: '0.5px solid var(--separator)' }}>
                 <Thumb event={e} color={colorOf(e)} size={44} />
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[14px] font-semibold leading-snug truncate">{e.title}</span>
-                  <span className="block text-[12px] text-label-secondary truncate">{itemDateLines(e).join(' / ')}</span>
+                  <span className="block text-[15px] font-bold leading-snug truncate">{e.title}</span>
+                  <span className="block text-[13px] text-label-secondary truncate">{itemDateLines(e).join(' / ')}</span>
                 </span>
               </div>
             ))}
           </div>
           {suggested && covered === false && (
             <button onClick={() => { haptic.select(); onAutoAdd(suggested.rule); }}
-              className="pressable mt-3 w-full flex items-center gap-2 pl-3.5 pr-2.5 py-2.5 rounded-[14px] text-left"
+              className="pressable mt-3 w-full flex items-center gap-2 pl-3.5 pr-2.5 py-2.5 rounded-[16px] text-left"
               style={{ backgroundColor: 'var(--bg-secondary)', animation: 'fadeIn .25s ease both' }}>
               <span className="min-w-0 flex-1">
-                <span className="block text-[11px] font-semibold" style={{ color: 'var(--accent-text)' }}>おまかせ登録</span>
-                <span className="block text-[14px] font-semibold leading-snug">{ruleSummary(suggested.rule, suggested.workName)}{autoAdd ? 'は、次から自動で入れる' : 'を、候補にまとめる'}</span>
+                <span className="block text-[11px] font-bold" style={{ color: 'var(--accent-text)' }}>おまかせ登録</span>
+                <span className="block text-[15px] font-bold leading-snug">{ruleSummary(suggested.rule, suggested.workName)}{autoAdd ? 'は、次から自動で入れる' : 'を、候補にまとめる'}</span>
               </span>
               <ChevronRight size={18} className="text-label-tertiary flex-shrink-0" />
             </button>
@@ -157,17 +157,17 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
         </div>
         {canNotify && (
           <button onClick={() => { haptic.select(); void notifyAll(); }} disabled={asking}
-            className="pressable w-full mb-2 py-3 rounded-full text-[15px] font-semibold flex items-center justify-center gap-1.5"
+            className="pressable w-full mb-2 py-3 rounded-full text-[15px] font-bold flex items-center justify-center gap-1.5"
             style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
             <Bell size={17} aria-hidden />締め切りの前に知らせる
           </button>
         )}
         <button onClick={() => { haptic.select(); onCalendar(); }}
-          className="pressable w-full py-3 rounded-full text-[15px] font-semibold"
+          className="pressable w-full py-3 rounded-full text-[15px] font-bold"
           style={canNotify ? { backgroundColor: 'var(--bg-secondary)' } : { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
           カレンダーを見る
         </button>
-        <button onClick={() => { haptic.select(); onClose(); }} className="pressable w-full mt-1 py-3 text-[15px] font-semibold text-label-secondary">
+        <button onClick={() => { haptic.select(); onClose(); }} className="pressable w-full mt-1 py-3 text-[15px] font-bold text-label-secondary">
           ホームに戻る
         </button>
         {passedCount > 0 && (
@@ -209,7 +209,7 @@ export function PassedSheet({ open, events, likedIds, colorOf, onClose, onOpen, 
     });
   };
   return (
-    <Sheet open={open && events.length > 0} onClose={onClose} title={<b className="text-[16px]">スキップした予定 {events.length}件</b>}>
+    <Sheet open={open && events.length > 0} onClose={onClose} title={<b className="text-[17px]">スキップした予定 {events.length}件</b>}>
       <div className="flex flex-col pb-6">
         {events.map((e) => (
           <PassedRow key={e.id} event={e} likedInit={likedIds.has(e.id)} color={colorOf(e)} onOpen={() => { haptic.select(); onOpen(e); }} onLike={(el) => like(e, el)} />
@@ -229,7 +229,7 @@ function PassedRow({ event: e, likedInit, color, onOpen, onLike }: {
         <Thumb event={e} color={color} size={44} />
         <span className="min-w-0 flex-1">
           {e.workName && <span className="block text-[11px] text-label-secondary truncate">{e.workName}</span>}
-          <span className="block text-[14px] font-semibold leading-snug line-clamp-2">{e.title}</span>
+          <span className="block text-[15px] font-bold leading-snug line-clamp-2">{e.title}</span>
         </span>
       </button>
       <button onClick={(ev) => onLike(ev.currentTarget)} aria-label="いいね" aria-pressed={liked}

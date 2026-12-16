@@ -167,18 +167,18 @@ export default function OnboardingWorkPicker({ onCountChange, onRequested }: Pro
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      <p className="text-[22px] font-bold text-label-primary leading-snug text-center">推しの作品を選ぶ</p>
-      <p className="mt-2 text-[14px] text-label-secondary leading-relaxed text-center">選んだ作品の予定が、ホームと「探す」に届きます。</p>
+      <p className="text-[24px] font-bold text-label-primary leading-snug text-center">推しの作品を選ぶ</p>
+      <p className="mt-2 text-[15px] text-label-secondary leading-relaxed text-center">選んだ作品の予定が、ホームと「探す」に届きます。</p>
 
-      <div className="mt-5 flex items-center gap-2 rounded-[10px] px-3 py-2.5" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
+      <div className="mt-5 flex items-center gap-2 rounded-[12px] px-3 py-2.5" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
         <Search size={16} className="text-label-tertiary flex-shrink-0" />
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="作品名で検索"
-          className="flex-1 min-w-0 bg-transparent text-[14px] outline-none" style={{ color: 'var(--input-text)' }} />
+          className="flex-1 min-w-0 bg-transparent text-[15px] outline-none" style={{ color: 'var(--input-text)' }} />
         {query && <button onClick={() => setQuery('')} aria-label="クリア" className="pressable text-label-tertiary flex-shrink-0"><X size={16} /></button>}
       </div>
 
       {!canAdd && (
-        <p className="mt-2 text-[12px] text-label-tertiary text-center">無料プランのフォローは{freeFollowLimit()}作品までです（プレミアムで増やせます）</p>
+        <p className="mt-2 text-[13px] text-label-tertiary text-center">無料プランのフォローは{freeFollowLimit()}作品までです（プレミアムで増やせます）</p>
       )}
 
       {searching ? (
@@ -187,9 +187,9 @@ export default function OnboardingWorkPicker({ onCountChange, onRequested }: Pro
             const on = followedIds.has(w.id);
             return (
               <div key={w.id} className="flex items-center justify-between gap-2 px-1 py-2.5 border-b border-subtle">
-                <span className="flex-1 min-w-0 text-[14px] font-medium truncate">{w.name}</span>
+                <span className="flex-1 min-w-0 text-[15px] font-normal truncate">{w.name}</span>
                 <button onClick={() => toggle(w)} disabled={!on && !canAdd}
-                  className="pressable flex-shrink-0 flex items-center gap-1 text-[12px] px-3 py-1.5 rounded-full font-medium disabled:opacity-50"
+                  className="pressable flex-shrink-0 flex items-center gap-1 text-[13px] px-3 py-1.5 rounded-full font-normal disabled:opacity-50"
                   style={on
                     ? { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }
                     : { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
@@ -200,14 +200,14 @@ export default function OnboardingWorkPicker({ onCountChange, onRequested }: Pro
           })}
           {results !== null && results.length === 0 && (
             <div className="px-1 pt-3">
-              <p className="text-[12px] text-label-tertiary leading-relaxed">見つかりません。略称・正式名でも検索してみてください。</p>
+              <p className="text-[13px] text-label-tertiary leading-relaxed">見つかりません。略称・正式名でも検索してみてください。</p>
               {requested.has(query.trim()) ? (
-                <p className="mt-3 flex items-center gap-1.5 text-[13px] font-semibold" style={{ color: 'var(--accent-text)' }}>
+                <p className="mt-3 flex items-center gap-1.5 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>
                   <Check size={15} className="flex-shrink-0" /> 追加の依頼を受け取りました。先へ進めます
                 </p>
               ) : (
                 <button onClick={requestWork} disabled={!user}
-                  className="pressable mt-3 w-full py-2.5 rounded-[10px] text-[14px] font-semibold disabled:opacity-50"
+                  className="pressable mt-3 w-full py-2.5 rounded-[12px] text-[15px] font-bold disabled:opacity-50"
                   style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
                   <span className="block truncate px-3">「{query.trim()}」の追加を依頼する</span>
                 </button>
@@ -224,7 +224,7 @@ export default function OnboardingWorkPicker({ onCountChange, onRequested }: Pro
               // 保存中（busyId）でも disabled にしない。disabled:opacity-50 で全部のチップが一瞬薄くなり、押すたびに点滅して見える。
               // 二重に押されるのは toggle の先頭で止めている
               <button key={w.id} onClick={() => toggle(w)} disabled={!on && !canAdd} aria-pressed={on} data-follow-work={w.id}
-                className="pressable flex items-center h-9 px-3.5 rounded-full text-[14px] font-medium max-w-full disabled:opacity-50"
+                className="pressable flex items-center h-9 px-3.5 rounded-full text-[15px] font-normal max-w-full disabled:opacity-50"
                 // 選択中は塗りをアクセント色にし、枠も太く濃くする（色だけに頼らない）。
                 // 枠は border ではなく内側の影で描く。border は太さが幅に足されるので、太くすると
                 // 折り返しがずれて押すたびに他のチップが動く。影なら幅は変わらない（文字の太さも両方同じにしてある）

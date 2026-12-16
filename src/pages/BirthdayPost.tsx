@@ -15,9 +15,9 @@ import BirthdayArt from '../components/birthday/BirthdayArt';
 // 日付は確かめやすいので、確認を待たずにすぐ公開する。同じキャラの誕生日がもうあれば、新しく作らずにそこへ画像を付ける。
 // 予定の日付は「今日以降で一番近いその日」（毎年の分は運営がまとめて入れる）
 
-const inputCls = 'w-full rounded-[10px] px-3 py-2.5 text-[14px] outline-none';
+const inputCls = 'w-full rounded-[12px] px-3 py-2.5 text-[15px] outline-none';
 const inputStyle = { backgroundColor: 'var(--fill-tertiary)', color: 'var(--input-text)' };
-const labelCls = 'text-[12px] text-label-secondary mb-1 mt-4';
+const labelCls = 'text-[13px] text-label-secondary mb-1 mt-4';
 const norm = (s: string) => s.replace(/[\s・･.]/g, '');
 const DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
@@ -104,7 +104,7 @@ export default function BirthdayPost() {
       <div className="mx-auto w-full max-w-app">
         <div className="sticky top-0 z-20 flex items-center gap-1 px-3 py-2.5 material-bar scroll-edge" style={{ paddingTop: 'calc(var(--sat) + 10px)' }}>
           <button onPointerDown={(e) => e.preventDefault()} onClick={goBack} aria-label="閉じる" className="pressable tap-44 p-1"><X size={22} /></button>
-          <span className="font-semibold">誕生日を投稿</span>
+          <span className="font-bold">誕生日を投稿</span>
         </div>
 
         <div className="px-4 pb-10">
@@ -114,7 +114,7 @@ export default function BirthdayPost() {
             <div className="flex flex-wrap gap-1.5 mt-2">
               {follows.slice(0, 12).map((w) => (
                 <button key={w.id} onClick={() => { haptic.select(); setWorkName(w.name); setWork(w); setMatches([]); }}
-                  className="pressable text-[12px] px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
+                  className="pressable text-[13px] px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
                   {w.name}
                 </button>
               ))}
@@ -124,7 +124,7 @@ export default function BirthdayPost() {
             <div className="flex flex-wrap gap-1.5 mt-2">
               {matches.map((w) => (
                 <button key={w.id} onClick={() => { haptic.select(); setWorkName(w.name); setWork(w); setMatches([]); }}
-                  className="pressable text-[12px] px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
+                  className="pressable text-[13px] px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
                   {w.name}
                 </button>
               ))}
@@ -147,20 +147,20 @@ export default function BirthdayPost() {
           </div>
 
           <div className={labelCls}>画像（任意）</div>
-          <p className="text-[12px] text-label-tertiary mb-2">自分で描いたファンアートや、グッズの写真を投稿して盛り上げよう！</p>
+          <p className="text-[13px] text-label-tertiary mb-2">自分で描いたファンアートや、グッズの写真を投稿して盛り上げよう！</p>
           <button onClick={() => { haptic.select(); fileRef.current?.click(); }}
-            className="pressable relative w-40 aspect-square rounded-[14px] overflow-hidden flex items-center justify-center"
+            className="pressable relative w-40 aspect-square rounded-[16px] overflow-hidden flex items-center justify-center"
             style={{ backgroundColor: 'var(--fill-tertiary)' }} aria-label={file ? '画像を選び直す' : '画像を追加'}>
             {preview ? <img src={preview} alt="" className="w-full h-full object-cover" />
               : norm(name) ? <BirthdayArt name={name.trim()} className="w-full h-full opacity-60" />
               : <ImagePlus size={26} className="text-label-tertiary" />}
-            {!preview && <span className="absolute bottom-2 text-[12px] font-bold px-2.5 py-1 rounded-full" style={{ backgroundColor: 'rgba(0,0,0,.55)', color: '#fff' }}>画像を追加</span>}
+            {!preview && <span className="absolute bottom-2 text-[13px] font-bold px-2.5 py-1 rounded-full" style={{ backgroundColor: 'rgba(0,0,0,.55)', color: '#fff' }}>画像を追加</span>}
           </button>
-          {file && <button onClick={() => { haptic.select(); setFile(null); }} className="pressable mt-1.5 text-[12px] text-label-secondary">画像を外す</button>}
+          {file && <button onClick={() => { haptic.select(); setFile(null); }} className="pressable mt-1.5 text-[13px] text-label-secondary">画像を外す</button>}
           <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { setFile(e.target.files?.[0] ?? null); e.target.value = ''; }} />
 
           <button onClick={send} disabled={!ready}
-            className="pressable w-full mt-8 py-3 rounded-full text-[15px] font-semibold disabled:opacity-40"
+            className="pressable w-full mt-8 py-3 rounded-full text-[15px] font-bold disabled:opacity-40"
             style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
             {busy ? '投稿しています…' : '投稿する'}
           </button>

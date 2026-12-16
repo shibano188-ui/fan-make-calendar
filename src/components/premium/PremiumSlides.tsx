@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { BANNER_ADS } from '../../lib/ads';
 import { useNavigate } from 'react-router-dom';
 import { haptic } from '../../lib/haptics';
 
@@ -295,7 +296,7 @@ export function PremiumSlides({ from }: { from?: string | null }) {
     // その画面の保存から来た人（from=autoAdd）には、戻るリンクは出さない
     { key: 'autoAdd', art: <AutoAddArt />, line: '条件に合う予定が自動で入る', to: from === 'autoAdd' ? undefined : { path: '/auto-add', label: '条件を作ってみる' } },
     { key: 'follow', art: <FollowArt />, line: '推しを、いくつでも' },
-    { key: 'noads', art: <NoAdsArt />, line: '広告なし' },
+    ...(BANNER_ADS ? [{ key: 'noads', art: <NoAdsArt />, line: '広告なし' }] : []),
     { key: 'alert', art: <AlertArt />, line: '受付開始の瞬間に通知' },
     { key: 'price', art: <PriceArt />, line: '値下げ・再入荷も通知' },
     // 分かりにくい3つだけ、短い補足を1行（2026-11-26 柴野「そもそもどういうこと？ってなりそう」）

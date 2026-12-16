@@ -3,6 +3,16 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 
+// LINE Seed JP は字の範囲ごとに分かれた woff2 だけを使う（同じ中身の woff は出さない。入れると iOS の容量が倍になる）
+const dropWoff = {
+  name: 'fanhive-line-seed-woff2-only',
+  enforce: 'pre' as const,
+  transform(code: string, id: string) {
+    if (!id.includes('@fontsource/line-seed-jp') || !id.includes('.css')) return;
+    return code.replace(/,\s*url\([^)]*\.woff\)\s*format\((['"])woff\1\)/g, '');
+  },
+};
+
 export default defineConfig({
   define: {
     // どのビルドが動いているか端末で判別するための刻印（マイページ最下部に表示）
@@ -11,6 +21,7 @@ export default defineConfig({
     ),
   },
   plugins: [
+    dropWoff,
     react(),
     VitePWA({
       registerType: 'autoUpdate',
@@ -48,8 +59,15 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,ico,woff,woff2}'],
         // LP（lp.html と public/lp/ の画像・フォント）と使い方ガイド（guide.html と public/guide/ の画像）は
         // アプリの利用者に先読みさせる必要が無いので外す（入れると更新が1回遅れて見える）
-        globIgnores: ['lp.html', 'lp/**', 'guide.html', 'guide/**'],
+        globIgnores: ['lp.html', 'lp/**', 'guide.html', 'guide/**',
+          // 画面の書体は全部で約11MB。先読みせず、使った範囲だけ下の runtimeCaching で残す
+          'assets/line-seed-jp-*'],
         runtimeCaching: [
+          {
+            urlPattern: /\/assets\/line-seed-jp-.*\.woff2$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'fonts', expiration: { maxEntries: 400, maxAgeSeconds: 365 * 86400 } },
+          },
           {
             urlPattern: /^https:\/\/.*\.supabase\.co\/.*/i,
             handler: 'NetworkOnly',

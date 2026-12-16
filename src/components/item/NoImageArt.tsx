@@ -38,41 +38,25 @@ export default function NoImageArt({ category, color, size = 'md', note, classNa
 }) {
   const c = color || FALLBACK;
   const { label, Icon } = noImageKind(category);
-  const bg = `linear-gradient(135deg, ${c}, color-mix(in srgb, ${c} 72%, #000))`;
-  // ハニカムの点（ロゴのハチの巣）。うっすら
-  const dots = 'radial-gradient(circle at 10px 10px, rgba(255,255,255,0.22) 1.5px, transparent 2.5px)';
+  // 2026-12-16 大型アップデート: 濃い色のグラデーション・点の模様・透かしのアイコンをやめ、
+  // 作品の色を薄く敷いた面に、同じ色の濃いアイコンを1つだけ置く（濃い色の面が並ぶと、一覧が重く見えていた）
+  const bg = `color-mix(in srgb, ${c} 20%, #fff)`;
+  const ink = `color-mix(in srgb, ${c} 78%, #14121a)`;
 
-  if (size === 'sm') {
+  if (size === 'sm' || size === 'md') {
     return (
-      <div data-noimage-art className={`w-full h-full flex items-center justify-center ${className}`} style={{ background: bg }}>
-        {/* 箱の大きさに合わせる（カレンダーの行の小さな絵から、64px の絵まで） */}
-        <Icon color="#fff" strokeWidth={1.8} style={{ width: '46%', height: '46%' }} />
-      </div>
-    );
-  }
-  if (size === 'md') {
-    // タイル。種類の名前はカードの下に出ているので入れない。右下の日付の札と重ならないよう、アイコンは真ん中より上に
-    return (
-      <div data-noimage-art className={`relative w-full h-full overflow-hidden ${className}`} style={{ background: bg }}>
-        <div className="absolute inset-0" style={{ backgroundImage: dots, backgroundSize: '20px 20px' }} />
-        <Icon className="absolute" color="#fff" strokeWidth={1.4}
-          style={{ opacity: 0.3, width: '46%', height: '46%', left: '27%', top: '20%' }} />
+      <div data-noimage-art className={`relative w-full h-full flex items-center justify-center overflow-hidden ${className}`} style={{ background: bg }}>
+        {/* 箱の大きさに合わせる（カレンダーの行の小さな絵から、一覧のタイルまで） */}
+        <Icon color={ink} strokeWidth={size === 'sm' ? 2 : 1.7} style={{ width: size === 'sm' ? '50%' : '42%', height: size === 'sm' ? '50%' : '42%' }} />
       </div>
     );
   }
   // lg: 詳細の上
   return (
-    <div data-noimage-art className={`relative w-full h-full overflow-hidden ${className}`} style={{ background: bg }}>
-      <div className="absolute inset-0" style={{ backgroundImage: dots, backgroundSize: '20px 20px' }} />
-      <Icon className="absolute" color="#fff" strokeWidth={1.4}
-        style={{ opacity: 0.22, width: '58%', height: '58%', right: '-6%', bottom: '-10%' }} />
-      <div className="absolute left-5 bottom-5 right-5 flex flex-col gap-1.5">
-        <span className="self-start inline-flex items-center gap-1 rounded-full font-bold text-white text-[13px] px-2.5 py-1"
-          style={{ backgroundColor: 'rgba(255,255,255,0.22)' }}>
-          <Icon size={14} strokeWidth={2.2} />{label}
-        </span>
-        {note && <span className="text-[12px] font-medium text-white/90">{note}</span>}
-      </div>
+    <div data-noimage-art className={`relative w-full h-full flex flex-col items-center justify-center gap-3 overflow-hidden ${className}`} style={{ background: bg, color: ink }}>
+      <Icon strokeWidth={1.5} style={{ width: 84, height: 84 }} />
+      <span className="text-[15px] font-bold leading-none">{label}</span>
+      {note && <span className="text-[11px] leading-none" style={{ opacity: 0.75 }}>{note}</span>}
     </div>
   );
 }

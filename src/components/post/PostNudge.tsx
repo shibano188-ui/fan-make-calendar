@@ -121,7 +121,7 @@ export default function PostNudge({ onTry }: { onTry: () => void }) {
   };
   return (
     <div className="absolute inset-x-0 bottom-full flex justify-center px-3 pb-2.5 pointer-events-none">
-      <div data-post-nudge className="pointer-events-auto w-full max-w-[420px] rounded-[18px] pl-3 pr-2 py-2.5 shadow-float flex items-center gap-3"
+      <div data-post-nudge className="pointer-events-auto w-full max-w-[420px] rounded-[16px] pl-3 pr-2 py-2.5 shadow-float flex items-center gap-3"
         style={{
           backgroundColor: 'var(--bg-primary)', boxShadow: '0 8px 28px rgba(0,0,0,0.16), inset 0 0 0 0.5px var(--separator)',
           animation: leaving ? 'fadeIn 0.2s reverse both' : 'toastIn 0.45s cubic-bezier(0.34,1.4,0.64,1) both',
@@ -130,8 +130,8 @@ export default function PostNudge({ onTry }: { onTry: () => void }) {
           style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
           <Plus size={22} strokeWidth={2.6} />
         </span>
-        <p className="flex-1 min-w-0 text-[14px] font-bold leading-snug"><span className="inline-block">予定を投稿して</span><span className="inline-block">みませんか？</span></p>
-        <button onClick={() => { haptic.select(); countShown(); close(); }} className="pressable flex-shrink-0 px-2 h-9 text-[13px] font-semibold text-label-tertiary">あとで</button>
+        <p className="flex-1 min-w-0 text-[15px] font-bold leading-snug"><span className="inline-block">予定を投稿して</span><span className="inline-block">みませんか？</span></p>
+        <button onClick={() => { haptic.select(); countShown(); close(); }} className="pressable flex-shrink-0 px-2 h-9 text-[13px] font-bold text-label-tertiary">あとで</button>
         <button onClick={() => { haptic.select(); saveState({ n: MAX_TIMES, next: 0 }); close(onTry); }}
           className="pressable flex-shrink-0 px-3.5 h-9 rounded-full text-[13px] font-bold"
           style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>やってみる</button>

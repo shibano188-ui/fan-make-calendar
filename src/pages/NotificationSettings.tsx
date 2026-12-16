@@ -160,7 +160,7 @@ export default function NotificationSettings() {
   const cardBg = { backgroundColor: 'var(--bg-secondary)' };
   const row = 'flex items-center gap-2.5 px-3 py-3';
   const line = { borderTop: '0.5px solid var(--separator)' };
-  const label = 'text-[12px] font-semibold text-label-secondary px-1 mt-5 mb-1.5';
+  const label = 'text-[13px] font-bold text-label-secondary px-1 mt-5 mb-1.5';
   const icon = 'text-label-secondary flex-shrink-0';
   /** プレミアムの分の右端: 会員はチェック、無料は王冠（押すと案内へ） */
   const premiumMark = instantAlerts
@@ -172,7 +172,7 @@ export default function NotificationSettings() {
       <div className="mx-auto w-full max-w-app flex-1 flex flex-col">
         <div className="sticky top-0 z-20 flex items-center gap-1 px-2 py-2 material-bar scroll-edge" style={{ paddingTop: 'calc(var(--sat) + 8px)' }}>
           <button onClick={() => { haptic.select(); navigate(-1); }} aria-label="戻る" className="pressable tap-44 p-2"><ArrowLeft size={22} /></button>
-          <span className="text-[16px] font-bold flex-1">通知</span>
+          <span className="text-[17px] font-bold flex-1">通知</span>
         </div>
 
         <div className="px-3 pt-2 pb-10">
@@ -183,18 +183,18 @@ export default function NotificationSettings() {
                 ? <Bell size={18} style={{ color: 'var(--accent-text)' }} className="flex-shrink-0" />
                 : <BellOff size={18} className={icon} />}
               <div className="flex-1 min-w-0">
-                <div className="text-[14px] font-semibold">
+                <div className="text-[15px] font-bold">
                   {perm === 'granted' ? 'この端末に届きます' : perm === 'unsupported' ? '通知はアプリで届きます' : '通知がOFFです'}
                 </div>
                 {perm === 'denied' && <div className="text-[11px] text-label-secondary mt-0.5">端末の「設定」→ FanHive → 通知 でONにできます</div>}
               </div>
               {perm === 'prompt' && (
-                <button onClick={askPermission} className="pressable text-[13px] font-semibold px-3.5 py-1.5 rounded-full flex-shrink-0"
+                <button onClick={askPermission} className="pressable text-[13px] font-bold px-3.5 py-1.5 rounded-full flex-shrink-0"
                   style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>ONにする</button>
               )}
               {perm === 'granted' && pushSupported() && (
                 <button onClick={() => void sendTest()} disabled={testing}
-                  className="pressable text-[12px] font-semibold px-3 py-1.5 rounded-full flex-shrink-0"
+                  className="pressable text-[13px] font-bold px-3 py-1.5 rounded-full flex-shrink-0"
                   style={{ backgroundColor: 'var(--fill-tertiary)', opacity: testing ? 0.5 : 1 }}>
                   {testing ? '送信中…' : 'テスト通知'}
                 </button>
@@ -209,32 +209,32 @@ export default function NotificationSettings() {
             {instantAlerts ? (
               <div className={row}>
                 <Heart size={17} className={icon} />
-                <span className="text-[14px] flex-1">♡するだけで届く</span>
+                <span className="text-[15px] flex-1">♡するだけで届く</span>
                 <Check size={17} style={{ color: 'var(--accent-text)' }} />
               </div>
             ) : (
               <div className={row}>
                 <Heart size={17} className={icon} />
-                <span className="text-[14px] flex-1">♡でベルもON</span>
+                <span className="text-[15px] flex-1">♡でベルもON</span>
                 <Toggle checked={bell.onLike} onChange={(v) => onToggleBell('onLike', v)} />
               </div>
             )}
             <div className={row} style={line}>
               <Bell size={17} className={icon} />
-              <span className="text-[14px] flex-1">受付・締切・発売の前</span>
+              <span className="text-[15px] flex-1">受付・締切・発売の前</span>
               <select value={leadDays} onChange={(e) => onChangeLead(Number(e.target.value))} aria-label="何日前に知らせるか"
-                className="bg-transparent text-[14px] outline-none text-right" style={{ color: 'var(--input-text)' }}>
+                className="bg-transparent text-[15px] outline-none text-right" style={{ color: 'var(--input-text)' }}>
                 {[0, 1, 2, 3, 5, 7].map((d) => <option key={d} value={d}>{d === 0 ? '当日の朝' : `${d}日前と当日`}</option>)}
               </select>
             </div>
             <button onClick={instantAlerts ? undefined : () => goPremium('instantAlerts')} className={`${row} w-full text-left ${instantAlerts ? '' : 'pressable'}`} style={line}>
               <Zap size={17} className={icon} />
-              <span className="text-[14px] flex-1">受付開始の瞬間</span>
+              <span className="text-[15px] flex-1">受付開始の瞬間</span>
               {premiumMark}
             </button>
             <button onClick={() => (priceAlerts ? (haptic.select(), navigate('/price-drops')) : goPremium('priceAlerts'))} className={`${row} w-full text-left pressable`} style={line}>
               <TrendingDown size={17} className={icon} />
-              <span className="text-[14px] flex-1">値下げ・再入荷</span>
+              <span className="text-[15px] flex-1">値下げ・再入荷</span>
               {priceAlerts ? <ChevronRight size={16} className="text-label-tertiary" /> : premiumMark}
             </button>
           </div>
@@ -247,16 +247,16 @@ export default function NotificationSettings() {
           <div className={card} style={cardBg}>
             <div className={row}>
               <Sparkles size={17} className={icon} />
-              <span className="text-[14px] flex-1">新着</span>
+              <span className="text-[15px] flex-1">新着</span>
               <Toggle checked={digestOn} onChange={onToggleDigest} />
             </div>
             {digestOn && (
               premium ? (
                 <div className={row} style={line}>
                   <span className="w-[17px] flex-shrink-0" />
-                  <span className="text-[14px] flex-1 text-label-secondary">届き方</span>
+                  <span className="text-[15px] flex-1 text-label-secondary">届き方</span>
                   <select value={notifyMode} onChange={(e) => void onChangeMode(e.target.value as NotifyMode)} aria-label="新着の届き方"
-                    className="bg-transparent text-[14px] outline-none text-right" style={{ color: 'var(--input-text)' }}>
+                    className="bg-transparent text-[15px] outline-none text-right" style={{ color: 'var(--input-text)' }}>
                     <option value="instant">すぐ</option>
                     <option value="thrice">1日3回</option>
                     <option value="daily">毎朝9時</option>
@@ -265,8 +265,8 @@ export default function NotificationSettings() {
               ) : (
                 <button onClick={FEATURE_PREMIUM ? () => goPremium('newEventDigest') : undefined} className={`${row} w-full text-left ${FEATURE_PREMIUM ? 'pressable' : ''}`} style={line}>
                   <span className="w-[17px] flex-shrink-0" />
-                  <span className="text-[14px] flex-1 text-label-secondary">届き方</span>
-                  <span className="text-[14px] text-label-secondary">毎朝9時</span>
+                  <span className="text-[15px] flex-1 text-label-secondary">届き方</span>
+                  <span className="text-[15px] text-label-secondary">毎朝9時</span>
                   {FEATURE_PREMIUM && <><span className="text-[11px] text-label-tertiary ml-1">すぐ</span>{premiumMark}</>}
                 </button>
               )
@@ -277,16 +277,16 @@ export default function NotificationSettings() {
                 <button onClick={() => { haptic.select(); setWorksOpen((v) => !v); }} aria-expanded={worksOpen}
                   className={`${row} w-full text-left pressable`} style={line}>
                   <span className="w-[17px] flex-shrink-0" />
-                  <span className="text-[14px] flex-1 text-label-secondary">作品ごと</span>
+                  <span className="text-[15px] flex-1 text-label-secondary">作品ごと</span>
                   <span className="text-[13px] text-label-tertiary">{works.length}作品</span>
                   <ChevronRight size={16} className="text-label-tertiary" style={{ transform: worksOpen ? 'rotate(90deg)' : undefined }} />
                 </button>
                 {worksOpen && works.map((w) => (
                   <div key={w.id} className="flex items-center gap-2.5 pl-[38px] pr-3 py-2.5" style={line}>
                     {workImages[w.id]
-                      ? <img src={workImages[w.id]} alt="" className="w-5 h-5 rounded-[5px] object-cover flex-shrink-0" />
-                      : <span className="w-5 h-5 rounded-[5px] flex-shrink-0" style={{ backgroundColor: workColors.get(w.id) ?? 'var(--accent-color)' }} />}
-                    <span className="text-[14px] flex-1 truncate">{w.name}</span>
+                      ? <img src={workImages[w.id]} alt="" className="w-5 h-5 rounded-[8px] object-cover flex-shrink-0" />
+                      : <span className="w-5 h-5 rounded-[8px] flex-shrink-0" style={{ backgroundColor: workColors.get(w.id) ?? 'var(--accent-color)' }} />}
+                    <span className="text-[15px] flex-1 truncate">{w.name}</span>
                     {premium ? (
                       <select value={workChoice(w)} onChange={(e) => void onChangeWorkMode(w, e.target.value as NotifyMode | 'off' | 'default')}
                         className="bg-transparent text-[13px] outline-none text-right" style={{ color: 'var(--input-text)' }}>

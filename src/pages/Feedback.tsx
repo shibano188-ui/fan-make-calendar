@@ -65,7 +65,7 @@ export default function Feedback() {
       <div className="mx-auto w-full max-w-app">
         <div className="sticky top-0 z-20 flex items-center gap-1 px-3 py-2.5 material-bar scroll-edge" style={{ paddingTop: 'calc(var(--sat) + 10px)' }}>
           <button onPointerDown={(e) => e.preventDefault()} onClick={goBack} aria-label="閉じる" className="pressable tap-44 p-1"><X size={22} /></button>
-          <span className="font-semibold">バグ・改善の報告</span>
+          <span className="font-bold">バグ・改善の報告</span>
         </div>
 
         {sent ? (
@@ -74,10 +74,10 @@ export default function Feedback() {
               style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 16%, transparent)', color: 'var(--accent-text)' }}>
               <Heart size={28} />
             </div>
-            <p className="text-[18px] font-bold mt-4">ありがとうございます！</p>
-            <p className="text-[14px] text-label-secondary leading-relaxed mt-2">いただいた声は、運営が全部読んでアプリづくりに活かします。</p>
+            <p className="text-[17px] font-bold mt-4">ありがとうございます！</p>
+            <p className="text-[15px] text-label-secondary leading-relaxed mt-2">いただいた声は、運営が全部読んでアプリづくりに活かします。</p>
             <button onClick={() => { haptic.select(); goBack(); }}
-              className="pressable w-full mt-8 py-3 rounded-full text-[15px] font-semibold"
+              className="pressable w-full mt-8 py-3 rounded-full text-[15px] font-bold"
               style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
               閉じる
             </button>
@@ -90,18 +90,18 @@ export default function Feedback() {
             <p className="text-[13px] text-label-secondary leading-relaxed mt-2">
               FanHive をさらに使いやすくするために、皆様のご意見をどんどん募集しています！
             </p>
-            <div className={`text-[12px] mb-1 mt-4 ${needKind ? 'text-red-400 font-semibold' : 'text-label-secondary'}`}>
+            <div className={`text-[13px] mb-1 mt-4 ${needKind ? 'text-red-400 font-bold' : 'text-label-secondary'}`}>
               {needKind ? '種類を選んでください（複数選択可）' : '種類（複数選択可）'}
             </div>
             <div className="flex flex-wrap gap-1.5">
               {KINDS.map((k) => <Chip key={k.key} active={kinds.has(k.key)} onClick={() => toggleKind(k.key)}>{k.label}</Chip>)}
             </div>
-            <div className="text-[12px] text-label-secondary mb-1 mt-4">内容</div>
+            <div className="text-[13px] text-label-secondary mb-1 mt-4">内容</div>
             <textarea value={body} onChange={(e) => setBody(e.target.value.slice(0, 2000))} rows={7}
-              className="w-full rounded-[10px] px-3 py-2.5 text-[14px] outline-none resize-none"
+              className="w-full rounded-[12px] px-3 py-2.5 text-[15px] outline-none resize-none"
               style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--input-text)' }} />
             <button onClick={send} disabled={!ready}
-              className="pressable w-full mt-5 py-3 rounded-full text-[15px] font-semibold"
+              className="pressable w-full mt-5 py-3 rounded-full text-[15px] font-bold"
               style={ready ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-tertiary)' }}>
               送る
             </button>

@@ -38,7 +38,7 @@ export default function BirthdayShelf({ workIds, excludedWorks, colors, onOpen }
     <div className="pt-3">
       {[...months].map(([m, list]) => (
         <section key={m} className="mb-5">
-          <h2 className="text-[17px] font-extrabold mb-2">{+m.slice(5)}月<span className="text-[12px] font-bold text-label-tertiary ml-1.5">{list.length}人</span></h2>
+          <h2 className="text-[17px] font-extrabold mb-2">{+m.slice(5)}月<span className="text-[13px] font-bold text-label-tertiary ml-1.5">{list.length}人</span></h2>
           <div className="grid grid-cols-2 gap-2.5">
             {list.map((e) => (
               <ItemCard key={e.id} event={e} layout="grid"

@@ -150,7 +150,7 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
         {/* 作品とカテゴリ */}
         <div className="flex items-center gap-1.5 min-h-[18px]">
           {event.work
-            ? <span className="flex items-center gap-1.5 text-[12px] font-semibold text-label-secondary min-w-0" style={{ animation: pop(), transformOrigin: 'left center' }}>
+            ? <span className="flex items-center gap-1.5 text-[13px] font-bold text-label-secondary min-w-0" style={{ animation: pop(), transformOrigin: 'left center' }}>
                 <span className="truncate">{event.work}</span>
                 {event.category && <><span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: 'var(--accent-color)' }} /><span className="flex-shrink-0">{event.category}</span></>}
               </span>
@@ -159,7 +159,7 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
         {/* 名前。書いている間は、うしろに点滅する棒を出す */}
         <div className="mt-1.5 min-h-[30px]">
           {event.title
-            ? <h3 className="text-[21px] font-extrabold leading-[1.4]">
+            ? <h3 className="text-[20px] font-extrabold leading-[1.4]">
                 {title}
                 {(working || typing) && <span className="inline-block w-[2px] h-[1em] align-[-0.12em] ml-0.5" style={{ backgroundColor: 'var(--accent-color)', animation: 'introDot 0.7s infinite' }} />}
               </h3>
@@ -170,7 +170,7 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
       {/* 画像。ポストを取ってきて、読み込めたら落ちてくる（投稿した本人にだけ見える）。読み込めなかったら場所ごと出さない */}
       {((src && failed !== src) || phase === 'post') && (
         <div className="px-4">
-          <div className="relative rounded-[18px] overflow-hidden" style={{ aspectRatio: '16 / 9', backgroundColor: 'var(--fill-tertiary)' }}>
+          <div className="relative rounded-[16px] overflow-hidden" style={{ aspectRatio: '16 / 9', backgroundColor: 'var(--fill-tertiary)' }}>
             {!ready && <span className="absolute inset-0 animate-pulse" style={{ backgroundColor: 'var(--fill-tertiary)' }} />}
             {src && (
               <div ref={imgRef} className="absolute inset-0" style={{ opacity: 0, transformOrigin: '50% 0%' }}>
@@ -187,14 +187,14 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
           <div className="flex items-end justify-between gap-3 min-h-[58px]">
             {count
               ? <div className="min-w-0" style={{ animation: pop(160), transformOrigin: 'left bottom', color: soon ? MARKS['〆'].color : undefined }}>
-                  {count.label && <div className="text-[12px] font-bold" style={{ color: soon ? undefined : 'var(--label-secondary)' }}>{count.label}</div>}
+                  {count.label && <div className="text-[13px] font-bold" style={{ color: soon ? undefined : 'var(--label-secondary)' }}>{count.label}</div>}
                   {vm
                     ? <div className="flex items-baseline mt-0.5">
                         <span className="text-[13px] font-extrabold mr-0.5">あと{vm[1] ?? ''}</span>
                         <span className="num text-[46px] font-extrabold leading-[0.9]">{vm[2]}</span>
                         <span className="text-[15px] font-extrabold ml-0.5">{vm[3]}</span>
                       </div>
-                    : <div className="text-[26px] font-extrabold leading-tight">{count.value}</div>}
+                    : <div className="text-[28px] font-extrabold leading-tight">{count.value}</div>}
                 </div>
               : working ? <Ghost w="96px" h={44} /> : <span />}
             {event.price
@@ -213,22 +213,22 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
           <div className="mt-5" style={{ borderTop: line, borderBottom: line }}>
             {rows.map((r, i) => (
               <div key={r.mark} className="flex items-center gap-2.5 min-h-[46px] py-1.5" style={{ borderTop: i ? line : undefined }}>
-                <b className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-[5px] text-[11px] flex-shrink-0"
+                <b className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-[8px] text-[11px] flex-shrink-0"
                   style={{ backgroundColor: MARKS[r.mark].color, color: MARKS[r.mark].ink, animation: stamp(rowDelay[r.mark]) }}>{r.mark}</b>
-                <span className="w-[60px] flex-shrink-0 text-[12px] font-bold text-label-secondary" style={{ animation: rise(rowDelay[r.mark]) }}>{r.label}</span>
+                <span className="w-[60px] flex-shrink-0 text-[13px] font-bold text-label-secondary" style={{ animation: rise(rowDelay[r.mark]) }}>{r.label}</span>
                 <span className="flex-1 min-w-0 flex items-baseline flex-wrap gap-x-1.5" style={{ animation: rise(rowDelay[r.mark] + 40) }}>
                   <span className={r.num ? 'num text-[17px] font-extrabold' : 'text-[15px] font-extrabold'}>{r.value}</span>
-                  {r.time && <span className="num text-[14px] font-bold text-label-secondary">{r.time}</span>}
+                  {r.time && <span className="num text-[15px] font-bold text-label-secondary">{r.time}</span>}
                 </span>
                 {r.main && uncertain && (
-                  <span className="flex-shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded"
+                  <span className="flex-shrink-0 text-[11px] font-bold px-1.5 py-0.5 rounded"
                     style={{ color: 'var(--status-info)', backgroundColor: 'color-mix(in srgb, var(--status-info) 14%, transparent)', animation: rise(rowDelay[r.mark] + 80) }}>未確定</span>
                 )}
               </div>
             ))}
             {working && rows.length < 2 && Array.from({ length: 2 - rows.length }, (_, i) => (
               <div key={`g${i}`} className="flex items-center gap-2.5 min-h-[46px] py-1.5" style={{ borderTop: rows.length + i ? line : undefined }}>
-                <Ghost w="18px" h={18} className="!rounded-[5px] flex-shrink-0" />
+                <Ghost w="18px" h={18} className="!rounded-[8px] flex-shrink-0" />
                 <Ghost w={i ? '38%' : '52%'} h={14} />
               </div>
             ))}
@@ -236,7 +236,7 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
         )}
 
         {place && (
-          <div className="flex items-center gap-2 mt-3 text-[14px] font-semibold" style={{ animation: rise(660) }}>
+          <div className="flex items-center gap-2 mt-3 text-[15px] font-bold" style={{ animation: rise(660) }}>
             <MapPin size={16} className="text-label-secondary flex-shrink-0" /><span className="min-w-0 truncate">{place}</span>
           </div>
         )}
@@ -244,7 +244,7 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
 
         {/* 今していること（読み終えたら何も出さない。2026-12-16 柴野） */}
         {working && (
-          <div className="flex items-center gap-1.5 mt-4 text-[12px] font-semibold" style={{ color: 'var(--accent-text)' }}>
+          <div className="flex items-center gap-1.5 mt-4 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>
             <Sparkles size={14} className="animate-pulse" />{phase === 'post' ? 'ポストを読んでいます…' : '予定を作っています…'}
           </div>
         )}

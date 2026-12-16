@@ -10,6 +10,7 @@ import { PLANS, planOf, trialAvailable, billingSupported, billingNotConfigured, 
 import { useToast } from '../components/ui/Toast';
 import { haptic } from '../lib/haptics';
 import { PAYWALL_SEEN_KEY } from '../lib/constants';
+import { BANNER_ADS } from '../lib/ads';
 import { PremiumSlides } from '../components/premium/PremiumSlides';
 import Sheet from '../components/ui/Sheet';
 
@@ -133,7 +134,7 @@ export default function Premium() {
     // おまかせ登録（2026-12-16）。条件に合う新しい予定が自動でカレンダーに入る
     ['おまかせ登録', '条件1つ', '何個でも・自動'],
     ['フォローできる作品', `${limit}作品まで`, '無制限'],
-    ['広告', '表示', '非表示'],
+    ...(BANNER_ADS ? [['広告', '表示', '非表示'] as [string, string, string]] : []),
     ['受付開始のお知らせ', '当日の朝', '始まった瞬間'],
     ['新着のお知らせ', '毎朝9時', 'すぐ・選べる'],
     ['値下げ・再入荷', 'なし', 'お知らせ'],
@@ -165,21 +166,21 @@ export default function Premium() {
           <div className="px-5 pb-6">
             <PremiumSlides from={from} />
             <div className="mt-8 border-t border-subtle pt-4">
-              <p className="text-[15px] font-semibold">プレミアムを利用中です</p>
-              <p className="text-[12px] text-label-secondary mt-1 leading-relaxed">
+              <p className="text-[15px] font-bold">プレミアムを利用中です</p>
+              <p className="text-[13px] text-label-secondary mt-1 leading-relaxed">
                 解約や支払い方法の変更は、Google Play・App Storeの定期購入の画面から行えます。
               </p>
               <button onClick={() => { haptic.select(); navigate('/auto-add'); }}
                 className="pressable w-full flex items-center gap-2 mt-4 px-3 py-2.5 rounded-[12px] text-left"
                 style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                <span className="text-[14px] flex-1">おまかせ登録</span>
+                <span className="text-[15px] flex-1">おまかせ登録</span>
                 <span className="text-[11px] text-label-tertiary">開く</span>
               </button>
               {/* 加入直後の設定を飛ばした人の受け皿。ここから何度でも開ける */}
               <button onClick={() => { haptic.select(); navigate('/premium/welcome?step=settings'); }}
                 className="pressable w-full flex items-center gap-2 mt-2 px-3 py-2.5 rounded-[12px] text-left"
                 style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                <span className="text-[14px] flex-1">引き継ぎ・通知・カレンダーの設定</span>
+                <span className="text-[15px] flex-1">引き継ぎ・通知・カレンダーの設定</span>
                 <span className="text-[11px] text-label-tertiary">開く</span>
               </button>
             </div>
@@ -190,7 +191,7 @@ export default function Premium() {
             <div className="flex-1 flex flex-col justify-center pb-2">
               <PremiumSlides from={from} />
               {/* その人の数字を1行（lib/paywallFact.ts）。無いときは場所だけ空けておく（絵が上下に動かないように） */}
-              <p className="mt-3 min-h-[20px] px-6 text-center text-[13px] font-semibold leading-snug" style={{ color: 'var(--accent-text)' }}>{fact ?? ''}</p>
+              <p className="mt-3 min-h-[20px] px-6 text-center text-[13px] font-bold leading-snug" style={{ color: 'var(--accent-text)' }}>{fact ?? ''}</p>
             </div>
 
             {/* 購入。プラン・金額・期間・規約はボタンのすぐそばに置く（別画面に逃がすと審査で落ちる） */}
@@ -202,7 +203,7 @@ export default function Premium() {
                     <button key={p.id} onClick={() => { haptic.select(); setPlan(p.id); }} aria-pressed={on}
                       className="pressable flex-1 rounded-[12px] px-3 py-2.5 text-left"
                       style={{ border: `1.5px solid ${on ? 'var(--accent-color)' : 'var(--separator)'}` }}>
-                      <span className="flex items-center gap-1.5 text-[12px] text-label-secondary">
+                      <span className="flex items-center gap-1.5 text-[13px] text-label-secondary">
                         {p.label}{p.note && <span className="font-bold" style={{ color: 'var(--accent-text)' }}>{p.note}</span>}
                       </span>
                       <span className="block text-[17px] font-bold mt-0.5">
@@ -214,12 +215,12 @@ export default function Premium() {
               </div>
               {!allPlans && (
                 <button onClick={() => { haptic.select(); setAllPlans(true); }}
-                  className="pressable w-full text-[12px] text-label-secondary py-1.5">
+                  className="pressable w-full text-[13px] text-label-secondary py-1.5">
                   年払いも見る
                 </button>
               )}
               <button onClick={onBuy} disabled={busy}
-                className="pressable w-full py-3.5 mt-2 rounded-full text-[16px] font-bold disabled:opacity-50"
+                className="pressable w-full py-3.5 mt-2 rounded-full text-[17px] font-bold disabled:opacity-50"
                 style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
                 {trial ? '1か月無料で始める' : 'プレミアムを始める'}
               </button>
@@ -246,13 +247,13 @@ export default function Premium() {
           <div className="flex text-[11px] text-label-tertiary pb-1.5 border-b border-subtle">
             <span className="flex-1" />
             <span className="w-[80px] text-center">無料</span>
-            <span className="w-[82px] text-center font-semibold" style={{ color: 'var(--accent-text)' }}>プレミアム</span>
+            <span className="w-[82px] text-center font-bold" style={{ color: 'var(--accent-text)' }}>プレミアム</span>
           </div>
           {table.map(([label, free, paid]) => (
             <div key={label} className="flex items-center py-2.5 border-b border-subtle">
               <span className="flex-1 text-[13px]">{label}</span>
-              <span className="w-[80px] text-center text-[12px] text-label-tertiary">{free}</span>
-              <span className="w-[82px] text-center text-[12px] font-semibold">{paid}</span>
+              <span className="w-[80px] text-center text-[13px] text-label-tertiary">{free}</span>
+              <span className="w-[82px] text-center text-[13px] font-bold">{paid}</span>
             </div>
           ))}
         </div>

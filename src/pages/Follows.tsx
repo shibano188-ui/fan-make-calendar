@@ -65,8 +65,8 @@ export default function Follows() {
       <div className="mx-auto w-full max-w-app flex-1 flex flex-col">
         <div className="sticky top-0 z-20 flex items-center gap-1 px-2 py-2 material-bar scroll-edge" style={{ paddingTop: 'calc(var(--sat) + 8px)' }}>
           <button onClick={() => { haptic.select(); navigate(-1); }} aria-label="戻る" className="pressable tap-44 p-2"><ArrowLeft size={22} /></button>
-          <span className="text-[16px] font-bold flex-1">フォロー中{follows ? `（${follows.length}${limit !== null ? `/${limit}` : ''}）` : ''}</span>
-          <button onClick={openAdd} aria-label="作品を追加" className="pressable tap-44 flex items-center gap-1 px-2 text-[13px] font-semibold" style={{ color: 'var(--accent-text)' }}>
+          <span className="text-[17px] font-bold flex-1">フォロー中{follows ? `（${follows.length}${limit !== null ? `/${limit}` : ''}）` : ''}</span>
+          <button onClick={openAdd} aria-label="作品を追加" className="pressable tap-44 flex items-center gap-1 px-2 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>
             <Plus size={16} /> 追加
           </button>
         </div>
@@ -77,7 +77,7 @@ export default function Follows() {
           ) : follows.length === 0 ? (
             <div className="text-center py-16">
               <div className="text-[13px] text-label-secondary">まだフォローしている作品がありません</div>
-              <button onClick={openAdd} className="pressable mt-3 px-4 py-2 rounded-full text-[13px] font-semibold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
+              <button onClick={openAdd} className="pressable mt-3 px-4 py-2 rounded-full text-[13px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
                 作品を探してフォロー
               </button>
             </div>
@@ -89,13 +89,13 @@ export default function Follows() {
                     <button onClick={() => { haptic.select(); navigate(`/explore?q=${encodeURIComponent(w.name)}`); }}
                       className="pressable flex-1 min-w-0 flex items-center gap-2 text-left">
                       {workImages[w.id]
-                        ? <img src={workImages[w.id]} alt="" className="w-6 h-6 rounded-[6px] object-cover flex-shrink-0" />
-                        : <span className="w-6 h-6 rounded-[6px] flex-shrink-0" style={{ backgroundColor: workColors.get(w.id) ?? 'var(--accent-color)' }} />}
-                      <span className="text-[15px] font-semibold truncate">{w.name}</span>
+                        ? <img src={workImages[w.id]} alt="" className="w-6 h-6 rounded-[8px] object-cover flex-shrink-0" />
+                        : <span className="w-6 h-6 rounded-[8px] flex-shrink-0" style={{ backgroundColor: workColors.get(w.id) ?? 'var(--accent-color)' }} />}
+                      <span className="text-[15px] font-bold truncate">{w.name}</span>
                       <ChevronRight size={15} className="text-label-tertiary flex-shrink-0" />
                     </button>
                     <button onClick={() => unfollow(w)} disabled={busyId !== null}
-                      className="pressable flex-shrink-0 flex items-center gap-1 text-[12px] px-3 py-1.5 rounded-full font-medium"
+                      className="pressable flex-shrink-0 flex items-center gap-1 text-[13px] px-3 py-1.5 rounded-full font-normal"
                       style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }}>
                       <Check size={13} /> フォロー中
                     </button>

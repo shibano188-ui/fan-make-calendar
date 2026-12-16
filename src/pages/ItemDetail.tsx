@@ -233,10 +233,10 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
   }
   if (ev === null) {
     return <div className="min-h-screen flex flex-col items-center justify-center gap-3" style={{ backgroundColor: 'var(--bg-primary)' }}>
-      <p className="text-label-secondary text-[14px]">見つかりませんでした</p>
+      <p className="text-label-secondary text-[15px]">見つかりませんでした</p>
       {shared
-        ? <a href="/lp.html" className="pressable text-[14px]" style={{ color: 'var(--accent-text)' }}>FanHive について</a>
-        : <button onClick={goBack} className="pressable text-[14px]" style={{ color: 'var(--accent-text)' }}>戻る</button>}
+        ? <a href="/lp.html" className="pressable text-[15px]" style={{ color: 'var(--accent-text)' }}>FanHive について</a>
+        : <button onClick={goBack} className="pressable text-[15px]" style={{ color: 'var(--accent-text)' }}>戻る</button>}
     </div>;
   }
 
@@ -461,7 +461,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
             <div className="flex-1 flex items-center justify-between px-2">
               <a href="/lp.html" className="flex items-center gap-2">
                 <FanHiveMark size={28} />
-                <span className="text-[16px] font-bold">FanHive</span>
+                <span className="text-[17px] font-bold">FanHive</span>
               </a>
               {/* 入っている人はアプリのこの予定へ、無い人はストアへ（openAppHref） */}
               <a href={openAppHref(event.id)} onClick={() => haptic.select()} className="pressable px-3 py-1.5 rounded-full text-[13px] font-bold"
@@ -471,7 +471,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
             <>
               <button onClick={goBack} aria-label="戻る" className="pressable tap-44 p-2"><ArrowLeft size={22} /></button>
               {/* スクロールしたら、何の予定かを上に小さく出す */}
-              <span className="flex-1 min-w-0 truncate text-[14px] font-bold pr-10 text-center transition-opacity" style={{ opacity: scrolled ? 1 : 0 }} aria-hidden>
+              <span className="flex-1 min-w-0 truncate text-[15px] font-bold pr-10 text-center transition-opacity" style={{ opacity: scrolled ? 1 : 0 }} aria-hidden>
                 {stripWorkName(event.title, workName)}
               </span>
             </>
@@ -482,7 +482,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
           {/* 作品・カテゴリ・フォロー → タイトル を画像より上に（開いた瞬間に何のページか分かるように） */}
           <div className="px-4 pt-1 pb-4">
             <div className="flex items-center gap-2 min-w-0">
-              <div className="flex-1 min-w-0 flex items-center gap-1.5 text-[12px] font-semibold text-label-secondary">
+              <div className="flex-1 min-w-0 flex items-center gap-1.5 text-[13px] font-bold text-label-secondary">
                 {/* 購入リンクのある予定は、開いてすぐ見える所に PR の印（リンクのタブの中だけだと、A8 に表記なしと見なされた） */}
                 {getOffers(eff).length > 0 && <PrBadge />}
                 {workName && <span className="truncate">{workName}</span>}
@@ -490,7 +490,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                 {cats.length > 0 && <span className="flex-shrink-0">{cats.join('・')}</span>}
               </div>
               {event.workId && !shared && (
-                <button onClick={(ev) => void onFollow(ev.currentTarget)} className="pressable flex-shrink-0 h-7 px-3 rounded-full text-[12px] font-bold"
+                <button onClick={(ev) => void onFollow(ev.currentTarget)} className="pressable flex-shrink-0 h-7 px-3 rounded-full text-[13px] font-bold"
                   style={following
                     ? { color: 'var(--label-secondary)', boxShadow: 'inset 0 0 0 0.5px var(--border-default)' }
                     : { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
@@ -500,9 +500,9 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
             </div>
 
             {/* タイトル */}
-            <h1 className="text-[21px] font-extrabold leading-[1.4] mt-1.5">{event.title}</h1>
+            <h1 className="text-[20px] font-extrabold leading-[1.4] mt-1.5">{event.title}</h1>
             {canFix && !staffEditing && (
-              <button onClick={() => { haptic.select(); setStaffEditing(true); }} className="pressable mt-1 text-[12px] font-semibold" style={{ color: 'var(--accent-text)' }}>タイトル・説明・画像を直す</button>
+              <button onClick={() => { haptic.select(); setStaffEditing(true); }} className="pressable mt-1 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>タイトル・説明・画像を直す</button>
             )}
             {canFix && staffEditing && (
               <StaffEditPanel event={event} onClose={() => setStaffEditing(false)}
@@ -517,11 +517,11 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
               <BirthdayGallery eventId={event.id} name={birthdayName(event.title)} officialImages={images} userId={authUser?.id ?? null}
                 color={event.workId ? buildWorkColorMap([{ id: event.workId }]).get(event.workId) : undefined} />
             ) : (
-            <div data-fly-art className="relative rounded-[18px] overflow-hidden">
+            <div data-fly-art className="relative rounded-[16px] overflow-hidden">
               <ImageCarousel images={images} alt={event.title} category={event.category}
                 color={event.workId ? buildWorkColorMap([{ id: event.workId }]).get(event.workId) : undefined} />
               {EXTERNAL_CALENDAR_ENABLED && calCount > 0 && (
-                <div className="absolute top-2 right-2 flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-medium"
+                <div className="absolute top-2 right-2 flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-normal"
                   style={{ backgroundColor: 'rgba(0,0,0,0.6)', color: '#fff' }}>
                   <CalendarPlus size={12} />
                   {calCount}人が追加
@@ -550,7 +550,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                 {countdown ? <BigCountdown label={countdown.label} value={countdown.value} rollKey={`left:${event.id}:${countdown.label}`} /> : <span />}
                 {priceText && (
                   <div className="text-right ml-auto">
-                    <div className={`num font-extrabold leading-none ${range ? 'text-[22px]' : 'text-[28px]'}`}>{priceText}</div>
+                    <div className={`num font-extrabold leading-none ${range ? 'text-[24px]' : 'text-[28px]'}`}>{priceText}</div>
                     {(prim?.isSet || prim?.fetchedAt) && (
                       <div className="mt-1 flex items-center justify-end gap-1.5 text-[11px] text-label-tertiary">
                         {prim?.isSet && <span className="font-bold text-label-secondary px-1.5 py-px rounded" style={{ background: 'var(--fill-tertiary)' }}>セット</span>}
@@ -583,13 +583,13 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
               {timetable.map((r, i) => (
                 <div key={r.label} className="flex items-center gap-2.5 min-h-[46px] py-1.5" style={{ borderTop: i ? line : undefined, opacity: r.past ? 0.45 : 1 }}>
                   <MarkBox mark={r.mark} />
-                  <span className="w-[60px] flex-shrink-0 text-[12px] font-bold text-label-secondary">{r.label}</span>
+                  <span className="w-[60px] flex-shrink-0 text-[13px] font-bold text-label-secondary">{r.label}</span>
                   <span className="flex-1 min-w-0 flex items-baseline flex-wrap gap-x-1.5">
                     <span className={r.num ? 'num text-[17px] font-extrabold' : 'text-[15px] font-extrabold'}>{r.value}</span>
-                    {r.time && <span className="num text-[14px] font-bold text-label-secondary">{r.time}</span>}
+                    {r.time && <span className="num text-[15px] font-bold text-label-secondary">{r.time}</span>}
                   </span>
                   {r.main && uncertain && (
-                    <span className="flex-shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded"
+                    <span className="flex-shrink-0 text-[11px] font-bold px-1.5 py-0.5 rounded"
                       style={{ color: 'var(--status-info)', backgroundColor: 'color-mix(in srgb, var(--status-info) 14%, transparent)' }}>未確定</span>
                   )}
                 </div>
@@ -598,21 +598,21 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
               {place && (
                 <div className="flex items-start gap-2.5 py-3" style={{ borderTop: timetable.length ? line : undefined }}>
                   <span className="w-[18px] h-[18px] flex items-center justify-center flex-shrink-0"><MapPin size={16} className="text-label-secondary" /></span>
-                  <span className="w-[60px] flex-shrink-0 text-[12px] font-bold text-label-secondary leading-[18px]">場所</span>
-                  <span className="flex-1 min-w-0 text-[14px] font-semibold leading-snug">{place}</span>
+                  <span className="w-[60px] flex-shrink-0 text-[13px] font-bold text-label-secondary leading-[18px]">場所</span>
+                  <span className="flex-1 min-w-0 text-[15px] font-bold leading-snug">{place}</span>
                 </div>
               )}
             </div>
 
             {/* ほかの人の追加・修正は「＋α」のパネルから。投稿者だけはここで直せる */}
             {canFix && (!editing ? (
-              <button onClick={() => { haptic.select(); setEditing(true); }} className="pressable mt-2 text-[12px] font-semibold" style={{ color: 'var(--accent-text)' }}>日付を修正</button>
+              <button onClick={() => { haptic.select(); setEditing(true); }} className="pressable mt-2 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>日付を修正</button>
             ) : (
               <EventEditForm event={eff} onClose={() => setEditing(false)} onSave={onSaveEdit} />
             ))}
             {canFix && edits.length > 0 && (
               <div className="mt-2">
-                <button onClick={() => setHistoryOpen((v) => !v)} className="pressable text-[12px] text-label-tertiary">
+                <button onClick={() => setHistoryOpen((v) => !v)} className="pressable text-[13px] text-label-tertiary">
                   編集履歴（{edits.length}）{historyOpen ? ' ▲' : ' ▼'}
                 </button>
                 {historyOpen && (
@@ -653,7 +653,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                   </button>
                 </div>
                 {buyMode !== 'none' && (
-                  <button onClick={openBuy} className="pressable w-full h-12 rounded-[14px] font-bold flex items-center justify-center gap-2"
+                  <button onClick={openBuy} className="pressable w-full h-12 rounded-[16px] font-bold flex items-center justify-center gap-2"
                     style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
                     {buyMode === 'cart' ? <ShoppingCart size={18} /> : <ExternalLink size={18} />}
                     {buyMode === 'cart' || (retailer && !retailer.includes('.')) ? `購入する${retailer ? `（${retailer}）` : ''}` : '販売ページを開く'}
@@ -667,13 +667,13 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
               <div className="mt-5 flex items-center justify-around py-2.5" style={{ borderTop: line, borderBottom: line }}>
                 <button onClick={(e) => { if (!liked) likeEffect(e.currentTarget); onLike(); }} className="pressable flex flex-col items-center gap-0.5" aria-label="いいね">
                   <Heart size={22} fill={liked ? 'var(--accent-color)' : 'none'} style={{ color: liked ? 'var(--accent-color)' : 'var(--label-secondary)' }} />
-                  <span className="text-[10px] text-label-tertiary leading-none">{likeCount > 0 ? likeCount : 'いいね'}</span>
+                  <span className="text-[11px] text-label-tertiary leading-none">{likeCount > 0 ? likeCount : 'いいね'}</span>
                 </button>
                 <ReactionButton eventId={event.id} size={22} variant="labeled" />
                 {EXTERNAL_CALENDAR_ENABLED && (
                   <button onClick={onCalendar} className="pressable flex flex-col items-center gap-0.5" aria-label="カレンダーに追加">
                     <CalendarPlus size={22} style={{ color: calAdded ? 'var(--accent-color)' : 'var(--label-secondary)' }} />
-                    <span className="text-[10px] text-label-tertiary leading-none">{calAdded ? '追加済み' : 'カレンダー'}</span>
+                    <span className="text-[11px] text-label-tertiary leading-none">{calAdded ? '追加済み' : 'カレンダー'}</span>
                   </button>
                 )}
                 <NotifyBell event={eff} liked={liked} onSave={onLike} variant="labeled" />
@@ -681,7 +681,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                     前はいいねした予定を開いた瞬間に出ていて、ボタンが画面の下に隠れていても出ていた（2026-11-07 柴野） */}
                 <button data-hint="item-share" onClick={onShare} className="pressable flex flex-col items-center gap-0.5" aria-label="共有">
                   <Share2 size={22} className="text-label-secondary" />
-                  <span className="text-[10px] text-label-tertiary leading-none">共有</span>
+                  <span className="text-[11px] text-label-tertiary leading-none">共有</span>
                 </button>
               </div>
             )}
@@ -710,7 +710,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
             {tab === 'detail' && (
               <div>
                 {/* メモ */}
-                {event.memo && <p className="text-[14px] leading-relaxed whitespace-pre-wrap mt-4">{event.memo}</p>}
+                {event.memo && <p className="text-[15px] leading-relaxed whitespace-pre-wrap mt-4">{event.memo}</p>}
                 {!event.memo && <p className="text-[13px] text-label-tertiary mt-4">メモはまだありません</p>}
               </div>
             )}
@@ -730,7 +730,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                           <a href={offerUrl(o)} target="_blank" rel="noopener nofollow" onClick={() => { haptic.select(); noteBuyTap(event); }}
                             className="pressable flex-1 min-w-0 flex items-center justify-between gap-2">
                             {/* 検索ページは商品ページと区別する（商品が特定できず価格も在庫も出ないため） */}
-                            <span className="text-[14px] font-semibold truncate" style={o.inStock === false && !isStockStale(eff, o) ? { opacity: 0.55 } : undefined}>
+                            <span className="text-[15px] font-bold truncate" style={o.inStock === false && !isStockStale(eff, o) ? { opacity: 0.55 } : undefined}>
                               {/* 種類違いのリンクが並ぶときは名前（キャラ名など）を先に出す */}
                               {o.label && <span className="font-bold">{o.label}<span className="text-label-tertiary font-normal"> ・ </span></span>}
                               {o.retailer || 'リンク'}{o.shop ? `（${o.shop}）` : ''}{isSearchPageUrl(o.url) && o.label !== '検索結果' ? '（検索）' : ''}
@@ -742,12 +742,12 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                                 const b = !isStockStale(eff, o) && stockBadge(o);
                                 if (!b) return null;
                                 const color = b.tone === 'ok' ? 'var(--color-success)' : b.tone === 'out' ? 'var(--color-destructive)' : 'var(--status-info)';
-                                return <span className="text-[10px] font-bold px-1.5 py-0.5 rounded" style={{ color, background: 'var(--fill-tertiary)' }}>{b.text}</span>;
+                                return <span className="text-[11px] font-bold px-1.5 py-0.5 rounded" style={{ color, background: 'var(--fill-tertiary)' }}>{b.text}</span>;
                               })()}
-                              {o.isSet && <span className="text-[10px] font-bold text-label-secondary px-1.5 py-0.5 rounded" style={{ background: 'var(--fill-tertiary)' }}>セット</span>}
-                              {o.url === cheapest && <span className="text-[10px] font-bold px-1.5 py-0.5 rounded" style={{ color: 'var(--accent-on)', background: 'var(--accent-color)' }}>最安</span>}
+                              {o.isSet && <span className="text-[11px] font-bold text-label-secondary px-1.5 py-0.5 rounded" style={{ background: 'var(--fill-tertiary)' }}>セット</span>}
+                              {o.url === cheapest && <span className="text-[11px] font-bold px-1.5 py-0.5 rounded" style={{ color: 'var(--accent-on)', background: 'var(--accent-color)' }}>最安</span>}
                               {o.price
-                                ? <span className="num text-[16px] font-extrabold">¥{o.price.toLocaleString()}</span>
+                                ? <span className="num text-[17px] font-extrabold">¥{o.price.toLocaleString()}</span>
                                 : <span className="text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>開く ↗</span>}
                             </span>
                           </a>
@@ -756,19 +756,19 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                               この機能の動機は「リンクがおかしいから消したい」なので、パネルの先頭は取り消し。 */}
                           {canFix && (
                             <button onClick={() => { haptic.select(); setReplaceUrl(''); setFixingUrl((prev) => (prev === o.url ? null : o.url)); }}
-                              className="pressable flex-shrink-0 text-[11px] font-semibold px-2 py-1.5 text-label-tertiary">{fixingUrl === o.url ? '閉じる' : '修正'}</button>
+                              className="pressable flex-shrink-0 text-[11px] font-bold px-2 py-1.5 text-label-tertiary">{fixingUrl === o.url ? '閉じる' : '修正'}</button>
                           )}
                         </div>
                         {fixingUrl === o.url && (
-                          <div className="flex flex-col gap-2 rounded-[14px] px-3 py-2.5 mb-2.5" style={{ backgroundColor: 'var(--bg-secondary)', boxShadow: 'inset 0 0 0 0.5px var(--separator)' }}>
-                            <button onClick={() => onRemoveOffer(o.url)} className="pressable text-left text-[13px] font-semibold" style={{ color: 'var(--color-destructive)' }}>このリンクを取り消す</button>
+                          <div className="flex flex-col gap-2 rounded-[16px] px-3 py-2.5 mb-2.5" style={{ backgroundColor: 'var(--bg-secondary)', boxShadow: 'inset 0 0 0 0.5px var(--separator)' }}>
+                            <button onClick={() => onRemoveOffer(o.url)} className="pressable text-left text-[13px] font-bold" style={{ color: 'var(--color-destructive)' }}>このリンクを取り消す</button>
                             <div style={{ borderTop: line }} />
                             <div className="flex gap-2">
                               <input value={replaceUrl} onChange={(e) => setReplaceUrl(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && onReplaceOffer(o.url)}
                                 placeholder="正しいリンク（URL）" inputMode="url"
-                                className="flex-1 min-w-0 h-10 rounded-[10px] px-3 text-[13px] outline-none" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--input-text)' }} />
+                                className="flex-1 min-w-0 h-10 rounded-[12px] px-3 text-[13px] outline-none" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--input-text)' }} />
                               <button onClick={() => onReplaceOffer(o.url)} disabled={!replaceUrl.trim() || replacing}
-                                className="pressable px-3 rounded-[10px] text-[13px] font-bold flex-shrink-0" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>差し替え</button>
+                                className="pressable px-3 rounded-[12px] text-[13px] font-bold flex-shrink-0" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>差し替え</button>
                             </div>
                           </div>
                         )}
@@ -777,9 +777,9 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                     {contribs.map((c) => (
                       <div key={c.id} className="flex items-center gap-2 min-h-[52px] py-2" style={{ borderBottom: line }}>
                         <a href={offerUrl(c.offer)} target="_blank" rel="noopener nofollow" onClick={() => { haptic.select(); noteBuyTap(event); }} className="pressable flex-1 min-w-0 flex items-center justify-between gap-2">
-                          <span className="text-[14px] font-semibold truncate">{c.offer.label && <span className="font-bold">{c.offer.label} ・ </span>}{c.offer.retailer || 'リンク'}{c.offer.shop ? `（${c.offer.shop}）` : ''}{isSearchPageUrl(c.offer.url) ? '（検索）' : ''}<span className="text-[10px] font-normal text-label-tertiary"> ・ユーザー追加</span></span>
+                          <span className="text-[15px] font-bold truncate">{c.offer.label && <span className="font-bold">{c.offer.label} ・ </span>}{c.offer.retailer || 'リンク'}{c.offer.shop ? `（${c.offer.shop}）` : ''}{isSearchPageUrl(c.offer.url) ? '（検索）' : ''}<span className="text-[11px] font-normal text-label-tertiary"> ・ユーザー追加</span></span>
                           {c.offer.price
-                            ? <span className="num text-[16px] font-extrabold flex-shrink-0">¥{c.offer.price.toLocaleString()}</span>
+                            ? <span className="num text-[17px] font-extrabold flex-shrink-0">¥{c.offer.price.toLocaleString()}</span>
                             : <span className="text-[13px] font-bold flex-shrink-0" style={{ color: 'var(--accent-text)' }}>開く ↗</span>}
                         </a>
                         {user && c.createdBy === user.id && (
@@ -799,7 +799,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                         <div key={sc.editId + sc.url} className="flex items-center gap-2 min-h-[48px] py-2" style={{ borderBottom: line }}>
                           <a href={sc.url} target="_blank" rel="noopener nofollow" onClick={() => haptic.select()}
                             className="pressable flex-1 min-w-0 flex items-center justify-between gap-2">
-                            <span className="text-[14px] font-semibold truncate">{sourceLabel(sc.url)}</span>
+                            <span className="text-[15px] font-bold truncate">{sourceLabel(sc.url)}</span>
                             <span className="text-[13px] font-bold flex-shrink-0" style={{ color: 'var(--accent-text)' }}>開く ↗</span>
                           </a>
                           {user && sc.by === user.id && (
@@ -818,7 +818,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                 {event.stockNote && (
                   <div className="mt-4 flex items-start gap-2">
                     <Package size={16} className="text-label-secondary mt-0.5 flex-shrink-0" />
-                    <div className="text-[14px]">{event.stockNote}</div>
+                    <div className="text-[15px]">{event.stockNote}</div>
                   </div>
                 )}
 
@@ -830,8 +830,8 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                     <div className="flex flex-col">
                       {stockReports.map((r) => (
                         <div key={r.id} className="flex items-start gap-2 py-2.5" style={{ borderBottom: line }}>
-                          <span className="num w-[38px] flex-shrink-0 text-[12px] font-bold text-label-secondary pt-px">{r.createdAt.slice(5, 10).replace('-', '/').replace(/^0/, '')}</span>
-                          <div className="flex-1 min-w-0 text-[14px]">{r.note}</div>
+                          <span className="num w-[38px] flex-shrink-0 text-[13px] font-bold text-label-secondary pt-px">{r.createdAt.slice(5, 10).replace('-', '/').replace(/^0/, '')}</span>
+                          <div className="flex-1 min-w-0 text-[15px]">{r.note}</div>
                           {user && r.createdBy === user.id && <button onClick={() => onRemoveStock(r.id)} aria-label="削除" className="pressable tap-44 text-label-tertiary flex-shrink-0"><X size={15} /></button>}
                         </div>
                       ))}
@@ -847,7 +847,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
 
             {/* 通報（確認ダイアログあり）。共有ページでは出さない */}
             <div className={shared ? 'hidden' : 'mt-6'}>
-              <button onClick={onReport} disabled={reported} className="pressable text-[12px] text-label-tertiary">
+              <button onClick={onReport} disabled={reported} className="pressable text-[13px] text-label-tertiary">
                 {reported ? '通報しました' : '通報する'}
               </button>
             </div>
@@ -858,7 +858,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
         {shared && (
           <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-app px-4 pt-2.5"
             style={{ backgroundColor: 'var(--bg-primary)', borderTop: line, paddingBottom: 'calc(var(--sab) + 10px)' }}>
-            <button onClick={() => { haptic.select(); setGetAppOpen(true); }} className="pressable w-full h-12 rounded-[14px] font-bold flex items-center justify-center gap-1.5 text-[14px]"
+            <button onClick={() => { haptic.select(); setGetAppOpen(true); }} className="pressable w-full h-12 rounded-[16px] font-bold flex items-center justify-center gap-1.5 text-[15px]"
               style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
               <BellRing size={18} /> {isBirthdayEvent(eff) ? 'アプリでカレンダーに追加・当日に通知' : 'アプリでカレンダーに追加・締切前に通知'}
             </button>
@@ -869,7 +869,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
         {!shared && buyMode !== 'none' && (
           <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-app px-4 pt-2.5"
             style={{ backgroundColor: 'var(--bg-primary)', borderTop: line, paddingBottom: 'calc(var(--sab) + 10px)' }}>
-            <button onClick={openBuy} className="pressable w-full h-12 rounded-[14px] font-bold flex items-center justify-center gap-2"
+            <button onClick={openBuy} className="pressable w-full h-12 rounded-[16px] font-bold flex items-center justify-center gap-2"
               style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
               {buyMode === 'cart' ? <ShoppingCart size={18} /> : <ExternalLink size={18} />}
               {/* 店名が分かる販路（アフィ未提携のアニメイト等も）は「購入する」。前は一律「公式サイトを開く」で、
@@ -929,14 +929,14 @@ function BigCountdown({ label, value, rollKey }: { label: string; value: string;
   const ink = soon ? MARKS['〆'].color : 'var(--label-primary)';
   return (
     <div className="min-w-0" style={{ color: ink }}>
-      {label && <div className="text-[12px] font-bold" style={{ color: soon ? ink : 'var(--label-secondary)' }}>{label}</div>}
+      {label && <div className="text-[13px] font-bold" style={{ color: soon ? ink : 'var(--label-secondary)' }}>{label}</div>}
       {m ? (
         <div className="flex items-baseline mt-0.5">
           <span className="text-[13px] font-extrabold mr-0.5">あと{m[1] ?? ''}</span>
           <span className="num text-[46px] font-extrabold leading-[0.9]"><RollNumber value={Number(m[2])} rollKey={rollKey} from="down" /></span>
           <span className="text-[15px] font-extrabold ml-0.5">{m[3]}</span>
         </div>
-      ) : <div className="text-[26px] font-extrabold leading-tight">{value}</div>}
+      ) : <div className="text-[28px] font-extrabold leading-tight">{value}</div>}
     </div>
   );
 }
@@ -946,7 +946,7 @@ function MarkBox({ mark }: { mark: Mark | null }) {
   if (!mark) return <span className="w-[18px] flex-shrink-0" />;
   const k = MARKS[mark];
   return (
-    <b className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-[5px] text-[11px] flex-shrink-0"
+    <b className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-[8px] text-[11px] flex-shrink-0"
       style={{ backgroundColor: k.color, color: k.ink }}>{mark}</b>
   );
 }
@@ -1029,7 +1029,7 @@ function Contributors({ authorId, authorName, others, onOpen }: {
   const row = (id: string | null, name: string, role: string) => (
     <button key={id ?? 'author'} disabled={!id} onClick={() => id && onOpen(id)}
       className="pressable w-full flex items-center gap-2 min-h-[48px] py-2 text-left" style={{ borderBottom: '0.5px solid var(--separator)' }}>
-      <span className="text-[14px] font-semibold flex-1 min-w-0 flex items-center gap-1"><span className="truncate">{name}</span>{isOfficialUser(id) && <OfficialBadge />}</span>
+      <span className="text-[15px] font-bold flex-1 min-w-0 flex items-center gap-1"><span className="truncate">{name}</span>{isOfficialUser(id) && <OfficialBadge />}</span>
       <span className="text-[11px] text-label-tertiary flex-shrink-0">{role}</span>
     </button>
   );
@@ -1037,7 +1037,7 @@ function Contributors({ authorId, authorName, others, onOpen }: {
     <div className="mt-1">
       {row(authorId, authorName ?? ANON_NAME, '投稿')}
       {others.slice(0, 20).map((id) => row(id, names[id] ?? '…', '情報を追加'))}
-      {others.length === 0 && <p className="text-[12px] text-label-tertiary mt-3">ほかに情報を足した人はまだいません</p>}
+      {others.length === 0 && <p className="text-[13px] text-label-tertiary mt-3">ほかに情報を足した人はまだいません</p>}
     </div>
   );
 }

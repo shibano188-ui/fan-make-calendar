@@ -38,22 +38,22 @@ export default function EmptyWorkNudge({ works }: { works: { id: string; name: s
   return (
     <div className="mt-2 relative rounded-[12px] border border-subtle px-3 py-2.5" style={{ backgroundColor: 'var(--bg-secondary)' }}>
       <button onClick={close} aria-label="閉じる" className="pressable absolute top-1.5 right-1.5 p-1 text-label-tertiary"><X size={14} /></button>
-      <p className="text-[13px] font-semibold pr-6 truncate">「{w.name}」のこれからの予定はまだありません</p>
-      <p className="mt-1 text-[12px] text-label-secondary leading-relaxed">
+      <p className="text-[13px] font-bold pr-6 truncate">「{w.name}」のこれからの予定はまだありません</p>
+      <p className="mt-1 text-[13px] text-label-secondary leading-relaxed">
         {canShareToApp()
           ? 'Xで告知を見つけたら、共有から FanHive を選ぶだけで AI が予定にします。みんなで増やしましょう'
           : 'Xで告知を見つけたら、リンクを貼るだけで AI が予定にします。みんなで増やしましょう'}
       </p>
       <div className="mt-2 flex items-center gap-2">
         {sent === w.id ? (
-          <span className="text-[12px] font-medium" style={{ color: 'var(--accent-text)' }}>リクエストしました</span>
+          <span className="text-[13px] font-normal" style={{ color: 'var(--accent-text)' }}>リクエストしました</span>
         ) : (
-          <button onClick={request} className="pressable h-7 px-3 rounded-full text-[12px] font-semibold border"
+          <button onClick={request} className="pressable h-7 px-3 rounded-full text-[13px] font-bold border"
             style={{ borderColor: 'var(--accent-color)', color: 'var(--accent-text)' }}>
             投稿をリクエスト
           </button>
         )}
-        <button onClick={() => { haptic.select(); navigate('/post'); }} className="pressable h-7 px-3 rounded-full text-[12px] font-semibold"
+        <button onClick={() => { haptic.select(); navigate('/post'); }} className="pressable h-7 px-3 rounded-full text-[13px] font-bold"
           style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
           予定を投稿する
         </button>

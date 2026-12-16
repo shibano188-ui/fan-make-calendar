@@ -60,7 +60,7 @@ export default function PremiumWelcome() {
     </div>
   );
 
-  const actionBtn = 'pressable mt-2.5 text-[13px] font-semibold px-4 py-2 rounded-full';
+  const actionBtn = 'pressable mt-2.5 text-[13px] font-bold px-4 py-2 rounded-full';
   const accent = { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' };
 
   return (
@@ -73,7 +73,7 @@ export default function PremiumWelcome() {
             <div className="flex-1">
               <div className="flex items-center gap-2 mb-1">
                 <Crown size={22} style={{ color: 'var(--accent-color)' }} />
-                <h1 className="text-[22px] font-bold">プレミアムプランに加入しました</h1>
+                <h1 className="text-[24px] font-bold">プレミアムプランに加入しました</h1>
               </div>
               <p className="text-[13px] text-label-secondary mb-5">次の機能が使えます。</p>
               <div className="rounded-[12px] overflow-hidden" style={{ backgroundColor: 'var(--bg-secondary)' }}>
@@ -81,7 +81,7 @@ export default function PremiumWelcome() {
                   <div key={f} className={`px-3 py-2.5 ${i > 0 ? 'border-t border-subtle' : ''}`}>
                     <div className="flex items-center gap-2">
                       <Check size={16} style={{ color: 'var(--accent-color)' }} className="flex-shrink-0" />
-                      <span className="text-[14px] font-medium">{PREMIUM_FEATURES[f]}</span>
+                      <span className="text-[15px] font-normal">{PREMIUM_FEATURES[f]}</span>
                     </div>
                     <p className="text-[11px] text-label-secondary mt-1 ml-6">{PREMIUM_FEATURE_NOTES[f]}</p>
                   </div>
@@ -96,14 +96,14 @@ export default function PremiumWelcome() {
         ) : (
           <>
             <div className="flex-1">
-              <h1 className="text-[22px] font-bold mb-1">次の設定をしてください。</h1>
+              <h1 className="text-[24px] font-bold mb-1">次の設定をしてください。</h1>
               <p className="text-[13px] text-label-secondary mb-5">
                 あとからマイページのプレミアムでも設定できます。
               </p>
 
               {/* 一番上は、買ってすぐ体で分かるもの（2026-12-17）。無料は2作品までだったのが、ここからいくつでも足せる */}
               <div className="rounded-[12px] p-3.5 mb-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                <p className="text-[14px] font-semibold">作品をいくつでもフォローできます</p>
+                <p className="text-[15px] font-bold">作品をいくつでもフォローできます</p>
                 <button onClick={() => { haptic.select(); setFollowOpen(true); }}
                   className={actionBtn} style={accent}>作品を足す</button>
               </div>
@@ -113,10 +113,10 @@ export default function PremiumWelcome() {
                   これだけなので一番上に置く。
                   登録しなくても「購入を復元」で購読は戻せるが、投稿やフォローは戻らない */}
               <div className="rounded-[12px] p-3.5" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                <p className="text-[14px] font-semibold">メールアドレスを登録する（任意）</p>
+                <p className="text-[15px] font-bold">メールアドレスを登録する（任意）</p>
                 {linked ? done(accountEmail(user) ?? '登録済み') : (
                   <>
-                    <p className="text-[12px] text-label-secondary mt-2.5">
+                    <p className="text-[13px] text-label-secondary mt-2.5">
                       機種変更やアプリを入れ直したあとも、そのまま使えます。
                     </p>
                     <button onClick={() => { haptic.select(); setLinkOpen(true); }}
@@ -127,14 +127,14 @@ export default function PremiumWelcome() {
 
               {/* 通知 */}
               <div className="rounded-[12px] p-3.5 mt-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                <p className="text-[14px] font-semibold">通知を許可する</p>
+                <p className="text-[15px] font-bold">通知を許可する</p>
                 {perm === 'granted' ? done('許可済み')
                   : perm === 'denied' ? (
-                    <p className="text-[12px] text-label-secondary mt-2.5">
+                    <p className="text-[13px] text-label-secondary mt-2.5">
                       一度断ると、アプリからは聞き直せません。端末の「設定」→「アプリ」→「FanHive」→「通知」からONにしてください。
                     </p>
                   ) : perm === 'unsupported' ? (
-                    <p className="text-[12px] text-label-secondary mt-2.5">
+                    <p className="text-[13px] text-label-secondary mt-2.5">
                       ブラウザ版では通知を出せません。アプリ版で許可してください。
                     </p>
                   ) : (
@@ -144,7 +144,7 @@ export default function PremiumWelcome() {
 
               {/* カレンダー連携。購読URLで Apple / Google / Outlook に入れる */}
               <div className="rounded-[12px] p-3.5 mt-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                <p className="text-[14px] font-semibold mb-2.5">カレンダーに連携する</p>
+                <p className="text-[15px] font-bold mb-2.5">カレンダーに連携する</p>
                 {user ? <CalendarSubscribe userId={user.id} /> : null}
               </div>
 

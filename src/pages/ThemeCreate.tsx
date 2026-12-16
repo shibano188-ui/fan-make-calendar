@@ -236,12 +236,12 @@ export default function ThemeCreate() {
               value={spec.name}
               onChange={e => rename(e.target.value.slice(0, 24))}
               aria-label="テーマの名前"
-              className="flex-1 min-w-0 bg-transparent text-label-primary text-[17px] font-medium outline-none border-b border-subtle focus:border-strong py-1"
+              className="flex-1 min-w-0 bg-transparent text-label-primary text-[17px] font-normal outline-none border-b border-subtle focus:border-strong py-1"
             />
             <button
               onClick={() => { haptic.select(); setHistoryOpen(v => !v); }}
               disabled={draft.versions.length <= 1}
-              className="flex items-center gap-1 text-[12px] text-label-secondary disabled:opacity-30 pressable flex-shrink-0"
+              className="flex items-center gap-1 text-[13px] text-label-secondary disabled:opacity-30 pressable flex-shrink-0"
             >
               <History size={13} />版を選ぶ（{draft.versions.length}）
             </button>
@@ -260,7 +260,7 @@ export default function ThemeCreate() {
                   <span className="text-[11px] text-label-tertiary w-12 flex-shrink-0">
                     {i === 0 ? '最初' : `${i}回目`}
                   </span>
-                  <span className="text-[12px] flex-1 min-w-0 truncate" style={{ color: on ? 'var(--label-primary)' : 'var(--label-secondary)' }}>
+                  <span className="text-[13px] flex-1 min-w-0 truncate" style={{ color: on ? 'var(--label-primary)' : 'var(--label-secondary)' }}>
                     {v.note || v.spec.name}
                   </span>
                   {on && <Check size={15} className="flex-shrink-0" style={{ color: 'var(--accent-text)' }} strokeWidth={3} />}
@@ -273,9 +273,9 @@ export default function ThemeCreate() {
 
         {aiLocked && (
           <div className="rounded-xl border border-subtle px-3.5 py-3 flex flex-col gap-2">
-            <p className="text-[14px] font-medium">AIテーマは、無料プランでは最初の1回だけ作れます</p>
+            <p className="text-[15px] font-normal">AIテーマは、無料プランでは最初の1回だけ作れます</p>
             <button onClick={() => { haptic.select(); navigate('/premium?from=themes'); }}
-              className="self-start text-[13px] font-semibold pressable" style={{ color: 'var(--accent-text)' }}>
+              className="self-start text-[13px] font-bold pressable" style={{ color: 'var(--accent-text)' }}>
               プレミアムを見る
             </button>
           </div>
@@ -290,7 +290,7 @@ export default function ThemeCreate() {
           rows={made ? 3 : 6}
           maxLength={600}
           disabled={busy || (made && tweaksLeft <= 0)}
-          className="w-full px-3.5 py-3 rounded-xl bg-bg-secondary border border-subtle text-[14px] leading-relaxed text-input-text placeholder:text-input-placeholder outline-none resize-none disabled:opacity-50"
+          className="w-full px-3.5 py-3 rounded-xl bg-bg-secondary border border-subtle text-[15px] leading-relaxed text-input-text placeholder:text-input-placeholder outline-none resize-none disabled:opacity-50"
         />
 
         {/* 参考画像は任意。無くても作れる */}
@@ -327,7 +327,7 @@ export default function ThemeCreate() {
           <button
             onClick={ask}
             disabled={!prompt.trim() && refs.length === 0}
-            className="w-full py-3 rounded-xl text-[15px] font-medium disabled:opacity-40 pressable"
+            className="w-full py-3 rounded-xl text-[15px] font-normal disabled:opacity-40 pressable"
             style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}
           >
             {made ? '直す' : '作る'}
@@ -344,7 +344,7 @@ export default function ThemeCreate() {
         )}
 
         {made && !busy && (
-          <button onClick={() => navigate('/explore')} className="text-[12px] text-left pressable" style={{ color: 'var(--accent-color)' }}>
+          <button onClick={() => navigate('/explore')} className="text-[13px] text-left pressable" style={{ color: 'var(--accent-color)' }}>
             実際の画面で見てみる
           </button>
         )}
@@ -357,12 +357,12 @@ export default function ThemeCreate() {
 
         {made && (
           <div className="flex gap-2 pt-2">
-            <button onClick={quit} className="flex-1 py-3 rounded-xl bg-fill-tertiary text-[14px] text-label-primary pressable">
+            <button onClick={quit} className="flex-1 py-3 rounded-xl bg-fill-tertiary text-[15px] text-label-primary pressable">
               やめる
             </button>
             <button
               onClick={save}
-              className="flex-1 py-3 rounded-xl text-[14px] font-medium pressable"
+              className="flex-1 py-3 rounded-xl text-[15px] font-normal pressable"
               style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}
             >
               保存する

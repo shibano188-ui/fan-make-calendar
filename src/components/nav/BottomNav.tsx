@@ -122,7 +122,7 @@ function TabButton({ label, icon: Icon, active, onClick, path, idx }: {
     >
       <Icon ref={iconRef} size={22} aria-hidden strokeWidth={active ? 2.4 : 1.7}
         style={{ color: active ? 'var(--label-primary)' : 'var(--label-tertiary)' }} />
-      <span className="text-[10px] leading-none whitespace-nowrap"
+      <span className="text-[11px] leading-none whitespace-nowrap"
         style={{ color: active ? 'var(--label-primary)' : 'var(--label-tertiary)', fontWeight: active ? 700 : 500 }}>
         {label}
       </span>

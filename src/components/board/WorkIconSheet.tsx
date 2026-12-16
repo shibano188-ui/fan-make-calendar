@@ -34,7 +34,7 @@ export default function WorkIconSheet({ works, colors, icons, workImages, own, o
   useEffect(() => onIconStylesChange(() => setStyles(loadIconStyles())), []);
 
   return (
-    <Sheet onClose={onClose} title={<b className="text-[16px]">カレンダーのアイコン</b>}>
+    <Sheet onClose={onClose} title={<b className="text-[17px]">カレンダーのアイコン</b>}>
       <div className="pb-8">
         {works.map((w) => {
           const src: Source = !(w.id in own) ? 'same' : own[w.id] ? 'own' : 'color';
@@ -44,17 +44,17 @@ export default function WorkIconSheet({ works, colors, icons, workImages, own, o
           return (
             <div key={w.id} className="px-4 py-3 flex flex-col gap-2.5" style={{ borderTop: '0.5px solid var(--separator)' }}>
               <div className="flex items-center gap-3">
-                <span className="w-14 h-14 rounded-[14px] flex items-center justify-center flex-shrink-0" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
+                <span className="w-14 h-14 rounded-[16px] flex items-center justify-center flex-shrink-0" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
                   <WorkDot workId={w.id} size={has ? 44 : 20} color={colors.get(w.id)} icons={icons} />
                 </span>
-                <b className="flex-1 min-w-0 truncate text-[14px]">{w.name}</b>
+                <b className="flex-1 min-w-0 truncate text-[15px]">{w.name}</b>
                 {src !== 'color' && (
-                  <button className="pressable h-8 px-3 rounded-full text-[12px] font-semibold flex-shrink-0" style={{ boxShadow: 'inset 0 0 0 0.5px var(--separator)' }} onClick={pick}>
+                  <button className="pressable h-8 px-3 rounded-full text-[13px] font-bold flex-shrink-0" style={{ boxShadow: 'inset 0 0 0 0.5px var(--separator)' }} onClick={pick}>
                     {(src === 'own' ? own[w.id] : workImages[w.id]) ? '写真を変える' : '写真を選ぶ'}
                   </button>
                 )}
               </div>
-              <div className="grid items-center gap-x-3 gap-y-2 text-[12px] text-label-secondary" style={{ gridTemplateColumns: 'auto 1fr' }}>
+              <div className="grid items-center gap-x-3 gap-y-2 text-[13px] text-label-secondary" style={{ gridTemplateColumns: 'auto 1fr' }}>
                 <span>使う画像</span>
                 <Seg options={[
                   { key: 'same', label: '作品のアイコンと同じ', on: src === 'same' },
@@ -95,7 +95,7 @@ export default function WorkIconSheet({ works, colors, icons, workImages, own, o
                     )}
                     <span>カレンダー</span>
                     <span className="flex items-center gap-2">
-                      <span className="flex flex-col items-center gap-[3px] px-2 py-1 rounded-[10px]" style={{ boxShadow: 'inset 0 0 0 0.5px var(--separator)' }}>
+                      <span className="flex flex-col items-center gap-[3px] px-2 py-1 rounded-[12px]" style={{ boxShadow: 'inset 0 0 0 0.5px var(--separator)' }}>
                         <b className="text-[13px] text-label-primary">14</b>
                         <WorkDot workId={w.id} size={18} color={colors.get(w.id)} icons={icons} />
                       </span>
@@ -119,7 +119,7 @@ function Seg({ options, onPick }: { options: { key: string; label: string; on: b
     <span className="flex flex-wrap gap-1">
       {options.map((o) => (
         <button key={o.key} aria-pressed={o.on} onClick={() => { haptic.select(); onPick(o.key); }}
-          className="pressable h-[30px] px-3 rounded-full text-[12px] font-semibold"
+          className="pressable h-[30px] px-3 rounded-full text-[13px] font-bold"
           style={o.on ? { backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)' } : { boxShadow: 'inset 0 0 0 0.5px var(--separator)', color: 'var(--label-primary)' }}>
           {o.label}
         </button>

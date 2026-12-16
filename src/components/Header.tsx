@@ -71,7 +71,7 @@ export default function Header({ title, subtitle, subtitleNode, onBack, closeMod
       </div>
 
       <div className="flex-1 text-center px-1">
-        {title && <p data-skin-part="header-title" className="text-sm font-semibold text-label-primary leading-tight">{title}</p>}
+        {title && <p data-skin-part="header-title" className="text-sm font-bold text-label-primary leading-tight">{title}</p>}
         {subtitleNode ?? (subtitle && (
           <p className="text-[11px] text-label-secondary leading-tight">{subtitle}</p>
         ))}

@@ -37,7 +37,7 @@ interface Props {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="mb-3">
-      <div className="text-[12px] font-semibold text-label-secondary mb-1.5">{title}</div>
+      <div className="text-[13px] font-bold text-label-secondary mb-1.5">{title}</div>
       <div className="flex flex-wrap gap-1.5">{children}</div>
     </div>
   );
@@ -104,7 +104,7 @@ export default function FilterPanel({
               <div className="w-full mt-1">
                 <button
                   onClick={() => setPrefOpen((o) => !o)}
-                  className="pressable flex items-center gap-1 text-[12px] font-medium px-2.5 py-1.5 rounded-full"
+                  className="pressable flex items-center gap-1 text-[13px] font-normal px-2.5 py-1.5 rounded-full"
                   style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}
                 >
                   都道府県で絞る
@@ -135,7 +135,7 @@ export default function FilterPanel({
       {action}
       <div className="flex items-center justify-between px-3 py-2 border-t border-subtle">
         <button onClick={onClear} className="text-[13px] text-label-secondary pressable">クリア</button>
-        <span className="text-[13px] font-semibold" style={{ color: 'var(--accent-text)' }}>{resultCount}件</span>
+        <span className="text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>{resultCount}件</span>
       </div>
     </div>
   );

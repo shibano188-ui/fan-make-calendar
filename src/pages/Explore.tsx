@@ -761,7 +761,7 @@ export default function Explore() {
               : { color: 'var(--label-primary)', backgroundColor: filterOpen ? 'var(--fill-tertiary)' : undefined }}>
             <SlidersHorizontal size={20} aria-hidden />
             {activeCount > 0 && (
-              <span className="num absolute top-0.5 right-0.5 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold leading-4 text-center"
+              <span className="num absolute top-0.5 right-0.5 min-w-[16px] h-4 px-1 rounded-full text-[11px] font-bold leading-4 text-center"
                 style={{ backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)' }}>{activeCount}</span>
             )}
           </button>
@@ -805,14 +805,14 @@ export default function Explore() {
           onToggle={(id) => toggleIn(setExcludedWorks, id)} onShowAll={() => setExcludedWorks(new Set())}
           trailing={
             <button data-hint="ex-follow" onClick={() => { haptic.select(); setFollowSheetOpen(true); }}
-              className="pressable flex-shrink-0 flex items-center gap-0.5 h-7 px-2.5 rounded-full text-[12px] font-medium whitespace-nowrap border border-dashed"
-              style={{ borderColor: 'var(--accent-color)', color: 'var(--accent-text)' }}>
-              <Plus size={13} /> 作品
+              className="pressable flex-shrink-0 flex items-center gap-1 h-[34px] px-3 rounded-full text-[13px] font-bold whitespace-nowrap"
+              style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>
+              <Plus size={14} strokeWidth={2.6} aria-hidden />作品
             </button>
           } />
         {onlyWork && (
           <button onClick={() => { haptic.select(); setOnlyWork(null); setNewOnly(false); navigate('/explore', { replace: true }); }}
-            className="pressable mt-2 self-start inline-flex items-center gap-1 h-7 px-3 rounded-full text-[12px] font-semibold"
+            className="pressable mt-2 self-start inline-flex items-center gap-1 h-7 px-3 rounded-full text-[13px] font-bold"
             style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 18%, transparent)', color: 'var(--accent-text)' }}>
             {followedWorks.find((w) => w.id === onlyWork)?.name ?? '1作品'}{newOnly ? 'の新着だけ表示中' : 'だけ表示中'} <X size={13} />
           </button>
@@ -822,9 +822,9 @@ export default function Explore() {
         {workMatches.some((w) => !followed.has(w.id)) && (
           <div className="mt-2 flex flex-col gap-1.5">
             {workMatches.filter((w) => !followed.has(w.id)).map((w) => (
-              <div key={w.id} className="flex items-center justify-between gap-2 rounded-[10px] border border-subtle px-3 py-2" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                <span className="text-[13px] font-semibold truncate">{w.name}<span className="text-[11px] text-label-tertiary"> ・未フォロー</span></span>
-                <button onClick={() => toggleFollowWork(w)} className="pressable text-[12px] px-3 py-1 rounded-full font-medium flex-shrink-0"
+              <div key={w.id} className="flex items-center justify-between gap-2 rounded-[12px] border border-subtle px-3 py-2" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                <span className="text-[13px] font-bold truncate">{w.name}<span className="text-[11px] text-label-tertiary"> ・未フォロー</span></span>
+                <button onClick={() => toggleFollowWork(w)} className="pressable text-[13px] px-3 py-1 rounded-full font-normal flex-shrink-0"
                   style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>＋フォロー</button>
               </div>
             ))}
@@ -847,7 +847,7 @@ export default function Explore() {
               <button onClick={() => { haptic.select(); saveAutoAddDraft(null); navigate('/auto-add', { state: { rule: autoAddRule } }); }}
                 className="pressable w-full flex items-center gap-2 px-3 py-2.5 text-left border-t border-subtle">
                 <CalendarPlus size={16} className="flex-shrink-0" style={{ color: 'var(--accent-text)' }} />
-                <span className="text-[13px] font-semibold flex-1">この条件の新しい予定を自動で入れる</span>
+                <span className="text-[13px] font-bold flex-1">この条件の新しい予定を自動で入れる</span>
                 <ChevronRight size={16} className="flex-shrink-0 text-label-tertiary" />
               </button>
             )}
@@ -856,7 +856,7 @@ export default function Explore() {
       </div>
 
       {tourFallbackWorkId && (
-        <p className="px-4 pt-2 text-[12px] text-label-secondary leading-relaxed">
+        <p className="px-4 pt-2 text-[13px] text-label-secondary leading-relaxed">
           選んだ作品の予定はまだありません。予定の多い作品で試してみましょう。
         </p>
       )}
@@ -886,7 +886,7 @@ export default function Explore() {
             <div className="text-center py-16">
               <p className="text-label-secondary text-[13px]">まずは好きな作品をフォローすると、<br />みんなの投稿した予定がここに表示されます</p>
               <button onClick={() => { haptic.select(); setFollowSheetOpen(true); }}
-                className="pressable mt-4 inline-flex items-center gap-1 px-4 py-2 rounded-full text-[14px] font-semibold"
+                className="pressable mt-4 inline-flex items-center gap-1 px-4 py-2 rounded-full text-[15px] font-bold"
                 style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
                 <Plus size={16} /> 作品をフォロー
               </button>
@@ -897,7 +897,7 @@ export default function Explore() {
               {/* 案内の途中で、いいねできる予定がどこにも無いときの逃げ道（スキップの無い案内で閉じ込めないため） */}
               {touring && !tourFallbackWorkId && (
                 <button onClick={() => { haptic.select(); finishTourNow(); }}
-                  className="pressable mt-4 px-5 py-2 rounded-full text-[14px] font-semibold"
+                  className="pressable mt-4 px-5 py-2 rounded-full text-[15px] font-bold"
                   style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
                   はじめる
                 </button>
@@ -910,17 +910,17 @@ export default function Explore() {
             {shownPast.length > 0 && <div className={gridClass}>{shownPast.map(renderCard)}</div>}
             <div ref={todayRef} className="flex items-center gap-2 py-3">
               <div className="flex-1 h-px" style={{ backgroundColor: 'var(--separator)' }} />
-              <span className="text-[12px] font-semibold" style={{ color: 'var(--accent-text)' }}>今日 {today.slice(5).replace('-', '/')}</span>
+              <span className="text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>今日 {today.slice(5).replace('-', '/')}</span>
               <div className="flex-1 h-px" style={{ backgroundColor: 'var(--separator)' }} />
             </div>
             {upcoming.length > 0
               ? <><div className={gridClass}>{shownUpcoming.map(renderCard)}</div><div ref={bottomSentinel} /></>
-              : <p className="text-center text-label-tertiary text-[12px] py-6">これからの{mode === 'goods' ? 'グッズ' : 'イベント'}はありません</p>}
+              : <p className="text-center text-label-tertiary text-[13px] py-6">これからの{mode === 'goods' ? 'グッズ' : 'イベント'}はありません</p>}
           </>
         )}
         {tab === 'list' && dismissedHere.length > 0 && (
           <button onClick={() => { haptic.select(); setDismissedOpen(true); }}
-            className="pressable block mx-auto mt-4 mb-2 px-3 py-1.5 text-[12px] text-label-secondary">
+            className="pressable block mx-auto mt-4 mb-2 px-3 py-1.5 text-[13px] text-label-secondary">
             非表示にした予定 {dismissedHere.length}件 ›
           </button>
         )}
@@ -941,16 +941,16 @@ export default function Explore() {
 
       {/* 隠した予定。「戻す」で探すにまた出す */}
       <Sheet open={dismissedOpen && dismissedHere.length > 0} onClose={() => setDismissedOpen(false)}
-        title={<b className="text-[16px]">非表示にした予定 {dismissedHere.length}件</b>}>
+        title={<b className="text-[17px]">非表示にした予定 {dismissedHere.length}件</b>}>
         <div className="flex flex-col pb-6">
           {dismissedHere.map((e) => (
             <div key={e.id} className="flex items-center gap-3 py-2.5" style={{ borderBottom: '0.5px solid var(--separator)' }}>
               <button className="pressable flex-1 min-w-0 text-left" onClick={() => { setDismissedOpen(false); navigate(`/item/${e.id}`); }}>
                 {e.workName && <div className="text-[11px] text-label-secondary truncate">{e.workName}</div>}
-                <div className="text-[14px] font-semibold leading-snug line-clamp-2">{e.title}</div>
+                <div className="text-[15px] font-bold leading-snug line-clamp-2">{e.title}</div>
               </button>
               <button onClick={() => { haptic.select(); restoreEvent(e.id); }}
-                className="pressable flex-shrink-0 px-3 py-1.5 rounded-full text-[13px] font-semibold"
+                className="pressable flex-shrink-0 px-3 py-1.5 rounded-full text-[13px] font-bold"
                 style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>戻す</button>
             </div>
           ))}
@@ -964,7 +964,7 @@ export default function Explore() {
 function TextToggle({ active, label, count, onClick }: { active: boolean; label: string; count?: number; onClick: () => void }) {
   return (
     <button onClick={onClick} aria-pressed={active}
-      className="pressable h-7 px-2.5 rounded-full flex items-center gap-1 text-[12px] font-bold"
+      className="pressable h-7 px-2.5 rounded-full flex items-center gap-1 text-[13px] font-bold"
       style={active ? { backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }}>
       {label}{!!count && <span className="num">{count}</span>}
     </button>

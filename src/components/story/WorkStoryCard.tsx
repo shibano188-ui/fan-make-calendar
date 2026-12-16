@@ -106,10 +106,10 @@ export function WorkStoryCard({ group, followDays, next, height, onStory, onPick
             <span className={`num block font-extrabold leading-tight whitespace-nowrap mt-1 ${next.main.days >= 100 ? 'text-[20px]' : 'text-[24px]'}`} style={{ color: 'var(--label-primary)' }}>
               {daysText(next.main.days)}
             </span>
-            <span className="block text-[12px] leading-snug line-clamp-2 mt-0.5">{next.main.event.title}</span>
+            <span className="block text-[13px] leading-snug line-clamp-2 mt-0.5">{next.main.event.title}</span>
           </button>
         ) : (
-          <div className="text-[12px] text-label-tertiary mt-1">これからの締切・発売はまだありません</div>
+          <div className="text-[13px] text-label-tertiary mt-1">これからの締切・発売はまだありません</div>
         )}
         </div>
         {/* その次の予定。背の高い画面ではカードの中ほどが空くので、空いた高さのぶんだけ並べる（2026-10-05） */}
@@ -117,12 +117,12 @@ export function WorkStoryCard({ group, followDays, next, height, onStory, onPick
           <div className="mt-2.5 pt-2 border-t border-subtle flex flex-col gap-1.5">
             {next.after.slice(0, fit.rows).map((n) => (
               <button key={n.event.id} onClick={() => { haptic.select(); onOpenEvent(n.event); }} className="pressable flex items-center gap-2 text-left">
-                <span className="w-8 h-8 rounded-[6px] overflow-hidden bg-fill-3 flex-shrink-0 flex items-center justify-center">
+                <span className="w-8 h-8 rounded-[8px] overflow-hidden bg-fill-3 flex-shrink-0 flex items-center justify-center">
                   <Thumb src={displayImageUrls(n.event.imageUrl, n.event.authorId)[0]} category={n.event.category} color={group.color} />
                 </span>
                 <span className="min-w-0 flex-1">
                   {/* 「発売 10/9」の後で改行し、「あと5日」は1行で少し目立たせる（前は「・あと5日」が変な所で折れていた） */}
-                  <span className="block text-[10px] text-label-secondary leading-tight truncate">{n.label} {md(n.date)}</span>
+                  <span className="block text-[11px] text-label-secondary leading-tight truncate">{n.label} {md(n.date)}</span>
                   <span className="num block text-[13px] font-extrabold leading-tight whitespace-nowrap" style={{ color: 'var(--label-primary)' }}>{daysText(n.days)}</span>
                   <span className="block text-[11px] leading-snug truncate">{n.event.title}</span>
                 </span>
@@ -135,7 +135,7 @@ export function WorkStoryCard({ group, followDays, next, height, onStory, onPick
       <div className="mx-3 pt-2.5 pb-3 border-t border-subtle mt-2">
         {/* 件数はボタンに入れる（別の行にするとカードの高さを食う） */}
         <button onClick={() => { haptic.select(); onNew(); }} disabled={group.unseen === 0}
-          className="pressable relative w-full py-1.5 rounded-full text-[13px] font-semibold whitespace-nowrap"
+          className="pressable relative w-full py-1.5 rounded-full text-[13px] font-bold whitespace-nowrap"
           style={group.unseen > 0 ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }}>
           {group.unseen > 0 ? '新着を見る' : '新着なし'}
           {/* 件数は右上の丸に（文字に入れると狭い画面で2行に折れる） */}
@@ -147,7 +147,7 @@ export function WorkStoryCard({ group, followDays, next, height, onStory, onPick
           )}
         </button>
         <button onClick={() => { haptic.select(); onSearch(); }}
-          className="pressable w-full mt-1.5 py-1.5 rounded-full text-[13px] font-semibold"
+          className="pressable w-full mt-1.5 py-1.5 rounded-full text-[13px] font-bold"
           style={{ backgroundColor: 'var(--fill-tertiary)' }}>
           この作品を探す
         </button>
@@ -188,8 +188,8 @@ function BetaWorkCard({ group, followDays, next, height, onStory, onPickIcon, on
               <Thumb src={displayImageUrls(next.main.event.imageUrl, next.main.event.authorId)[0]} category={next.main.event.category} color={group.color} />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[10px] text-label-secondary leading-tight truncate">{next.main.label} {md(next.main.date)}{next.mine ? ' ♡' : ''}</span>
-              <span className="num block text-[18px] font-extrabold leading-tight whitespace-nowrap">{daysText(next.main.days)}</span>
+              <span className="block text-[11px] text-label-secondary leading-tight truncate">{next.main.label} {md(next.main.date)}{next.mine ? ' ♡' : ''}</span>
+              <span className="num block text-[17px] font-extrabold leading-tight whitespace-nowrap">{daysText(next.main.days)}</span>
               <span className="block text-[11px] leading-snug truncate">{next.main.event.title}</span>
             </span>
           </button>
@@ -201,23 +201,23 @@ function BetaWorkCard({ group, followDays, next, height, onStory, onPickIcon, on
       <div className="mx-3 mt-2 grid grid-cols-2 gap-1">
         {beta.finds.map((f) => (
           <button key={f.key} disabled={f.key !== 'all' && f.n === 0} onClick={() => { haptic.select(); beta.onFind(f.key); }}
-            className="pressable h-7 px-2 rounded-full flex items-center justify-between gap-1 text-[11px] font-semibold border border-subtle disabled:opacity-40"
+            className="pressable h-7 px-2 rounded-full flex items-center justify-between gap-1 text-[11px] font-bold border border-subtle disabled:opacity-40"
             style={f.key === 'new' && f.n > 0 ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)', borderColor: 'transparent' } : undefined}>
             <span className="truncate">{f.label}</span>
-            {f.key !== 'all' && <span className="num text-[12px] font-extrabold">{f.n > 99 ? '99+' : f.n}</span>}
+            {f.key !== 'all' && <span className="num text-[13px] font-extrabold">{f.n > 99 ? '99+' : f.n}</span>}
           </button>
         ))}
       </div>
       {/* 新着。押すとストーリーのその1件から */}
       <div ref={fit.boxRef} className="mx-3 mt-2 pt-2 border-t border-subtle flex-1 min-h-0 flex flex-col overflow-hidden pb-2">
-        <div ref={fit.usedRef} className="text-[10px] text-label-secondary">新着{fresh.length ? ` ${fresh.length}` : ''}</div>
+        <div ref={fit.usedRef} className="text-[11px] text-label-secondary">新着{fresh.length ? ` ${fresh.length}` : ''}</div>
         {fresh.length === 0 ? (
           <div className="text-[11px] text-label-tertiary mt-1">新しく入った予定はまだありません</div>
         ) : (
           <div className="flex flex-col gap-1 mt-1">
             {fresh.slice(0, Math.max(1, fit.rows)).map((e) => (
               <button key={e.id} onClick={() => { haptic.select(); beta.onStoryAt(e.id); }} className="pressable flex items-center gap-2 text-left h-10">
-                <span className="w-9 h-9 rounded-[6px] overflow-hidden bg-fill-3 flex-shrink-0 flex items-center justify-center"><Thumb src={displayImageUrls(e.imageUrl, e.authorId)[0]} category={e.category} color={group.color} /></span>
+                <span className="w-9 h-9 rounded-[8px] overflow-hidden bg-fill-3 flex-shrink-0 flex items-center justify-center"><Thumb src={displayImageUrls(e.imageUrl, e.authorId)[0]} category={e.category} color={group.color} /></span>
                 <span className="min-w-0 flex-1 text-[11px] leading-snug line-clamp-2">{e.title}</span>
               </button>
             ))}
@@ -269,14 +269,14 @@ export function WeekStoryCard({ group, height, counts, onStory }: {
         {fit.rows > 0 && thumbs.length > 0 && (
           <button onClick={() => { haptic.select(); onStory(); }} aria-label="今週のまとめを1件ずつ見る" className="pressable grid grid-cols-3 gap-1 mt-0.5">
             {thumbs.slice(0, fit.rows * 3).map((src, i) => (
-              <span key={i} className="aspect-square rounded-[6px] overflow-hidden bg-fill-3 flex items-center justify-center"><Thumb src={src} /></span>
+              <span key={i} className="aspect-square rounded-[8px] overflow-hidden bg-fill-3 flex items-center justify-center"><Thumb src={src} /></span>
             ))}
           </button>
         )}
       </div>
       <div className="mx-3 pt-2.5 pb-3 border-t border-subtle mt-2">
         <button onClick={() => { haptic.select(); onStory(); }} disabled={!group.pages.length}
-          className="pressable w-full py-2 rounded-full text-[13px] font-semibold"
+          className="pressable w-full py-2 rounded-full text-[13px] font-bold"
           style={group.pages.length ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-tertiary)' }}>
           {group.pages.length ? 'まとめて見る' : '今週はまだありません'}
         </button>
@@ -293,8 +293,8 @@ export function AddWorkCard({ height, onAdd, note }: { height: number; onAdd: ()
       className="pressable snap-start flex-shrink-0 rounded-[16px] border-2 border-dashed flex flex-col items-center justify-center gap-2"
       style={{ width: CARD_W, height: height - BADGE / 2, marginTop: BADGE / 2, borderColor: 'var(--accent-color)', color: 'var(--accent-text)' }}>
       <Plus size={28} />
-      <span className="text-[14px] font-semibold">作品を追加</span>
-      {note && <span className="text-[12px] text-label-secondary -mt-1">{note}</span>}
+      <span className="text-[15px] font-bold">作品を追加</span>
+      {note && <span className="text-[13px] text-label-secondary -mt-1">{note}</span>}
     </button>
   );
 }

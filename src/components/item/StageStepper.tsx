@@ -23,7 +23,7 @@ export default function StageStepper({ event }: { event: CalendarEvent }) {
                 border: now || past ? 'none' : '2px solid var(--fill-secondary, rgba(120,120,128,0.3))',
                 boxShadow: now ? '0 0 0 4px color-mix(in srgb, var(--accent-color) 25%, transparent)' : undefined,
               }} />
-            <span className={`mt-2 text-[10.5px] leading-tight text-center whitespace-nowrap ${now ? 'font-extrabold' : 'font-semibold'}`}
+            <span className={`mt-2 text-[11px] leading-tight text-center whitespace-nowrap ${now ? 'font-extrabold' : 'font-bold'}`}
               style={{ color: now ? 'var(--label-primary)' : past ? 'var(--label-secondary)' : 'var(--label-tertiary)' }}>
               {label}
             </span>

@@ -3,7 +3,7 @@
 
 export function SkeletonCard({ tall = false }: { tall?: boolean }) {
   return (
-    <div className="bg-bg-secondary rounded-[14px] overflow-hidden animate-pulse">
+    <div className="bg-bg-secondary rounded-[16px] overflow-hidden animate-pulse">
       <div className="flex items-stretch px-4 pt-4 pb-3 gap-3">
         <div className="flex-shrink-0 w-10 flex flex-col items-center gap-1.5 pt-0.5">
           <div className="w-7 h-3 rounded bg-fill-3" />

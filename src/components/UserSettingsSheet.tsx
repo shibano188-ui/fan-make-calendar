@@ -49,9 +49,9 @@ export function PrefectureSearch({
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
-        className="w-full flex items-center justify-between px-3 py-2.5 text-sm bg-bg-secondary border border-separator rounded-[14px] active:opacity-70"
+        className="w-full flex items-center justify-between px-3 py-2.5 text-sm bg-bg-secondary border border-separator rounded-[16px] active:opacity-70"
       >
-        <span className={value ? 'text-label-primary font-medium' : 'text-label-tertiary'}>
+        <span className={value ? 'text-label-primary font-normal' : 'text-label-tertiary'}>
           {value || '都道府県を選択...'}
         </span>
         {open
@@ -62,11 +62,11 @@ export function PrefectureSearch({
 
       {/* ③ 選択肢リスト（内部スクロールなし・親コンテナがスクロール） */}
       {open && (
-        <div className="bg-bg-secondary border border-separator rounded-[14px] overflow-hidden">
+        <div className="bg-bg-secondary border border-separator rounded-[16px] overflow-hidden">
           <button
             type="button"
             onClick={() => select('')}
-            className={`w-full text-left px-3 py-2.5 text-sm border-b border-separator ${!value ? 'text-label-primary font-medium' : 'text-label-tertiary'}`}
+            className={`w-full text-left px-3 py-2.5 text-sm border-b border-separator ${!value ? 'text-label-primary font-normal' : 'text-label-tertiary'}`}
           >
             指定なし
           </button>
@@ -77,7 +77,7 @@ export function PrefectureSearch({
               onClick={() => select(p)}
               className={`w-full text-left px-3 py-2.5 text-sm active:opacity-60 ${
                 i < filtered.length - 1 ? 'border-b border-separator' : ''
-              } ${value === p ? 'text-label-primary font-semibold bg-label-primary/5' : 'text-label-secondary'}`}
+              } ${value === p ? 'text-label-primary font-bold bg-label-primary/5' : 'text-label-secondary'}`}
             >
               {p}
             </button>
@@ -144,13 +144,13 @@ export default function UserSettingsSheet({
               className={inputCls}
               maxLength={20}
             />
-            <p className="text-label-tertiary text-[10px] mt-1 px-1">投稿したイベントに表示されます</p>
+            <p className="text-label-tertiary text-[11px] mt-1 px-1">投稿したイベントに表示されます</p>
           </div>
 
           {/* ホーム県 */}
           <div className="mb-6">
             <label className="text-label-tertiary text-xs mb-1.5 block">ホーム県</label>
-            <p className="text-label-tertiary text-[10px] mb-2 px-1">
+            <p className="text-label-tertiary text-[11px] mb-2 px-1">
               設定するとカレンダーを開いたとき自動で絞り込まれます
             </p>
             <PrefectureSearch
@@ -173,7 +173,7 @@ export default function UserSettingsSheet({
                   <button
                     key={key}
                     onClick={() => { const next = { ...imgVis, [key]: !on }; setImgVis(next); saveImageVisibility(next); }}
-                    className="flex items-center justify-between px-4 py-3 rounded-[14px] bg-bg-secondary active:opacity-70"
+                    className="flex items-center justify-between px-4 py-3 rounded-[16px] bg-bg-secondary active:opacity-70"
                   >
                     <span className="text-sm text-label-primary">{label}に画像を表示</span>
                     <div className="relative w-10 h-6 rounded-full transition-colors flex-shrink-0"
@@ -191,7 +191,7 @@ export default function UserSettingsSheet({
           <button
             onClick={handleSave}
             disabled={saving}
-            className="w-full py-3 rounded-[14px] font-semibold text-sm active:opacity-70 disabled:opacity-40"
+            className="w-full py-3 rounded-[16px] font-bold text-sm active:opacity-70 disabled:opacity-40"
             style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}
           >
             {saved ? '保存しました ✓' : saving ? '保存中…' : '保存'}
@@ -202,7 +202,7 @@ export default function UserSettingsSheet({
             {!delConfirm ? (
               <button
                 onClick={() => setDelConfirm(true)}
-                className="w-full py-2.5 rounded-[14px] text-sm active:opacity-70"
+                className="w-full py-2.5 rounded-[16px] text-sm active:opacity-70"
                 style={{ color: 'var(--color-destructive)', backgroundColor: 'var(--fill-tertiary)' }}
               >
                 アカウントを削除する
@@ -213,14 +213,14 @@ export default function UserSettingsSheet({
                 <button
                   onClick={handleDeleteAccount}
                   disabled={deleting}
-                  className="w-full py-2.5 rounded-[14px] text-sm font-semibold active:opacity-70 disabled:opacity-40"
+                  className="w-full py-2.5 rounded-[16px] text-sm font-bold active:opacity-70 disabled:opacity-40"
                   style={{ backgroundColor: 'var(--color-destructive)', color: '#ffffff' }}
                 >
                   {deleting ? '削除中…' : '本当に削除する'}
                 </button>
                 <button
                   onClick={() => setDelConfirm(false)}
-                  className="w-full py-2.5 rounded-[14px] text-sm text-label-secondary active:opacity-70"
+                  className="w-full py-2.5 rounded-[16px] text-sm text-label-secondary active:opacity-70"
                 >
                   キャンセル
                 </button>

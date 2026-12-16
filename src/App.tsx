@@ -16,6 +16,7 @@ import { installExternalLinkHandler } from './lib/openExternal';
 import { useFeature } from './lib/premium';
 import { useAdsSuppressed } from './lib/adSuppress';
 import { SHOW_ONBOARDING, ONBOARDING_KEY } from './lib/constants';
+import { BANNER_ADS } from './lib/ads';
 import { requestTracking } from './lib/att';
 import { closeTopOverlay } from './lib/backStack';
 import { entryReferrer, logScreen, screenName } from './lib/screenLog';
@@ -238,6 +239,7 @@ function DeepLinkHandler() {
 
 function AdMobController() {
   useEffect(() => {
+    if (!BANNER_ADS) return;
     // トラッキングの許可(ATT)は、オンボーディングを見終えた人にだけ起動時に聞く（答え済みなら何も出ない）。
     // 見ている途中の人には、Onboarding が終わったときに聞く。広告SDKは回答が出るまで起動しない
     let done = !SHOW_ONBOARDING;
@@ -278,7 +280,7 @@ const AD_PATHS = ['/', '/explore'];
  */
 function useHideBannerOnLeave(): void {
   useEffect(() => {
-    if (!Capacitor.isNativePlatform()) return;
+    if (!BANNER_ADS || !Capacitor.isNativePlatform()) return;
     const hideIfLeaving = (path: string) => { if (!AD_PATHS.includes(path)) hideBanner(); };
     const pathOf = (url: string | URL | null | undefined): string => {
       if (url == null) return window.location.pathname;
@@ -315,6 +317,7 @@ function AdBannerController() {
   // useEffect（描画後・後回しにされうる）ではなく useLayoutEffect。
   // 消すのが1フレームでも遅れると、次の画面の上にバナーが乗って見える。
   useLayoutEffect(() => {
+    if (!BANNER_ADS) return;   // 一度も出さないので、消すための呼び出し（広告SDKの起動）もしない
     // nudge 0 = ステータスバー直下にフル表示（ステータスバーへ食い込ませない）
     if (show) showBanner(0); else hideBanner();
   }, [show]);

@@ -211,7 +211,7 @@ export default function HintLayer() {
 /** プレミアムの印（王冠と「プレミアム」） */
 function PremiumTag() {
   return (
-    <span className="inline-flex items-center gap-0.5 px-1.5 h-[18px] rounded-full text-[10px] font-bold flex-shrink-0"
+    <span className="inline-flex items-center gap-0.5 px-1.5 h-[18px] rounded-full text-[11px] font-bold flex-shrink-0"
       style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
       <Crown size={11} aria-hidden />プレミアム
     </span>
@@ -240,7 +240,7 @@ function Body({ hint, text }: { hint: Hint; text: string }) {
   return (
     <div className="flex-1 min-w-0">
       {hint.premium && <div className="mb-1"><PremiumTag /></div>}
-      <p className="text-[13px] font-semibold leading-snug">{text}</p>
+      <p className="text-[13px] font-bold leading-snug">{text}</p>
     </div>
   );
 }
@@ -301,7 +301,7 @@ function HintBubble({ hint, text, el, onClose, onOpen }: { hint: Hint; text: str
       {/* 指している部品の縁取り（押すのは邪魔しない） */}
       <div className="fixed pointer-events-none rounded-[12px]"
         style={{ zIndex: 240, top: rect.top - 3, left: rect.left - 3, width: rect.width + 6, height: rect.height + 6, boxShadow: '0 0 0 2px var(--accent-color)', animation: 'tourPulse 1.4s ease-out infinite' }} />
-      <div ref={ref} data-hint-bubble onClick={onOpen ? undefined : onClose} className="fixed left-4 right-4 max-w-[360px] mx-auto rounded-[14px] pl-3.5 pr-2 py-2.5 shadow-float flex items-center gap-2"
+      <div ref={ref} data-hint-bubble onClick={onOpen ? undefined : onClose} className="fixed left-4 right-4 max-w-[360px] mx-auto rounded-[16px] pl-3.5 pr-2 py-2.5 shadow-float flex items-center gap-2"
         style={{ zIndex: 241, top, backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)', animation: 'tourBubbleIn 0.3s cubic-bezier(0.32,0.72,0,1) both' }}>
         <span className="absolute w-3 h-3 rotate-45"
           style={{ backgroundColor: 'var(--label-primary)', left: `calc(${arrowX}px - 6px - ${ref.current?.getBoundingClientRect().left ?? 16}px)`, ...(above ? { bottom: -5 } : { top: -5 }) }} />

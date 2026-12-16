@@ -13,11 +13,12 @@ export default function Chip({ active = false, onClick, children }: Props) {
       onClick={onClick}
       data-skin-part="chip"
       data-active={active ? '' : undefined}
-      className="pressable inline-flex items-center gap-1 whitespace-nowrap rounded-full text-[13px] leading-none px-3 py-2"
+      className="pressable inline-flex items-center gap-1 whitespace-nowrap rounded-full text-[13px] font-bold leading-none px-3.5 h-[34px]"
       style={
         active
-          ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }
-          : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }
+          // 選んだ札は墨色。黄色は「押すと進むボタン」と「今日」だけに使う（2026-12-16 大型アップデート）
+          ? { backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)' }
+          : { boxShadow: 'inset 0 0 0 1px var(--border-default)', color: 'var(--label-primary)' }
       }
     >
       {children}

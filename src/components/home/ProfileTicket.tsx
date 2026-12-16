@@ -12,26 +12,26 @@ export default function ProfileTicket({ avatar, name, title, nushi, added, since
 }) {
   return (
     <button onClick={() => { haptic.select(); onOpen(); }} aria-label="マイページを開く"
-      className="pressable relative w-full flex text-left rounded-[14px] overflow-hidden"
+      className="pressable relative w-full flex text-left rounded-[16px] overflow-hidden"
       style={{ backgroundColor: 'var(--bg-secondary)', border: '1px solid color-mix(in srgb, var(--accent-color) 35%, transparent)' }}>
       {/* 本券 */}
       <span className="flex-1 min-w-0 flex items-center gap-3 pl-3 pr-2 py-2.5">
-        <span className="w-12 h-12 rounded-full flex items-center justify-center text-[26px] flex-shrink-0" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
+        <span className="w-12 h-12 rounded-full flex items-center justify-center text-[28px] flex-shrink-0" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
           {avatar}
         </span>
         <span className="flex-1 min-w-0">
           <span className="block text-[9px] font-bold tracking-[0.18em]" style={{ color: 'var(--accent-text)' }}>FANHIVE MEMBER</span>
-          <span className="block text-[16px] font-bold truncate leading-tight">{name}</span>
+          <span className="block text-[17px] font-bold truncate leading-tight">{name}</span>
           <span className="flex items-center gap-1 mt-0.5 min-w-0">
             {title && (
-              <span className="inline-flex items-center gap-0.5 px-1.5 py-[1px] rounded-full text-[10px] font-bold flex-shrink-0"
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-[1px] rounded-full text-[11px] font-bold flex-shrink-0"
                 style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 18%, transparent)', color: 'var(--accent-text)' }}>
                 <Crown size={9} strokeWidth={2.5} />{title}
               </span>
             )}
-            {nushi && <span className="text-[10px] text-label-secondary truncate">{nushi}のヌシ</span>}
+            {nushi && <span className="text-[11px] text-label-secondary truncate">{nushi}のヌシ</span>}
           </span>
-          <span className="block text-[10px] text-label-tertiary mt-0.5 tabular-nums truncate">
+          <span className="block text-[11px] text-label-tertiary mt-0.5 tabular-nums truncate">
             追加した予定 {added}件{since ? ` ・ ${since}〜` : ''}
           </span>
         </span>
@@ -43,8 +43,8 @@ export default function ProfileTicket({ avatar, name, title, nushi, added, since
       {/* 半券: 連続記録 */}
       <span className="flex-shrink-0 w-[77px] flex flex-col items-center justify-center py-2"
         style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 10%, transparent)' }} aria-label={`${streak}日連続`}>
-        <span className="text-[22px] leading-none" style={{ filter: streak ? 'none' : 'grayscale(1)', opacity: streak ? 1 : 0.4 }}>🔥</span>
-        <span className="text-[15px] font-bold tabular-nums mt-0.5 leading-none">{streak}<span className="text-[10px] font-semibold">日</span></span>
+        <span className="text-[24px] leading-none" style={{ filter: streak ? 'none' : 'grayscale(1)', opacity: streak ? 1 : 0.4 }}>🔥</span>
+        <span className="text-[15px] font-bold tabular-nums mt-0.5 leading-none">{streak}<span className="text-[11px] font-bold">日</span></span>
         <span className="text-[9px] text-label-tertiary mt-0.5">連続</span>
       </span>
     </button>

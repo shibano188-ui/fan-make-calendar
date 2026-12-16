@@ -139,7 +139,7 @@ export default function PostGuide({ onStart, onClose }: { onStart: () => void; o
             ページは足さず、上に「投稿のしかた」と3つの手順を置いて、今どこかを灯す */}
         <div className="flex items-center px-5">
           <div className="flex-1 min-w-0">
-            <p className="text-[12px] font-bold" style={{ color: 'var(--accent-text)' }}>投稿のしかた</p>
+            <p className="text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>投稿のしかた</p>
             <h2 key={stage === 'done' ? 'd' : 'p'} className="font-extrabold leading-snug whitespace-nowrap" style={{ fontSize: 'clamp(16px, 5.3vw, 20px)', animation: 'fadeIn 0.3s both' }}>
               {stage === 'done' ? '予定になりました' : 'Xで見つけたら、共有するだけ'}
             </h2>
@@ -150,7 +150,7 @@ export default function PostGuide({ onStart, onClose }: { onStart: () => void; o
           {STEPS.map((label, i) => (
             <li key={label} className="flex items-center gap-1.5 min-w-0">
               {i > 0 && <ChevronRight size={12} aria-hidden className="text-label-tertiary flex-shrink-0" />}
-              <span className="flex items-center gap-1 text-[12px] font-bold whitespace-nowrap"
+              <span className="flex items-center gap-1 text-[13px] font-bold whitespace-nowrap"
                 style={{ color: i === stepAt ? 'var(--label-primary)' : 'var(--label-tertiary)', transition: 'color 0.25s' }}>
                 <span className="w-[18px] h-[18px] rounded-full flex items-center justify-center text-[11px] flex-shrink-0"
                   style={{
@@ -178,7 +178,7 @@ export default function PostGuide({ onStart, onClose }: { onStart: () => void; o
         <div className="flex gap-2.5 px-5 mt-4">
           {stage === 'done' ? (
             <button onClick={() => { haptic.select(); onStart(); }}
-              className="pressable flex-1 h-[52px] rounded-full text-[16px] font-bold"
+              className="pressable flex-1 h-[52px] rounded-full text-[17px] font-bold"
               style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)', animation: 'slideUpIn 0.3s both' }}>
               投稿してみる
             </button>
@@ -186,10 +186,10 @@ export default function PostGuide({ onStart, onClose }: { onStart: () => void; o
             // 組み上がる間は、下の段の高さだけ取っておく（ボタンが出たときに上が動かないように）
             <div className="h-[52px] w-full flex items-center justify-center">
               {stage === 'build' ? (
-                <button onClick={() => { haptic.select(); finishNow(); }} className="pressable text-[13px] font-semibold text-label-tertiary px-3 py-2">すぐに見る</button>
+                <button onClick={() => { haptic.select(); finishNow(); }} className="pressable text-[13px] font-bold text-label-tertiary px-3 py-2">すぐに見る</button>
               ) : (
                 // 自分で押せることを伝える（押さなくても進む）
-                <p key={stage} className="text-[14px] font-bold text-label-secondary" style={{ animation: 'fadeIn 0.3s both' }}>
+                <p key={stage} className="text-[15px] font-bold text-label-secondary" style={{ animation: 'fadeIn 0.3s both' }}>
                   {stage === 'post' ? '共有のボタンを押してみてください' : 'FanHive を選んでください'}
                 </p>
               )}
@@ -219,15 +219,15 @@ function XPost({ onShare, pointer, dim }: { onShare: () => void; pointer: boolea
     <div className="absolute inset-0 overflow-hidden px-4 pt-4" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <div style={{ transition: 'filter 0.3s, opacity 0.3s', ...(dim ? { opacity: 0.45 } : {}) }}>
         <div className="flex items-center gap-2.5">
-          <span className="w-10 h-10 rounded-full flex items-center justify-center text-white text-[16px] font-black flex-shrink-0"
+          <span className="w-10 h-10 rounded-full flex items-center justify-center text-white text-[17px] font-black flex-shrink-0"
             style={{ background: `linear-gradient(135deg, ${COLOR}, #8a5cf0)` }}>★</span>
           <span className="flex-1 min-w-0">
-            <span className="block text-[14px] font-bold leading-tight">グッズ情報（例）</span>
-            <span className="block text-[12px] text-label-tertiary leading-tight">@goods_info_example</span>
+            <span className="block text-[15px] font-bold leading-tight">グッズ情報（例）</span>
+            <span className="block text-[13px] text-label-tertiary leading-tight">@goods_info_example</span>
           </span>
-          <span className="text-[18px] font-black text-label-secondary">𝕏</span>
+          <span className="text-[17px] font-black text-label-secondary">𝕏</span>
         </div>
-        <p className="text-[14px] leading-relaxed mt-2.5 whitespace-pre-line">
+        <p className="text-[15px] leading-relaxed mt-2.5 whitespace-pre-line">
           {`【予約受付中】\n${WORK}\n${TITLE}\n${md(end)}まで受付／${md(sale)}発売\n価格 ${PRICE}円(税込)`}
         </p>
         <div className="mt-2.5 rounded-[16px] overflow-hidden" style={{ height: 150, boxShadow: 'inset 0 0 0 0.5px var(--separator)' }}>
@@ -265,9 +265,9 @@ function ShareSheet({ onPick, pointer }: { onPick: () => void; pointer: boolean 
       style={{ backgroundColor: 'var(--bg-primary)', animation: 'slideUpPanel 0.38s cubic-bezier(0.32,0.72,0,1) both' }}>
       <div className="mx-auto w-9 h-[5px] rounded-full" style={{ backgroundColor: 'var(--fill-secondary, rgba(120,120,128,0.3))' }} />
       <div className="flex items-center gap-2.5 mt-3 pb-3" style={{ borderBottom: '0.5px solid var(--separator)' }}>
-        <span className="w-10 h-10 rounded-[10px] overflow-hidden flex-shrink-0"><AcrylicArt small /></span>
+        <span className="w-10 h-10 rounded-[12px] overflow-hidden flex-shrink-0"><AcrylicArt small /></span>
         <span className="min-w-0">
-          <span className="block text-[13px] font-semibold truncate">{WORK} {TITLE}</span>
+          <span className="block text-[13px] font-bold truncate">{WORK} {TITLE}</span>
           <span className="block text-[11px] text-label-tertiary">x.com</span>
         </span>
       </div>
@@ -275,7 +275,7 @@ function ShareSheet({ onPick, pointer }: { onPick: () => void; pointer: boolean 
         {apps.map((a) => (
           <button key={a.label} onClick={a.fh ? onPick : undefined} disabled={!a.fh} aria-label={a.label}
             className="pressable relative flex flex-col items-center gap-1.5 w-[58px]" style={a.fh ? undefined : { opacity: 0.5 }}>
-            <span className="relative w-14 h-14 rounded-[14px] flex items-center justify-center overflow-hidden"
+            <span className="relative w-14 h-14 rounded-[16px] flex items-center justify-center overflow-hidden"
               style={{ backgroundColor: a.bg, ...(a.fh ? { animation: 'guideGlow 1.3s ease-in-out infinite' } : {}) }}>
               {a.icon}
             </span>
@@ -284,7 +284,7 @@ function ShareSheet({ onPick, pointer }: { onPick: () => void; pointer: boolean 
           </button>
         ))}
       </div>
-      <div className="mt-4 rounded-[12px] px-3.5 h-11 flex items-center justify-between text-[14px] text-label-tertiary"
+      <div className="mt-4 rounded-[12px] px-3.5 h-11 flex items-center justify-between text-[15px] text-label-tertiary"
         style={{ backgroundColor: 'var(--bg-secondary)' }}>
         リンクをコピー<Copy size={17} />
       </div>
@@ -387,7 +387,7 @@ function DetailBuild({ step, typed, price, event, end, sale, done }: {
         <div className="px-4 pb-3">
           <div className="relative h-[18px] w-[150px]" data-step={S.work}>
             {ghost(S.work, '')}
-            <div className="flex items-center gap-1.5 text-[12px] font-semibold text-label-secondary whitespace-nowrap" style={pop(S.work)}>
+            <div className="flex items-center gap-1.5 text-[13px] font-bold text-label-secondary whitespace-nowrap" style={pop(S.work)}>
               <span>{WORK}</span>
               <span className="w-2 h-2 rounded-full" style={{ backgroundColor: COLOR }} />
               <span>グッズ・アクスタ</span>
@@ -399,7 +399,7 @@ function DetailBuild({ step, typed, price, event, end, sale, done }: {
               <span className="block h-[20px] w-[55%] rounded-[8px] mt-2" style={{ backgroundColor: 'var(--fill-tertiary)' }} />
             </>}
             {on(S.title) && (
-              <h1 className="text-[21px] font-extrabold leading-[1.4]">
+              <h1 className="text-[20px] font-extrabold leading-[1.4]">
                 {TITLE.slice(0, typed)}
                 {typed < TITLE.length && <span className="inline-block w-[2px] h-[1em] align-[-0.12em] ml-0.5" style={{ backgroundColor: 'var(--accent-color)', animation: 'introDot 0.7s infinite' }} />}
               </h1>
@@ -408,7 +408,7 @@ function DetailBuild({ step, typed, price, event, end, sale, done }: {
         </div>
 
         <div className="px-4" data-step={S.image}>
-          <div className="relative rounded-[18px] overflow-hidden" style={{ height: 176 }}>
+          <div className="relative rounded-[16px] overflow-hidden" style={{ height: 176 }}>
             {!on(S.image) && <span className="absolute inset-0" style={{ backgroundColor: 'var(--fill-tertiary)' }} />}
             <div ref={imgRef} className="absolute inset-0" style={{ opacity: 0, transformOrigin: '50% 0%' }}>
               <AcrylicArt />
@@ -420,7 +420,7 @@ function DetailBuild({ step, typed, price, event, end, sale, done }: {
           <div className="relative flex items-end justify-between gap-3 min-h-[62px]" data-step={S.count}>
             {ghost(S.count, '')}
             <div style={pop(S.count)}>
-              <div className="text-[12px] font-bold text-label-secondary">締切まで</div>
+              <div className="text-[13px] font-bold text-label-secondary">締切まで</div>
               <div className="flex items-baseline mt-0.5">
                 <span className="text-[13px] font-extrabold mr-0.5">あと</span>
                 <span className="num text-[46px] font-extrabold leading-[0.9]">{END_IN}</span>
@@ -441,11 +441,11 @@ function DetailBuild({ step, typed, price, event, end, sale, done }: {
               [S.row2, '発', '発売', mdw(sale)],
             ] as const).map(([k, mark, label, value], i) => (
               <div key={label} data-step={k} className="relative flex items-center gap-2.5 min-h-[46px] py-1.5" style={{ borderTop: i ? line : undefined }}>
-                <b className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-[5px] text-[11px] flex-shrink-0"
+                <b className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-[8px] text-[11px] flex-shrink-0"
                   style={{ backgroundColor: on(k) ? MARKS[mark].color : 'var(--fill-tertiary)', color: MARKS[mark].ink, ...(on(k) ? { animation: 'guideStamp 0.4s cubic-bezier(0.34,1.56,0.64,1) both' } : {}) }}>
                   {on(k) ? mark : ''}
                 </b>
-                <span className="w-[60px] flex-shrink-0 text-[12px] font-bold text-label-secondary" style={rise(k, 40)}>{label}</span>
+                <span className="w-[60px] flex-shrink-0 text-[13px] font-bold text-label-secondary" style={rise(k, 40)}>{label}</span>
                 <span className="num text-[17px] font-extrabold" style={rise(k, 90)}>{value}</span>
               </div>
             ))}
@@ -463,7 +463,7 @@ function DetailBuild({ step, typed, price, event, end, sale, done }: {
                   {a.icon}
                   {a.heart && on(S.like) && <Burst />}
                 </span>
-                <span className="text-[10px] text-label-tertiary leading-none">{a.label}</span>
+                <span className="text-[11px] text-label-tertiary leading-none">{a.label}</span>
               </span>
             ))}
           </div>
@@ -480,7 +480,7 @@ function DetailBuild({ step, typed, price, event, end, sale, done }: {
               </span>
             ))}
           </div>
-          <p className="text-[14px] leading-relaxed mt-4" style={rise(S.tabs, 380)}>
+          <p className="text-[15px] leading-relaxed mt-4" style={rise(S.tabs, 380)}>
             全6種のランダム。予約は公式通販で受付中。
           </p>
         </div>
@@ -489,7 +489,7 @@ function DetailBuild({ step, typed, price, event, end, sale, done }: {
       {/* 最後に、カレンダーに入ったことを下から */}
       {done && (
         <div className="absolute inset-x-0 bottom-3 flex justify-center pointer-events-none">
-          <span className="flex items-center gap-1.5 px-4 h-10 rounded-full text-[14px] font-bold shadow-float"
+          <span className="flex items-center gap-1.5 px-4 h-10 rounded-full text-[15px] font-bold shadow-float"
             style={{ backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)', animation: 'toastIn 0.42s cubic-bezier(0.34,1.4,0.64,1) both' }}>
             <CalendarCheck size={17} />カレンダーに入りました
           </span>

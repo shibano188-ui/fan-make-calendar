@@ -27,7 +27,7 @@ function LookTab({ active, onClick, children, dot }: {
 }) {
   return (
     <button onClick={onClick} aria-pressed={active}
-      className="pressable flex-shrink-0 h-8 px-3 rounded-full text-[13px] font-semibold relative"
+      className="pressable flex-shrink-0 h-8 px-3 rounded-full text-[13px] font-bold relative"
       style={active
         ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }
         : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }}>
@@ -41,7 +41,7 @@ function LookTab({ active, onClick, children, dot }: {
 
 /** 課金者向けの設定の見出しに添える札（2026-12-05）。無料の人にだけ出す */
 function PremiumTag() {
-  return <span className="ml-1.5 text-[10px] font-bold" style={{ color: 'var(--accent-text)' }}>プレミアム</span>;
+  return <span className="ml-1.5 text-[11px] font-bold" style={{ color: 'var(--accent-text)' }}>プレミアム</span>;
 }
 
 const CAL_COLOR_FIELDS: { key: keyof UserSettings; label: string; cssVar: string }[] = [
@@ -121,7 +121,7 @@ function BgImageCropModal({
     <div className="fixed inset-0 z-[400] flex flex-col items-center justify-center" style={{ backgroundColor: 'rgba(0,0,0,0.88)' }}>
       <div className="flex flex-col items-center gap-5 px-5 w-full max-w-sm">
         <div className="text-center">
-          <p className="text-white text-sm font-semibold">カレンダー背景の範囲を設定</p>
+          <p className="text-white text-sm font-bold">カレンダー背景の範囲を設定</p>
           <p className="text-white/50 text-xs mt-1">ドラッグして位置を調整してください</p>
         </div>
 
@@ -146,7 +146,7 @@ function BgImageCropModal({
           <div className="w-full h-full p-3" style={{ backgroundColor: 'rgba(0,0,0,0.25)' }}>
             <div className="grid grid-cols-7 mb-1.5">
               {DAY_LABELS_CROP.map((d, i) => (
-                <div key={d} className="text-center text-[10px] font-medium py-0.5"
+                <div key={d} className="text-center text-[11px] font-normal py-0.5"
                   style={{ color: i === 0 ? 'rgba(248,113,113,0.9)' : i === 6 ? 'rgba(96,165,250,0.9)' : 'rgba(255,255,255,0.7)' }}>
                   {d}
                 </div>
@@ -169,7 +169,7 @@ function BgImageCropModal({
             キャンセル
           </button>
           <button onClick={() => onConfirm(offsetX, offsetY)}
-            className="flex-1 py-3 rounded-xl text-sm font-semibold bg-white text-black">
+            className="flex-1 py-3 rounded-xl text-sm font-bold bg-white text-black">
             この範囲で設定
           </button>
         </div>
@@ -762,7 +762,7 @@ export default function Customize() {
                   }}
                 />
                 <div className="absolute inset-0 flex items-center justify-center" style={{ backgroundColor: 'rgba(0,0,0,0.3)' }}>
-                  <span className="text-white text-[9px] font-medium">位置を調整</span>
+                  <span className="text-white text-[9px] font-normal">位置を調整</span>
                 </div>
               </button>
               <div className="flex-1 flex flex-col gap-2 pt-1">

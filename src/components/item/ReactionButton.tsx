@@ -56,11 +56,11 @@ export default function ReactionButton({ eventId, size = 18, variant = 'icon' }:
           style={reacted ? { backgroundColor: STAMP_ON_BG } : undefined}>
           {icon}
           {count > 0 && variant === 'icon' && (
-            <span className="text-[12px] font-semibold" style={{ color: reacted ? 'var(--accent-text)' : 'var(--label-secondary)' }}>{count}</span>
+            <span className="text-[13px] font-bold" style={{ color: reacted ? 'var(--accent-text)' : 'var(--label-secondary)' }}>{count}</span>
           )}
         </span>
         {variant === 'labeled' && (
-          <span className="text-[10px] text-label-tertiary leading-none">{count > 0 ? count : 'スタンプ'}</span>
+          <span className="text-[11px] text-label-tertiary leading-none">{count > 0 ? count : 'スタンプ'}</span>
         )}
       </button>
       {flick.overlay}

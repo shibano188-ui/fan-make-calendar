@@ -158,7 +158,7 @@ export default function SmartInputPanel({ onApply }: { onApply: (parsed: ParsedE
       {/* ヘッダー */}
       <div className="flex items-center gap-2">
         <Sparkles size={15} style={{ color: 'var(--accent-color)' }} />
-        <span className="text-sm font-medium text-label-primary">AIスマート入力</span>
+        <span className="text-sm font-normal text-label-primary">AIスマート入力</span>
       </div>
 
       {/* URL入力 */}
@@ -178,7 +178,7 @@ export default function SmartInputPanel({ onApply }: { onApply: (parsed: ParsedE
           <button
             onClick={handleUrlParse}
             disabled={loading || !urlValue.trim()}
-            className="px-3 py-2 rounded-lg text-xs font-semibold flex-shrink-0 active:opacity-70 disabled:opacity-40"
+            className="px-3 py-2 rounded-lg text-xs font-bold flex-shrink-0 active:opacity-70 disabled:opacity-40"
             style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}
           >
             {loading ? <Loader2 size={14} className="animate-spin" /> : '解析'}
@@ -189,7 +189,7 @@ export default function SmartInputPanel({ onApply }: { onApply: (parsed: ParsedE
       {/* 複数予定 選択UI */}
       {pendingEvents && (
         <div className="flex flex-col gap-2">
-          <p className="text-xs font-medium text-label-secondary">
+          <p className="text-xs font-normal text-label-secondary">
             {pendingEvents.length}件の予定が見つかりました
           </p>
           {pendingEvents.map((ev, i) => (
@@ -209,11 +209,11 @@ export default function SmartInputPanel({ onApply }: { onApply: (parsed: ParsedE
                 {selected.has(i) && <Check size={10} color="var(--accent-on)" strokeWidth={3} />}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-medium text-label-primary truncate">
+                <p className="text-xs font-normal text-label-primary truncate">
                   {ev.title ?? '（タイトルなし）'}
                 </p>
                 {fmtEventSummary(ev) && (
-                  <p className="text-[10px] text-label-tertiary mt-0.5">{fmtEventSummary(ev)}</p>
+                  <p className="text-[11px] text-label-tertiary mt-0.5">{fmtEventSummary(ev)}</p>
                 )}
               </div>
             </button>
@@ -229,7 +229,7 @@ export default function SmartInputPanel({ onApply }: { onApply: (parsed: ParsedE
             <button
               onClick={applySelected}
               disabled={selected.size === 0}
-              className="flex-2 px-4 py-2 rounded-lg text-xs font-semibold active:opacity-70 disabled:opacity-40"
+              className="flex-2 px-4 py-2 rounded-lg text-xs font-bold active:opacity-70 disabled:opacity-40"
               style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}
             >
               {selected.size}件を追加

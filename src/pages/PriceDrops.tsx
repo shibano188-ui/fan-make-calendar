@@ -38,15 +38,15 @@ function Row({ c, onOpen, onMute }: { c: PriceChange; onOpen: () => void; onMute
           {drop ? '値下がり' : '再入荷'}
         </div>
         {c.event.workName && <div className="text-[11px] text-label-secondary truncate">{c.event.workName}</div>}
-        <div className="text-[14px] font-semibold leading-snug line-clamp-2">{c.event.title}</div>
+        <div className="text-[15px] font-bold leading-snug line-clamp-2">{c.event.title}</div>
         {/* 出しているのは代表価格ではなく**最安値**（在庫あり・単品・商品ページの中の最安）。
             高い販路が下がっても買う人には関係がないので、そもそも記録していない。 */}
         {drop ? (
           <div className="mt-1 flex items-baseline gap-1.5 flex-wrap">
             <span className="text-[11px] text-label-tertiary">過去最安</span>
-            <span className="text-[12px] text-label-tertiary line-through">{yen(c.oldPrice)}</span>
-            <span className="text-[12px] text-label-tertiary">→</span>
-            <span className="text-[16px] font-bold" style={{ color: 'var(--color-success)' }}>{yen(c.newPrice)}</span>
+            <span className="text-[13px] text-label-tertiary line-through">{yen(c.oldPrice)}</span>
+            <span className="text-[13px] text-label-tertiary">→</span>
+            <span className="text-[17px] font-bold" style={{ color: 'var(--color-success)' }}>{yen(c.newPrice)}</span>
             {c.oldPrice != null && c.newPrice != null && (
               <span className="text-[11px] font-bold" style={{ color: 'var(--color-success)' }}>-{yen(c.oldPrice - c.newPrice)}</span>
             )}
@@ -55,7 +55,7 @@ function Row({ c, onOpen, onMute }: { c: PriceChange; onOpen: () => void; onMute
           c.newPrice != null && (
             <div className="mt-1 flex items-baseline gap-1.5">
               <span className="text-[11px] text-label-tertiary">最安</span>
-              <span className="text-[16px] font-bold" style={{ color: 'var(--accent-text)' }}>{yen(c.newPrice)}</span>
+              <span className="text-[17px] font-bold" style={{ color: 'var(--accent-text)' }}>{yen(c.newPrice)}</span>
             </div>
           )
         )}
@@ -110,21 +110,21 @@ export default function PriceDrops() {
       <div className="mx-auto w-full max-w-app flex-1 flex flex-col">
         <div className="sticky top-0 z-20 flex items-center gap-1 px-2 py-2 material-bar scroll-edge" style={{ paddingTop: 'calc(var(--sat) + 8px)' }}>
           <button onClick={() => { haptic.select(); navigate(-1); }} aria-label="戻る" className="pressable tap-44 p-2"><ArrowLeft size={22} /></button>
-          <span className="text-[16px] font-bold">値下げ・再入荷</span>
-          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded" style={{ color: 'var(--accent-text)', background: 'var(--fill-secondary, rgba(120,120,128,0.16))' }}>ベータ</span>
+          <span className="text-[17px] font-bold">値下げ・再入荷</span>
+          <span className="text-[11px] font-bold px-1.5 py-0.5 rounded" style={{ color: 'var(--accent-text)', background: 'var(--fill-secondary, rgba(120,120,128,0.16))' }}>ベータ</span>
         </div>
 
         <div className="px-3 pb-8">
           {/* 2026-12-05 短く（柴野「文字を多くしすぎず」）。対象が全グッズではない（限定・イベント・プライズ品は値段が取れない）
               ことだけは残す。「♡したのに来なかった」を不具合だと思われないように */}
-          <div className="text-[12px] text-label-secondary mt-1">♡したグッズが最安になったとき・在庫が戻ったときに届きます</div>
+          <div className="text-[13px] text-label-secondary mt-1">♡したグッズが最安になったとき・在庫が戻ったときに届きます</div>
           <div className="text-[11px] text-label-tertiary mb-3">通販サイトで値段が分かるグッズだけです</div>
           {changes === null ? (
             <SkeletonList />
           ) : changes.length === 0 ? (
             <div className="text-center text-[13px] text-label-secondary py-16">
               値下がり・再入荷はまだありません<br />
-              <span className="text-[12px] text-label-tertiary">気になるグッズを♡しておくと、ここに出ます</span>
+              <span className="text-[13px] text-label-tertiary">気になるグッズを♡しておくと、ここに出ます</span>
             </div>
           ) : (
             <div className="flex flex-col gap-2">
