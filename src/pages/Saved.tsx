@@ -328,7 +328,7 @@ export default function Saved() {
   }, [scopeItems, selectedStatuses, excludedWorks, selectedCategories, allowedPrefs]);
 
   // 自分用の予定は詳細ページが無いので、押したら編集を開く
-  const openItem = (e: CalendarEvent) => navigate(e.personal ? `/personal/${e.id}` : `/item/${e.id}`);
+  const openItem = (e: CalendarEvent, query = '') => navigate(e.personal ? `/personal/${e.id}` : `/item/${e.id}${query}`);
   // 検索の候補（打っている途中から出す・2026-11-07）。カレンダーに入っている予定から
   const suggest = useSearchSuggest(query, items);
 

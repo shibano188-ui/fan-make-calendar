@@ -29,6 +29,9 @@ const inputStyle = { backgroundColor: 'var(--fill-tertiary)', color: 'var(--inpu
 interface Props {
   /** 編集パッチを重ねた実効値（日時フォームの初期値に使う） */
   event: CalendarEvent;
+  /** 開いたときのタブ。priceFirst は、値段の欄をリンクより上に出す（値段を入れに来た人） */
+  initialTab?: AddInfoTab;
+  priceFirst?: boolean;
   onClose: () => void;
   /** それぞれ false を返したら失敗＝パネルは開いたままにする（在庫の簡易チェックなど） */
   /** evidence: 同じ送信で貼られたURL（ボットが修正を確かめるときの裏付けに使う） */
@@ -38,8 +41,8 @@ interface Props {
   onAddNote: (text: string) => boolean | void | Promise<boolean | void>;
 }
 
-export default function AddInfoSheet({ event, onClose, onSaveEdit, onAddLink, onAddStock, onAddNote }: Props) {
-  const [tab, setTab] = useState<AddInfoTab>('date');
+export default function AddInfoSheet({ event, initialTab = 'date', priceFirst = false, onClose, onSaveEdit, onAddLink, onAddStock, onAddNote }: Props) {
+  const [tab, setTab] = useState<AddInfoTab>(initialTab);
   const [datePatch, setDatePatch] = useState<EventPatch | null>(null); // 触られたときだけ入る
   // リンクと在庫は1回で何件も足せる（店ごとに在庫を書く・販路を何件も貼る）
   const [urls, setUrls] = useState<string[]>(['']);
@@ -170,13 +173,15 @@ export default function AddInfoSheet({ event, onClose, onSaveEdit, onAddLink, on
         )}
 
         {tab === 'link' && (
-          <>
+          <div className={`flex ${priceFirst ? 'flex-col-reverse' : 'flex-col'}`}>
+            <div>
             {/* 買えるページとソース（Xのポスト・公式サイト・記事）を同じ欄で受ける。
                 どちらとして扱うかは貼られたURLで振り分ける（ItemDetail の addLink） */}
             <p className="text-[12px] text-label-secondary mt-3">販売先、Xのポスト、公式サイトなど</p>
             {rowsField(urls, setUrls, 'リンク（URL）', true)}
+            </div>
             {isGoods && (
-              <>
+              <div>
                 <p className="text-[12px] text-label-secondary mt-5">
                   値段が違う・出ていないとき（税込）{now && <span className="ml-1.5">今は <span className="num font-bold text-label-primary">¥{now.min.toLocaleString()}{now.max > now.min ? `〜¥${now.max.toLocaleString()}` : ''}</span></span>}
                 </p>
@@ -188,9 +193,9 @@ export default function AddInfoSheet({ event, onClose, onSaveEdit, onAddLink, on
                     placeholder="種類で違えば" className={`num font-bold ${inputCls}`} style={inputStyle} />
                   <span className="text-[14px] text-label-secondary flex-shrink-0">円</span>
                 </div>
-              </>
+              </div>
             )}
-          </>
+          </div>
         )}
 
         {tab === 'stock' && (
