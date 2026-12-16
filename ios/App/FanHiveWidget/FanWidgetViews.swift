@@ -365,13 +365,10 @@ struct DeadlineCard: View {
             if check {
                 // 丸は 22 でも、押せる所は行の端まで広く取る
                 Button(intent: ToggleDoneIntent(id: item.id)) {
-                    Group {
-                        if done {
-                            // チェックの所は抜けているので、色を抜いた表示でも形が残る
-                            Image(systemName: "checkmark.circle.fill").resizable()
-                        } else {
-                            Circle().strokeBorder(mode == .fullColor ? Ink.line : .white.opacity(0.6), lineWidth: 2 * k)
-                        }
+                    ZStack {
+                        Circle().strokeBorder(mode == .fullColor ? Ink.line : .white.opacity(0.6), lineWidth: 2 * k).opacity(done ? 0 : 1)
+                        // チェックの所は抜けているので、色を抜いた表示でも形が残る
+                        Image(systemName: "checkmark.circle.fill").resizable().opacity(done ? 1 : 0)
                     }
                     .frame(width: 22 * k, height: 22 * k)
                     .padding(.leading, 11 * k)

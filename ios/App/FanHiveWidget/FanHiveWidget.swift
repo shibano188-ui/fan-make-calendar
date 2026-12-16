@@ -93,7 +93,8 @@ struct ToggleDoneIntent: AppIntent {
 
     func perform() async throws -> some IntentResult {
         try? FanWidgetStore.shared()?.toggleDone(id)
-        WidgetCenter.shared.reloadAllTimelines()
+        // 押されたウィジェット（締切）は iOS が描き直す。重ねて頼まず、ほかの2つだけ頼む
+        for kind in [FanWidgetKind.next, .focus] { WidgetCenter.shared.reloadTimelines(ofKind: kind.rawValue) }
         return .result()
     }
 }
