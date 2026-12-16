@@ -1,0 +1,4 @@
+// ウィジェットの最低 OS。project.pbxproj には書かない。
+// `npx cap sync ios` は、pbxproj に最初に出てくる IPHONEOS_DEPLOYMENT_TARGET を本体の物だと思って
+// CapApp-SPM/Package.swift を書き換える（ここの 17 を拾うと、iOS 15 の本体がビルドできなくなる）。
+IPHONEOS_DEPLOYMENT_TARGET = 17.0
