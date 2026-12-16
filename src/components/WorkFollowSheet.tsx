@@ -196,14 +196,14 @@ export default function WorkFollowSheet({ open, onClose, onChanged, onPick }: Pr
             </>
           )}
           {results !== null && results.length === 0 && (
-            <p className="px-1 pt-1 text-[13px] text-label-tertiary">見つかりません。表記ゆれ（略称・正式名）でも検索してみてください。</p>
+            <p className="px-1 pt-1 text-[13px] text-label-tertiary">見つかりません。略称か正式名で検索してください</p>
           )}
         </>
       ) : (
         <>
           <p className="px-1 pb-1 text-[13px] text-label-secondary">フォロー中（{follows.length}）</p>
           {follows.length === 0 ? (
-            <p className="px-1 py-6 text-center text-[13px] text-label-tertiary">上の検索から、推しの作品をフォロー</p>
+            <p className="px-1 py-6 text-center text-[13px] text-label-tertiary">フォロー中の作品はありません</p>
           ) : follows.map((w) => row(w, true))}
         </>
       )}

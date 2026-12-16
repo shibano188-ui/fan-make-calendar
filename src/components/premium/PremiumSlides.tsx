@@ -284,7 +284,7 @@ const FIRST: Record<string, Slide | string> = {
   themes: 'theme',
   customLook: LOOK,
   eventStyle: LOOK,
-  visits: { key: 'visits', art: <VisitArt />, line: '行く日だけカレンダーに', note: '会期のあるイベントで、行く日を選べます' },
+  visits: { key: 'visits', art: <VisitArt />, line: '行く日だけカレンダーに' },
   filters: { key: 'filters', art: <FilterArt />, line: '受付中・地域などで絞り込み' },
 };
 

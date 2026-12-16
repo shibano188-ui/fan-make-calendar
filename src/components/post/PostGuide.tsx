@@ -190,7 +190,7 @@ export default function PostGuide({ onStart, onClose }: { onStart: () => void; o
               ) : (
                 // 自分で押せることを伝える（押さなくても進む）
                 <p key={stage} className="text-[15px] font-bold text-label-secondary" style={{ animation: 'fadeIn 0.3s both' }}>
-                  {stage === 'post' ? '共有のボタンを押してみてください' : 'FanHive を選んでください'}
+                  {stage === 'post' ? '共有ボタンを押す' : 'FanHive を選ぶ'}
                 </p>
               )}
             </div>

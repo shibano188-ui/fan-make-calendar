@@ -210,15 +210,15 @@ export default function Matome() {
           <div className="px-4"><canvas ref={planRef} className="w-full rounded-xl" style={{ aspectRatio: '4 / 5', boxShadow: '0 8px 24px rgba(0,0,0,.12)' }} /></div>
           {shareRow(true)}
         </>
-      ) : <p className="px-4 pt-10 text-center text-[15px] text-label-secondary">この月に♡した予定はまだない</p>)}
+      ) : <p className="px-4 pt-10 text-center text-[15px] text-label-secondary">♡した予定はまだありません</p>)}
       {mode === 'got' && items === null && <p className="px-4 pt-10 text-center text-[15px] text-label-tertiary">作っています…</p>}
-      {mode === 'got' && empty && <p className="px-4 pt-10 text-center text-[15px] text-label-secondary">今月はまだ「買った」「行った」を押した予定がない</p>}
+      {mode === 'got' && empty && <p className="px-4 pt-10 text-center text-[15px] text-label-secondary">「買った」「行った」を押した予定はまだありません</p>}
       {mode === 'got' && !!items?.length && (
         <>
           <div className="flex gap-2 px-4 pb-3">
             <button className={pill(showTotal)} onClick={() => setShowTotal((v) => !v)}>合計金額</button>
           </div>
-          {sample && <p className="px-4 pb-2 text-[13px] text-label-tertiary">見本（「買った」「行った」を押すと自分の1枚になる）</p>}
+          {sample && <p className="px-4 pb-2 text-[13px] text-label-tertiary">見本。「買った」「行った」を押した予定が並びます</p>}
           <div className="px-4"><canvas ref={cvRef} className="w-full rounded-xl" style={{ aspectRatio: '4 / 5', boxShadow: '0 8px 24px rgba(0,0,0,.12)' }} /></div>
           {shareRow(!sample)}
         </>

@@ -412,8 +412,8 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
         if (picks[0].price) setPrice((prev) => prev || String(picks[0].price));
         if (picks[0].image) setImageUrl((prev) => prev || picks[0].image);
         const kinds = new Set(picks.map((c) => c.label).filter(Boolean)).size;
-        toast(kinds >= 2 ? `${kinds}種類のリンクを付けました` : `販売先を${picks.length}件見つけました`);
-        if (missing) toast(`アニメイトでは${animateTotal}件見つかっています（付けたのは${fromAnimate}件）。検索結果のリンクも付けました`);
+        toast(kinds >= 2 ? `${kinds}種類の購入リンクを追加しました` : `購入リンクを${picks.length}件追加しました`);
+        if (missing) toast(`アニメイトの検索結果も追加しました（全${animateTotal}件）`);
       } else if (items.length) {
         setCandidates(items);
       }
@@ -540,7 +540,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
         // 全部登録済みなら空の一覧に「すべて登録済み」を出す
         setListMeta({ ...list, url: body.url });
         setParsedList(withoutDismissed(events));
-      } else if (events.length === 0) { openManual(isStaff ? '情報を読み取れませんでした' : '予定を読み取れませんでした。下に入力して投稿できます'); }
+      } else if (events.length === 0) { openManual(isStaff ? '情報を読み取れませんでした' : '予定を読み取れませんでした。下に入力してください'); }
       else if (events.length === 1) {
         applyParsed(events[0]);
         // 作品・名前・日付が読めていれば、カードで確かめるだけ。足りなければフォームで入れてもらう
@@ -554,8 +554,8 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
       if (code === 'rate_limited') setAiError('混雑しています。少し待って再試行');
       else if (code === 'unsupported_url') openManual(isStaff
         ? '読み取れるのはXのポストと、公式通販の商品一覧ページ（ちいかわマーケットなど）です。販売先のURLは下の「購入・予約ページのURL」へ、告知は本文を貼り付けてください'
-        : 'このリンクは自動で読み取れません。下に入力して投稿できます');
-      else openManual(isStaff ? '解析に失敗しました' : '読み取りに失敗しました。もう一度試すか、下に入力して投稿できます');
+        : '読み取れないリンクです。下に入力してください');
+      else openManual(isStaff ? '解析に失敗しました' : '読み取れませんでした。もう一度試すか、下に入力してください');
     } finally {
       releaseReload();
       setAiLoading(false);
@@ -915,7 +915,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
   // 投稿できるのはフォローしている作品か、今フォローできる作品だけ（柴野の判断・2026-09-27）。
   // フォローしていない作品に投稿できると、投稿した予定が「探す」に出ず、フォローの意味も薄れるため。
   // フォローできる（上限に空きがある）なら、投稿と一緒にフォローする（下の onSubmit・bulkPost）
-  const FOLLOW_TO_POST = `フォローしている作品にだけ投稿できます。無料プランのフォローは${freeFollowLimit()}作品までなので、フォロー中の作品を外すか、プレミアムで増やしてください`;
+  const FOLLOW_TO_POST = `投稿できるのはフォロー中の作品だけです。フォローを解除するか、プレミアムで増やしてください（無料プランは${freeFollowLimit()}作品まで）`;
   const canPostTo = (follows: Work[], id: string | null, name: string) =>
     follows.some((w) => (id ? w.id === id : sameWorkName(w.name, name))) || canFollowMore(follows.length, isPremiumCached());
 
@@ -1024,7 +1024,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
       if (finalDup?.strong.length) {
         setDupMatches(finalDup.strong.map((m) => ({ id: m.id, title: m.title })));
         setDupStrong(true); setDupDismissed(false);
-        setError('同じ予定がもう投稿されています。足りない情報は、その予定の詳細ページから足せます。');
+        setError('同じ予定がもう投稿されています。足りない情報は、その予定に追加してください。');
         setSaving(false);
         return;
       }
@@ -1089,7 +1089,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
       forgetShare();
       // 黙って増えないと「なぜフォローされていないのか」が分からないので、そのときだけ伝える
       toast(followSkipped
-        ? `投稿しました（無料プランのフォローは${freeFollowLimit()}作品までのため追加していません）`
+        ? `投稿しました。作品はフォローしていません（無料プランは${freeFollowLimit()}作品まで）`
         : '投稿しました');
       setSaving(false);
       // 一覧から選んだ候補を投稿したときは、積んだ履歴の分も戻る
@@ -1098,7 +1098,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     } catch (e) {
       const timedOut = e instanceof DOMException && e.name === 'AbortError';
       setError(timedOut
-        ? '通信が不安定です。投稿されている場合があるので、ホームで確認してから再度お試しください。'
+        ? '通信が途切れました。投稿できているか、ホームで確かめてください。'
         : '投稿に失敗しました。時間をおいて再度お試しください。');
       setSaving(false);
     }
@@ -1178,7 +1178,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           )}
           {personal && (
             <p className="text-[13px] text-label-tertiary mt-3 flex items-center gap-1">
-              <Lock size={12} /> あなたのカレンダーにだけ入ります。ほかの人には見えません。
+              <Lock size={12} /> 自分だけに表示されます
             </p>
           )}
           {/* AI が読んでいる間は、予定の詳細ページが組み上がっていく。読み終えたら、そのまま確かめて投稿するだけ。
@@ -1188,7 +1188,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
             <div className="mt-3">
               <PostBuildDetail image={parseImageUrls((build ? build.image : imageUrl) ?? undefined)[0] ?? null} event={build ? (build.events[0] ?? {}) : reviewEvent}
                 phase={build ? build.stage : 'done'} goods={build ? undefined : type === 'goods'} />
-              {build && build.events.length > 1 && <p className="text-[13px] text-label-secondary mt-2 text-center">ほかに{build.events.length - 1}件の予定も読み取っています</p>}
+              {build && build.events.length > 1 && <p className="text-[13px] text-label-secondary mt-2 text-center">ほかに{build.events.length - 1}件</p>}
             </div>
           )}
           {!personal && review && !build && (
@@ -1205,8 +1205,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                 内容を直す
               </button>
               <p className="text-[11px] text-label-tertiary mt-2 text-center leading-relaxed">
-                {demo ? '今は投稿を押しても登録はされません。' : addToCalendar ? '投稿すると、あなたのカレンダーに入ります。' : ''}
-                {!demo && <><br />投稿すると<a href="/terms.html" className="underline" style={{ color: 'var(--accent-text)' }}>利用規約</a>に同意したものとみなされます。</>}
+                {!demo && <>投稿すると<a href="/terms.html" className="underline" style={{ color: 'var(--accent-text)' }}>利用規約</a>に同意したものとみなされます。</>}
               </p>
             </div>
           )}
@@ -1214,14 +1213,14 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           {!personal && !review && !build && <div className="mt-3 rounded-[12px] border border-subtle p-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
             <div className="flex items-center gap-1.5 mb-2">
               <Sparkles size={15} style={{ color: 'var(--accent-color)' }} />
-              <span className="text-[13px] font-bold">AIで入力</span>
+              <span className="text-[13px] font-bold">Xから投稿</span>
             </div>
             {!parsedList && fromList && (
               // 一覧から選んだ候補が気に入らなかったとき用（閉じる・スマホの戻るでも同じ）
               <button onClick={() => { haptic.select(); navigate(-1); }}
                 className="pressable w-full mb-2 py-2 rounded-[12px] text-[13px] font-bold flex items-center justify-center gap-1"
                 style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--accent-text)' }}>
-                <ChevronLeft size={16} /> 解析結果の一覧に戻る
+                <ChevronLeft size={16} /> 一覧に戻る
               </button>
             )}
             {!parsedList ? (
@@ -1240,7 +1239,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                     {[
                       <><Share2 size={14} style={{ color: 'var(--accent-text)' }} />ポストの共有ボタンを押す</>,
                       <><img src="/icon-512.png" alt="" className="w-4 h-4 rounded-[4px]" />共有先から FanHive を選ぶ</>,
-                      <><Sparkles size={14} style={{ color: 'var(--accent-text)' }} />AIが予定にします</>,
+                      <><Sparkles size={14} style={{ color: 'var(--accent-text)' }} />予定になります</>,
                     ].map((step, i) => (
                       <li key={i} className="flex items-center gap-2">
                         <span className="w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold flex-shrink-0"
@@ -1251,7 +1250,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                   </ol>
                   {isStaff && <p className="text-[13px] text-label-secondary mt-2">公式通販の商品一覧のリンクを貼ると、シリーズごとの予定にまとめます。</p>}
                 </div>
-                <p className="text-[13px] text-label-secondary mt-3">リンクを貼って読み取ることもできます</p>
+                <p className="text-[13px] text-label-secondary mt-3">またはリンクを貼る</p>
                 </>) : (<>
                 <p className="text-[15px] font-bold">Xのリンクを貼るだけ</p>
                 {isStaff && <p className="text-[13px] text-label-secondary mt-1">公式通販の商品一覧のリンクを貼ると、シリーズごとの予定にまとめます。</p>}
@@ -1266,17 +1265,17 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                   <button onClick={onAnalyzeText} disabled={aiLoading || !aiText.trim()}
                     className="pressable px-3 rounded-[12px] text-[13px] font-bold flex items-center"
                     style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
-                    解析
+                    読み取る
                   </button>
                 </div>
-                {aiLoading && <div className="mt-3 py-1"><LineLoader label="AIが読み取っています…" /></div>}
+                {aiLoading && <div className="mt-3 py-1"><LineLoader label="読み取っています…" /></div>}
                 {aiError && <p className="text-[13px] mt-2" style={{ color: 'var(--color-destructive)' }}>{aiError}</p>}
               </>
             ) : (
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-[13px] text-label-secondary">
-                    {parsedList.length ? `${parsedList.length}件あります。選んで1件ずつ投稿できます（投稿するとこの一覧に戻ります）：` : 'この一覧の商品はすべて登録済みです'}
+                    {parsedList.length ? `${parsedList.length}件見つかりました` : 'この一覧の商品はすべて登録済みです'}
                     {listMeta && listMeta.excluded > 0 && <><br />登録済みの{listMeta.excluded}商品は除いています</>}
                   </p>
                   {/* 公式通販のシリーズだけ、チェックした行を1件にまとめられる */}
@@ -1349,7 +1348,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
 
           {!personal && otherPlaces.length > 0 && prefecture.trim() && !title.includes(prefecture.trim().replace(/[都府県]$/, '')) && (
             <div className="mt-3 rounded-[12px] p-3 text-[13px] text-label-secondary" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-              同じ名前の予定が別の場所（{otherPlaces.join('・')}）にあります。区別できるよう、タイトルの後ろに「{prefecture.trim().replace(/[都府県]$/, '')}」を付けて投稿します
+              同じ名前の予定が{otherPlaces.join('・')}にもあります。タイトルの後ろに「{prefecture.trim().replace(/[都府県]$/, '')}」を付けて投稿します
             </div>
           )}
 
@@ -1616,7 +1615,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
               <p className="text-[13px] text-label-tertiary mt-1">候補が見つかりませんでした</p>
             ) : (
               <div className="mt-2 flex flex-col gap-1.5 rounded-[12px] border border-subtle p-2" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                <p className="text-[11px] text-label-tertiary">商品を特定できなかったので、リンクはまだ付けていません。同じ商品を選んでください（種類違いはまとめて選べます）</p>
+                <p className="text-[11px] text-label-tertiary">同じ商品を選んでください（複数選択可）</p>
                 {candidates.map((c, i) => {
                   // 一致度は自動添付(highConfidenceCandidates)と揃えてタイトル基準で見る
                   const ok = titleMatchScore(title, c.title) >= 0.5;

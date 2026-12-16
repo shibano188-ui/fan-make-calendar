@@ -82,7 +82,7 @@ export default function PriceDrops() {
   const mute = async (c: PriceChange) => {
     haptic.select();
     if (!(await confirm({
-      title: 'このグッズの値下がり・再入荷を通知しないようにしますか？',
+      title: 'このグッズの通知を止めますか？',
       confirmLabel: '通知しない',
     }))) return;
     toggleMutedEventId(c.event.id);
@@ -123,8 +123,7 @@ export default function PriceDrops() {
             <SkeletonList />
           ) : changes.length === 0 ? (
             <div className="text-center text-[13px] text-label-secondary py-16">
-              値下がり・再入荷はまだありません<br />
-              <span className="text-[13px] text-label-tertiary">気になるグッズを♡しておくと、ここに出ます</span>
+              ♡したグッズの値下がり・再入荷が、ここに出ます
             </div>
           ) : (
             <div className="flex flex-col gap-2">

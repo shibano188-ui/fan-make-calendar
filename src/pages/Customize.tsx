@@ -652,15 +652,14 @@ export default function Customize() {
             <button onClick={async () => { if (themeCapped && await gate('themes')) return; navigate('/customize/theme'); }}
               className="rounded-xl border-2 border-dashed border-subtle flex flex-col items-center justify-center gap-1 py-4">
               <Plus size={18} className="text-label-secondary" />
-              <span className="text-[11px] text-label-secondary text-center leading-tight px-1">AIテーマ生成</span>
+              <span className="text-[11px] text-label-secondary text-center leading-tight px-1">AIテーマを作る</span>
             </button>
           </div>
           {/* 以前の「みんなのテーマ」を選んだままの人への逃げ道。選択中は色がそちら優先のままなので、
               下の明るさを押せば解除される（communityThemeId を空にする）ことを明示する */}
           {isCommunityActive && (
             <p className="text-label-tertiary text-xs mt-1.5 px-1 leading-relaxed">
-              以前の配色「{COMMUNITY_THEMES.find(t => t.id === settings.communityThemeId)?.name}」を使用中です。
-              下の明るさを選ぶと解除され、テーマの配色に戻ります。
+              以前の配色「{COMMUNITY_THEMES.find(t => t.id === settings.communityThemeId)?.name}」を使用中。カラーモードを選ぶと解除されます
             </p>
           )}
         </section>

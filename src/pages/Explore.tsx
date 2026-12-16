@@ -857,7 +857,7 @@ export default function Explore() {
 
       {tourFallbackWorkId && (
         <p className="px-4 pt-2 text-[13px] text-label-secondary leading-relaxed">
-          選んだ作品の予定はまだありません。予定の多い作品で試してみましょう。
+          選んだ作品の予定はまだありません。予定の多い作品を表示しています
         </p>
       )}
 
@@ -884,7 +884,7 @@ export default function Explore() {
         ) : visible.length === 0 ? (
           followed.size === 0 ? (
             <div className="text-center py-16">
-              <p className="text-label-secondary text-[13px]">まずは好きな作品をフォローすると、<br />みんなの投稿した予定がここに表示されます</p>
+              <p className="text-label-secondary text-[13px]">フォロー中の作品はありません</p>
               <button onClick={() => { haptic.select(); setFollowSheetOpen(true); }}
                 className="pressable mt-4 inline-flex items-center gap-1 px-4 py-2 rounded-full text-[15px] font-bold"
                 style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>

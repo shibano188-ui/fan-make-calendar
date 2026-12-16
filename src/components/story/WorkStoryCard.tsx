@@ -109,7 +109,7 @@ export function WorkStoryCard({ group, followDays, next, height, onStory, onPick
             <span className="block text-[13px] leading-snug line-clamp-2 mt-0.5">{next.main.event.title}</span>
           </button>
         ) : (
-          <div className="text-[13px] text-label-tertiary mt-1">これからの締切・発売はまだありません</div>
+          <div className="text-[13px] text-label-tertiary mt-1">予定なし</div>
         )}
         </div>
         {/* その次の予定。背の高い画面ではカードの中ほどが空くので、空いた高さのぶんだけ並べる（2026-10-05） */}
@@ -278,7 +278,7 @@ export function WeekStoryCard({ group, height, counts, onStory }: {
         <button onClick={() => { haptic.select(); onStory(); }} disabled={!group.pages.length}
           className="pressable w-full py-2 rounded-full text-[13px] font-bold"
           style={group.pages.length ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-tertiary)' }}>
-          {group.pages.length ? 'まとめて見る' : '今週はまだありません'}
+          {group.pages.length ? 'まとめて見る' : '今週はなし'}
         </button>
       </div>
     </CardFrame>

@@ -104,8 +104,8 @@ export function startTour(noWork = false): void {
 // 2026-11-07 柴野「文章が長くてAIくさい」→ 見出しだけで分かるように短く。本文は無くてよいものは無し
 const COPY: Record<TourStep, { icon: typeof Heart; title: string; body?: string }> = {
   like: { icon: Heart, title: '気になる予定に ♡', body: 'カレンダーに入ります' },
-  calview: { icon: CalendarDays, title: 'いつ何があるか、ここで見られます', body: '日付を押すと、その日の予定へ' },
-  calendar: { icon: CalendarCheck, title: '♡した予定が入りました', body: 'あと何日かで並びます' },
+  calview: { icon: CalendarDays, title: '予定はここに並びます' },
+  calendar: { icon: CalendarCheck, title: '♡した予定が入りました' },
   bell: { icon: Bell, title: '右へ払って、通知をON' },
   // 本文は通知の設定（何日前か）に合わせて Bubble で組み立てる
   done: { icon: BellRing, title: '通知がONになりました' },
@@ -424,7 +424,7 @@ function Bubble({ step, arrow, arrowX, onNext }: { step: TourStep; arrow?: 'up' 
   const { icon: Icon, title } = denied ? { icon: BellOff, title: '通知はあとからONにできます' } : COPY[step];
   const body = denied ? '端末の設定で通知を許可すると届きます'
     : step === 'done' ? doneBody()
-    : step === 'like' && noWorkPicked ? '依頼した作品が入るまで、予定の多い作品で試してみましょう。'
+    : step === 'like' && noWorkPicked ? '予定の多い作品を表示しています'
     // 日付未定（下旬・春頃など）の予定は「日付未定」の欄に入る
     : step === 'calendar' && likedEvent && (!likedEvent.date || likedEvent.dateLabel) ? '日付が決まると、その日に並びます'
     : COPY[step].body;

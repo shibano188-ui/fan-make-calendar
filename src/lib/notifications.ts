@@ -117,9 +117,9 @@ function triggersFor(e: CalendarEvent): Trigger[] {
   }
   const baseDate = nextVisit ?? e.date;
   if (baseDate) {
-    const word = nextVisit ? 'ピンした日' : onsaleWord;
+    const word = nextVisit ? '行く日' : onsaleWord;
     if (lead > 0) out.push({ kind: 'd1', at: morningOf(baseDate, -lead), title: `${tag}${word}まであと${lead}日`, body: `「${e.title}」の${word}が近づいています` });
-    out.push({ kind: 'd0', at: morningOf(baseDate), title: nextVisit ? `${tag}本日はピンした日です` : `${tag}本日${word}${e.time ? `（${hm(e.time)}〜）` : ''}`, body: `「${e.title}」は本日です` });
+    out.push({ kind: 'd0', at: morningOf(baseDate), title: nextVisit ? `${tag}本日は行く日です` : `${tag}本日${word}${e.time ? `（${hm(e.time)}〜）` : ''}`, body: `「${e.title}」は本日です` });
     // 発売・開催の時刻が分かっていれば1時間前にも（「11時発売」を11時に逃さないように）
     if (!nextVisit && e.time) out.push({ kind: 'd0T', at: beforeTime(e.date!, e.time, BEFORE_MIN), title: `${tag}まもなく${word}（${hm(e.time)}〜）`, body: `「${e.title}」がまもなく${word}です` });
   }

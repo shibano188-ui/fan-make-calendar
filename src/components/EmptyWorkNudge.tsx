@@ -41,8 +41,8 @@ export default function EmptyWorkNudge({ works }: { works: { id: string; name: s
       <p className="text-[13px] font-bold pr-6 truncate">「{w.name}」のこれからの予定はまだありません</p>
       <p className="mt-1 text-[13px] text-label-secondary leading-relaxed">
         {canShareToApp()
-          ? 'Xで告知を見つけたら、共有から FanHive を選ぶだけで AI が予定にします。みんなで増やしましょう'
-          : 'Xで告知を見つけたら、リンクを貼るだけで AI が予定にします。みんなで増やしましょう'}
+          ? 'Xで見つけたら、共有するだけ'
+          : 'Xのリンクを貼るだけ'}
       </p>
       <div className="mt-2 flex items-center gap-2">
         {sent === w.id ? (

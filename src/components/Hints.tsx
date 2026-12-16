@@ -48,6 +48,8 @@ type Hint = {
   also?: string[];
   /** メールを登録済みの人には出さない */
   guestOnly?: boolean;
+  /** プレミアムの人にだけ出す（使えるのに気づかれていない機能。2026-12-16） */
+  memberOnly?: boolean;
 };
 
 /** 画面に実際に見えている（真ん中がほかの物に隠れていない・下のナビより上にある）最初の要素 */
@@ -77,12 +79,16 @@ const FREE: Hint[] = [
   { id: 'ex-birthday', path: '/explore', find: visible('[data-hint="ex-birthday"]'), day: 4, text: () => '推しの誕生日はここに' },
   { id: 'cal-matome', path: '/saved', find: visible('[data-hint="cal-matome"]'), day: 5,
     when: (m) => (m.byMonth[thisMonth()] ?? 0) >= 3, text: () => 'その月の予定を1枚の画像にできます' },
+  // おまかせ登録。上の p-autoadd は無料の人にだけ出るので、すでにプレミアムの人には一度も知らせていなかった（2026-12-16 柴野）。
+  // カレンダーに「はじめる」の行が出ている間は、そちらに任せる
+  { id: 'm-autoadd', path: ['/', '/saved', '/explore'], day: 1, memberOnly: true, go: '/auto-add', action: '選ぶ',
+    when: () => !document.querySelector('[data-autoadd-nudge]'), text: () => '新しい予定を、自動でカレンダーに入れられます' },
   // カレンダー連携の行はプレミアムの人にだけある（無料の人には下の p-sync）
   { id: 'my-sync', path: '/mypage', find: visible('[data-hint="my-sync"]'), day: 6,
     when: (m) => m.likes >= 5, text: () => 'いつものカレンダーに予定を入れられます' },
   // マイページにしか無い2つは、マイページを開かない人には届かなかった（2026-12-17）。きっかけの場所でも1回言う
   { id: 'my-notify-now', path: LIKE_PLACES, when: (m) => recent(m, 'bellOn'), go: '/notifications', action: '変える', also: ['my-notify'],
-    text: () => '何日前に知らせるか、変えられます' },
+    text: () => '何日前に知らせるか' },
   { id: 'my-account-now', path: '/', when: (m) => m.likes >= 10, go: '/mypage', action: '登録する', also: ['my-account'], guestOnly: true,
     text: () => 'メールを登録すると、機種変更しても引き継げます' },
   { id: 'my-notify', path: '/mypage', find: visible('[data-hint="my-notify"]'), day: 7, also: ['my-notify-now'],
@@ -94,23 +100,23 @@ const FREE: Hint[] = [
 // プレミアムの機能。無料だと不便を感じる瞬間に
 const PREMIUM: Hint[] = [
   { id: 'p-filters', premium: 'filters', path: '/explore', find: visible('button[aria-label="絞り込み"]'),
-    when: (m) => !!m.flags.exploreDeep || m.searches.length >= 2, text: () => '受付中・カテゴリ・地域で絞り込めます' },
+    when: (m) => !!m.flags.exploreDeep || m.searches.length >= 2, text: () => '受付中・カテゴリ・地域で絞り込み' },
   { id: 'p-autoadd', premium: 'autoAdd', path: LIKE_PLACES,
     // おまかせ登録（PR #130）が入るまでは出さない（機能が無いのにすすめない）
-    when: (m) => 'autoAdd' in PREMIUM_FEATURES && recent(m, 'sameKind'), text: () => '同じ種類の新しい予定を、自動でカレンダーに入れられます' },
+    when: (m) => 'autoAdd' in PREMIUM_FEATURES && recent(m, 'sameKind'), text: () => '同じ種類の新しい予定を、自動でカレンダーに' },
   { id: 'p-instant', premium: 'instantAlerts', path: LIKE_PLACES,
-    when: (m) => recent(m, 'preorderSoon'), text: () => '受付開始の瞬間に通知を受け取れます' },
+    when: (m) => recent(m, 'preorderSoon'), text: () => '受付開始の瞬間に通知' },
   { id: 'p-restock', premium: 'priceAlerts', path: LIKE_PLACES,
-    when: (m) => recent(m, 'soldout'), text: () => '再入荷したら通知を受け取れます' },
+    when: (m) => recent(m, 'soldout'), text: () => '再入荷したら通知' },
   { id: 'p-new', premium: 'newEventDigest', path: '/', action: 'すぐ見る',
     when: (m) => !!m.lateNew && m.lateNew.day === todayStr() && m.lateNew.n > 0,
     text: (m) => `新着${m.lateNew?.n ?? 0}件は${m.lateNew?.when ?? '明日'}9時に表示されます` },
   { id: 'p-sync', premium: 'calendarAutoSync', path: '/saved',
-    when: (m) => m.likes >= 5, text: () => '♡ した予定を、いつものカレンダーにも自動で入れられます' },
+    when: (m) => m.likes >= 5, text: () => '♡ した予定を、いつものカレンダーにも自動で' },
   { id: 'p-style', premium: 'eventStyle', path: '/saved',
-    when: (m) => maxOf(m.byMonth) >= 10, text: () => '予定ごとに色とアイコンを付けて見分けられます' },
+    when: (m) => maxOf(m.byMonth) >= 10, text: () => '予定ごとに色とアイコンを付ける' },
   { id: 'p-visit', premium: 'visits', path: '/saved',
-    when: (m) => recent(m, 'span', 7), text: () => '行く日を選ぶと、その日だけカレンダーに入ります' },
+    when: (m) => recent(m, 'span', 7), text: () => '行く日だけカレンダーに' },
 ];
 
 const PREMIUM_GAP = 3 * 86400000;
@@ -175,7 +181,7 @@ export default function HintLayer() {
       const onPath = (h: Hint) => (Array.isArray(h.path) ? h.path : [h.path])
         .some((p) => (p.length > 1 && p.endsWith('/') ? pathname.startsWith(p) : p === pathname));
       const ready = (h: Hint): Shown | null => {
-        if (seen.has(h.id) || !onPath(h) || (h.guestOnly && !guest)) return null;
+        if (seen.has(h.id) || !onPath(h) || (h.guestOnly && !guest) || (h.memberOnly && !premiumUser)) return null;
         if (!h.find) return { h, el: null };
         const el = h.find();
         return el ? { h, el } : null;

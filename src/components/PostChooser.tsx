@@ -12,13 +12,13 @@ import { haptic } from '../lib/haptics';
 
 const CHOICES: { path: string; icon: LucideIcon; title: string; body: string }[] = [
   { path: '/post', icon: Sparkles, title: '予定を投稿', body: 'Xのリンクを貼るだけ' },
-  { path: '/birthday', icon: Cake, title: '誕生日を投稿', body: 'ファンアートやグッズの写真でお祝い' },
+  { path: '/birthday', icon: Cake, title: '誕生日を投稿', body: 'ファンアートやグッズの写真も' },
 ];
 
 export default function PostChooser({ open, onClose }: { open: boolean; onClose: () => void }) {
   const navigate = useNavigate();
   return (
-    <Sheet open={open} onClose={onClose} title="情報を追加" ariaLabel="情報を追加" maxHeight="50dvh">
+    <Sheet open={open} onClose={onClose} title="投稿" ariaLabel="投稿" maxHeight="50dvh">
       <div className="px-4 pb-4 flex flex-col gap-2">
         {CHOICES.map(({ path, icon: Icon, title, body }) => (
           <button key={path} onClick={() => { haptic.select(); onClose(); navigate(path); }}

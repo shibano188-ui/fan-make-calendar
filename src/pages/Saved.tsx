@@ -30,6 +30,7 @@ import { useToast } from '../components/ui/Toast';
 import { REGIONS, ADJACENT } from '../lib/prefectures';
 import { haptic } from '../lib/haptics';
 import { usePremium, isPremiumCached } from '../lib/premium';
+import AutoAddNudge from '../components/autoadd/AutoAddNudge';
 import { usePremiumGate } from '../hooks/usePremiumGate';
 import { useTourStep, tourEventId, tourLikedEvent } from '../components/OnboardingTour';
 import { useBackToClose } from '../lib/backStack';
@@ -231,6 +232,7 @@ export default function Saved() {
 
 
   // 作品の並びの四角の色。カレンダーの帯と同じ保存先なので、同じ作品は同じ色になる
+  const followedIds = useMemo(() => new Set(followedWorks.map((w) => w.id)), [followedWorks]);
   const followedColor = useMemo(() => buildWorkColorMap(followedWorks), [followedWorks, styleTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // スコープ（すべて / いいね / 自分の投稿）→ 検索語 で絞った集合
@@ -459,7 +461,7 @@ export default function Saved() {
               <div className="fixed inset-0" style={{ zIndex: 200 }} onClick={() => setMenuAt(null)} />
               <div className="fixed min-w-[220px] rounded-[16px] py-1.5 shadow-float" role="menu"
                 style={{ zIndex: 201, top: menuAt.top, right: menuAt.right, backgroundColor: 'var(--bg-primary)', border: '0.5px solid var(--separator)' }}>
-                <MenuItem icon={<Palette size={18} aria-hidden />} label="カスタマイズ" sub="テーマ・背景・作品の色"
+                <MenuItem icon={<Palette size={18} aria-hidden />} label="テーマ・見た目"
                   onClick={() => { setMenuAt(null); navigate('/customize'); }} />
                 {FEATURE_PREMIUM && !premium && (
                   <MenuItem icon={<Crown size={18} aria-hidden />} label="プレミアム" sub="いつものカレンダーに自動同期"
@@ -524,6 +526,7 @@ export default function Saved() {
           lockFold={tourStep === 'calendar' || tourStep === 'bell' || tourStep === 'done'}
           tourId={tourStep === 'calendar' || tourStep === 'bell' || tourStep === 'done' ? tourEvent?.id ?? null : null}
           restore={restoreBoard && !tourStep}
+          nudge={tourStep ? null : <AutoAddNudge events={shown} workIds={followedIds} userId={user?.id} premium={premium} />}
           onAddPersonal={() => navigate(`/personal/new?date=${anchor.slice(0, 7) === today.slice(0, 7) ? today : `${anchor.slice(0, 7)}-01`}`)} />
       )}
       {styling && <EventStyleSheet eventId={styling.id} workId={styling.workId} onClose={() => setStyling(null)} onChange={() => setStyleTick((t) => t + 1)} />}

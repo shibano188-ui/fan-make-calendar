@@ -15,7 +15,7 @@ export function useFollowGate(): (count: number) => Promise<boolean> {
     logMoment('/gate/follow');
     const go = await confirm({
       title: followLimitTitle(),
-      message: 'プレミアムなら、作品をいくつでもフォローできます。今フォロー中の作品はそのまま使えます。',
+      message: 'プレミアムなら、フォローの上限がなくなります。',
       confirmLabel: 'プレミアムを見る',
     });
     if (go) navigate('/premium?from=follow');

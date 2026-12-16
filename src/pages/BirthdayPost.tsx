@@ -89,9 +89,9 @@ export default function BirthdayPost() {
       if (!hit) await upsertParticipation(w.id, user.id).catch(() => {});
       if (file) {
         try { await uploadBirthdayImage(id, file); }
-        catch (e) { toast((e as Error).message === 'not_ready' ? '画像を付ける準備中です。予定だけ投稿しました' : '画像を付けられませんでした。予定は投稿しました'); }
+        catch (e) { toast((e as Error).message === 'not_ready' ? '投稿しました。画像はまだ付けられません' : '投稿しました。画像は付けられませんでした'); }
       }
-      if (hit) toast('この誕生日はもうあったので、そこに付けました');
+      if (hit) toast('同じ誕生日がもう投稿されています');
       navigate(`/item/${id}`, { replace: true });
     } catch {
       toast('投稿できませんでした。時間をおいてお試しください', 'error');

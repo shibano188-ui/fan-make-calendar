@@ -475,9 +475,6 @@ export default function Home() {
             note={!premium && follows.length >= 1 && follows.length < freeFollowLimit() ? `あと${freeFollowLimit() - follows.length}作品フォローできます` : null} />
         </div>
       )}
-      {!loading && follows.length === 0 && (
-        <p className="px-4 pt-1 text-[13px] text-label-tertiary">作品をフォローすると、ここに作品ごとの新着と次の予定が出ます</p>
-      )}
 
       {story && (
         <SwipeCards group={story.group} initial={story.page} initialChoices={story.choices} likedIds={likedIds} colors={workColorMap} passed={passedEvents}

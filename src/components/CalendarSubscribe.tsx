@@ -119,7 +119,7 @@ export default function CalendarSubscribe({ userId }: { userId: string }) {
   return (
     <div className="flex flex-col gap-2">
       <p className="text-[13px] text-label-secondary">
-        いいねした予定と自分の投稿が、使っているカレンダーに自動で入ります。登録は1回だけです。
+        いいねした予定と自分の投稿が入ります
       </p>
 
       {/* 連携の状態。列が無い環境（fetched=null）では出さない */}
@@ -136,7 +136,7 @@ export default function CalendarSubscribe({ userId }: { userId: string }) {
             <div className="text-label-secondary">Googleカレンダーとの連携が切れました。もう一度連携してください</div>
           )}
           {linked.length === 0 && !gLink ? (
-            <span className="text-label-secondary">まだどのカレンダーとも連携していません</span>
+            <span className="text-label-secondary">未連携</span>
           ) : linked.map(([k, at]) => (
             <div key={k} className="flex items-center gap-1.5">
               <Check size={13} style={{ color: 'var(--accent-text)' }} />

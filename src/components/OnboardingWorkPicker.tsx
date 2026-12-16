@@ -162,13 +162,12 @@ export default function OnboardingWorkPicker({ onCountChange, onRequested }: Pro
     onRequested();
     // 送れなくても先へは進ませる（閉じ込めない）
     await sendFeedback(['feature'], `作品の追加依頼: ${name}`, { platform: Capacitor.getPlatform(), build: __BUILD_TIME__, page: '/onboarding/works' })
-      .catch(() => toast('送れませんでした。このまま先へ進めます'));
+      .catch(() => toast('依頼を送れませんでした'));
   };
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      <p className="text-[24px] font-bold text-label-primary leading-snug text-center">推しの作品を選ぶ</p>
-      <p className="mt-2 text-[15px] text-label-secondary leading-relaxed text-center">選んだ作品の予定が、ホームと「探す」に届きます。</p>
+      <p className="text-[24px] font-bold text-label-primary leading-snug text-center">好きな作品を選ぶ</p>
 
       <div className="mt-5 flex items-center gap-2 rounded-[12px] px-3 py-2.5" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
         <Search size={16} className="text-label-tertiary flex-shrink-0" />
@@ -178,7 +177,7 @@ export default function OnboardingWorkPicker({ onCountChange, onRequested }: Pro
       </div>
 
       {!canAdd && (
-        <p className="mt-2 text-[13px] text-label-tertiary text-center">無料プランのフォローは{freeFollowLimit()}作品までです（プレミアムで増やせます）</p>
+        <p className="mt-2 text-[13px] text-label-tertiary text-center">無料プランは{freeFollowLimit()}作品まで（プレミアムは無制限）</p>
       )}
 
       {searching ? (
@@ -203,7 +202,7 @@ export default function OnboardingWorkPicker({ onCountChange, onRequested }: Pro
               <p className="text-[13px] text-label-tertiary leading-relaxed">見つかりません。略称・正式名でも検索してみてください。</p>
               {requested.has(query.trim()) ? (
                 <p className="mt-3 flex items-center gap-1.5 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>
-                  <Check size={15} className="flex-shrink-0" /> 追加の依頼を受け取りました。先へ進めます
+                  <Check size={15} className="flex-shrink-0" /> 追加を依頼しました
                 </p>
               ) : (
                 <button onClick={requestWork} disabled={!user}

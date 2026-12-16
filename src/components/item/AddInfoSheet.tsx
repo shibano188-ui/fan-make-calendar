@@ -183,7 +183,7 @@ export default function AddInfoSheet({ event, initialTab = 'date', priceFirst = 
             {isGoods && (
               <div>
                 <p className="text-[13px] text-label-secondary mt-5">
-                  値段が違う・出ていないとき（税込）{now && <span className="ml-1.5">今は <span className="num font-bold text-label-primary">¥{now.min.toLocaleString()}{now.max > now.min ? `〜¥${now.max.toLocaleString()}` : ''}</span></span>}
+                  値段（税込）{now && <span className="ml-1.5">今は <span className="num font-bold text-label-primary">¥{now.min.toLocaleString()}{now.max > now.min ? `〜¥${now.max.toLocaleString()}` : ''}</span></span>}
                 </p>
                 <div className="flex items-center gap-2 mt-2">
                   <input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="numeric" aria-label="値段"

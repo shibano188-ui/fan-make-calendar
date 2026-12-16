@@ -75,7 +75,7 @@ export default function PremiumWelcome() {
                 <Crown size={22} style={{ color: 'var(--accent-color)' }} />
                 <h1 className="text-[24px] font-bold">プレミアムプランに加入しました</h1>
               </div>
-              <p className="text-[13px] text-label-secondary mb-5">次の機能が使えます。</p>
+              <p className="text-[13px] text-label-secondary mb-5"></p>
               <div className="rounded-[12px] overflow-hidden" style={{ backgroundColor: 'var(--bg-secondary)' }}>
                 {PREMIUM_FEATURE_ORDER.map((f, i) => (
                   <div key={f} className={`px-3 py-2.5 ${i > 0 ? 'border-t border-subtle' : ''}`}>
@@ -83,7 +83,7 @@ export default function PremiumWelcome() {
                       <Check size={16} style={{ color: 'var(--accent-color)' }} className="flex-shrink-0" />
                       <span className="text-[15px] font-normal">{PREMIUM_FEATURES[f]}</span>
                     </div>
-                    <p className="text-[11px] text-label-secondary mt-1 ml-6">{PREMIUM_FEATURE_NOTES[f]}</p>
+                    {PREMIUM_FEATURE_NOTES[f] && <p className="text-[11px] text-label-secondary mt-1 ml-6">{PREMIUM_FEATURE_NOTES[f]}</p>}
                   </div>
                 ))}
               </div>
@@ -96,14 +96,14 @@ export default function PremiumWelcome() {
         ) : (
           <>
             <div className="flex-1">
-              <h1 className="text-[24px] font-bold mb-1">次の設定をしてください。</h1>
+              <h1 className="text-[24px] font-bold mb-1">設定</h1>
               <p className="text-[13px] text-label-secondary mb-5">
                 あとからマイページのプレミアムでも設定できます。
               </p>
 
               {/* 一番上は、買ってすぐ体で分かるもの（2026-12-17）。無料は2作品までだったのが、ここからいくつでも足せる */}
               <div className="rounded-[12px] p-3.5 mb-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                <p className="text-[15px] font-bold">作品をいくつでもフォローできます</p>
+                <p className="text-[15px] font-bold">フォロー無制限</p>
                 <button onClick={() => { haptic.select(); setFollowOpen(true); }}
                   className={actionBtn} style={accent}>作品を足す</button>
               </div>
@@ -131,11 +131,11 @@ export default function PremiumWelcome() {
                 {perm === 'granted' ? done('許可済み')
                   : perm === 'denied' ? (
                     <p className="text-[13px] text-label-secondary mt-2.5">
-                      一度断ると、アプリからは聞き直せません。端末の「設定」→「アプリ」→「FanHive」→「通知」からONにしてください。
+                      端末の「設定」→ FanHive → 通知 でONにできます
                     </p>
                   ) : perm === 'unsupported' ? (
                     <p className="text-[13px] text-label-secondary mt-2.5">
-                      ブラウザ版では通知を出せません。アプリ版で許可してください。
+                      通知はアプリで届きます
                     </p>
                   ) : (
                     <button onClick={askNotify} className={actionBtn} style={accent}>許可する</button>

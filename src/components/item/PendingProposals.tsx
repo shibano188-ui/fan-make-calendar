@@ -78,7 +78,6 @@ export default function PendingProposals({ event, proposals, userId, onAgree }: 
               )}
             </div>
           ))}
-          <p className="text-[11px] text-label-tertiary mt-2">リンクで確かめられたもの・ほかの人も同じことを言っているものから反映します</p>
         </>
       )}
       {myRejected.map((p) => (

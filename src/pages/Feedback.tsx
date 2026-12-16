@@ -75,7 +75,6 @@ export default function Feedback() {
               <Heart size={28} />
             </div>
             <p className="text-[17px] font-bold mt-4">ありがとうございます！</p>
-            <p className="text-[15px] text-label-secondary leading-relaxed mt-2">いただいた声は、運営が全部読んでアプリづくりに活かします。</p>
             <button onClick={() => { haptic.select(); goBack(); }}
               className="pressable w-full mt-8 py-3 rounded-full text-[15px] font-bold"
               style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>

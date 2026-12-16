@@ -81,7 +81,7 @@ export default function StampShelf({ userId, likedIds, excludedWorks, onOpen, on
     return (
       <div className="text-center py-14 px-6">
         <div className="flex justify-center gap-1 mb-3 opacity-80">{REACTIONS.map((r) => <img key={r.type} src={r.image} alt="" className="stamp w-9 h-9" />)}</div>
-        <p className="text-[15px] font-bold">スタンプを押した予定がここにたまります</p>
+        <p className="text-[15px] font-bold">スタンプを押した予定はまだありません</p>
       </div>
     );
   }

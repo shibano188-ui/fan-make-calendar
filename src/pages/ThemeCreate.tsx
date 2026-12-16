@@ -35,8 +35,7 @@ import {
 
 const MAX_REFS = 3;
 
-const PLACEHOLDER = `例）落ち着いた青をメインに。角は丸めで、文字は柔らかめの書体で。
-派手にしすぎず、背景の写真が映えるように。`;
+const PLACEHOLDER = '例）落ち着いた青。角は丸め、文字は柔らかめ';
 
 function blankDraft(): ThemeDraft {
   // 角丸だけは必ず数字を入れる（null は「アプリ既定の角丸のまま」＝デフォルト専用の意味）
@@ -273,7 +272,7 @@ export default function ThemeCreate() {
 
         {aiLocked && (
           <div className="rounded-xl border border-subtle px-3.5 py-3 flex flex-col gap-2">
-            <p className="text-[15px] font-normal">AIテーマは、無料プランでは最初の1回だけ作れます</p>
+            <p className="text-[15px] font-normal">AIテーマは無料で1回まで</p>
             <button onClick={() => { haptic.select(); navigate('/premium?from=themes'); }}
               className="self-start text-[13px] font-bold pressable" style={{ color: 'var(--accent-text)' }}>
               プレミアムを見る
@@ -286,7 +285,7 @@ export default function ThemeCreate() {
         <textarea
           value={prompt}
           onChange={e => setPrompt(e.target.value)}
-          placeholder={made ? '直したいところを書いてください（例：もっと落ち着いた色に）' : PLACEHOLDER}
+          placeholder={made ? '例）もっと落ち着いた色に' : PLACEHOLDER}
           rows={made ? 3 : 6}
           maxLength={600}
           disabled={busy || (made && tweaksLeft <= 0)}
@@ -322,7 +321,7 @@ export default function ThemeCreate() {
           )}
         </div>
 
-        {busy && <LineLoader label="AIが色と形を選んでいます…" />}
+        {busy && <LineLoader label="作っています…" />}
         {!busy && (
           <button
             onClick={ask}
@@ -338,8 +337,8 @@ export default function ThemeCreate() {
         {made && !aiLocked && (
           <p className="text-label-tertiary text-xs leading-relaxed">
             {tweaksLeft > 0
-              ? `手直しはあと${tweaksLeft}回（1つのテーマにつき${limit}回まで）。`
-              : `手直しは${limit}回までです。新しく作り直すと戻ります。`}
+              ? `手直しはあと${tweaksLeft}回`
+              : `手直しは${limit}回までです。続けるには新しいテーマを作ってください。`}
           </p>
         )}
 
@@ -351,7 +350,7 @@ export default function ThemeCreate() {
 
         {!busy && fixedCount > 0 && (
           <p className="text-label-tertiary text-xs leading-relaxed">
-            読みにくい組み合わせが{fixedCount}か所あったので、文字の色を自動で寄せました。
+            文字の色を{fixedCount}か所、読みやすく直しました
           </p>
         )}
 

@@ -61,7 +61,7 @@ const EXTERNAL_CALENDAR_ENABLED = false;
 function summarizePatch(p: EventPatch): string {
   const parts: string[] = [];
   if (p.removedOfferUrls?.length) parts.push(`購入リンクを取り消し（${p.removedOfferUrls.length}件）`);
-  if (p.addedSourceUrls?.length) parts.push(`ソースを追加（${p.addedSourceUrls.length}件）`);
+  if (p.addedSourceUrls?.length) parts.push(`情報元を追加（${p.addedSourceUrls.length}件）`);
   if (p.addedNote) parts.push('詳しい情報を追加');
   if (typeof p.price === 'number') parts.push(`値段 ¥${p.price.toLocaleString()}${typeof p.priceMax === 'number' ? `〜¥${p.priceMax.toLocaleString()}` : ''}`);
   if ('date' in p) parts.push(`日付 ${p.date ? p.date.slice(5).replace('-', '/') : '未定'}`);
@@ -306,7 +306,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
       const ed = await addEventEdit(event.id, { addedSourceUrls: [u] }, user.id);
       if (ed) setEdits((prev) => [...prev, ed]);
       setAddingLink(false); haptic.select();
-      toast(ed ? 'ソースとして追加しました' : '追加できませんでした', ed ? undefined : 'error');
+      toast(ed ? 'リンクを追加しました' : '追加できませんでした', ed ? undefined : 'error');
       return !!ed;
     }
     // 投稿者・運営以外の購入リンクは、ボットがその商品のページか確かめてから足す
@@ -325,14 +325,14 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
   const submitProposal = async (patch: EditProposal['patch'], evidence: string[] = []): Promise<boolean> => {
     if (!user) return false;
     if (proposals.some((p) => p.status === 'pending' && p.createdBy === user.id && samePatch(p.patch, patch))) {
-      toast('同じ内容を確認しています');
+      toast('同じ内容がもう送られています');
       return true;
     }
     const p = await proposeEdit(event.id, patch, evidence);
     haptic.select();
     if (!p) { toast('送れませんでした', 'error'); return false; }
     setProposals((prev) => [p, ...prev]);
-    toast('ありがとうございます。リンクで確かめてから反映します');
+    toast('送りました。確認後に反映されます');
     return true;
   };
   const onRemoveContrib = async (cid: string) => {
@@ -634,7 +634,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
             <SchedulePanel schedules={schedules} canEdit={canFix && !shared}
               onAdd={async (s) => {
                 try { const [added] = await addEventSchedules(event.id, [s]); if (added) setSchedules((prev) => [...prev, added].sort((a, b) => a.start.localeCompare(b.start))); return true; }
-                catch { toast('足せませんでした。時間をおいてお試しください', 'error'); return false; }
+                catch { toast('追加できませんでした。時間をおいてお試しください', 'error'); return false; }
               }}
               onRemove={(sid) => {
                 setSchedules((prev) => prev.filter((s) => s.id !== sid));
@@ -653,7 +653,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                   </button>
                 </div>
                 {buyMode !== 'none' && (
-                  <button onClick={openBuy} className="pressable w-full h-12 rounded-[16px] font-bold flex items-center justify-center gap-2"
+                  <button onClick={openBuy} className="pressable w-full h-12 rounded-full font-bold flex items-center justify-center gap-2"
                     style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
                     {buyMode === 'cart' ? <ShoppingCart size={18} /> : <ExternalLink size={18} />}
                     {buyMode === 'cart' || (retailer && !retailer.includes('.')) ? `購入する${retailer ? `（${retailer}）` : ''}` : '販売ページを開く'}
@@ -793,7 +793,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                 {/* ソース（どこで知ったか）。買えるページではないので購入リンクとは分けて並べる */}
                 {sources.length > 0 && (
                   <div className="mt-5">
-                    <div className="text-[13px] font-extrabold pb-1">ソース</div>
+                    <div className="text-[13px] font-extrabold pb-1">情報元</div>
                     <div className="flex flex-col">
                       {sources.map((sc) => (
                         <div key={sc.editId + sc.url} className="flex items-center gap-2 min-h-[48px] py-2" style={{ borderBottom: line }}>
@@ -869,29 +869,24 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
         {!shared && buyMode !== 'none' && (
           <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-app px-4 pt-2.5"
             style={{ backgroundColor: 'var(--bg-primary)', borderTop: line, paddingBottom: 'calc(var(--sab) + 10px)' }}>
-            <button onClick={openBuy} className="pressable w-full h-12 rounded-[16px] font-bold flex items-center justify-center gap-2"
+            <div className="flex items-center gap-2.5">
+            <button onClick={openBuy} className="pressable flex-1 min-w-0 h-12 rounded-full font-bold flex items-center justify-center gap-2"
               style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
               {buyMode === 'cart' ? <ShoppingCart size={18} /> : <ExternalLink size={18} />}
               {/* 店名が分かる販路（アフィ未提携のアニメイト等も）は「購入する」。前は一律「公式サイトを開く」で、
                   購入リンクなのに公式サイトに見えていた。店名が取れずホスト名のままのものだけ「販売ページを開く」 */}
               {buyMode === 'cart' || (retailer && !retailer.includes('.')) ? `購入する${retailer ? `（${retailer}）` : ''}` : '販売ページを開く'}
             </button>
+            {user && <AlphaButton onClick={() => { haptic.select(); setAddOpen(true); }} />}
+            </div>
           </div>
         )}
 
-        {/* ＋α: 情報を足す入口。購入バーがあるときはその上に重ねる。
-            色は購入バー（アクセント）と分ける＝主役は購入のままにする。2026-11-07: 白い丸に、＋（アクセント）とα */}
-        {user && (
-          <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-app z-30 pointer-events-none"
-            style={{ paddingBottom: `calc(var(--sab) + ${buyMode !== 'none' ? 88 : 28}px)` }}>
-            <div className="flex justify-end px-4">
-              <button onClick={() => { haptic.select(); setAddOpen(true); }} aria-label="情報を追加・修正"
-                className="pressable shadow-float pointer-events-auto w-[52px] h-[52px] rounded-full flex items-center justify-center gap-px"
-                style={{ backgroundColor: 'var(--bg-primary)', boxShadow: 'inset 0 0 0 0.5px var(--separator)' }}>
-                <Plus size={16} strokeWidth={3.2} style={{ color: 'var(--accent-color)' }} className="-mt-2" />
-                <span className="text-[24px] font-extrabold leading-none -mt-0.5">α</span>
-              </button>
-            </div>
+        {/* ＋α: 情報を足す入口。購入バーがあるときはバーの中（右端）、無いときだけ右下に浮かせる
+            （2026-12-16 前はバーの上に重ねていて、下の「共有」を隠していた） */}
+        {user && (shared || buyMode === 'none') && (
+          <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-app z-30 pointer-events-none" style={{ paddingBottom: `calc(var(--sab) + ${shared ? 88 : 28}px)` }}>
+            <div className="flex justify-end px-4"><AlphaButton float onClick={() => { haptic.select(); setAddOpen(true); }} /></div>
           </div>
         )}
       </div>
@@ -1037,7 +1032,18 @@ function Contributors({ authorId, authorName, others, onOpen }: {
     <div className="mt-1">
       {row(authorId, authorName ?? ANON_NAME, '投稿')}
       {others.slice(0, 20).map((id) => row(id, names[id] ?? '…', '情報を追加'))}
-      {others.length === 0 && <p className="text-[13px] text-label-tertiary mt-3">ほかに情報を足した人はまだいません</p>}
     </div>
+  );
+}
+
+/** ＋α の丸いボタン（＋はアクセント、α は墨） */
+function AlphaButton({ onClick, float }: { onClick: () => void; float?: boolean }) {
+  return (
+    <button onClick={onClick} aria-label="情報を追加・修正"
+      className={`pressable pointer-events-auto flex-shrink-0 w-12 h-12 rounded-full flex items-center justify-center gap-px ${float ? 'shadow-float' : ''}`}
+      style={{ backgroundColor: 'var(--bg-primary)', border: '1px solid var(--border-default)' }}>
+      <Plus size={14} strokeWidth={3.2} style={{ color: 'var(--accent-color)' }} className="-mt-2" />
+      <span className="text-[20px] font-extrabold leading-none -mt-0.5">α</span>
+    </button>
   );
 }

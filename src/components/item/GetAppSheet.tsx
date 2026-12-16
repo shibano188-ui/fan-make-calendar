@@ -41,11 +41,11 @@ export default function GetAppSheet({ eventId, onClose }: { eventId: string; onC
         <div className="mt-4 w-full flex flex-col gap-3 text-left text-[15px]">
           <div className="flex items-center gap-3">
             <Heart size={20} style={{ color: 'var(--accent-color)' }} className="flex-shrink-0" />
-            <span>♡ を押すだけで、この予定がカレンダーに入ります</span>
+            <span>♡ でカレンダーに入る</span>
           </div>
           <div className="flex items-center gap-3">
             <BellRing size={20} style={{ color: 'var(--accent-color)' }} className="flex-shrink-0" />
-            <span>予約締切・発売日の前に通知が届きます</span>
+            <span>予約締切・発売日の前に通知</span>
           </div>
         </div>
         <a href={href} className="pressable mt-6 w-full py-3 rounded-[12px] font-bold text-[15px]"

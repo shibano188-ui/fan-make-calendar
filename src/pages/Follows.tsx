@@ -12,6 +12,8 @@ import { buildWorkColorMap } from '../lib/workColors';
 import { loadWorkImages } from '../lib/workImages';
 import { freeFollowLimit, usePremium } from '../lib/premium';
 import { FEATURE_PREMIUM } from '../lib/constants';
+import { useAutoAddRules } from '../hooks/useAutoAddRules';
+import WorkAutoAdd from '../components/autoadd/WorkAutoAdd';
 
 // フォロー管理ページ。1行 = 作品名（タップでその作品の予定）／フォロー中ボタン。
 // 作品ごとの通知の切り替えは、通知の設定ページ（/notifications）に集めた（ここから飛ぶのが手間だったため）。
@@ -26,6 +28,7 @@ export default function Follows() {
   const [sheetOpen, setSheetOpen] = useState(params.get('add') === '1');
   const [busyId, setBusyId] = useState<string | null>(null);
   const premium = usePremium();
+  const autoAdd = useAutoAddRules(user?.id);
   // 作品の色・画像（通知の設定の「作品ごと」と同じ四角）。名前だけより見分けやすい（2026-12-05）
   const workColors = buildWorkColorMap(follows ?? []);
   const workImages = loadWorkImages();
@@ -71,7 +74,7 @@ export default function Follows() {
           </button>
         </div>
 
-        <div className="px-3 pt-2 pb-8">
+        <div className="px-4 pt-1 pb-8">
           {follows === null ? (
             <div className="text-center text-[13px] text-label-tertiary py-16">読み込み中…</div>
           ) : follows.length === 0 ? (
@@ -85,20 +88,24 @@ export default function Follows() {
             <div className="flex flex-col">
               {follows.map((w) => {
                 return (
-                  <div key={w.id} className="flex items-center gap-1 py-2.5 border-b border-subtle">
+                  <div key={w.id} className="pt-3.5 pb-2.5 border-b border-subtle">
+                    <div className="flex items-center gap-1">
                     <button onClick={() => { haptic.select(); navigate(`/explore?q=${encodeURIComponent(w.name)}`); }}
-                      className="pressable flex-1 min-w-0 flex items-center gap-2 text-left">
+                      className="pressable flex-1 min-w-0 flex items-center gap-2.5 text-left">
                       {workImages[w.id]
-                        ? <img src={workImages[w.id]} alt="" className="w-6 h-6 rounded-[8px] object-cover flex-shrink-0" />
-                        : <span className="w-6 h-6 rounded-[8px] flex-shrink-0" style={{ backgroundColor: workColors.get(w.id) ?? 'var(--accent-color)' }} />}
+                        ? <img src={workImages[w.id]} alt="" className="w-8 h-8 rounded-[8px] object-cover flex-shrink-0" />
+                        : <span className="w-8 h-8 rounded-[8px] flex-shrink-0" style={{ backgroundColor: workColors.get(w.id) ?? 'var(--accent-color)' }} />}
                       <span className="text-[15px] font-bold truncate">{w.name}</span>
                       <ChevronRight size={15} className="text-label-tertiary flex-shrink-0" />
                     </button>
                     <button onClick={() => unfollow(w)} disabled={busyId !== null}
-                      className="pressable flex-shrink-0 flex items-center gap-1 text-[13px] px-3 py-1.5 rounded-full font-normal"
-                      style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }}>
+                      className="pressable flex-shrink-0 flex items-center gap-1 text-[13px] px-3 h-8 rounded-full font-bold"
+                      style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)', color: 'var(--label-secondary)' }}>
                       <Check size={13} /> フォロー中
                     </button>
+                    </div>
+                    {/* おまかせ登録を、作品ごとに押すだけで（2026-12-16） */}
+                    <div className="mt-1.5 pl-[42px]"><WorkAutoAdd workId={w.id} {...autoAdd} /></div>
                   </div>
                 );
               })}

@@ -16,8 +16,9 @@ import OptImg from '../ui/OptImg';
 import Sheet from '../ui/Sheet';
 import NoImageArt from '../item/NoImageArt';
 import { useAuth } from '../../contexts/AuthContext';
-import { listAutoAddRules, EMPTY_RULE } from '../../lib/autoAdd';
-import { matchesRule, eventCategories, ruleSummary, AUTO_ADD_GOODS_CATEGORIES, type AutoAddRule } from '../../lib/autoAddMatch';
+import { listAutoAddRules } from '../../lib/autoAdd';
+import { suggestRules } from '../../lib/autoAddSuggest';
+import { matchesRule, ruleSummary, type AutoAddRule } from '../../lib/autoAddMatch';
 
 // カードを見終えたあとのまとめと、スキップした予定の一覧（2026-12-16 柴野）
 
@@ -49,25 +50,6 @@ function useNotifying(events: CalendarEvent[]): boolean {
   return notificationsSupported() && events.length > 0 && events.every((e) => isNotifyActive(e.id, instantAlerts));
 }
 
-/** この回に ♡ した中に、同じ作品・同じ種類のグッズが2件以上あれば、その条件をおまかせ登録にすすめる（2026-12-16）。
- *  同じ種類を1件ずつ ♡ している人が、いちばん「自動で入れてほしい」と思う所なので、ここにだけ出す */
-function suggestRule(liked: CalendarEvent[]): { rule: AutoAddRule; workName: string; events: CalendarEvent[] } | null {
-  const groups = new Map<string, CalendarEvent[]>();
-  for (const e of liked) {
-    if (!e.workId || !e.workName) continue;
-    for (const c of eventCategories(e.category)) {
-      if (!AUTO_ADD_GOODS_CATEGORIES.includes(c)) continue;
-      const key = `${e.workId}|${c}`;
-      groups.set(key, [...(groups.get(key) ?? []), e]);
-    }
-  }
-  let best: [string, CalendarEvent[]] | null = null;
-  for (const g of groups) if (g[1].length >= 2 && (!best || g[1].length > best[1].length)) best = g;
-  if (!best) return null;
-  const [workId, category] = best[0].split('|');
-  return { rule: { ...EMPTY_RULE, workId, categories: [category] }, workName: best[1][0].workName!, events: best[1] };
-}
-
 export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, onClose, onShowPassed, onAutoAdd }: {
   /** この回に ♡ した予定（カードの順） */
   liked: CalendarEvent[];
@@ -82,7 +64,7 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
   onAutoAdd: (rule: AutoAddRule) => void;
 }) {
   const { user } = useAuth();
-  const suggested = useMemo(() => suggestRule(liked), [liked]);
+  const suggested = useMemo(() => suggestRules(liked, { goodsOnly: true })[0] ?? null, [liked]);
   // プレミアムの人には「自動で入れる」、無料の人には「候補にまとめる」（できることをそのまま言う）
   const autoAdd = useFeature('autoAdd');
   // もう同じ条件を持っている人には、すすめない（条件が読めるまでは出さない）

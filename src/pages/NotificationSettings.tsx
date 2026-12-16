@@ -28,7 +28,7 @@ import { haptic } from '../lib/haptics';
 // 「ベルを押したときにONにするもの」（端末の通知・値下げの2つのスイッチ）は無くした（いちばん分かりにくかった）。
 // 前に OFF にしていた人も、ベルを押した予定には届く（lib/constants の loadBellPrefs）
 
-const MODE_LABEL: Record<NotifyMode, string> = { instant: 'すぐ', thrice: '1日3回', daily: '1日1回' };
+const MODE_LABEL: Record<NotifyMode, string> = { instant: 'すぐ', thrice: '1日3回', daily: '毎朝9時' };
 
 const MODE_TOAST: Record<NotifyMode, string> = {
   instant: '新着を30分ごとにまとめてお知らせします',
@@ -70,7 +70,7 @@ export default function NotificationSettings() {
       setWorkModes((m) => { const n = { ...m }; if (mode) n[w.id] = mode; else delete n[w.id]; return n; });
       if (user && !(await setWorkNotifyMode(user.id, w.id, mode))) { toast('変更できませんでした。時間をおいてお試しください', 'error'); return; }
     }
-    toast(next === 'off' ? `「${w.name}」の通知を止めました` : next === 'default' ? `「${w.name}」は全体の設定でお知らせします` : `「${w.name}」の新着を${MODE_LABEL[next]}でお知らせします`);
+    toast(next === 'off' ? `「${w.name}」の通知を止めました` : next === 'default' ? `「${w.name}」を全体と同じ設定にしました` : `「${w.name}」の新着を「${MODE_LABEL[next]}」にしました`);
   };
   const onToggleWork = (w: Work) => {
     haptic.select();
@@ -144,11 +144,11 @@ export default function NotificationSettings() {
       const j = (await r.json().catch(() => ({}))) as { devices?: number; sent?: number };
       if (r.status === 429) toast('少し時間をおいてお試しください');
       else if (!r.ok) toast('送れませんでした。時間をおいてお試しください', 'error');
-      else if (!j.devices) toast('この端末の宛先が登録できていません。アプリを開き直してから、もう一度お試しください', 'error');
+      else if (!j.devices) toast('通知の準備ができていません。アプリを開き直してからお試しください', 'error');
       else if (!j.sent) toast('送れませんでした。アプリを開き直してから、もう一度お試しください', 'error');
-      else toast(`テスト通知を送りました（${j.sent}台）。数秒で届かなければ、端末の通知の設定を確かめてください`);
+      else toast('テスト通知を送りました。届かないときは、端末の通知の設定を確かめてください');
     } catch {
-      toast('送れませんでした。電波のよいところでお試しください', 'error');
+      toast('送れませんでした。通信を確かめてください', 'error');
     } finally {
       setTesting(false);
     }
@@ -290,7 +290,7 @@ export default function NotificationSettings() {
                     {premium ? (
                       <select value={workChoice(w)} onChange={(e) => void onChangeWorkMode(w, e.target.value as NotifyMode | 'off' | 'default')}
                         className="bg-transparent text-[13px] outline-none text-right" style={{ color: 'var(--input-text)' }}>
-                        <option value="default">いつもどおり</option>
+                        <option value="default">全体と同じ</option>
                         <option value="instant">{MODE_LABEL.instant}</option>
                         <option value="thrice">{MODE_LABEL.thrice}</option>
                         <option value="daily">{MODE_LABEL.daily}</option>

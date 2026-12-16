@@ -34,6 +34,7 @@ import { openExternal } from '../lib/openExternal';
 import { storeReviewUrl, openStoreReview } from '../lib/review';
 import { haptic, hapticsDebug } from '../lib/haptics';
 import { notificationPermission } from '../lib/notifications';
+import { useAutoAddRules } from '../hooks/useAutoAddRules';
 
 const ALL_PREFS = REGIONS.flatMap((r) => r.prefectures);
 
@@ -81,6 +82,7 @@ export default function MyPage() {
   // カレンダー自動同期（プレミアム）。URLは開いたときに初めて作る（使わない人の行を作らない）
   const calendarSync = useFeature('calendarAutoSync');
   const premium = usePremium();
+  const autoAdd = useAutoAddRules(user?.id);
   const [icsOpen, setIcsOpen] = useState(false);
   const [signOutConfirm, setSignOutConfirm] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -138,7 +140,7 @@ export default function MyPage() {
       else if (field === 'pref') { await saveHomePrefecture(user.id, homePref || null); toast('ホーム県を保存しました'); }
       else { await saveProfileExtras(user.id, { bio, oshi, favWorks }); toast('プロフィールを保存しました'); }
     } catch (e) {
-      toast(e instanceof Error && e.message === 'reserved_name' ? '「FanHive」「公式」「運営」は表示名に使えません' : '保存に失敗しました');
+      toast(e instanceof Error && e.message === 'reserved_name' ? '「FanHive」「公式」「運営」は表示名に使えません' : '保存できませんでした');
     }
   };
 
@@ -184,14 +186,14 @@ export default function MyPage() {
         </button>
         <div className="min-w-0 flex-1">
           <button onClick={() => { haptic.select(); setEditingField('name'); }} className="pressable flex items-center gap-1.5 max-w-full">
-            <span className="text-[17px] font-bold truncate">{name || '名無しのファン'}</span>
+            <span className="text-[17px] font-bold truncate">{name || '名無しさん'}</span>
             <Pencil size={12} className="text-label-tertiary flex-shrink-0" />
           </button>
           <div className="mt-1 flex items-center gap-2">
             {title && (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[13px] font-bold"
-                style={{ background: 'linear-gradient(135deg, var(--accent-color), color-mix(in srgb, var(--accent-color) 55%, #ff8a00))', color: 'var(--accent-on)', boxShadow: '0 1px 6px color-mix(in srgb, var(--accent-color) 45%, transparent)' }}>
-                <Crown size={13} strokeWidth={2.5} /> {title}
+                style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>
+                <Crown size={13} strokeWidth={2.5} style={{ color: 'var(--accent-color)' }} /> {title}
               </span>
             )}
             {stats && <span className="text-[13px] text-label-tertiary">Gr.{grade}</span>}
@@ -222,25 +224,25 @@ export default function MyPage() {
       {/* 推し・好きな作品・ホーム県（タップで編集。未設定はゴーストチップ） */}
       <div className="mt-2 flex flex-wrap gap-1.5">
         <button onClick={() => { haptic.select(); setEditingField('oshi'); }}
-          className="pressable px-2.5 py-1 rounded-full text-[11px]"
+          className="pressable px-3 h-[30px] rounded-full text-[13px] font-bold max-w-full truncate"
           style={oshi
             ? { backgroundColor: 'color-mix(in srgb, var(--accent-color) 16%, transparent)', color: 'var(--accent-text)' }
-            : { border: '1px dashed var(--border-default)', color: 'var(--label-tertiary)' }}>
-          推し: {oshi || '未設定'}
+            : { boxShadow: 'inset 0 0 0 1px var(--border-default)', color: 'var(--label-secondary)' }}>
+          {oshi ? `推し: ${oshi}` : '＋ 推し'}
         </button>
         <button onClick={() => { haptic.select(); setEditingField('fav'); }}
-          className="pressable px-2.5 py-1 rounded-full text-[11px]"
+          className="pressable px-3 h-[30px] rounded-full text-[13px] font-bold max-w-full truncate"
           style={favWorks
             ? { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }
-            : { border: '1px dashed var(--border-default)', color: 'var(--label-tertiary)' }}>
-          好きな作品: {favWorks || '未設定'}
+            : { boxShadow: 'inset 0 0 0 1px var(--border-default)', color: 'var(--label-secondary)' }}>
+          {favWorks ? `好きな作品: ${favWorks}` : '＋ 好きな作品'}
         </button>
         <button onClick={() => { haptic.select(); setEditingField('pref'); }}
-          className="pressable px-2.5 py-1 rounded-full text-[11px] inline-flex items-center gap-0.5"
+          className="pressable px-3 h-[30px] rounded-full text-[13px] font-bold inline-flex items-center gap-0.5"
           style={homePref
             ? { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }
-            : { border: '1px dashed var(--border-default)', color: 'var(--label-tertiary)' }}>
-          <MapPin size={11} /> {homePref || 'ホーム県'}
+            : { boxShadow: 'inset 0 0 0 1px var(--border-default)', color: 'var(--label-secondary)' }}>
+          {homePref ? <><MapPin size={11} /> {homePref}</> : '＋ ホーム県'}
         </button>
       </div>
 
@@ -320,11 +322,11 @@ export default function MyPage() {
       {FEATURE_PREMIUM && (
         premium ? (
           <button onClick={() => { haptic.select(); navigate('/premium'); }}
-            className="pressable w-full flex items-center gap-2 mt-5 px-3 py-2.5 rounded-[12px] border border-subtle text-left"
-            style={{ backgroundColor: 'var(--bg-secondary)' }}>
-            <Crown size={16} style={{ color: 'var(--accent-color)' }} />
+            className="pressable w-full flex items-center gap-3 mt-2 px-1 min-h-[52px] text-left"
+            style={{ borderBottom: '0.5px solid var(--separator)' }}>
+            <Crown size={20} style={{ color: 'var(--accent-color)' }} />
             <span className="text-[15px] flex-1">プレミアム</span>
-            <span className="text-[11px] text-label-tertiary">利用中</span>
+            <span className="text-[13px] text-label-tertiary">利用中</span>
             <ChevronRight size={16} className="text-label-tertiary" />
           </button>
         ) : (
@@ -354,12 +356,12 @@ export default function MyPage() {
       {/* 2026-12-05 作り直し（柴野「マイページは改善されていない・文字を多くしすぎず直感的に」）。
           「設定」の見出しの下に9つが同じ並びだったのを、意味のまとまりごとの箱に分けた（見出しは付けない）:
           報告（声を集めたいのでいちばん上・柴野）／自分のもの（作品・お知らせ・まとめ画像）／アプリの設定（通知・見た目・連携）／アカウント */}
-      <div className="mt-5 rounded-[16px] overflow-hidden divide-y" style={{ backgroundColor: 'var(--bg-secondary)', borderColor: 'var(--separator)' }}>
+      <div className="mt-4 divide-y" style={{ borderColor: 'var(--separator)' }}>
         {/* バグ・改善の報告（2026-09-30）。何でも自由に書いてもらい、運営だけが読む。
             今は声を集めたい時期なので設定の一番上に置く（柴野） */}
         <button onClick={() => { haptic.select(); navigate('/feedback'); }}
-          className="pressable w-full flex items-center gap-2 px-3 py-2.5 text-left">
-          <Lightbulb size={16} className="text-label-secondary" />
+          className="pressable w-full flex items-center gap-3 px-1 min-h-[52px] text-left">
+          <Lightbulb size={20} className="text-label-secondary" />
           <span className="text-[15px] flex-1">バグ・改善の報告</span>
           <ChevronRight size={16} className="text-label-tertiary" />
         </button>
@@ -367,33 +369,37 @@ export default function MyPage() {
             OS の星のカード（lib/review.ts）とは別で、こちらは押せばいつでも開く */}
         {storeReviewUrl() && (
           <button onClick={() => { haptic.select(); openStoreReview(); }}
-            className="pressable w-full flex items-center gap-2 px-3 py-2.5 text-left">
-            <PenLine size={16} className="text-label-secondary" />
+            className="pressable w-full flex items-center gap-3 px-1 min-h-[52px] text-left">
+            <PenLine size={20} className="text-label-secondary" />
             <span className="text-[15px] flex-1">レビューを書く</span>
             <ChevronRight size={16} className="text-label-tertiary" />
           </button>
         )}
       </div>
-      <div className="mt-4 rounded-[16px] overflow-hidden divide-y" style={{ backgroundColor: 'var(--bg-secondary)', borderColor: 'var(--separator)' }}>
+      <div className="mt-2 pt-2 divide-y border-t-[6px]" style={{ borderColor: 'var(--separator)' }}>
         {/* フォロー中の作品（フォロー解除・作品ごとの通知はここから） */}
-        <button onClick={() => { haptic.select(); navigate('/follows'); }} className="w-full flex items-center gap-2 px-3 py-2.5 pressable text-left">
-          <Star size={16} className="text-label-secondary" />
+        <button onClick={() => { haptic.select(); navigate('/follows'); }} className="w-full flex items-center gap-3 px-1 min-h-[52px] pressable text-left">
+          <Star size={20} className="text-label-secondary" />
           <span className="text-[15px] flex-1">フォロー中の作品</span>
           <span className="text-[13px] text-label-tertiary">{works.length}作品</span>
           <ChevronRight size={16} className="text-label-tertiary" />
         </button>
         {/* おまかせ登録（2026-12-16）。無料の人は条件1つ・合う予定が候補に並ぶ。プレミアムは自動でカレンダーに入る（2026-12-17 に形を決めた）。
             無料でも使えるので、プレミアムの印は付けない */}
-        <button onClick={() => { haptic.select(); navigate('/auto-add'); }} className="w-full flex items-center gap-2 px-3 py-2.5 pressable text-left">
-          <CalendarPlus size={16} className="text-label-secondary" />
+        <button onClick={() => { haptic.select(); navigate('/auto-add'); }} className="w-full flex items-center gap-3 px-1 min-h-[52px] pressable text-left">
+          <CalendarPlus size={20} className="text-label-secondary" />
           <span className="text-[15px] flex-1">おまかせ登録</span>
+          {/* 今どうなっているか。0件の人には、まだ始めていないことが分かるように */}
+          {autoAdd.rules && (autoAdd.rules.some((r) => r.enabled)
+            ? <span className="text-[13px] text-label-tertiary">{premium ? `${autoAdd.rules.filter((r) => r.enabled).length}つ動作中` : '候補あり'}</span>
+            : <span className="text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>はじめる</span>)}
           <ChevronRight size={16} className="text-label-tertiary" />
         </button>
         {/* 届いたお知らせの履歴。端末の通知欄は消えると戻せないので、見返す場所をここに置く */}
         <button onClick={() => { haptic.select(); navigate('/notices'); }}
-          className="pressable w-full flex items-center gap-2 px-3 py-2.5 text-left">
+          className="pressable w-full flex items-center gap-3 px-1 min-h-[52px] text-left">
           {/* 通知の設定（ベル）と見分けるため、お知らせは吹き出し */}
-          <MessageSquareText size={16} className="text-label-secondary" />
+          <MessageSquareText size={20} className="text-label-secondary" />
           <span className="text-[15px] flex-1">お知らせ</span>
           {unreadNotices > 0 && (
             <span className="text-[11px] font-bold px-1.5 py-0.5 rounded-full"
@@ -404,18 +410,18 @@ export default function MyPage() {
           <ChevronRight size={16} className="text-label-tertiary" />
         </button>
         {/* 今月のまとめ画像 */}
-        <button onClick={() => { haptic.select(); navigate('/matome'); }} className="w-full flex items-center gap-2 px-3 py-2.5 pressable text-left">
-          <Images size={16} className="text-label-secondary" />
+        <button onClick={() => { haptic.select(); navigate('/matome'); }} className="w-full flex items-center gap-3 px-1 min-h-[52px] pressable text-left">
+          <Images size={20} className="text-label-secondary" />
           <span className="text-[15px] flex-1">今月のまとめ画像</span>
           <ChevronRight size={16} className="text-label-tertiary" />
         </button>
       </div>
-      <div className="mt-4 rounded-[16px] overflow-hidden divide-y" style={{ backgroundColor: 'var(--bg-secondary)', borderColor: 'var(--separator)' }}>
+      <div className="mt-2 pt-2 divide-y border-t-[6px]" style={{ borderColor: 'var(--separator)' }}>
         {/* 通知の設定（許可の状態・リマインダー・まとめ・値下げ）は1ページにまとめてある。
             「通知が来ない」ときに見る場所が分かれていると直せないため。 */}
         <button data-hint="my-notify" onClick={() => { haptic.select(); navigate('/notifications'); }}
-          className="pressable w-full flex items-center gap-2 px-3 py-2.5 text-left">
-          <Bell size={16} className="text-label-secondary" />
+          className="pressable w-full flex items-center gap-3 px-1 min-h-[52px] text-left">
+          <Bell size={20} className="text-label-secondary" />
           <span className="text-[15px] flex-1">通知</span>
           {/* 届かない状態（許可が無い）だけ目立たせる。届くときは何も出さない */}
           {(notifPerm === 'denied' || notifPerm === 'prompt') && (
@@ -424,27 +430,27 @@ export default function MyPage() {
           <ChevronRight size={16} className="text-label-tertiary" />
         </button>
         {/* テーマ・カレンダーの配色（カスタマイズ）。カラーモードとアクセントカラーもこの先に移した */}
-        <button onClick={() => { haptic.select(); navigate('/customize'); }} className="w-full flex items-center gap-2 px-3 py-2.5 pressable text-left">
-          <Palette size={16} className="text-label-secondary" />
+        <button onClick={() => { haptic.select(); navigate('/customize'); }} className="w-full flex items-center gap-3 px-1 min-h-[52px] pressable text-left">
+          <Palette size={20} className="text-label-secondary" />
           <span className="text-[15px] flex-1">テーマ・見た目</span>
           <ChevronRight size={16} className="text-label-tertiary" />
         </button>
         {/* 外部カレンダー連携（プレミアム）。購読URLだけで Apple / Google / Outlook に入れる */}
         {calendarSync && user && (
-          <div className="px-3 py-2.5">
-            <button data-hint="my-sync" onClick={() => { haptic.select(); setIcsOpen((v) => !v); }} className="pressable w-full flex items-center gap-2 text-left">
-              <CalendarSync size={16} className="text-label-secondary" />
+          <div className="px-1 py-3.5">
+            <button data-hint="my-sync" onClick={() => { haptic.select(); setIcsOpen((v) => !v); }} className="pressable w-full flex items-center gap-3 text-left">
+              <CalendarSync size={20} className="text-label-secondary" />
               <span className="text-[15px] flex-1">カレンダー連携</span>
               <ChevronRight size={16} className="text-label-tertiary" style={{ transform: icsOpen ? 'rotate(90deg)' : undefined }} />
             </button>
-            {icsOpen && <div className="mt-2 ml-6"><CalendarSubscribe userId={user.id} /></div>}
+            {icsOpen && <div className="mt-2 ml-8"><CalendarSubscribe userId={user.id} /></div>}
           </div>
         )}
         {/* 無料の人にも行だけ見せて、押したらプレミアムの案内へ（あること自体が見えないと選ばれない。2026-10-05 柴野） */}
         {!calendarSync && FEATURE_PREMIUM && (
           <button onClick={() => { haptic.select(); navigate('/premium?from=calendarAutoSync'); }}
-            className="pressable w-full flex items-center gap-2 px-3 py-2.5 text-left">
-            <CalendarSync size={16} className="text-label-secondary" />
+            className="pressable w-full flex items-center gap-3 px-1 min-h-[52px] text-left">
+            <CalendarSync size={20} className="text-label-secondary" />
             <span className="text-[15px] flex-1">カレンダー連携</span>
             <span className="text-[11px] font-bold px-1.5 py-0.5 rounded"
               style={{ color: 'var(--accent-on)', backgroundColor: 'var(--accent-color)' }}>プレミアム</span>
@@ -455,8 +461,8 @@ export default function MyPage() {
             「端末のカレンダーに書き込む」「カレンダー自動同期」で既に連携できるので矛盾する。
             再開するときは FEATURE_GOOGLE_CALENDAR を true にすれば元の行が戻る。 */}
         {FEATURE_GOOGLE_CALENDAR && isGoogleConfigured() ? (
-          <div className="flex items-center gap-2 px-3 py-2.5">
-            <CalendarSync size={16} className="text-label-secondary" />
+          <div className="flex items-center gap-3 px-1 min-h-[52px]">
+            <CalendarSync size={20} className="text-label-secondary" />
             <span className="text-[15px] flex-1">Googleカレンダー連携</span>
             <button onClick={onLinkGoogle} className="pressable text-[13px] font-bold px-3 py-1 rounded-full"
               style={gcalLinked ? { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' } : { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
@@ -465,12 +471,12 @@ export default function MyPage() {
           </div>
         ) : null}
       </div>
-      <div className="mt-4 rounded-[16px] overflow-hidden divide-y" style={{ backgroundColor: 'var(--bg-secondary)', borderColor: 'var(--separator)' }}>
+      <div className="mt-2 pt-2 divide-y border-t-[6px]" style={{ borderColor: 'var(--separator)' }}>
         {/* アカウント（デバイス間のデータ引き継ぎ） */}
         {acctState === 'email' ? (
-          <div className="px-3 py-2.5">
-            <div className="flex items-center gap-2">
-              <UserRound size={16} className="text-label-secondary" />
+          <div className="px-1 py-3.5">
+            <div className="flex items-center gap-3">
+              <UserRound size={20} className="text-label-secondary" />
               <div className="flex-1 min-w-0">
                 <div className="text-[15px]">アカウント</div>
                 <div className="text-[11px] text-label-tertiary truncate">{acctEmail} で引き継ぎ済み</div>
@@ -479,11 +485,11 @@ export default function MyPage() {
             </div>
             {!signOutConfirm ? (
               <button onClick={() => { haptic.select(); setSignOutConfirm(true); }}
-                className="pressable text-[11px] text-label-tertiary mt-1.5 ml-6">
+                className="pressable text-[11px] text-label-tertiary mt-1.5 ml-8">
                 この端末からログアウト
               </button>
             ) : (
-              <div className="mt-2 ml-6">
+              <div className="mt-2 ml-8">
                 <div className="flex gap-2">
                   <button onClick={async () => { haptic.select(); setSigningOut(true); const r = await signOutAccount(); if (!r.ok) { setSigningOut(false); setSignOutConfirm(false); toast(r.error, 'error'); } }}
                     disabled={signingOut}
@@ -500,9 +506,9 @@ export default function MyPage() {
           </div>
         ) : (
           // data-tour: オンボーディングの最後に「メールを登録すると引き継げる」とここを光らせて見せる（OnboardingTour）
-          <div className="px-3 py-2.5" data-tour="account">
-            <div className="flex items-center gap-2">
-              <UserRound size={16} className="text-label-secondary" />
+          <div className="px-1 py-3.5" data-tour="account">
+            <div className="flex items-center gap-3">
+              <UserRound size={20} className="text-label-secondary" />
               <span className="text-[15px] flex-1">アカウント（データ引き継ぎ）</span>
               <button onClick={() => { haptic.select(); setAcctSheet('link'); }}
                 className="pressable text-[13px] font-bold px-3 py-1 rounded-full"
@@ -511,8 +517,8 @@ export default function MyPage() {
               </button>
             </div>
             <button onClick={() => { haptic.select(); setAcctSheet('signin'); }}
-              className="pressable text-[11px] text-label-tertiary mt-1.5 ml-6">
-              別の端末でログイン済みの場合は<span className="underline" style={{ color: 'var(--accent-text)' }}>こちら</span>
+              className="pressable text-[11px] text-label-tertiary mt-1.5 ml-8">
+              登録済みの方は<span className="underline" style={{ color: 'var(--accent-text)' }}>ログイン</span>
             </button>
           </div>
         )}
@@ -520,20 +526,20 @@ export default function MyPage() {
             誤爆しないよう2段階にする。処理は lib/account.ts に1つだけ置いてある。 */}
         {!delConfirm ? (
           <button onClick={() => { haptic.select(); setDelConfirm(true); }}
-            className="pressable w-full flex items-center gap-2 px-3 py-2.5 text-left">
-            <Trash2 size={16} style={{ color: 'var(--color-destructive)' }} />
+            className="pressable w-full flex items-center gap-3 px-1 min-h-[52px] text-left">
+            <Trash2 size={20} style={{ color: 'var(--color-destructive)' }} />
             <span className="text-[15px] flex-1" style={{ color: 'var(--color-destructive)' }}>アカウントを削除する</span>
           </button>
         ) : (
-          <div className="px-3 py-2.5">
+          <div className="px-1 py-3.5">
             <div className="flex items-center gap-2">
-              <Trash2 size={16} style={{ color: 'var(--color-destructive)' }} />
+              <Trash2 size={20} style={{ color: 'var(--color-destructive)' }} />
               <span className="text-[15px] flex-1" style={{ color: 'var(--color-destructive)' }}>アカウントを削除する</span>
             </div>
-            <p className="text-[11px] text-label-secondary mt-1.5 ml-6">
+            <p className="text-[11px] text-label-secondary mt-1.5 ml-8">
               投稿・いいね・保存した予定・自分の予定を含むすべてのデータが削除されます。この操作は取り消せません。
             </p>
-            <div className="mt-2 ml-6 flex gap-2">
+            <div className="mt-2 ml-8 flex gap-2">
               <button onClick={onDeleteAccount} disabled={deleting}
                 className="pressable text-[13px] font-bold px-3 py-1 rounded-full disabled:opacity-40"
                 style={{ backgroundColor: 'var(--color-destructive)', color: '#ffffff' }}>
@@ -572,7 +578,7 @@ export default function MyPage() {
         <AccountSheet mode={acctSheet} onClose={() => setAcctSheet(null)}
           onDone={(email) => {
             setAcctSheet(null);
-            toast(acctSheet === 'link' ? `${email} で引き継ぎを設定しました` : 'ログインしました');
+            toast(acctSheet === 'link' ? `${email} を登録しました` : 'ログインしました');
             // 別アカウントに入る場合のみ、前アカウントのサーバーキャッシュを捨てる。
             // link は同一uidの恒久化なので消さない（端末ローカルのデータもそのまま）。
             if (acctSheet === 'signin') clearAccountScopedCache();
@@ -583,11 +589,11 @@ export default function MyPage() {
 
       {/* 規約類（審査・ストア要件で辿れる必要がある）。static HTML をアプリ内ブラウザで開く。
           WebView の中で開くと iOS はスワイプで戻れず、ページ側の「戻る」も上端が見切れていたため */}
-      <div className="mt-8 rounded-[12px] overflow-hidden" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+      <div className="mt-2 pt-2 border-t-[6px]" style={{ borderColor: 'var(--separator)' }}>
         {LEGAL_LINKS.map(([label, path], i) => (
           <button key={path} onClick={() => { haptic.select(); openExternal(`https://fanhive.jp${path}`); }}
-            className={`pressable w-full flex items-center px-4 py-3.5 text-left ${i > 0 ? 'border-t border-subtle' : ''}`}>
-            <span className="text-[15px] flex-1">{label}</span>
+            className={`pressable w-full flex items-center px-1 min-h-[48px] text-left ${i > 0 ? 'border-t border-subtle' : ''}`}>
+            <span className="text-[13px] text-label-secondary flex-1">{label}</span>
             <ChevronRight size={16} className="text-label-tertiary" />
           </button>
         ))}

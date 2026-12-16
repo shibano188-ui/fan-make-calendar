@@ -92,12 +92,12 @@ export default function UserProfileModal({
       setWorking(true);
       const ok = await unblock(userId).then(() => true).catch(() => false);
       setWorking(false);
-      toast(ok ? `${name}さんのブロックを解除しました` : '解除できませんでした。通信状況を確認してください');
+      toast(ok ? `${name}さんのブロックを解除しました` : '解除できませんでした。通信を確かめてください');
       return;
     }
     const ok = await confirm({
       title: `${name}さんをブロックしますか？`,
-      message: 'この人の投稿があなたの画面に出てこなくなります。相手には知らされません。マイページからいつでも解除できます',
+      message: 'この人の投稿が表示されなくなります。相手には通知されません',
       confirmLabel: 'ブロックする',
       destructive: true,
     });
@@ -107,7 +107,7 @@ export default function UserProfileModal({
     setWorking(false);
     if (!done) {
       // 成功したように見せてはいけない（相手の投稿は消えていない）
-      toast('ブロックできませんでした。通信状況を確認してください');
+      toast('ブロックできませんでした。通信を確かめてください');
       return;
     }
     toast(`${name}さんをブロックしました`);

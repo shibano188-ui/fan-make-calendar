@@ -68,7 +68,7 @@ export default function ReactionSheet({ eventId, onClose, onPicked }: { eventId:
           </div>
           <div className="px-4 pt-1 pb-3 flex items-baseline gap-2">
             <span className="text-[15px] font-bold">スタンプ</span>
-            <span className="text-[13px] text-label-secondary">押した予定は探すの「スタンプ」にたまります</span>
+            <span className="text-[13px] text-label-secondary">探すの「スタンプ」で見返す</span>
           </div>
         </div>
         {/* 4つを横いっぱいに並べる（押しやすいように大きめ） */}

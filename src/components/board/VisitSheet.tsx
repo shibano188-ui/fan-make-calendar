@@ -148,7 +148,7 @@ export function VisitPicker({ eventId, date, endDate, visits, userId, deadlineDa
     <div className="flex flex-col gap-3">
       <div className="flex items-baseline gap-2 pt-1">
         <span className="text-[13px] font-bold">行く日</span>
-        <span className="text-[11px] text-label-secondary">{chosenList.length ? `${chosenList.length}日 選んでいます` : open ? 'タップで選ぶ（何日でも）' : '選んだ日だけカレンダーに出ます'}</span>
+        <span className="text-[11px] text-label-secondary">{chosenList.length ? `${chosenList.length}日 選んでいます` : open ? '複数選択可' : '選んだ日だけカレンダーに表示'}</span>
         {foldable && months.length > 0 && (
           <button className="pressable ml-auto flex items-center gap-0.5 text-[13px] font-bold self-center" aria-expanded={open}
             onClick={async () => { haptic.select(); if (!open && !chosenList.length && await gate('visits')) return; setOpen((v) => !v); }}>

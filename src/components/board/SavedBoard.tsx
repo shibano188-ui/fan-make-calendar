@@ -76,11 +76,13 @@ type Props = {
   tourId?: string | null;
   /** 詳細から戻ってきたとき（POP）。見ていた位置・カレンダーのたたみ具合を戻す */
   restore?: boolean;
+  /** 「これから7日」の下に置くもの（おまかせ登録のはじめかた） */
+  nudge?: React.ReactNode;
 };
 
 type SheetState = { kind: 'day'; day: string } | { kind: 'undated' } | { kind: 'icons' } | { kind: 'visit'; id: string } | { kind: 'money' } | null;
 
-export default function SavedBoard({ events, anchor, setAnchor, workImages, stickyTop, onOpen: openDetail, onRemove, userId, onVisits, todayTick = 0, onAddPersonal, autoFold = true, foldTick = 0, lockFold = false, tourId = null, restore = false }: Props) {
+export default function SavedBoard({ events, anchor, setAnchor, workImages, stickyTop, onOpen: openDetail, onRemove, userId, onVisits, todayTick = 0, onAddPersonal, autoFold = true, foldTick = 0, lockFold = false, tourId = null, restore = false, nudge }: Props) {
   const today = todayStr();
   const toast = useToast();
   const navigate = useNavigate();
@@ -627,17 +629,19 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
         })}
       </div>
 
+      {nudge}
+
       {/* ── 日付未定（ふだんは1行。開くと画像が並び、長押しで好きな日へ運んで仮に置ける） ── */}
       {(undated.length > 0 || (!onlyMarks.size && placed.length > 0)) && (
         // 仮置きした予定をここへ運ぶと、仮置きをやめて日付未定に戻る
         <section data-undated-drop className="mt-3 rounded-[16px] overflow-hidden transition-colors"
-          style={{ backgroundColor: hot?.kind === 'back' ? 'color-mix(in srgb, var(--accent-color) 22%, var(--bg-secondary))' : 'var(--bg-secondary)', boxShadow: 'inset 0 0 0 0.5px var(--separator)' }}>
+          style={{ backgroundColor: hot?.kind === 'back' ? 'color-mix(in srgb, var(--accent-color) 22%, var(--bg-primary))' : undefined, boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>
           <button className="pressable w-full flex items-center gap-2 px-3 py-2 text-left" aria-expanded={undatedOpen} onClick={toggleUndated}>
             <span className="text-[13px] font-bold whitespace-nowrap">日付未定</span>
             <span className="text-[13px] text-label-secondary tabular-nums">{undated.length}件</span>
             {!undatedOpen && (
               <span className="flex ml-1 min-w-0 overflow-hidden">
-                {undated.slice(0, 6).map((m, k) => <span key={m.e.id} className="rounded-[8px] overflow-hidden flex-shrink-0" style={{ marginLeft: k ? -6 : 0, boxShadow: '0 0 0 1.5px var(--bg-secondary)' }}><Pic e={m.e} size={26} /></span>)}
+                {undated.slice(0, 6).map((m, k) => <span key={m.e.id} className="rounded-[8px] overflow-hidden flex-shrink-0" style={{ marginLeft: k ? -6 : 0, boxShadow: '0 0 0 1.5px var(--bg-primary)' }}><Pic e={m.e} size={26} /></span>)}
               </span>
             )}
             <ChevronDown size={16} className="ml-auto flex-shrink-0 text-label-secondary" style={{ transform: undatedOpen ? 'rotate(180deg)' : undefined, transition: 'transform .25s' }} />
@@ -664,14 +668,14 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
       {/* ── 今日 ── */}
       <DayRow day={today} today={today} hot={hot?.kind === 'on' && hot.day === today}>
         {ganttList.length > 0 && (
-          <section className="rounded-[16px] overflow-hidden" style={{ backgroundColor: 'var(--bg-secondary)', boxShadow: 'inset 0 0 0 0.5px var(--separator)' }}>
+          <section className="rounded-[16px] overflow-hidden" style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>
             <button className={`pressable w-full flex items-center gap-2 px-3 text-left ${evFolded ? 'py-2' : 'pt-2.5 pb-1.5'}`} aria-expanded={!evFolded}
               onClick={toggleEvents}>
               <span className="text-[13px] font-bold whitespace-nowrap">イベント</span>
               <span className="text-[11px] text-label-secondary whitespace-nowrap">{ganttList.length}件{canVisit && `・行く日 ${goingEvents.reduce((n, e) => n + (e.visits ?? []).filter((v) => v.end >= today).length, 0)}日`}</span>
               {evFolded && (
                 <span className="flex ml-1 min-w-0 overflow-hidden">
-                  {ganttList.slice(0, 6).map((e, k) => <span key={e.id} className="rounded-[8px] overflow-hidden flex-shrink-0" style={{ marginLeft: k ? -6 : 0, boxShadow: '0 0 0 1.5px var(--bg-secondary)' }}><Pic e={e} size={26} /></span>)}
+                  {ganttList.slice(0, 6).map((e, k) => <span key={e.id} className="rounded-[8px] overflow-hidden flex-shrink-0" style={{ marginLeft: k ? -6 : 0, boxShadow: '0 0 0 1.5px var(--bg-primary)' }}><Pic e={e} size={26} /></span>)}
                 </span>
               )}
               <ChevronDown size={16} className="ml-auto flex-shrink-0 text-label-secondary" style={{ transform: evFolded ? undefined : 'rotate(180deg)', transition: 'transform .25s' }} />
@@ -706,7 +710,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
           {onlyMarks.size ? <p className="text-label-secondary text-[13px]">この種類の予定はありません</p> : (
             <>
               <p className="text-[17px] font-extrabold">まだ予定がありません</p>
-              <p className="mt-1.5 text-[13px] text-label-secondary">探すで気になる予定に ♡ を押すと、ここに並びます</p>
+              <p className="mt-1.5 text-[13px] text-label-secondary">♡した予定がここに並びます</p>
               {/* 何も無いカレンダーで行き止まりにしない（2026-12-17）。♡ を押せる所へ、ここから1回で行ける */}
               <button onClick={() => { haptic.select(); navigate('/explore'); }}
                 className="pressable mt-4 inline-flex items-center gap-1.5 h-10 pl-3.5 pr-4 rounded-full text-[15px] font-bold"
@@ -1218,7 +1222,7 @@ function Gantt({ list, today, colors, dot, canVisit, onDetail, onVisit, onRemove
           // 左へ払うと外す・右へ払うと通知（ほかの行と同じ）
           <div key={e.id} style={{ borderTop: '0.5px solid var(--separator)' }}>
           <CalendarSwipeRow event={e} onRemove={onRemove}>
-          <div data-card-id={e.id} className="flex gap-2 py-2" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+          <div data-card-id={e.id} className="flex gap-2 py-2" style={{ backgroundColor: 'var(--bg-primary)' }}>
             <button className="pressable flex-shrink-0 self-start" aria-label={`${e.title}の詳細`} onClick={() => { haptic.select(); onDetail(e); }}>
               <Pic e={e} size={44} />
             </button>
@@ -1236,7 +1240,7 @@ function Gantt({ list, today, colors, dot, canVisit, onDetail, onVisit, onRemove
                   <span className="absolute -top-0.5 -bottom-0.5 w-[2px] -ml-px" style={{ left: `${x(today)}%`, backgroundColor: 'var(--label-primary)' }} />
                   {visits.map((v) => (
                     <span key={v.id} className="absolute top-px w-3 h-3 -ml-1.5 rounded-full"
-                      style={{ left: `${x(v.start)}%`, backgroundColor: MARKS['行'].color, border: '2px solid var(--bg-secondary)' }} />
+                      style={{ left: `${x(v.start)}%`, backgroundColor: MARKS['行'].color, border: '2px solid var(--bg-primary)' }} />
                   ))}
                 </span>
                 <span className="block mt-1 text-[11px]" style={{ color: visits.length ? '#a07800' : 'var(--label-secondary)', fontWeight: visits.length ? 600 : 400 }}>

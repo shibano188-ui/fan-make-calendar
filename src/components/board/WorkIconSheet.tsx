@@ -99,7 +99,6 @@ export default function WorkIconSheet({ works, colors, icons, workImages, own, o
                         <b className="text-[13px] text-label-primary">14</b>
                         <WorkDot workId={w.id} size={18} color={colors.get(w.id)} icons={icons} />
                       </span>
-                      この大きさで出ます
                     </span>
                   </>
                 )}

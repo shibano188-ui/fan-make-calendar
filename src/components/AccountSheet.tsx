@@ -42,14 +42,14 @@ export default function AccountSheet({
   const inputStyle = { backgroundColor: 'var(--fill-tertiary)', color: 'var(--input-text)' } as const;
 
   return (
-    <Sheet onClose={onClose} title={isLink ? 'メールで引き継ぎを設定' : '登録済みのメールでログイン'} maxHeight="70dvh">
+    <Sheet onClose={onClose} title={isLink ? 'メールで登録' : '登録済みのメールでログイン'} maxHeight="70dvh">
       <div className="px-4 pt-1 pb-4">
         {step === 'email' ? (
           <>
             <p className="text-[13px] text-label-secondary leading-relaxed mb-3">
               {isLink
-                ? 'メールアドレスを登録すると、機種変更や別の端末でも同じデータ（フォロー・いいね・投稿・自分の予定）を引き継げます。'
-                : '登録済みのメールアドレスを入力してください。確認コードを送ります。'}
+                ? '機種変更や別の端末でも、同じデータを使えます。'
+                : '登録したメールアドレスを入力してください。'}
             </p>
             <div className="flex items-center gap-2 rounded-[12px] px-3" style={inputStyle}>
               <Mail size={17} className="text-label-tertiary flex-shrink-0" />

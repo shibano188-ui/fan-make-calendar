@@ -55,7 +55,7 @@ export default function SchedulePanel({ schedules, canEdit, onAdd, onRemove }: {
         ))}
       </div>
       {canEdit && (!open ? (
-        <button onClick={() => { haptic.select(); setOpen(true); }} className="pressable mt-2 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>日程を足す（複数部・二次受付など）</button>
+        <button onClick={() => { haptic.select(); setOpen(true); }} className="pressable mt-2 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>日程を追加</button>
       ) : (
         <div className="mt-2 flex flex-col gap-2 rounded-[16px] p-3" style={{ backgroundColor: 'var(--bg-secondary)', boxShadow: 'inset 0 0 0 0.5px var(--separator)' }}>
           <div className="grid grid-cols-2 gap-2">
@@ -81,7 +81,7 @@ export default function SchedulePanel({ schedules, canEdit, onAdd, onRemove }: {
           )}
           <div className="flex items-center gap-3">
             <button onClick={add} disabled={!ready} className="pressable flex-1 h-9 rounded-[8px] text-[13px] font-bold disabled:opacity-40"
-              style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>足す</button>
+              style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>追加</button>
             <button onClick={() => { haptic.select(); setOpen(false); }} className="pressable text-[13px] text-label-secondary">閉じる</button>
           </div>
         </div>
