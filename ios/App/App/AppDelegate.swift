@@ -73,11 +73,12 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 }
 
-/// Capacitor の画面。アプリ内だけのプラグイン（TrackingPlugin）をここで登録する。
+/// Capacitor の画面。アプリ内だけのプラグイン（TrackingPlugin・FanWidgetPlugin）をここで登録する。
 /// Main.storyboard の customClass がこれを指している。
 class MainViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(TrackingPlugin())
+        bridge?.registerPluginInstance(FanWidgetPlugin())
     }
 }
 
