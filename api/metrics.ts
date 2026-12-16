@@ -177,7 +177,7 @@ async function notifyNewNushi(
     kind: 'nushi',
     title: `${workName.get(r.work_id as string) ?? '作品'}のヌシになりました`,
     body: `先月の${r.rank}位です。作品の情報を直せるようになりました`,
-    path: `/ranking?work=${r.work_id}`,
+    path: '/mypage',
     event_id: null,
   }));
   await client.from('notifications').insert(rows);

@@ -38,30 +38,31 @@ const yen = (n: number) => `${n.toLocaleString('ja-JP')}円`;
 function oneMessage(c: Alert): { title: string; body: string } {
   const tag = c.workName ? `【${c.workName}】` : '';
   if (c.kind === 'preorder_start') {
-    return { title: `${tag}受付が始まりました`, body: `「${c.title}」の予約受付が始まりました` };
+    return { title: `${tag}受付が始まりました`, body: `「${c.title}」` };
   }
   if (c.kind === 'preorder_end') {
-    return { title: `${tag}まもなく予約締切（${c.endTime}まで）`, body: `「${c.title}」の予約は${c.endTime}までです` };
+    return { title: `${tag}まもなく予約締切（${c.endTime}まで）`, body: `「${c.title}」` };
   }
   if (c.kind === 'restock') {
-    return { title: `${tag}再入荷しました`, body: `「${c.title}」が買えるようになりました` };
+    return { title: `${tag}再入荷しました`, body: `「${c.title}」` };
   }
   const price = c.oldPrice && c.newPrice ? `${yen(c.oldPrice)} → ${yen(c.newPrice)}` : c.newPrice ? yen(c.newPrice) : '';
   return { title: `${tag}過去最安になりました`, body: price ? `「${c.title}」が ${price}` : `「${c.title}」が値下がりしました` };
 }
 
-/** まとめて送るときの文面。件数と「何の話か」だけを伝える。 */
+/** まとめて送るときの文面。件数と用件、予定の名前を2つまで。 */
 function manyMessage(list: Alert[]): { title: string; body: string } {
+  const names = list.slice(0, 2).map((c) => `「${c.title}」`).join('') + (list.length > 2 ? ' ほか' : '');
   if (list.every((c) => c.kind === 'preorder_start')) {
-    return { title: `受付が始まったものが${list.length}件あります`, body: 'いいねした予定の予約受付が始まりました' };
+    return { title: `受付開始 ${list.length}件`, body: names };
   }
   if (list.every((c) => c.kind === 'preorder_end')) {
-    return { title: `予約締切が近いものが${list.length}件あります`, body: 'いいねした予定の予約締切が近づいています' };
+    return { title: `まもなく予約締切 ${list.length}件`, body: names };
   }
   if (list.every((c) => c.kind === 'price_drop')) {
-    return { title: `値下がりが${list.length}件あります`, body: 'いいねしたグッズが過去最安になりました' };
+    return { title: `過去最安 ${list.length}件`, body: names };
   }
-  return { title: `いいねした予定に動きが${list.length}件あります`, body: 'アプリで確認できます' };
+  return { title: `♡した予定のお知らせ ${list.length}件`, body: names };
 }
 
 /** プレミアムが今有効か（premium.ts の isPremiumActive と同じ判定をサーバー側に置いたもの）。
