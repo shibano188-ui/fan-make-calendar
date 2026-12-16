@@ -62,7 +62,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                 <>
                   <button
                     onClick={() => close(false)}
-                    className="flex-1 py-3 text-[17px] pressable"
+                    className="flex-1 py-3 text-[15px] pressable"
                     style={{ color: 'var(--accent-text)' }}
                   >
                     {opts.cancelLabel ?? 'キャンセル'}
@@ -72,7 +72,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
               )}
               <button
                 onClick={() => close(true)}
-                className="flex-1 py-3 text-[17px] font-bold pressable"
+                className="flex-1 py-3 text-[15px] font-bold pressable"
                 style={{ color: opts.destructive ? 'var(--color-destructive)' : 'var(--accent-text)' }}
               >
                 {opts.confirmLabel ?? 'OK'}

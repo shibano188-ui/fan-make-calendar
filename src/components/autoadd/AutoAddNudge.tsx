@@ -52,7 +52,7 @@ export default function AutoAddNudge({ events, workIds, userId, premium }: {
       {started ? (
         <>
           <CalendarCheck size={22} aria-hidden className="flex-shrink-0" />
-          <p className="flex-1 min-w-0 text-[13px] font-bold leading-snug">次に出た{pick.category}から、自動で入ります</p>
+          <p className="flex-1 min-w-0 text-[13px] font-bold leading-snug">次の{pick.category}から自動で入ります</p>
           <button onClick={() => { haptic.select(); navigate('/auto-add'); }} className="pressable flex-shrink-0 h-9 px-3 text-[13px] font-bold text-label-secondary">条件を見る</button>
         </>
       ) : (

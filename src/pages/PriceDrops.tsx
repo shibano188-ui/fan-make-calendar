@@ -123,7 +123,7 @@ export default function PriceDrops() {
             <SkeletonList />
           ) : changes.length === 0 ? (
             <div className="text-center text-[13px] text-label-secondary py-16">
-              ♡したグッズの値下がり・再入荷が、ここに出ます
+              まだありません
             </div>
           ) : (
             <div className="flex flex-col gap-2">

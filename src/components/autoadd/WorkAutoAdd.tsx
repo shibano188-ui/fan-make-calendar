@@ -30,7 +30,10 @@ export default function WorkAutoAdd({ workId, rules, add, setEnabled, label }: {
     if (on) {
       const rule = { ...EMPTY_RULE, workId };
       saveAutoAddDraft(rule);               // 案内から戻ったら、この条件の続きから
-      if (await gate('autoAdd')) return;
+      if (await gate('autoAdd')) {
+        if (!window.location.pathname.startsWith('/premium')) saveAutoAddDraft(null);   // 案内へ行かなかった
+        return;
+      }
       saveAutoAddDraft(null);
       const ok = mine.length ? await setEnabled(mine.map((r) => r.id), true) : !!(await add(rule));
       if (!ok) toast('変更できませんでした。時間をおいてお試しください', 'error');

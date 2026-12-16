@@ -318,7 +318,7 @@ export default function AutoAdd() {
                   // 無料の人が使えるのは1つ目だけ。2つ目から（プレミアムだった頃の条件）は薄く見せて、押すと案内へ
                   const locked = free && i >= AUTO_ADD_FREE_RULES;
                   return (
-                    <div key={r.id} className="flex items-center gap-2 rounded-[12px] pl-3.5 pr-3 py-3" style={{ backgroundColor: 'var(--bg-secondary)', animation: 'slideUpIn 0.25s ease-out', opacity: locked ? 0.55 : 1 }}>
+                    <div key={r.id} className="flex items-center gap-2 rounded-[16px] pl-3.5 pr-3 py-3" style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)', animation: 'slideUpIn 0.25s ease-out', opacity: locked ? 0.55 : 1 }}>
                       <button onClick={() => { haptic.select(); if (locked) void gate('autoAdd'); else setEditing({ id: r.id, rule: r.rule, mode: r.mode }); }}
                         className="pressable flex-1 min-w-0 text-left" style={{ opacity: free || r.enabled ? 1 : 0.5 }}>
                         <span className="text-[15px] font-bold leading-snug line-clamp-2">{ruleSummary(r.rule, workName(r.rule.workId))}</span>
