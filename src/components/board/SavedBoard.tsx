@@ -1185,13 +1185,13 @@ function ItemRow({ m, today, dot, onOpen, onRemove, hideMark, onDrag }: {
           <span className="text-[15px] font-bold leading-snug line-clamp-2">
             {notify && <BellRing aria-label="通知ON" size={13} className="inline -mt-0.5 mr-1" style={{ color: 'var(--accent-color)' }} />}{stripWorkName(e.title, e.workName)}
           </span>
-          <span className="flex items-center text-[13px] tabular-nums">
+          <span className="flex items-center gap-2 text-[13px] tabular-nums">
             {sub ? <span className="text-label-secondary">{sub}</span>
               : span ? <b className="num text-[15px] font-extrabold">¥{span.min.toLocaleString('ja-JP')}{span.max > span.min ? '〜' : ''}</b>
               : deriveIsGoods(e) ? <span className="text-label-tertiary text-[11px]">価格未定</span> : null}
             {/* 締切が3日以内で、買えるページが分かっているもの。押すと詳細のリンクのタブへ（2026-12-16） */}
             {toShop && (
-              <span role="button" className="pressable tap-44 flex-shrink-0 ml-auto h-7 px-3 rounded-full flex items-center text-[13px] font-bold" style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}
+              <span role="button" className="pressable tap-44 flex-shrink-0 ml-auto h-7 px-2.5 whitespace-nowrap rounded-full flex items-center text-[11px] font-bold" style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}
                 onClick={(ev) => { ev.stopPropagation(); haptic.select(); logMoment('/board/shop'); onOpen(e, '?tab=links'); }}>お店を見る</span>
             )}
           </span>
