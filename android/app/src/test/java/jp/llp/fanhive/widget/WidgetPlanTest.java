@@ -1,6 +1,7 @@
 package jp.llp.fanhive.widget;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
@@ -247,5 +248,31 @@ public class WidgetPlanTest {
             data("2026-12-17 09:00", "{\"items\":[],\"photo\":[\"next\",\"calendar\"]}").photo);
         assertTrue(data("2026-12-17 09:00", "{\"items\":[]}").photo.isEmpty());
         assertTrue(data("2026-12-17 09:00", "{\"items\":[],\"photo\":\"next\"}").photo.isEmpty());
+    }
+
+    @Test
+    public void ボードは無いか知らない値なら予定を大きく() {
+        assertTrue(data("2026-12-17 09:00", "{\"items\":[],\"board\":{\"mode\":\"stk\"}}").boardStickers);
+        for (String json : new String[] { "{\"items\":[]}", "{\"board\":{\"mode\":\"plan\"}}", "{\"board\":{}}", "{\"board\":\"stk\"}",
+            "{\"board\":{\"mode\":\"STK\"}}", "{\"board\":{\"mode\":1}}", null, "x" }) {
+            assertFalse(json, data("2026-12-17 09:00", json).boardStickers);
+        }
+    }
+
+    @Test
+    public void ボードの絵は枠の縦横比に近い物() {
+        WidgetPlan.Board S = WidgetPlan.Board.S, M = WidgetPlan.Board.M, L = WidgetPlan.Board.L;
+        // 見本の大きさ（2×2・4×2・4×4）
+        assertEquals(S, WidgetPlan.Board.fit(170, 170, 250));
+        assertEquals(M, WidgetPlan.Board.fit(364, 170, 250));
+        assertEquals(L, WidgetPlan.Board.fit(364, 382, 250));
+        // ホームアプリによって違う形
+        assertEquals(S, WidgetPlan.Board.fit(110, 110, 250));
+        assertEquals(S, WidgetPlan.Board.fit(170, 382, 250));
+        assertEquals(M, WidgetPlan.Board.fit(364, 110, 250));
+        assertEquals(M, WidgetPlan.Board.fit(200, 100, 250));
+        assertEquals(L, WidgetPlan.Board.fit(300, 300, 250));
+        assertEquals(L, WidgetPlan.Board.fit(400, 300, 250));
+        assertEquals(M, WidgetPlan.Board.fit(400, 220, 250));
     }
 }

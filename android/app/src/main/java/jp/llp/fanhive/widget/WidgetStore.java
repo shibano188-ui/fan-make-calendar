@@ -22,6 +22,10 @@ public final class WidgetStore {
     private static final Object LOCK = new Object();
 
     private static final String PHOTO = "photo.jpg";
+    /** ボードの絵の置き場。3枚をまとめて入れ替える（new に書いてから、名前を付け替える） */
+    private static final String BOARD = "board";
+    private static final String BOARD_NEW = "board.new";
+    private static final String BOARD_OLD = "board.old";
 
     private final File dir;
 
@@ -61,13 +65,7 @@ public final class WidgetStore {
 
     /** アプリが縮めて渡す JPEG（長辺1200px まで）。読めない画像は入れない（前の写真のまま） */
     public void writePhoto(byte[] jpeg) throws IOException {
-        BitmapFactory.Options bounds = new BitmapFactory.Options();
-        bounds.inJustDecodeBounds = true;
-        BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length, bounds);
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth > 4096 || bounds.outHeight > 4096) throw new IOException("bad image");
-        Bitmap test = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length);
-        if (test == null) throw new IOException("bad image");
-        test.recycle();
+        check(jpeg);
         write(PHOTO, jpeg);
     }
 
@@ -78,6 +76,77 @@ public final class WidgetStore {
     public boolean hasPhoto() { return photo().isFile(); }
 
     File photo() { return new File(dir, PHOTO); }
+
+    /** 読める画像か（長い辺 4096px まで）。読めなければ IOException */
+    private static void check(byte[] image) throws IOException {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(image, 0, image.length, bounds);
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth > 4096 || bounds.outHeight > 4096) throw new IOException("bad image");
+        Bitmap test = BitmapFactory.decodeByteArray(image, 0, image.length);
+        if (test == null) throw new IOException("bad image");
+        test.recycle();
+    }
+
+    // ── ステッカーのボードの絵 ──
+
+    /**
+     * アプリが大きさごとに焼いた JPEG を3枚まとめて入れる。1枚でも読めなければ何も変えない（前の3枚のまま）。
+     * 途中で止まっても、前の3枚か新しい3枚のどちらかが残る（board か board.old）
+     */
+    public void writeBoard(byte[] s, byte[] m, byte[] l) throws IOException {
+        check(s);
+        check(m);
+        check(l);
+        synchronized (LOCK) {
+            File next = new File(dir, BOARD_NEW);
+            File cur = new File(dir, BOARD);
+            File old = new File(dir, BOARD_OLD);
+            delete(next);
+            if (!next.mkdirs()) throw new IOException("mkdirs");
+            String[] names = { "S.jpg", "M.jpg", "L.jpg" };
+            byte[][] images = { s, m, l };
+            for (int i = 0; i < 3; i++) {
+                try (FileOutputStream out = new FileOutputStream(new File(next, names[i]))) {
+                    out.write(images[i]);
+                    out.getFD().sync();
+                }
+            }
+            if (cur.isDirectory()) {
+                delete(old);
+                if (!cur.renameTo(old)) throw new IOException("rename");
+            }
+            if (!next.renameTo(cur)) throw new IOException("rename");
+            delete(old);
+        }
+    }
+
+    public void clearBoard() {
+        synchronized (LOCK) {
+            delete(new File(dir, BOARD));
+            delete(new File(dir, BOARD_OLD));
+            delete(new File(dir, BOARD_NEW));
+        }
+    }
+
+    public boolean hasBoard() { return board() != null; }
+
+    /** 3枚がそろっている置き場（無ければ null） */
+    File board() {
+        synchronized (LOCK) {
+            for (String name : new String[] { BOARD, BOARD_OLD }) {
+                File d = new File(dir, name);
+                if (new File(d, "S.jpg").isFile() && new File(d, "M.jpg").isFile() && new File(d, "L.jpg").isFile()) return d;
+            }
+            return null;
+        }
+    }
+
+    private static void delete(File d) {
+        File[] files = d.listFiles();
+        if (files != null) for (File f : files) f.delete();
+        d.delete();
+    }
 
     // ── ファイル ──
 

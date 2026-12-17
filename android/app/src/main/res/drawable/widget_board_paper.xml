@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 予定の札。絵の上に貼った白い紙（角丸14・下に薄い影） -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:top="1dp">
+        <shape android:shape="rectangle">
+            <solid android:color="#2E000000" />
+            <corners android:radius="14dp" />
+        </shape>
+    </item>
+    <item android:bottom="1dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/widget_board_paper" />
+            <stroke android:width="0.5dp" android:color="#14000000" />
+            <corners android:radius="14dp" />
+        </shape>
+    </item>
+</layer-list>

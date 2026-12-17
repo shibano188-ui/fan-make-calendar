@@ -30,6 +30,7 @@ import java.util.Locale;
 import java.util.TimeZone;
 import jp.llp.fanhive.MainActivity;
 import jp.llp.fanhive.R;
+import jp.llp.fanhive.widget.WidgetPlan.Board;
 import jp.llp.fanhive.widget.WidgetPlan.Item;
 import jp.llp.fanhive.widget.WidgetPlan.Kind;
 import jp.llp.fanhive.widget.WidgetPlan.Money;
@@ -43,6 +44,7 @@ import jp.llp.fanhive.widget.WidgetPlan.Month;
  * ・寸法は見本（170×170・364×170・364×382）の数字。置かれた大きさに合わせて、数字の大きさと行の数を決める。
  * ・背景に写真を敷く種類は、写真の画像（widget_photo_frame）の上に、字を白にした widget_photo_* の layout で描く
  *   （widget_photo_* は build.gradle がビルドのたびに widget_* から作る）。
+ * ・ステッカーのボードは、アプリが焼いた絵（widget_board）の上に白い札を1枚貼る。札は明暗どちらでも白い紙に黒い字。
  */
 public final class WidgetRenderer {
 
@@ -60,12 +62,17 @@ public final class WidgetRenderer {
     private boolean photoRead;
     /** 写真の上に描いている間は、layout を widget_photo_* に替える */
     private boolean onPhoto;
+    /** ステッカーのボードの絵の置き場（S.jpg・M.jpg・L.jpg。無ければ null） */
+    private final File boardDir;
 
-    public WidgetRenderer(Context context, WidgetPlan plan, File photo) {
+    public WidgetRenderer(Context context, WidgetPlan plan, File photo) { this(context, plan, photo, null); }
+
+    public WidgetRenderer(Context context, WidgetPlan plan, File photo, File board) {
         this.context = context;
         this.plan = plan;
         this.metrics = context.getResources().getDisplayMetrics();
         this.photoFile = photo;
+        this.boardDir = board;
     }
 
     static WidgetRenderer now(Context context) { return at(context, System.currentTimeMillis()); }
@@ -73,7 +80,8 @@ public final class WidgetRenderer {
     /** now の時刻に見たときの中身（試すときは、ここで日付を変えられる） */
     public static WidgetRenderer at(Context context, long now) {
         WidgetStore store = new WidgetStore(context);
-        return new WidgetRenderer(context, WidgetPlan.parse(store.readData(), store.readDone(), now, TimeZone.getDefault()), store.photo());
+        return new WidgetRenderer(context, WidgetPlan.parse(store.readData(), store.readDone(), now, TimeZone.getDefault()), store.photo(),
+            store.board());
     }
 
     long nextChange() { return plan.nextChange(); }
@@ -86,6 +94,7 @@ public final class WidgetRenderer {
         // 見たことの無い小ささを言ってくるホームアプリでも落ちないように
         w = Math.max(w, 60);
         h = Math.max(h, 60);
+        if (kind == WidgetKind.BOARD) return board(w, h, shares);
         Bitmap photo = plan.photo.contains(kind.id) ? photo(kind, w, h, shares) : null;
         onPhoto = photo != null;
         try {
@@ -116,26 +125,13 @@ public final class WidgetRenderer {
     private Bitmap photo(WidgetKind kind, float w, float h, int shares) {
         Bitmap src = photoSource();
         if (src == null) return null;
-        float scale = metrics.density;
-        float budget = (float) metrics.widthPixels * metrics.heightPixels / 4 / Math.max(1, shares);
-        float pixels = w * h * scale * scale;
-        if (pixels > budget) scale *= (float) Math.sqrt(budget / pixels);
-        int bw = Math.max(1, Math.round(w * scale));
-        int bh = Math.max(1, Math.round(h * scale));
-        Bitmap out = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+        float scale = imageScale(w, h, shares);
+        Bitmap out = cover(src, w, h, scale);
+        int bw = out.getWidth();
+        int bh = out.getHeight();
         Canvas canvas = new Canvas(out);
         RectF box = new RectF(0, 0, bw, bh);
         float radius = context.getResources().getDimension(R.dimen.widget_radius) / metrics.density * scale;
-
-        float s = Math.max((float) bw / src.getWidth(), (float) bh / src.getHeight());
-        Matrix m = new Matrix();
-        m.setScale(s, s);
-        m.postTranslate((bw - src.getWidth() * s) / 2, (bh - src.getHeight() * s) / 2);
-        BitmapShader shader = new BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-        shader.setLocalMatrix(m);
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        p.setShader(shader);
-        canvas.drawRoundRect(box, radius, radius, p);
 
         // 暗がり。写真の明るい所（上から3%）でも白い字が読める濃さにする（細かい絵柄の白い所も見る）。
         // 字の多い締切・カレンダーは全体に、次の予定・目安は字のある上と下を濃く、真ん中は少し薄く
@@ -148,6 +144,33 @@ public final class WidgetRenderer {
                 new float[] { 0, 0.55f, 1 }, Shader.TileMode.CLAMP));
         }
         canvas.drawRoundRect(box, radius, radius, dim);
+        return out;
+    }
+
+    /** 背景の画像の1dpあたりの画素。画面の密度のまま、ただし大きさの数で分けて合計で画面の 1/4 の画素まで */
+    private float imageScale(float w, float h, int shares) {
+        float scale = metrics.density;
+        float budget = (float) metrics.widthPixels * metrics.heightPixels / 4 / Math.max(1, shares);
+        float pixels = w * h * scale * scale;
+        if (pixels > budget) scale *= (float) Math.sqrt(budget / pixels);
+        return scale;
+    }
+
+    /** src を w×h（dp）の枠に、中央を基準に枠を埋めて切り、角を丸めた画像 */
+    private Bitmap cover(Bitmap src, float w, float h, float scale) {
+        int bw = Math.max(1, Math.round(w * scale));
+        int bh = Math.max(1, Math.round(h * scale));
+        Bitmap out = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+        float radius = context.getResources().getDimension(R.dimen.widget_radius) / metrics.density * scale;
+        float s = Math.max((float) bw / src.getWidth(), (float) bh / src.getHeight());
+        Matrix m = new Matrix();
+        m.setScale(s, s);
+        m.postTranslate((bw - src.getWidth() * s) / 2, (bh - src.getHeight() * s) / 2);
+        BitmapShader shader = new BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+        shader.setLocalMatrix(m);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        p.setShader(shader);
+        new Canvas(out).drawRoundRect(new RectF(0, 0, bw, bh), radius, radius, p);
         return out;
     }
 
@@ -182,6 +205,148 @@ public final class WidgetRenderer {
     }
 
     private static int black(float alpha) { return Color.argb(Math.round(clamp(alpha, 0, 1) * 255), 0, 0, 0); }
+
+    // ── ステッカーのボード ──
+
+    private static final int INK = 0xFF111111;
+    private static final int SUB = 0xFF77767D;
+    /** 締切の赤。札はいつも白い紙なので、明るい表示の next と同じ赤 */
+    private static final int RED = 0xFFE5352B;
+
+    /**
+     * アプリが焼いた絵（枠の縦横比に近い S・M・L）を敷き、白い札を1枚貼る。札の形は Board と、予定・ステッカーのどちらを大きく見せるかで決まる。
+     * 絵がまだ無ければ薄い灰色の地に札を貼り、押すとステッカーを作る画面へ
+     */
+    private RemoteViews board(float w, float h, int shares) {
+        Board size = Board.fit(w, h, WIDE);
+        Bitmap picture = boardPicture(size, w, h, shares);
+        RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_board);
+        show(v, R.id.widget_board_picture, picture != null);
+        if (picture != null) v.setImageViewBitmap(R.id.widget_board_picture, picture);
+        v.removeAllViews(R.id.widget_board_plate);
+        List<Item> open = plan.open();
+        String say;
+        if (open.isEmpty()) {
+            // 小の「ステッカーを大きく」は札を出さない
+            if (!(plan.boardStickers && size == Board.S)) v.addView(R.id.widget_board_plate, boardMessage());
+            say = context.getString(R.string.widget_board_empty);
+        } else if (plan.boardStickers) {
+            v.addView(R.id.widget_board_plate, boardTag(open.get(0), size));
+            say = when(open.get(0)) + " " + open.get(0).kind.word + " " + open.get(0).title;
+        } else if (size == Board.S) {
+            v.addView(R.id.widget_board_plate, boardOne(open.get(0), w));
+            say = boardLabel(open.get(0)) + " " + when(open.get(0)) + " " + open.get(0).title;
+        } else {
+            v.addView(R.id.widget_board_plate, boardList(open, size, w, h));
+            say = context.getString(R.string.widget_board_upcoming);
+        }
+        openPath(v, android.R.id.background, picture == null ? "/stickers" : "/saved");
+        v.setContentDescription(android.R.id.background, context.getString(R.string.widget_board_name) + " " + say);
+        return v;
+    }
+
+    /** 絵を枠に合わせて切った画像。読めなければ null。画素は写真と同じ上限まで、絵より細かくはしない */
+    private Bitmap boardPicture(Board size, float w, float h, int shares) {
+        if (boardDir == null) return null;
+        Bitmap src;
+        try {
+            src = BitmapFactory.decodeFile(new File(boardDir, size.name() + ".jpg").getPath());
+        } catch (RuntimeException | OutOfMemoryError e) {
+            return null;
+        }
+        if (src == null) return null;
+        try {
+            float scale = imageScale(w, h, shares);
+            float fill = Math.max(w * scale / src.getWidth(), h * scale / src.getHeight());
+            if (fill > 1) scale /= fill;
+            return cover(src, w, h, scale);
+        } catch (RuntimeException | OutOfMemoryError e) {
+            return null;
+        } finally {
+            src.recycle();
+        }
+    }
+
+    /** 札の見出し。今日の締切は「今日が締切」、ほかは種類の言葉 */
+    private String boardLabel(Item item) {
+        return item.kind == Kind.DEADLINE && item.day == plan.today ? "今日が締切" : item.kind.word;
+    }
+
+    /** 小の「予定を大きく」。下に幅いっぱい（今日が締切／23:59／名前） */
+    private RemoteViews boardOne(Item item, float w) {
+        RemoteViews r = new RemoteViews(context.getPackageName(), R.layout.widget_board_one);
+        boolean red = item.kind == Kind.DEADLINE;
+        text(r, R.id.widget_label, boardLabel(item));
+        r.setTextColor(R.id.widget_label, red ? RED : SUB);
+        number(r, R.id.widget_number, when(item), "", 27, 700, -0.03f, w - 16 - 22);
+        r.setInt(R.id.widget_number, "setColorFilter", red ? RED : INK);
+        r.setTextViewText(R.id.widget_name, breakable(item.title));
+        open(r, R.id.widget_board_paper, item);
+        return r;
+    }
+
+    /** 「ステッカーを大きく」の左下の小さな札。小は時刻か日付だけ、中・大は「23:59 締切／名前」 */
+    private RemoteViews boardTag(Item item, Board size) {
+        RemoteViews r = new RemoteViews(context.getPackageName(), R.layout.widget_board_tag);
+        boolean red = item.kind == Kind.DEADLINE;
+        boolean small = size == Board.S;
+        number(r, R.id.widget_number, when(item), "", small ? 20 : 21, 700, -0.03f, 100);
+        r.setInt(R.id.widget_number, "setColorFilter", red ? RED : INK);
+        text(r, R.id.widget_label, small ? null : item.kind.word);
+        r.setTextColor(R.id.widget_label, red ? RED : SUB);
+        show(r, R.id.widget_name, !small);
+        if (!small) {
+            r.setTextViewText(R.id.widget_name, breakable(item.title));
+            // 札の幅を中 約120・大 約132 にそろえる（左右の余白 22 を引いた分）
+            r.setInt(R.id.widget_name, "setWidth", px(size == Board.M ? 98 : 110));
+        }
+        r.setContentDescription(R.id.widget_board_paper, when(item) + " " + item.kind.word + " " + item.title);
+        open(r, R.id.widget_board_paper, item);
+        return r;
+    }
+
+    /** 予定が無いときの1行だけの札 */
+    private RemoteViews boardMessage() {
+        RemoteViews r = new RemoteViews(context.getPackageName(), R.layout.widget_board_tag);
+        show(r, R.id.widget_board_head, false);
+        show(r, R.id.widget_name, false);
+        show(r, R.id.widget_message, true);
+        return r;
+    }
+
+    /** 中・大の「予定を大きく」。「これから」と、中は3行（日付か時刻・名前）、大は4行（＋種類）。入らなければ行を減らす */
+    private RemoteViews boardList(List<Item> items, Board size, float w, float h) {
+        boolean large = size == Board.L;
+        RemoteViews r = new RemoteViews(context.getPackageName(), large ? R.layout.widget_board_bottom : R.layout.widget_board_side);
+        show(r, R.id.widget_date, large);
+        if (large) r.setTextViewText(R.id.widget_date, "今日 " + WidgetPlan.dateLabel(plan.today));
+        // 札の高さ（layout の割合と同じ）から、見出しと余白を引いた所に行を並べる
+        float plate = large ? (h - 16) * 0.57f : h - 16;
+        float rows = plate - 17 - Math.max(12, sp(12)) * 1.17f - 4;
+        int slots = slots(rows, Math.max(25, sp(12) * 1.17f + 10), large ? 4 : 3);
+        float width = large ? w - 16 - 24 : (w - 16) * 0.66f - 24;
+        r.removeAllViews(R.id.widget_rows);
+        for (int i = 0; i < slots; i++) {
+            if (i >= items.size()) {
+                r.addView(R.id.widget_rows, new RemoteViews(context.getPackageName(), R.layout.widget_list_space));
+                continue;
+            }
+            Item item = items.get(i);
+            boolean red = item.kind == Kind.DEADLINE;
+            RemoteViews row = new RemoteViews(context.getPackageName(), R.layout.widget_board_row);
+            number(row, R.id.widget_number, when(item), "", 17, 700, -0.02f, Math.min(60, width / 3));
+            row.setInt(R.id.widget_number, "setColorFilter", red ? RED : INK);
+            row.setTextViewText(R.id.widget_name, breakable(item.title));
+            if (large) {
+                text(row, R.id.widget_label, boardLabel(item));
+                row.setTextColor(R.id.widget_label, red ? RED : SUB);
+            }
+            row.setContentDescription(R.id.widget_row, when(item) + " " + item.kind.word + " " + item.title);
+            open(row, R.id.widget_row, item);
+            r.addView(R.id.widget_rows, row);
+        }
+        return r;
+    }
 
     // ── A 次の予定 ──
 
@@ -626,8 +791,9 @@ public final class WidgetRenderer {
     }
 
     /** 押したらアプリの中の予定を開く。共有ページのリンクと同じ口（@capacitor/app の appUrlOpen・getLaunchUrl）に届く */
-    private void open(RemoteViews v, int viewId, Item item) {
-        String path = item == null ? "/saved" : "/item/" + Uri.encode(item.id);
+    private void open(RemoteViews v, int viewId, Item item) { openPath(v, viewId, item == null ? "/saved" : "/item/" + Uri.encode(item.id)); }
+
+    private void openPath(RemoteViews v, int viewId, String path) {
         Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("fanhive://open?path=" + path), context, MainActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         v.setOnClickPendingIntent(viewId, PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));

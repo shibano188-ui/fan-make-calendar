@@ -49,10 +49,8 @@ public class FanWidgetPlugin extends Plugin {
             call.reject("base64 is required");
             return;
         }
-        // data:image/jpeg;base64, が付いていても読む
-        int comma = base64.startsWith("data:") ? base64.indexOf(',') : -1;
         try {
-            new WidgetStore(getContext()).writePhoto(Base64.decode(base64.substring(comma + 1), Base64.DEFAULT));
+            new WidgetStore(getContext()).writePhoto(decode(base64));
         } catch (IllegalArgumentException | IOException | OutOfMemoryError e) {
             // 壊れた画像は入れない（前の写真のまま）
             call.reject("bad image");
@@ -69,6 +67,42 @@ public class FanWidgetPlugin extends Plugin {
         call.resolve();
     }
 
+    /**
+     * ステッカーのボードの絵。アプリが大きさごと（S 480×480・M 1014×474・L 1014×1062）に焼いた JPEG の base64 を3枚まとめて渡す。
+     * 1枚でも足りない・壊れていれば reject して、前の3枚のまま（iOS と同じ口）
+     */
+    @PluginMethod
+    public void setBoard(PluginCall call) {
+        String s = call.getString("S");
+        String m = call.getString("M");
+        String l = call.getString("L");
+        if (s == null || s.isEmpty() || m == null || m.isEmpty() || l == null || l.isEmpty()) {
+            call.reject("S, M and L are required");
+            return;
+        }
+        try {
+            new WidgetStore(getContext()).writeBoard(decode(s), decode(m), decode(l));
+        } catch (IllegalArgumentException | IOException | OutOfMemoryError e) {
+            call.reject("bad image");
+            return;
+        }
+        WidgetUpdater.updateAll(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void clearBoard(PluginCall call) {
+        new WidgetStore(getContext()).clearBoard();
+        WidgetUpdater.updateAll(getContext());
+        call.resolve();
+    }
+
+    /** data:image/jpeg;base64, が付いていても読む */
+    private static byte[] decode(String base64) {
+        int comma = base64.startsWith("data:") ? base64.indexOf(',') : -1;
+        return Base64.decode(base64.substring(comma + 1), Base64.DEFAULT);
+    }
+
     @PluginMethod
     public void getState(PluginCall call) {
         WidgetStore store = new WidgetStore(getContext());
@@ -83,6 +117,7 @@ public class FanWidgetPlugin extends Plugin {
         ret.put("canPin", canPin(getContext()));
         ret.put("done", new JSArray(store.readDone()));
         ret.put("hasPhoto", store.hasPhoto());
+        ret.put("hasBoard", store.hasBoard());
         call.resolve(ret);
     }
 
