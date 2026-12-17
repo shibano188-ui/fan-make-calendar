@@ -150,11 +150,11 @@ export async function logNotifications(
   await writeSkippingBad('notifications', rows, (r) => db.from('notifications').insert(r));
 }
 
-/** 検知したものをプッシュする。戻り値は送信数（Cronのレスポンスに出して様子を見るため）。
- *  collectRetry を付けると、一時的に送れなかったもの（宛先と文面）も返す。送り直すのは呼び出し元（_pricewatch.ts）。
- *  宛先のトークンが入るので、Cron の応答にそのまま出さないこと */
-export async function pushAlerts(db: Db, alerts: Alert[], opts: { collectRetry?: boolean } = {}): Promise<{ sent: number; failed: number; retry?: PushMessage[] }> {
-  if (!alerts.length) return { sent: 0, failed: 0 };
+/** 送る準備（読むだけ）。だれに何を送るかと宛先を決める。読み取りに失敗したら投げる（この時点では何も送っておらず、
+ *  履歴も書いていない＝呼び出し元は「送る前の失敗」として次の回にやり直せる。_pricewatch.ts）。送る相手がいなければ null */
+export interface PushPlan { alerts: Alert[]; perUser: Map<string, Alert[]>; tokensByUser: Map<string, string[]> }
+export async function preparePush(db: Db, alerts: Alert[]): Promise<PushPlan | null> {
+  if (!alerts.length) return null;
 
   const eventIds = [...new Set(alerts.map((c) => c.eventId))];
   // 人気の予定はいいねが1000件を超えるので、上限で切れないように全部取る
@@ -165,12 +165,12 @@ export async function pushAlerts(db: Db, alerts: Alert[], opts: { collectRetry?:
       () => db.from('likes').select('user_id, event_id').in('event_id', ids).order('user_id'),
     ));
   }
-  if (!likes.length) return { sent: 0, failed: 0 };
+  if (!likes.length) return null;
 
   const userIds = [...new Set(likes.map((l) => l.user_id as string))];
 
   const premium = await activePremiumUsers(db, userIds);
-  if (!premium.size) return { sent: 0, failed: 0 };
+  if (!premium.size) return null;
 
   const { data: states, error: stateError } = await db
     .from('user_app_state')
@@ -186,7 +186,9 @@ export async function pushAlerts(db: Db, alerts: Alert[], opts: { collectRetry?:
   }
 
   // 宛先が無くても止めない。**履歴は残す**（通知を切っている人もアプリで見返せるように）
-  const { data: tokenRows } = await db.from('push_tokens').select('user_id, token').in('user_id', [...premium]);
+  // 読めなかったときは投げる（前は黙って宛先0になり、履歴だけ残って1通も届かなかった）
+  const { data: tokenRows, error: tokenError } = await db.from('push_tokens').select('user_id, token').in('user_id', [...premium]);
+  if (tokenError) throw new Error(`push_tokens: ${tokenError.message}`);
   const tokensByUser = new Map<string, string[]>();
   for (const t of tokenRows ?? []) {
     const list = tokensByUser.get(t.user_id as string) ?? [];
@@ -218,7 +220,14 @@ export async function pushAlerts(db: Db, alerts: Alert[], opts: { collectRetry?:
       perUser.set(uid, list);
     }
   }
+  return perUser.size ? { alerts, perUser, tokensByUser } : null;
+}
 
+/** 送る（お知らせ履歴を書いてからプッシュ）。ここから先の失敗は「送り始めた後」なので、呼び出し元はやり直さない（二重に送らない）。
+ *  collectRetry を付けると、一時的に送れなかったもの（宛先と文面）も返す。送り直すのは呼び出し元（_pricewatch.ts）。
+ *  宛先のトークンが入るので、Cron の応答にそのまま出さないこと */
+export async function deliverPush(db: Db, plan: PushPlan, opts: { collectRetry?: boolean } = {}): Promise<{ sent: number; failed: number; retry?: PushMessage[] }> {
+  const { alerts, perUser, tokensByUser } = plan;
   // お知らせ履歴は**1件ずつ**残す（通知欄ではまとめて1通でも、見返すときは個別に辿りたい）
   await logNotifications(
     db,
@@ -252,6 +261,14 @@ export async function pushAlerts(db: Db, alerts: Alert[], opts: { collectRetry?:
   if (deadTokens.length) await db.from('push_tokens').delete().in('token', deadTokens);
   await logPushRun(db, { kind: [...new Set(alerts.map((c) => c.kind))].join(','), users: perUser.size, sent, failed, dead: deadTokens.length });
   return opts.collectRetry ? { sent, failed, retry } : { sent, failed };
+}
+
+/** 検知したものをプッシュする（準備 → 送る）。戻り値は送信数（Cronのレスポンスに出して様子を見るため）。 */
+export async function pushAlerts(db: Db, alerts: Alert[]): Promise<{ sent: number; failed: number }> {
+  const plan = await preparePush(db, alerts);
+  if (!plan) return { sent: 0, failed: 0 };
+  const { sent, failed } = await deliverPush(db, plan);
+  return { sent, failed };
 }
 
 /** 送った結果を残す（bot_state の key='push_log'・新しい順に200回ぶん）。

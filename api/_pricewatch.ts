@@ -10,7 +10,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isSearchPage, representativePrice, type OfferRow } from './_offers.js';
 import { lookupByUrl, unwrapProductUrl, isSetTitle, type UrlLookup } from './_product-search.js';
-import { pushAlerts, selectAll, premiumActive, type Alert } from './_alerts.js';
+import { preparePush, deliverPush, selectAll, premiumActive, type Alert, type PushPlan } from './_alerts.js';
 import { sendPushes, type PushMessage } from './_fcm.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -58,9 +58,13 @@ function removedMap(edits: { event_id: unknown; patch: unknown }[] | null | unde
 // ── 判定（純関数。通知の信頼そのものなので、DBを使わずに確かめられるようにしておく）──
 
 /** 比べるために控える「更新前」の値。refresh-offers などは販路の中身を直接書き換えるので、先に写しておく */
-export type Snap = Pick<OfferRow, 'url' | 'price' | 'inStock' | 'isSet' | 'fetchedAt' | 'shop'>;
+export type Snap = Pick<OfferRow, 'url' | 'price' | 'inStock' | 'isSet' | 'fetchedAt' | 'stockAt' | 'shop'>;
 export const snapshot = (list: OfferRow[]): Snap[] =>
-  list.map((o) => ({ url: o.url, price: o.price, inStock: o.inStock, isSet: o.isSet, fetchedAt: o.fetchedAt, shop: o.shop }));
+  list.map((o) => ({ url: o.url, price: o.price, inStock: o.inStock, isSet: o.isSet, fetchedAt: o.fetchedAt, stockAt: o.stockAt, shop: o.shop }));
+
+/** 在庫を見た一番新しい時刻（値段と一緒に見た fetchedAt か、在庫だけ見た stockAt） */
+const stockSeenAt = (o: Pick<OfferRow, 'fetchedAt' | 'stockAt'>): string | undefined =>
+  !o.stockAt ? o.fetchedAt : !o.fetchedAt ? o.stockAt : Date.parse(o.stockAt) > Date.parse(o.fetchedAt) ? o.stockAt : o.fetchedAt;
 
 /** 買える販路か（在庫なし・セット・検索や一覧のページ・値段なしは外す） */
 function buyable(o: Pick<OfferRow, 'url' | 'price' | 'inStock' | 'isSet'>): boolean {
@@ -105,7 +109,8 @@ export interface Detected {
  *   - 値下げ: 最安が下がって過去最安の更新（かタイ）で、しかもその最安が「前から見ていた販路の値段が下がった」もの。
  *     新しく見つけた安い店・追加されたリンクで最安が下がっただけなら呼ばない
  *   - 再入荷: 在庫なしと**分かっていた**販路が在庫ありに戻ったとき。不明（未取得・掲載が消えていた）からは数えない
- *   - どちらも、前に見たのが STALE_MS より前の販路は比べない（その回は基準にするだけ） */
+ *   - どちらも、前に見たのが STALE_MS より前の販路は比べない（その回は基準にするだけ）。
+ *     値段は fetchedAt、在庫は fetchedAt と stockAt（在庫だけ見た時刻）の新しいほうで見る */
 export function detectChanges(
   before: Snap[], after: OfferRow[], recordLow: number | null, now: number,
   renamed?: ReadonlyMap<string, string>,
@@ -134,7 +139,7 @@ export function detectChanges(
   }
   const restocked = after.some((a) => {
     const b = prev(a);
-    return !!b && isFresh(b.fetchedAt, now) && b.inStock === false && a.inStock === true;
+    return !!b && isFresh(stockSeenAt(b), now) && b.inStock === false && a.inStock === true;
   });
   return { drop, restock: restocked ? { newPrice: afterMin } : null, newLow };
 }
@@ -192,6 +197,35 @@ export async function recordChanges(
     if (!error) out.push(r.kind);
   }
   return out;
+}
+
+/** 店が「再入荷」と出している商品を、再入荷として積む（ちいかわマーケット・ジャンプショップの再入荷の一覧。_crawl.ts）。
+ *  前はその場で pushAlerts を呼んでいたが、ボット（GitHub Actions）はプッシュの鍵を持たないので履歴しか残らず、
+ *  ♡の見張りが同じ再入荷を見つけると別の経路で2通目になりえた。ここで price_changes に積めば、送るのは flushPriceAlerts だけ
+ *  （同じ予定の再入荷は24時間に1回）。送る前の確かめ（在庫ありか）が通るよう、その商品のリンクを在庫ありにする。
+ *  取り消されたリンクなら何もしない。積んだら true */
+export async function queueRestock(db: Db, eventId: string, url: string, now = Date.now()): Promise<boolean> {
+  const { data: row, error } = await db.from('events').select('id, offers').eq('id', eventId).maybeSingle();
+  if (error || !row) return false;
+  const { data: edits, error: editErr } = await db.from('event_edits').select('event_id, patch').eq('event_id', eventId).not('patch->removedOfferUrls', 'is', null);
+  if (editErr) return false;
+  const removed = removedMap(edits).get(eventId) ?? new Set<string>();
+  if (removed.has(url)) return false;
+  const original = JSON.stringify(row.offers ?? null);
+  const stamp = new Date(now).toISOString();
+  const offers = (Array.isArray(row.offers) ? (row.offers as OfferRow[]) : []).map((o) => (o.url === url ? { ...o, inStock: true, stockAt: stamp } : o));
+  if (!offers.some((o) => o.url === url)) return false;
+  if (JSON.stringify(offers) !== original) {
+    if (!(await offersUnchanged(db, eventId, original))) return false;
+    const { error: upErr } = await db.from('events').update({ offers }).eq('id', eventId);
+    if (upErr) return false;
+  }
+  const { data: dup, error: dupErr } = await db.from('price_changes').select('id').eq('event_id', eventId).eq('kind', 'restock')
+    .gte('created_at', new Date(now - DEDUPE_MS).toISOString()).limit(1);
+  if (dupErr || dup?.length) return false;
+  const live = offers.filter((o) => !removed.has(o.url));
+  const { error: insErr } = await db.from('price_changes').insert({ event_id: eventId, kind: 'restock', old_price: null, new_price: cheapestAvailable(live) });
+  return !insErr;
 }
 
 // ── ためて送る ──
@@ -281,9 +315,10 @@ export function keepRetry(list: RetryItem[], now: number): RetryItem[] {
 
 /** ためた値下げ・再入荷を、送ってよい時間なら送る。5分おきの notify-preorder-starts と毎朝の refresh-offers から呼ぶ
  *  （プッシュの鍵は Vercel にしか無いので、GitHub Actions のボットからは呼ばない）。
- *  送った印（どこまで送ったか）を**先に**書いてから送る＝途中で落ちても、同じ人に2回は送らない
- *  （そのときは届かないままになる。2回届くよりよい）。一時的に送れなかった端末だけ、次の回から送り直す。
- *  送り先の決まりは pushAlerts のまま */
+ *  順番: ①読むだけの準備（送る相手・宛先まで決める）→ ②送った印を書く → ③送る。
+ *  ①で失敗したら（likes・user_private などの一時的な読み取り失敗）何も書かずに終わる＝次の回でそのまま送り直す。
+ *  ③が始まった後に落ちたら、印はもう書いてあるので、同じ人に2回は送らない（そのときは届かないままになる。2回届くよりよい）。
+ *  一時的に送れなかった端末だけ、次の回から送り直す。送り先の決まりは pushAlerts（preparePush）のまま */
 export async function flushPriceAlerts(db: Db, now = Date.now()): Promise<Record<string, unknown>> {
   const { data: st, error: stErr } = await db.from('bot_state').select('value').eq('key', ALERT_KEY).maybeSingle();
   if (stErr) throw new Error(`bot_state(${ALERT_KEY}): ${stErr.message}`);
@@ -351,7 +386,10 @@ export async function flushPriceAlerts(db: Db, now = Date.now()): Promise<Record
     sentKeys.push(p.key);
   }
 
-  // 送った印を先に書く。rev が読んだときのままのときだけ書ける＝同時に送ろうとした別の回とは、片方しか通らない
+  // ① 送る準備（読むだけ）。ここで投げたら、印を書く前なので次の回にやり直せる
+  const pushPlan: PushPlan | null = alerts.length ? await preparePush(db, alerts) : null;
+
+  // ② 送った印を書く。rev が読んだときのままのときだけ書ける＝同時に送ろうとした別の回とは、片方しか通らない
   const recent = Object.fromEntries(Object.entries(state.recent).filter(([, t]) => now - Date.parse(t) < 2 * DEDUPE_MS));
   for (const k of sentKeys) recent[k] = at;
   const today = jstDate(now);
@@ -371,13 +409,17 @@ export async function flushPriceAlerts(db: Db, now = Date.now()): Promise<Record
   if (claimErr) throw new Error(`bot_state(${ALERT_KEY}): ${claimErr.message}`);
   if (!claimed?.length) return { skipped: 'ほかの回が送った' };
 
+  // ③ 送る。ここから先の失敗はやり直さない（履歴を書いた・何人かに届いたかもしれない）
   let push: { sent: number; failed: number; retry?: PushMessage[] } = { sent: 0, failed: 0 };
   let pushError: string | null = null;
-  if (alerts.length) {
-    try { push = await pushAlerts(db, alerts, { collectRetry: true }); } catch (e) { pushError = String(e); }
+  if (pushPlan) {
+    try { push = await deliverPush(db, pushPlan, { collectRetry: true }); } catch (e) { pushError = String(e); }
   }
-  // 前の回に送れなかった端末へ送り直す（送れた人には送らない）
-  const again = retryNow.length ? await sendPushes(retryNow.map((r) => r.m)) : { sent: 0, failed: 0, deadTokens: [] as string[], retry: [] as PushMessage[] };
+  // 前の回に送れなかった端末へ送り直す（送れた人には送らない）。投げたら全部送れなかったものとして残す
+  const none = { sent: 0, failed: 0, deadTokens: [] as string[], retry: [] as PushMessage[] };
+  const again = retryNow.length
+    ? await sendPushes(retryNow.map((r) => r.m)).catch(() => ({ ...none, failed: retryNow.length, retry: retryNow.map((r) => r.m) }))
+    : none;
   const againFailed = new Set<PushMessage>(again.retry ?? []);
   const leftover: RetryItem[] = [
     ...retryNow.filter((r) => againFailed.has(r.m)).map((r) => ({ ...r, tries: r.tries + 1 })),

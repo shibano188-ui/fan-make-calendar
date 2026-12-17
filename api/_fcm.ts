@@ -99,7 +99,8 @@ async function sendOne(sa: ServiceAccount, auth: string, m: PushMessage): Promis
 export async function sendPushes(messages: PushMessage[]): Promise<{ sent: number; failed: number; deadTokens: string[]; retry: PushMessage[] }> {
   const sa = serviceAccount();
   if (!sa || !messages.length) return { sent: 0, failed: 0, deadTokens: [], retry: [] };
-  const auth = await accessToken(sa);
+  // 通信の失敗で投げないようにする（送り直す側が、送れなかった分を失わないように）
+  const auth = await accessToken(sa).catch(() => null);
   if (!auth) return { sent: 0, failed: messages.length, deadTokens: [], retry: [...messages] };
 
   let sent = 0, failed = 0;
