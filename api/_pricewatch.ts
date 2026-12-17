@@ -155,6 +155,23 @@ export function applyLookup(o: OfferRow, hit: UrlLookup, stamp: string): void {
   o.fetchedAt = stamp;
 }
 
+/** 見た時刻だけのために書き直す間隔 */
+const STAMP_EVERY_MS = DAY;
+
+/** 取り直した結果を予定に書くか。値段・在庫などが何か変わったとき、または前に見た時刻が1日より前の販路があるとき。
+ *  events はどんな書き込みでも updated_at が進み、アプリは「前回から変わった予定」を丸ごと取り直す（src/lib/api.ts の fetchExploreDiff）。
+ *  値段が同じなのに見るたび書くと、♡されたグッズ全部を全員の端末が何度も取り直し、Supabase の転送量（無料枠は月5GB）を使う（2026-12-17）。
+ *  書かない回も「見た」ことは bot_state の seen に残るので、見る順番は変わらない。1日は STALE_MS（4日）より十分短いので、値下げの判定にも響かない */
+export function worthWriting(before: OfferRow[], after: OfferRow[], now: number): boolean {
+  const visible = (list: OfferRow[]) => JSON.stringify(list.map(({ fetchedAt: _f, ...rest }) => rest));
+  if (visible(before) !== visible(after)) return true;
+  return after.some((a, i) => {
+    if (a.fetchedAt === before[i].fetchedAt) return false;
+    const t = Date.parse(before[i].fetchedAt ?? '');
+    return Number.isNaN(t) || now - t >= STAMP_EVERY_MS;
+  });
+}
+
 // ── 記録 ──
 
 /** 予定を読んでから書くまでに、ほかの経路（毎日の更新・10分おきのボット・節目の取り直し）が書き換えていないか。
@@ -560,7 +577,7 @@ export async function watchLiked(db: Db, budgetMs: number): Promise<Record<strin
   }
   const order = watchOrder(items, seen, started).slice(0, MAX_EVENTS);
   const lastAt: Record<string, number> = {};
-  let checked = 0, written = 0, found = 0, ok = 0, fail = 0;
+  let checked = 0, written = 0, same = 0, found = 0, ok = 0, fail = 0;
 
   for (let i = 0; i < order.length; i += 5) {
     if (Date.now() - started >= budgetMs) break;
@@ -605,8 +622,10 @@ export async function watchLiked(db: Db, budgetMs: number): Promise<Record<strin
       const known = live().filter((o) => watchable(o) && o.inStock !== undefined);
       seen[id] = { t: new Date(now).toISOString(), ...(known.length && known.every((o) => o.inStock === false) ? { so: 1 as const } : {}) };
       if (!hits) continue;
-      if (!(await offersUnchanged(db, id, original))) continue; // ほかの経路が先に書いた
       const price = representativePrice(live(), (row.price as number | null) ?? null, removed.size > 0);
+      const old = (Array.isArray(row.offers) ? row.offers : []) as OfferRow[];
+      if (price === ((row.price as number | null) ?? null) && !worthWriting(old, offers, now)) { same++; continue; }
+      if (!(await offersUnchanged(db, id, original))) continue; // ほかの経路が先に書いた
       const { error: upErr } = await db.from('events').update({ offers, price }).eq('id', id);
       if (upErr) continue;
       written++;
@@ -629,7 +648,7 @@ export async function watchLiked(db: Db, budgetMs: number): Promise<Record<strin
   delete stats.error;
   state.stats = stats;
   await db.from('bot_state').upsert({ key: WATCH_KEY, value: state, updated_at: new Date().toISOString() });
-  return { items: items.length, due: order.length, checked, written, found, ok, fail, tookMs: Date.now() - started };
+  return { items: items.length, due: order.length, checked, written, same, found, ok, fail, tookMs: Date.now() - started };
 }
 
 /** 管理画面に出す様子（api/metrics.ts）。読めなければ null */
