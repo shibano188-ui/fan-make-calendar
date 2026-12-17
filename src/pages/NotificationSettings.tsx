@@ -247,14 +247,14 @@ export default function NotificationSettings() {
           <div className={card} style={cardBg}>
             <div className={row}>
               <Sparkles size={17} className={icon} />
-              <span className="text-[15px] flex-1">新着</span>
+              <span className="text-[15px] flex-1">新着・締切</span>
               <Toggle checked={digestOn} onChange={onToggleDigest} />
             </div>
             {digestOn && (
               premium ? (
                 <div className={row} style={line}>
                   <span className="w-[17px] flex-shrink-0" />
-                  <span className="text-[15px] flex-1 text-label-secondary">届き方</span>
+                  <span className="text-[15px] flex-1 text-label-secondary">新着の届き方</span>
                   <select value={notifyMode} onChange={(e) => void onChangeMode(e.target.value as NotifyMode)} aria-label="新着の届き方"
                     className="bg-transparent text-[15px] outline-none text-right" style={{ color: 'var(--input-text)' }}>
                     <option value="instant">すぐ</option>
@@ -265,7 +265,7 @@ export default function NotificationSettings() {
               ) : (
                 <button onClick={FEATURE_PREMIUM ? () => goPremium('newEventDigest') : undefined} className={`${row} w-full text-left ${FEATURE_PREMIUM ? 'pressable' : ''}`} style={line}>
                   <span className="w-[17px] flex-shrink-0" />
-                  <span className="text-[15px] flex-1 text-label-secondary">届き方</span>
+                  <span className="text-[15px] flex-1 text-label-secondary">新着の届き方</span>
                   <span className="text-[15px] text-label-secondary">毎朝9時</span>
                   {FEATURE_PREMIUM && <><span className="text-[11px] text-label-tertiary ml-1">すぐ</span>{premiumMark}</>}
                 </button>

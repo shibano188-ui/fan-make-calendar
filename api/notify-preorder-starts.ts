@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
-import { loadEventPatches } from './_edits.js';
+import { endedEarly, loadRowsByDate } from './_deadlines.js';
 import { pushAlerts, type Alert } from './_alerts.js';
 import { refreshAroundBoundaries } from './_boundary.js';
 import { runBotPaced } from './_pace.js';
@@ -67,36 +67,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   return res.status(status).json({ ...alerts, ends, refresh, autoAdded });
 }
 
-/** column の日付が days のどれかに当たる予定を、共同編集の直し（パッチ）を当てた実効値で返す。
- *  受付開始と予約締切で同じ読み方をする。 */
-async function loadRowsByDate(
-  db: Db, column: 'preorder_start_date' | 'preorder_end_date', days: string[],
-): Promise<Record<string, unknown>[]> {
-  const cols = 'id, title, work_id, offers, preorder_start_date, preorder_start_time, preorder_end_date, preorder_end_time, works(name)';
-  const { data: baseRows, error } = await db
-    .from('events').select(cols).eq('pool', 0).in(column, days);
-  if (error) throw new Error(error.message);
-
-  // 共同編集で日付が直された予定も拾う（直した日で通知が飛ぶようにする）。
-  // 逆に、元の日付が今日でもパッチで先に動いたものは、呼び出し側の実効値の判定で外れる。
-  // 前は event_edits を5分おきに全部読んでいて、Supabase の転送量の大半になっていた（2026-11-22）。
-  // 今は「その日付に直したパッチがある予定」と「元の日付が当たった予定」のパッチだけ読む
-  const key = column === 'preorder_start_date' ? 'preorderStart' : 'preorderEnd';
-  const { data: moved } = await db.from('event_edits').select('event_id').in(`patch->>${key}`, days);
-  const known = new Set((baseRows ?? []).map((r) => r.id as string));
-  const movedIds = [...new Set((moved ?? []).map((r) => r.event_id as string))];
-  const patches = await loadEventPatches(db, [...new Set([...known, ...movedIds])]);
-  const patchedIds = movedIds.filter((id) => days.includes(patches.get(id)?.[column] as string));
-  const missing = patchedIds.filter((id) => !known.has(id));
-  const extra = missing.length
-    ? (await db.from('events').select(cols).eq('pool', 0).in('id', missing)).data ?? []
-    : [];
-  return [...(baseRows ?? []), ...extra].map((r) => {
-    const p = patches.get(r.id as string);
-    return (p ? { ...r, ...p } : r) as Record<string, unknown>;
-  });
-}
-
 /** 送信済みの目印を先に取る。**入れられた行だけ**が今回送る対象（同時に2回叩かれても片方しか通らない）。 */
 async function claim(db: Db, ids: string[], kind: 'preorder_start' | 'preorder_end'): Promise<Set<string>> {
   const { data: inserted } = await db
@@ -141,18 +111,6 @@ async function sendStartAlerts(db: Db): Promise<Record<string, unknown>> {
   // 送り先の取得に失敗したら応答に出す（pg_cron の net._http_response / Vercelのログで気づけるように）
   const push = await pushAlerts(db, alerts).catch((e: unknown) => ({ sent: 0, failed: 0, error: String(e) }));
   return { due: due.length, fresh: fresh.size, push };
-}
-
-/** 店の表記で、予約がもう終わっているか（_enrich.ts の締切の書き直しと同じ言葉）。 */
-const ENDED_LABEL = /予約受付終了|受付終了|販売終了/;
-
-/** 締切の前に早期終了しているか。購入リンクに終了の表記がある、または在庫の分かるリンクが全部「在庫なし」。
- *  リンクが無い・在庫が分からないだけなら終わっていない扱い（受注生産は店のリンクが無いことが多い）。 */
-export function endedEarly(offers: unknown): boolean {
-  const list = Array.isArray(offers) ? (offers as { inStock?: boolean; stockLabel?: string }[]) : [];
-  if (list.some((o) => o.stockLabel && ENDED_LABEL.test(o.stockLabel))) return true;
-  const known = list.filter((o) => typeof o.inStock === 'boolean');
-  return known.length > 0 && known.every((o) => o.inStock === false);
 }
 
 /** 予約締切の通知（直前に1回）。応答に載せる結果を返す */

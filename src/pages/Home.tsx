@@ -268,18 +268,22 @@ export default function Home() {
     setStreak(currentStreak(markStreakToday()));
   };
 
-  // 詳細から戻ってきた・通知から ?story=<作品> で開いた
+  // 通知から ?story=<作品> で開いた。ホームを開いたまま通知を押したときもここで開く（前は開いた直後の1回しか見ていなかった）
+  const storyParam = searchParams.get('story');
+  // 詳細から戻ってきた
   const resumed = useRef(false);
   useEffect(() => {
-    if (resumed.current || !items || !followsReady) return;
+    if (!items || !followsReady) return;
+    if (resumed.current && !storyParam) return;
+    const first = !resumed.current;
     resumed.current = true;
     // 覚えた束は「戻る」で帰ってきたときにだけ使う（ほかの道で来たら捨てる。残すと、後の「戻る」で急に開く）
     const r = storyResume;
     storyResume = null;
-    const param = searchParams.get('story');
-    if (param) { navigate('/', { replace: true }); openStory(param); return; }
-    if (navType === 'POP' && r) setStory(r);
-  }, [items, followsReady]); // eslint-disable-line react-hooks/exhaustive-deps
+    // 今週のまとめは、続きからではなく先頭（締切の近いもの）から（毎朝の「今日・明日が予約締切」の行き先）
+    if (storyParam) { navigate('/', { replace: true }); openStory(storyParam, storyParam === WEEK_KEY ? weekGroup.pages[0]?.event.id : undefined); return; }
+    if (first && navType === 'POP' && r) setStory(r);
+  }, [items, followsReady, storyParam]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 新着が1件も無い日は、ホームを開くだけで連続記録を伸ばす
   useEffect(() => {
@@ -481,7 +485,7 @@ export default function Home() {
       )}
 
       {story && (
-        <SwipeCards group={story.group} initial={story.page} initialChoices={story.choices} likedIds={likedIds} colors={workColorMap} passed={passedEvents}
+        <SwipeCards key={story.group.key} group={story.group} initial={story.page} initialChoices={story.choices} likedIds={likedIds} colors={workColorMap} passed={passedEvents}
           onClose={closeStory} onSeen={onSeen} onLike={onLike}
           onCalendar={() => { closeStory(); navigate('/saved'); }}
           onAutoAdd={(rule) => { saveAutoAddDraft(rule); closeStory(); navigate('/auto-add'); }}
