@@ -176,7 +176,13 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
   const [aiError, setAiError] = useState('');
   const [parsedList, setParsedList] = useState<ParsedEvent[] | null>(draft0?.parsedList ?? null);
   // AI が読んでいる途中の様子（予定の詳細ページが組み上がっていく。PostBuildDetail）。読み終えたら null
-  const [build, setBuild] = useState<ParseProgress | null>(null);
+  const [build, setBuild] = useState<ParseProgress | null>(
+    // 共有から来たときは、最初の1コマから組み上がる画面にする（入力欄が一瞬見えていた）
+    share.url && !shareParsed ? { image: null, events: [], stage: 'post' } : null);
+  // 投稿できた後の締めくくり（♡ が付いて「カレンダーに入りました」）を出している間
+  const [posted, setPosted] = useState<{ calendar: boolean } | null>(null);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   // 読み終えた予定を、カードで確かめているところ（2026-12-16 柴野: 合っていれば「投稿する」を押すだけ。直すときだけフォームを開く）
   const [review, setReview] = useState<boolean>(draft0?.review ?? false);
   // AI が読み取った、同じ予定の中の回（昼の部・二次受付など）。投稿と一緒に入れる
@@ -509,6 +515,9 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     }
   };
 
+  // 作品・名前・日付が読めている（カードで確かめるだけでよい）
+  const readable = (p: ParsedEvent) => !!p.title && !!p.work && !!(p.date || p.dateLabel);
+
   const runParse = async (body: { url?: string; imageBase64?: string; mimeType?: string; sharedText?: string }) => {
     // 解析入力を記録（画像はbase64が巨大なので本体は保存しない）
     aiSourceRef.current = body.imageBase64
@@ -544,11 +553,16 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
       else if (events.length === 1) {
         applyParsed(events[0]);
         // 作品・名前・日付が読めていれば、カードで確かめるだけ。足りなければフォームで入れてもらう
-        const enough = !!events[0].title && !!events[0].work && !!(events[0].date || events[0].dateLabel);
+        const enough = readable(events[0]);
         setReview(enough);
         if (!enough) toast('読み取れなかったところを入れてください');
       }
-      else { setParsedList(events); }
+      else {
+        // 複数の予定が書いてあるポスト: 組み上がった予定が消えて一覧に変わると、何が起きたか分からない。
+        // 読めている1件目をそのまま確かめてもらい、ほかの予定はボタンから（投稿したら残りの一覧に戻る）
+        const i = events.findIndex(readable);
+        if (i < 0) setParsedList(events); else pickFromList(i, events);
+      }
     } catch (e) {
       const code = e instanceof Error ? e.message : '';
       if (code === 'rate_limited') setAiError('混雑しています。少し待って再試行');
@@ -567,10 +581,10 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
 
   // 一覧から候補を選んでフォームに入れる。履歴を1つ積むので、スマホの「戻る」でも一覧に戻れる
   // （同じURLに印（listPick）を付けて積むだけなので、画面は作り直されない）
-  const pickFromList = (i: number) => {
-    if (!parsedList) return;
-    const p = parsedList[i];
-    setPendingParsed(parsedList.filter((_, j) => j !== i));
+  const pickFromList = (i: number, list = parsedList) => {
+    if (!list) return;
+    const p = list[i];
+    setPendingParsed(list.filter((_, j) => j !== i));
     setFromList({ p, index: i });
     applyParsed(p);
     // Xのポストから読んだ予定は、カードで確かめるだけ（店の一覧から選んだものは今までどおりフォーム）
@@ -1069,7 +1083,13 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
         } catch { /* フォローに失敗しても投稿は成立している */ }
       })();
       await Promise.all([liked, followed]);
-      haptic.select();
+      // 確かめるカードから投稿したときは、案内と同じ締めくくりを見せてから次へ進む（本当に保存できた後）
+      if (review) {
+        setPosted({ calendar: addToCalendar && !!createdIds[0] });
+        await new Promise((r) => setTimeout(r, 2000));
+        if (!alive.current) { clearDraft(); forgetShare(); return; }
+        setPosted(null);
+      } else haptic.select();
       // 解析で複数見つかった残りがあれば、戻らずに残りの一覧を出して続けて投稿できるようにする
       if (pendingParsed.length || listMeta?.nextPage) {
         const rest = pendingParsed;
@@ -1088,10 +1108,11 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
       clearDraft();
       forgetShare();
       // 黙って増えないと「なぜフォローされていないのか」が分からないので、そのときだけ伝える
-      toast(followSkipped
-        ? `投稿しました。作品はフォローしていません（無料プランは${freeFollowLimit()}作品まで）`
-        : '投稿しました');
+      if (followSkipped) toast(`投稿しました。作品はフォローしていません（無料プランは${freeFollowLimit()}作品まで）`);
+      else if (!review) toast('投稿しました');
       setSaving(false);
+      // 組み上がった予定が、そのまま本物の詳細ページになる（戻ると、投稿の前にいた画面）
+      if (review && createdIds[0] && !fromList) { navigate(`/item/${createdIds[0]}`, { replace: true }); return; }
       // 一覧から選んだ候補を投稿したときは、積んだ履歴の分も戻る
       if (fromList && ((window.history.state as { idx?: number } | null)?.idx ?? 0) >= 2) navigate(-2);
       else goBack();
@@ -1187,11 +1208,11 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           {!personal && (build || review) && (
             <div className="mt-3">
               <PostBuildDetail image={parseImageUrls((build ? build.image : imageUrl) ?? undefined)[0] ?? null} event={build ? (build.events[0] ?? {}) : reviewEvent}
-                phase={build ? build.stage : 'done'} goods={build ? undefined : type === 'goods'} />
+                phase={build ? build.stage : 'done'} goods={build ? undefined : type === 'goods'} posted={posted} />
               {build && build.events.length > 1 && <p className="text-[13px] text-label-secondary mt-2 text-center">ほかに{build.events.length - 1}件</p>}
             </div>
           )}
-          {!personal && review && !build && (
+          {!personal && review && !build && !posted && (
             <div>
               {dupBanner}
               {error && <div className="text-[13px] mt-3" style={{ color: 'var(--color-destructive)' }}>{error}</div>}
@@ -1204,6 +1225,12 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                 className="pressable w-full mt-2 py-2.5 rounded-full text-[15px] font-bold" style={{ color: 'var(--accent-text)' }}>
                 内容を直す
               </button>
+              {fromList && pendingParsed.length > 0 && (
+                <button onClick={() => { haptic.select(); navigate(-1); }} disabled={saving}
+                  className="pressable w-full py-2.5 rounded-full text-[15px] font-bold text-label-secondary">
+                  このポストのほかの予定 {pendingParsed.length}件
+                </button>
+              )}
               <p className="text-[11px] text-label-tertiary mt-2 text-center leading-relaxed">
                 {!demo && <>投稿すると<a href="/terms.html" className="underline" style={{ color: 'var(--accent-text)' }}>利用規約</a>に同意したものとみなされます。</>}
               </p>

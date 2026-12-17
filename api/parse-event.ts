@@ -343,26 +343,20 @@ export async function fetchTweetContent(tweetUrl: string): Promise<TweetContent>
 
   // oEmbed は元のURLと twitter.com/i/web/status/ 形式の両方を試す
   // （x.com/username/status/ は元URLで通り、x.com/i/status/ は twitter.com 形式で通る）
-  const [fxResult, synResult, oe1Result, oe2Result] = await Promise.allSettled([
-    fetch(`https://api.fxtwitter.com/status/${tweetId}`, {
-      headers: { 'User-Agent': 'Mozilla/5.0' },
-      signal: AbortSignal.timeout(5000),
-    }).then(r => r.ok ? (r.json() as Promise<FxData>) : null).catch(() => null),
+  // 4つ同時に聞き、fxtwitter が本文を返したら、残りは待たない（前は一番遅い所まで必ず待っていて、
+  // 共有してから3秒ほど灰色の枠だけだった。2026-12-17）。fxtwitter が駄目なときだけ、ほかの返事を使う
+  const fxP = fetch(`https://api.fxtwitter.com/status/${tweetId}`, {
+    headers: { 'User-Agent': 'Mozilla/5.0' },
+    signal: AbortSignal.timeout(5000),
+  }).then(r => r.ok ? (r.json() as Promise<FxData>) : null).catch(() => null);
+  const synP = fetch(`https://cdn.syndication.twimg.com/tweet-result?id=${tweetId}&lang=ja`, {
+    signal: AbortSignal.timeout(4000),
+  }).then(r => r.ok ? (r.json() as Promise<SynData>) : null).catch(() => null);
+  const oe1P = fetchOe(tweetUrl), oe2P = fetchOe(`https://twitter.com/i/web/status/${tweetId}`);
 
-    fetch(`https://cdn.syndication.twimg.com/tweet-result?id=${tweetId}&lang=ja`, {
-      signal: AbortSignal.timeout(4000),
-    }).then(r => r.ok ? (r.json() as Promise<SynData>) : null).catch(() => null),
-
-    fetchOe(tweetUrl),
-    fetchOe(`https://twitter.com/i/web/status/${tweetId}`),
-  ]);
-
-  const fx  = fxResult.status  === 'fulfilled' ? fxResult.value  : null;
-  const syn = synResult.status  === 'fulfilled' ? synResult.value  : null;
-  const oe1 = oe1Result.status === 'fulfilled' ? oe1Result.value : null;
-  const oe2 = oe2Result.status === 'fulfilled' ? oe2Result.value : null;
+  const fx = await fxP;
+  const [syn, oe1, oe2] = fx?.tweet?.text ? [null, null, null] : await Promise.all([synP, oe1P, oe2P]);
   const oe  = (oe1?.html ? oe1 : null) ?? (oe2?.html ? oe2 : null);
-
 
   // ── 画像（fxtwitter → syndication の順）
   let imageUrl: string | null = null;
@@ -860,6 +854,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const tweetContext = sharedText
           ? `ポスト本文（X アプリより直接）: ${await expandShortLinks(sharedText)}\n\n${pageText}`
           : pageText;
+        // ポストを読めなかった（消えた・鍵・X 側の不調）。URL だけを AI に渡すと、実在しない予定を作ってしまう（2026-12-17 に本物で確認）。
+        // 読めなかったと返して、自分で入れてもらう
+        if (!sharedText && pageText.startsWith('URL: ')) {
+          if (emit) { emit({ t: 'error', error: 'post_unreadable' }); return res.end(); }
+          return res.status(422).json({ error: 'Could not parse response' });
+        }
         emit?.({ t: 'post', image: tweetImageUrl ?? null });
         let parsed: unknown[];
         try {

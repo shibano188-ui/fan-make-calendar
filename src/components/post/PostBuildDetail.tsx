@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { MapPin, Sparkles } from 'lucide-react';
+import { Bell, BellRing, CalendarCheck, Heart, MapPin, Share2, SmilePlus, Sparkles } from 'lucide-react';
 import type { CalendarEvent } from '../../types';
 import type { PartialEvent } from '../../lib/partialEvents';
 import { MARKS, type Mark } from '../board/boardModel';
+import Burst from './Burst';
 import StageStepper from '../item/StageStepper';
+import { haptic } from '../../lib/haptics';
 import { spring, prefersReducedMotion } from '../../lib/fluid';
 import { deriveItemType, isDateUncertain, itemDateLines, stageFlow, todayStr } from '../../design/tokens';
 import { countdownLabel } from '../../lib/relativeDay';
@@ -60,10 +62,51 @@ const Ghost = ({ w, h = 14, className = '' }: { w: string; h?: number; className
 
 type Row = { mark: Mark; label: string; value: string; time?: string; num: boolean; main?: boolean };
 
-export default function PostBuildDetail({ image, event, phase, goods }: {
+/** 投稿できた後の締めくくり。案内（PostGuide）と同じ: 下のボタンが並び、♡ が付いて「カレンダーに入りました」（2026-12-17 柴野
+ *  「実際共有するとこのアニメーションにならない」）。本当に保存できてから出す。calendar = カレンダーに入れたか */
+function Posted({ calendar }: { calendar: boolean }) {
+  const [on, setOn] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    const id = window.setTimeout(() => { setOn(true); haptic.success(); }, 420);
+    return () => window.clearTimeout(id);
+  }, []);
+  const like = on && calendar;
+  const c = { color: 'var(--accent-color)' };
+  return (
+    <>
+      <div ref={ref} aria-hidden className="mt-4 flex items-center justify-around py-2.5 scroll-mb-28" style={{ borderTop: '0.5px solid var(--separator)' }}>
+        {[
+          { icon: <Heart size={22} className="text-label-secondary" fill={like ? 'var(--accent-color)' : 'none'} style={like ? c : undefined} />, label: like ? '1' : 'いいね', heart: true },
+          { icon: <SmilePlus size={22} className="text-label-secondary" />, label: 'スタンプ' },
+          { icon: like ? <BellRing size={22} style={c} /> : <Bell size={22} className="text-label-secondary" />, label: like ? '通知ON' : '通知' },
+          { icon: <Share2 size={22} className="text-label-secondary" />, label: '共有' },
+        ].map((a, i) => (
+          <span key={i} className="relative flex flex-col items-center gap-0.5" style={{ animation: pop(i * 60) }}>
+            <span className="relative flex" style={a.heart && like ? { animation: 'countPop 0.4s ease' } : undefined}>{a.icon}{a.heart && like && <Burst />}</span>
+            <span className="text-[11px] text-label-tertiary leading-none">{a.label}</span>
+          </span>
+        ))}
+      </div>
+      {on && (
+        <div role="status" className="fixed inset-x-0 z-30 flex justify-center pointer-events-none" style={{ bottom: 'calc(var(--sab) + 28px)' }}>
+          <span className="flex items-center gap-1.5 px-4 h-10 rounded-full text-[15px] font-bold shadow-float"
+            style={{ backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)', animation: 'toastIn 0.42s cubic-bezier(0.34,1.4,0.64,1) both' }}>
+            <CalendarCheck size={17} />{calendar ? 'カレンダーに入りました' : '投稿しました'}
+          </span>
+        </div>
+      )}
+    </>
+  );
+}
+
+export default function PostBuildDetail({ image, event, phase, goods, posted }: {
   image: string | null; event: PartialEvent; phase: 'post' | 'ai' | 'done';
   /** グッズか。読んでいる途中は渡さなくてよい（カテゴリから決める） */
   goods?: boolean;
+  /** 投稿できた（締めくくりを出す） */
+  posted?: { calendar: boolean } | null;
 }) {
   const working = phase !== 'done';
   // できあがりから開いたとき（読み込み直し・「内容を直す」から戻った）と「動きを減らす」は、動かさない
@@ -241,6 +284,8 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
           </div>
         )}
         {event.memo && !working && <p className="text-[13px] text-label-secondary leading-relaxed mt-3 line-clamp-3 whitespace-pre-line" style={{ animation: 'fadeIn 0.4s both' }}>{event.memo}</p>}
+
+        {posted && <Posted calendar={posted.calendar} />}
 
         {/* 今していること（読み終えたら何も出さない。2026-12-16 柴野） */}
         {working && (
