@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.os.Build;
+import android.util.Base64;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -40,6 +41,34 @@ public class FanWidgetPlugin extends Plugin {
         call.resolve();
     }
 
+    /** 背景の写真。アプリが縦横比を保って長辺1200px までの JPEG に縮めて、base64 で渡す（iOS と同じ口） */
+    @PluginMethod
+    public void setPhoto(PluginCall call) {
+        String base64 = call.getString("base64");
+        if (base64 == null || base64.isEmpty()) {
+            call.reject("base64 is required");
+            return;
+        }
+        // data:image/jpeg;base64, が付いていても読む
+        int comma = base64.startsWith("data:") ? base64.indexOf(',') : -1;
+        try {
+            new WidgetStore(getContext()).writePhoto(Base64.decode(base64.substring(comma + 1), Base64.DEFAULT));
+        } catch (IllegalArgumentException | IOException | OutOfMemoryError e) {
+            // 壊れた画像は入れない（前の写真のまま）
+            call.reject("bad image");
+            return;
+        }
+        WidgetUpdater.updateAll(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void clearPhoto(PluginCall call) {
+        new WidgetStore(getContext()).clearPhoto();
+        WidgetUpdater.updateAll(getContext());
+        call.resolve();
+    }
+
     @PluginMethod
     public void getState(PluginCall call) {
         WidgetStore store = new WidgetStore(getContext());
@@ -53,6 +82,7 @@ public class FanWidgetPlugin extends Plugin {
         ret.put("installed", installed);
         ret.put("canPin", canPin(getContext()));
         ret.put("done", new JSArray(store.readDone()));
+        ret.put("hasPhoto", store.hasPhoto());
         call.resolve(ret);
     }
 

@@ -3,7 +3,9 @@ package jp.llp.fanhive.widget;
 /** ウィジェットの種類。id はアプリの画面側とやり取りする名前（src 側と同じ） */
 public enum WidgetKind {
     NEXT("next", NextWidget.class, 170, 170),
-    DEADLINE("deadline", DeadlineWidget.class, 364, 170);
+    DEADLINE("deadline", DeadlineWidget.class, 364, 170),
+    CALENDAR("calendar", CalendarWidget.class, 364, 170),
+    MONEY("money", MoneyWidget.class, 170, 170);
 
     public final String id;
     public final Class<?> provider;

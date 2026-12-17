@@ -61,7 +61,7 @@ public final class WidgetUpdater {
                 // RemoteViews が受け取れるのは16個まで。ふつうは2〜4個
                 if (distinct.size() > 4) distinct = distinct.subList(0, 4);
                 Map<SizeF, RemoteViews> views = new LinkedHashMap<>();
-                for (SizeF s : distinct) views.put(s, renderer.render(kind, s.getWidth(), s.getHeight()));
+                for (SizeF s : distinct) views.put(s, renderer.render(kind, s.getWidth(), s.getHeight(), distinct.size()));
                 if (views.size() == 1) return views.values().iterator().next();
                 if (!views.isEmpty()) return new RemoteViews(views);
             }
@@ -72,8 +72,9 @@ public final class WidgetUpdater {
         int minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT);
         int maxH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT);
         if (minW <= 0 || maxH <= 0) return renderer.render(kind, kind.width, kind.height);
-        RemoteViews portrait = renderer.render(kind, minW, maxH);
-        if (maxW <= 0 || minH <= 0 || (maxW == minW && minH == maxH)) return portrait;
-        return new RemoteViews(renderer.render(kind, maxW, minH), portrait);
+        boolean one = maxW <= 0 || minH <= 0 || (maxW == minW && minH == maxH);
+        RemoteViews portrait = renderer.render(kind, minW, maxH, one ? 1 : 2);
+        if (one) return portrait;
+        return new RemoteViews(renderer.render(kind, maxW, minH, 2), portrait);
     }
 }

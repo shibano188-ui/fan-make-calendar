@@ -4,18 +4,27 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.SystemClock;
 import android.util.DisplayMetrics;
+import android.util.SparseIntArray;
 import android.util.TypedValue;
 import android.view.View;
 import android.widget.RemoteViews;
 import androidx.core.content.res.ResourcesCompat;
+import java.io.File;
 import java.text.BreakIterator;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
@@ -23,6 +32,8 @@ import jp.llp.fanhive.MainActivity;
 import jp.llp.fanhive.R;
 import jp.llp.fanhive.widget.WidgetPlan.Item;
 import jp.llp.fanhive.widget.WidgetPlan.Kind;
+import jp.llp.fanhive.widget.WidgetPlan.Money;
+import jp.llp.fanhive.widget.WidgetPlan.Month;
 
 /**
  * ウィジェット1枚ぶんの RemoteViews を作る。
@@ -30,20 +41,31 @@ import jp.llp.fanhive.widget.WidgetPlan.Kind;
  *   レイアウトを開くので、res/font を読まない）。数字だけ画像に描き、色は layout の android:tint で付ける
  *   （暗い表示への切り替えがそのまま効く）。
  * ・寸法は見本（170×170・364×170・364×382）の数字。置かれた大きさに合わせて、数字の大きさと行の数を決める。
+ * ・背景に写真を敷く種類は、写真の画像（widget_photo_frame）の上に、字を白にした widget_photo_* の layout で描く
+ *   （widget_photo_* は build.gradle がビルドのたびに widget_* から作る）。
  */
 public final class WidgetRenderer {
 
     /** 中サイズにする幅（dp）。2マスは 110〜220、3マスからは中 */
     private static final float WIDE = 250;
+    /** カレンダーの下に予定を並べる高さ（dp）。4マスの高さから */
+    private static final float TALL = 280;
 
     private final Context context;
     private final WidgetPlan plan;
     private final DisplayMetrics metrics;
+    /** 背景の写真のファイル（無ければ null） */
+    private final File photoFile;
+    private Bitmap photoSource;
+    private boolean photoRead;
+    /** 写真の上に描いている間は、layout を widget_photo_* に替える */
+    private boolean onPhoto;
 
-    public WidgetRenderer(Context context, WidgetPlan plan) {
+    public WidgetRenderer(Context context, WidgetPlan plan, File photo) {
         this.context = context;
         this.plan = plan;
         this.metrics = context.getResources().getDisplayMetrics();
+        this.photoFile = photo;
     }
 
     static WidgetRenderer now(Context context) { return at(context, System.currentTimeMillis()); }
@@ -51,18 +73,115 @@ public final class WidgetRenderer {
     /** now の時刻に見たときの中身（試すときは、ここで日付を変えられる） */
     public static WidgetRenderer at(Context context, long now) {
         WidgetStore store = new WidgetStore(context);
-        return new WidgetRenderer(context, WidgetPlan.parse(store.readData(), store.readDone(), now, TimeZone.getDefault()));
+        return new WidgetRenderer(context, WidgetPlan.parse(store.readData(), store.readDone(), now, TimeZone.getDefault()), store.photo());
     }
 
     long nextChange() { return plan.nextChange(); }
 
     /** w・h は dp */
-    public RemoteViews render(WidgetKind kind, float w, float h) {
+    public RemoteViews render(WidgetKind kind, float w, float h) { return render(kind, w, h, 1); }
+
+    /** shares は、一度に渡す大きさの数（写真の画像の大きさを、その数で分け合う） */
+    public RemoteViews render(WidgetKind kind, float w, float h, int shares) {
         // 見たことの無い小ささを言ってくるホームアプリでも落ちないように
         w = Math.max(w, 60);
         h = Math.max(h, 60);
-        return kind == WidgetKind.NEXT ? next(w, h) : deadline(w, h);
+        Bitmap photo = plan.photo.contains(kind.id) ? photo(kind, w, h, shares) : null;
+        onPhoto = photo != null;
+        try {
+            RemoteViews content;
+            switch (kind) {
+                case NEXT: content = next(w, h); break;
+                case CALENDAR: content = calendar(w, h); break;
+                case MONEY: content = money(w, h); break;
+                default: content = deadline(w, h); break;
+            }
+            if (photo == null) return content;
+            RemoteViews frame = new RemoteViews(context.getPackageName(), R.layout.widget_photo_frame);
+            frame.setImageViewBitmap(R.id.widget_photo, photo);
+            frame.addView(R.id.widget_photo_content, content);
+            return frame;
+        } finally {
+            onPhoto = false;
+        }
     }
+
+    // ── 背景の写真 ──
+
+    /**
+     * 写真を枠の大きさに中央で切り、角を丸め、字が読めるだけ暗くした画像。読めなければ null（いつもの白い面で描く）。
+     * RemoteViews の画像は合計で「画面の 1.5 枚ぶん」までしか渡せない（超えると描かれない）。数字の画像のぶんと、
+     * 端末の中で何度も受け渡される重さを考えて、写真は大きさの数で分けて、合計で画面の 1/4 の画素までに縮める
+     */
+    private Bitmap photo(WidgetKind kind, float w, float h, int shares) {
+        Bitmap src = photoSource();
+        if (src == null) return null;
+        float scale = metrics.density;
+        float budget = (float) metrics.widthPixels * metrics.heightPixels / 4 / Math.max(1, shares);
+        float pixels = w * h * scale * scale;
+        if (pixels > budget) scale *= (float) Math.sqrt(budget / pixels);
+        int bw = Math.max(1, Math.round(w * scale));
+        int bh = Math.max(1, Math.round(h * scale));
+        Bitmap out = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(out);
+        RectF box = new RectF(0, 0, bw, bh);
+        float radius = context.getResources().getDimension(R.dimen.widget_radius) / metrics.density * scale;
+
+        float s = Math.max((float) bw / src.getWidth(), (float) bh / src.getHeight());
+        Matrix m = new Matrix();
+        m.setScale(s, s);
+        m.postTranslate((bw - src.getWidth() * s) / 2, (bh - src.getHeight() * s) / 2);
+        BitmapShader shader = new BitmapShader(src, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+        shader.setLocalMatrix(m);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        p.setShader(shader);
+        canvas.drawRoundRect(box, radius, radius, p);
+
+        // 暗がり。写真の明るい所（上から3%）でも白い字が読める濃さにする（細かい絵柄の白い所も見る）。
+        // 字の多い締切・カレンダーは全体に、次の予定・目安は字のある上と下を濃く、真ん中は少し薄く
+        float light = lightness(out);
+        Paint dim = new Paint(Paint.ANTI_ALIAS_FLAG);
+        if (kind == WidgetKind.DEADLINE || kind == WidgetKind.CALENDAR) {
+            dim.setColor(black(0.4f + 0.27f * light));
+        } else {
+            dim.setShader(new LinearGradient(0, 0, 0, bh, new int[] { black(0.4f + 0.25f * light), black(0.22f + 0.25f * light), black(0.42f + 0.25f * light) },
+                new float[] { 0, 0.55f, 1 }, Shader.TileMode.CLAMP));
+        }
+        canvas.drawRoundRect(box, radius, radius, dim);
+        return out;
+    }
+
+    private Bitmap photoSource() {
+        if (!photoRead) {
+            photoRead = true;
+            try {
+                if (photoFile != null && photoFile.isFile()) photoSource = BitmapFactory.decodeFile(photoFile.getPath());
+            } catch (RuntimeException | OutOfMemoryError e) {
+                photoSource = null;
+            }
+        }
+        return photoSource;
+    }
+
+    /** 写真の明るい所の明るさ（0〜1）。16×16 に縮めて、明るいほうから3%の所（夜空の月のような小さな明るい物も拾う） */
+    private static float lightness(Bitmap b) {
+        Bitmap small = Bitmap.createScaledBitmap(b, 16, 16, true);
+        float[] l = new float[256];
+        int n = 0;
+        for (int y = 0; y < 16; y++) {
+            for (int x = 0; x < 16; x++) {
+                int c = small.getPixel(x, y);
+                if (Color.alpha(c) < 128) continue;
+                l[n++] = (0.2126f * Color.red(c) + 0.7152f * Color.green(c) + 0.0722f * Color.blue(c)) / 255;
+            }
+        }
+        small.recycle();
+        if (n == 0) return 0.5f;
+        Arrays.sort(l, 0, n);
+        return l[Math.min(n - 1, (int) (n * 0.97f))];
+    }
+
+    private static int black(float alpha) { return Color.argb(Math.round(clamp(alpha, 0, 1) * 255), 0, 0, 0); }
 
     // ── A 次の予定 ──
 
@@ -221,6 +340,159 @@ public final class WidgetRenderer {
         return v;
     }
 
+    // ── カレンダー ──
+
+    private static final int[] DAY_NUMBER = { R.id.widget_n0, R.id.widget_n1, R.id.widget_n2, R.id.widget_n3, R.id.widget_n4, R.id.widget_n5, R.id.widget_n6 };
+    private static final int[] DAY_TODAY = { R.id.widget_t0, R.id.widget_t1, R.id.widget_t2, R.id.widget_t3, R.id.widget_t4, R.id.widget_t5, R.id.widget_t6 };
+    private static final int[] DAY_RED = { R.id.widget_r0, R.id.widget_r1, R.id.widget_r2, R.id.widget_r3, R.id.widget_r4, R.id.widget_r5, R.id.widget_r6 };
+    private static final int[] DAY_GRAY = { R.id.widget_g0, R.id.widget_g1, R.id.widget_g2, R.id.widget_g3, R.id.widget_g4, R.id.widget_g5, R.id.widget_g6 };
+    private static final int[] WEEKDAY = { R.id.widget_w0, R.id.widget_w1, R.id.widget_w2, R.id.widget_w3, R.id.widget_w4, R.id.widget_w5, R.id.widget_w6 };
+
+    /** 今月の表。小さい枠は表だけ、横長は右に、縦長は下にこれからの予定 */
+    private RemoteViews calendar(float w, float h) {
+        RemoteViews v = views(R.layout.widget_calendar);
+        Month month = plan.month();
+        List<Item> open = plan.open();
+        boolean bottom = h >= TALL;
+        boolean side = !bottom && w >= WIDE;
+
+        // 表の外の高さ。字を大きくした設定でも表が潰れないように、見出しの字は上限を決める
+        float title = Math.min(sp(13), 16);
+        float head = Math.min(sp(10), 12.5f);
+        float rowHeight = Math.max(34, sp(13) * 1.17f + 12) + 1;
+        int bottomRows = bottom ? (h >= 360 ? 3 : 2) : 0;
+        float table = h - 20 - title * 1.17f - 4 - head * 1.17f - (bottom ? 6 + rowHeight * bottomRows : 0);
+        float tableWidth = side ? (w - 24 - 23) / 2 : w - 24;
+        // 今日の丸の直径。行の高さから点の分を引いた所に収める
+        // （字の高さは見積もりなので、点の 5dp に 2dp の余裕を足す）
+        float circle = clamp(Math.min(table / month.weeks() - 7, tableWidth / 7 - 2), 12, 26);
+        float number = Math.min(sp(12), circle / 1.3f);
+
+        v.setTextViewText(R.id.widget_title, month.month + "月");
+        v.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_DIP, title);
+        for (int id : WEEKDAY) v.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_DIP, head);
+
+        v.removeAllViews(R.id.widget_weeks);
+        int size = px(circle);
+        for (int week = 0; week < month.weeks(); week++) {
+            RemoteViews r = views(R.layout.widget_cal_week);
+            for (int i = 0; i < 7; i++) {
+                int day = month.dayAt(week * 7 + i);
+                boolean today = day == plan.today;
+                int n = today ? DAY_TODAY[i] : DAY_NUMBER[i];
+                show(r, DAY_NUMBER[i], !today);
+                show(r, DAY_TODAY[i], today);
+                r.setTextViewText(n, day < 0 ? "" : WidgetPlan.dayOfMonth(day));
+                r.setTextViewTextSize(n, TypedValue.COMPLEX_UNIT_DIP, number);
+                r.setInt(n, "setHeight", size);
+                if (today) r.setInt(n, "setWidth", size);
+                else if (day >= 0 && day < plan.today) r.setFloat(n, "setAlpha", 0.4f);
+                int[] marks = day < 0 ? new int[] { 0, 0 } : plan.marksOn(day);
+                show(r, DAY_RED[i], marks[0] > 0);
+                show(r, DAY_GRAY[i], marks[1] > 0);
+            }
+            v.addView(R.id.widget_weeks, r);
+        }
+
+        show(v, R.id.widget_side_line, side);
+        show(v, R.id.widget_side, side);
+        show(v, R.id.widget_bottom, bottom);
+        if (side) rows(v, R.id.widget_side, R.layout.widget_cal_row, open, Math.min(3, slots(h - 24, rowHeight, 3)), true);
+        if (bottom) rows(v, R.id.widget_bottom, R.layout.widget_cal_row_wrap, open, bottomRows, false);
+        open(v, android.R.id.background, null);
+        v.setContentDescription(android.R.id.background, month.month + "月のカレンダー");
+        return v;
+    }
+
+    /** カレンダーの横・下の予定。日付は締切なら赤 */
+    private void rows(RemoteViews v, int container, int layout, List<Item> items, int slots, boolean fill) {
+        v.removeAllViews(container);
+        if (items.isEmpty()) {
+            v.addView(container, views(R.layout.widget_cal_empty));
+            return;
+        }
+        for (int i = 0; i < slots; i++) {
+            if (i >= items.size()) {
+                if (fill) v.addView(container, views(R.layout.widget_list_space));
+                continue;
+            }
+            Item item = items.get(i);
+            RemoteViews r = views(layout);
+            if (i == 0) r.setViewVisibility(R.id.widget_row_line, View.INVISIBLE);
+            boolean red = item.kind == Kind.DEADLINE;
+            show(r, R.id.widget_number, !red);
+            show(r, R.id.widget_number_red, red);
+            number(r, red ? R.id.widget_number_red : R.id.widget_number, when(item), "", 15, 700, -0.02f, 50);
+            r.setTextViewText(R.id.widget_name, breakable(item.title));
+            r.setContentDescription(R.id.widget_row, when(item) + " " + item.kind.word + " " + item.title);
+            open(r, R.id.widget_row, item);
+            v.addView(container, r);
+        }
+    }
+
+    // ── 今月の目安 ──
+
+    private static final int[] SUM_ROW = { R.id.widget_sum0, R.id.widget_sum1, R.id.widget_sum2 };
+    private static final int[] SUM_LINE = { R.id.widget_sum0_line, R.id.widget_sum1_line, R.id.widget_sum2_line };
+    private static final int[] SUM_NUMBER = { R.id.widget_sum0_number, R.id.widget_sum1_number, R.id.widget_sum2_number };
+    private static final String[] SUM_WORD = { "締切", "発売", "開催" };
+
+    private RemoteViews money(float w, float h) {
+        RemoteViews v = views(R.layout.widget_money);
+        Money m = plan.moneyNow();
+        String label = plan.month().month + "月の目安";
+        v.setTextViewText(R.id.widget_label, label);
+        open(v, android.R.id.background, null);
+        boolean empty = m == null || (m.yen == 0 && m.count == 0);
+        show(v, R.id.widget_number, !empty);
+        show(v, R.id.widget_message, empty);
+        show(v, R.id.widget_count, !empty);
+        if (empty) {
+            show(v, R.id.widget_unpriced, false);
+            show(v, R.id.widget_side_line, false);
+            show(v, R.id.widget_side, false);
+            v.setContentDescription(android.R.id.background, label + " " + context.getString(R.string.widget_no_money));
+            return v;
+        }
+        int sums = 0;
+        for (long s : m.sum) if (s > 0) sums++;
+        boolean side = w >= WIDE && sums > 0;
+        float left = side ? (w - 32 - 29) / 2 : w - 32;
+
+        // 高さが足りなければ、値段未定の行を先に外す
+        boolean unpriced = m.unpriced > 0;
+        float base = 34 * clamp(Math.min(h, left + 32) / 170, 0.85f, 1.3f);
+        float size;
+        while (true) {
+            size = h - 29 - sp(12) * 1.17f - 6 - 8 - sp(14) * 1.17f - (unpriced ? 2 + sp(12) * 1.17f : 0);
+            if (size >= 22 || !unpriced) break;
+            unpriced = false;
+        }
+        String yen = WidgetPlan.yen(m.yen, m.open);
+        number(v, R.id.widget_number, yen, "", clamp(size, 18, base), 800, -0.03f, left);
+        v.setTextViewText(R.id.widget_count, m.count + "件");
+        show(v, R.id.widget_unpriced, unpriced);
+        v.setTextViewText(R.id.widget_unpriced, "値段未定 " + m.unpriced + "件");
+
+        show(v, R.id.widget_side_line, side);
+        show(v, R.id.widget_side, side);
+        StringBuilder say = new StringBuilder(label + " " + yen + " " + m.count + "件");
+        if (m.unpriced > 0) say.append(" 値段未定 ").append(m.unpriced).append("件");
+        boolean first = true;
+        for (int i = 0; i < 3; i++) {
+            boolean visible = side && m.sum[i] > 0;
+            show(v, SUM_ROW[i], visible);
+            if (!visible) continue;
+            v.setViewVisibility(SUM_LINE[i], first ? View.INVISIBLE : View.VISIBLE);
+            first = false;
+            String sum = WidgetPlan.yen(m.sum[i], false);
+            number(v, SUM_NUMBER[i], sum, "", 16, 700, -0.02f, left - Math.max(30, sp(12) * 2.4f) - 6);
+            say.append(" ").append(SUM_WORD[i]).append(" ").append(sum);
+        }
+        v.setContentDescription(android.R.id.background, say);
+        return v;
+    }
+
     /** 「12/23」。今日なら時刻、時刻も無ければ「今日」 */
     private String when(Item item) {
         return item.day != plan.today ? WidgetPlan.dateLabel(item.day) : item.hasTime() ? item.timeLabel() : "今日";
@@ -308,7 +580,8 @@ public final class WidgetRenderer {
 
     /** 数字（と後ろの「日」「件」）を1枚の画像にする。白で描き、色は layout の tint が付ける */
     private void number(RemoteViews v, int id, String text, String unit, float size, int weight, float spacing, float maxWidth) {
-        boolean digits = text.charAt(0) < 0x80;
+        // 円の「¥」「,」「〜」は Outfit に無いので、端末の書体で描かれる
+        boolean digits = text.charAt(0) < 0x80 || text.charAt(0) == '¥';
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setColor(Color.WHITE);
         Paint u = new Paint(p);
@@ -360,7 +633,35 @@ public final class WidgetRenderer {
         v.setOnClickPendingIntent(viewId, PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
     }
 
-    private RemoteViews views(int layout) { return new RemoteViews(context.getPackageName(), layout); }
+    private static final SparseIntArray PHOTO = new SparseIntArray();
+    static {
+        int[][] pairs = {
+            { R.layout.widget_card, R.layout.widget_photo_card },
+            { R.layout.widget_message, R.layout.widget_photo_message },
+            { R.layout.widget_list, R.layout.widget_photo_list },
+            { R.layout.widget_list_row, R.layout.widget_photo_list_row },
+            { R.layout.widget_list_row_done, R.layout.widget_photo_list_row_done },
+            { R.layout.widget_list_space, R.layout.widget_photo_list_space },
+            { R.layout.widget_week, R.layout.widget_photo_week },
+            { R.layout.widget_week_row, R.layout.widget_photo_week_row },
+            { R.layout.widget_week_row_done, R.layout.widget_photo_week_row_done },
+            { R.layout.widget_day, R.layout.widget_photo_day },
+            { R.layout.widget_day_today, R.layout.widget_photo_day_today },
+            { R.layout.widget_dot_deadline, R.layout.widget_photo_dot_deadline },
+            { R.layout.widget_dot_other, R.layout.widget_photo_dot_other },
+            { R.layout.widget_calendar, R.layout.widget_photo_calendar },
+            { R.layout.widget_cal_week, R.layout.widget_photo_cal_week },
+            { R.layout.widget_cal_row, R.layout.widget_photo_cal_row },
+            { R.layout.widget_cal_row_wrap, R.layout.widget_photo_cal_row_wrap },
+            { R.layout.widget_cal_empty, R.layout.widget_photo_cal_empty },
+            { R.layout.widget_money, R.layout.widget_photo_money },
+        };
+        for (int[] p : pairs) PHOTO.put(p[0], p[1]);
+    }
+
+    private RemoteViews views(int layout) {
+        return new RemoteViews(context.getPackageName(), onPhoto ? PHOTO.get(layout, layout) : layout);
+    }
 
     private static void show(RemoteViews v, int id, boolean visible) { v.setViewVisibility(id, visible ? View.VISIBLE : View.GONE); }
 

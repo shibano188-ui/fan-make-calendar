@@ -6,8 +6,13 @@ import java.util.Calendar;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.GregorianCalendar;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.TimeZone;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -62,13 +67,74 @@ public final class WidgetPlan {
         String timeLabel() { return String.format(Locale.ROOT, "%d:%02d", minutes / 60, minutes % 60); }
     }
 
+    /** 月ごとの目安（アプリの「◯月の目安」と同じ数）。sum は [締切, 発売, 開催] の円 */
+    static final class Money {
+        final int year;
+        final int month;
+        final long yen;
+        /** 値段に幅がある（「〜」を付ける） */
+        final boolean open;
+        final int count;
+        final int unpriced;
+        final long[] sum;
+
+        Money(int year, int month, long yen, boolean open, int count, int unpriced, long[] sum) {
+            this.year = year;
+            this.month = month;
+            this.yen = yen;
+            this.open = open;
+            this.count = count;
+            this.unpriced = unpriced;
+            this.sum = sum;
+        }
+    }
+
+    /** カレンダーの1か月。表は日曜始まり */
+    static final class Month {
+        final int year;
+        final int month;
+        /** 1日の通し日 */
+        final int first;
+        final int days;
+        /** 1日の前の空き（日曜なら0） */
+        final int lead;
+
+        Month(int year, int month) {
+            this.year = year;
+            this.month = month;
+            first = dayOf(year, month, 1);
+            days = (month == 12 ? dayOf(year + 1, 1, 1) : dayOf(year, month + 1, 1)) - first;
+            // 1970-01-01 は木曜
+            lead = Math.floorMod(first + 4, 7);
+        }
+
+        int weeks() { return (lead + days + 6) / 7; }
+
+        /** 表の cell 番目（週 × 7 + 曜日）の通し日。月の外は -1 */
+        int dayAt(int cell) {
+            int d = cell - lead;
+            return d < 0 || d >= days ? -1 : first + d;
+        }
+    }
+
+    private static final int[] NO_MARKS = { 0, 0 };
+
     final List<Item> items;
     final Collection<String> done;
     final long now;
     final TimeZone zone;
     final int today;
+    /** 通し日 → [締切の数, ほかの予定の数] */
+    final Map<Integer, int[]> marks;
+    final List<Money> money;
+    /** 背景に写真を敷く種類（WidgetKind の id） */
+    final Set<String> photo;
 
     WidgetPlan(List<Item> items, Collection<String> done, long now, TimeZone zone) {
+        this(items, done, now, zone, Collections.emptyMap(), Collections.emptyList(), Collections.emptySet());
+    }
+
+    WidgetPlan(List<Item> items, Collection<String> done, long now, TimeZone zone, Map<Integer, int[]> marks, List<Money> money, Set<String> photo) {
         // 日 → 時刻のある物が先 → 時刻 → 締切・受付開始・発売・開催・誕生日。同じなら渡された順のまま
         List<Item> sorted = new ArrayList<>(items);
         Collections.sort(sorted, (a, b) -> {
@@ -83,11 +149,17 @@ public final class WidgetPlan {
         this.now = now;
         this.zone = zone;
         this.today = dayOf(now, zone);
+        this.marks = marks;
+        this.money = money;
+        this.photo = photo;
     }
 
     /** 読めないデータは「予定なし」と同じ */
     static WidgetPlan parse(String json, Collection<String> done, long now, TimeZone zone) {
         List<Item> items = new ArrayList<>();
+        Map<Integer, int[]> marks = new HashMap<>();
+        List<Money> money = new ArrayList<>();
+        Set<String> photo = new HashSet<>();
         try {
             if (json != null) {
                 JSONObject root = new JSONObject(json);
@@ -96,11 +168,44 @@ public final class WidgetPlan {
                     Item item = item(list.optJSONObject(i));
                     if (item != null) items.add(item);
                 }
+                // marks と money は後から足した。無い・読めない物は「点なし」「値段なし」
+                JSONObject days = root.optJSONObject("marks");
+                for (Iterator<String> it = days == null ? null : days.keys(); it != null && it.hasNext(); ) {
+                    String key = it.next();
+                    Integer day = parseDay(key);
+                    JSONArray n = days.optJSONArray(key);
+                    if (day != null && n != null) marks.put(day, new int[] { Math.max(0, n.optInt(0)), Math.max(0, n.optInt(1)) });
+                }
+                JSONArray months = root.optJSONArray("money");
+                for (int i = 0; months != null && i < months.length(); i++) {
+                    Money m = money(months.optJSONObject(i));
+                    if (m != null) money.add(m);
+                }
+                JSONArray kinds = root.optJSONArray("photo");
+                for (int i = 0; kinds != null && i < kinds.length(); i++) {
+                    String kind = kinds.optString(i, null);
+                    if (kind != null) photo.add(kind);
+                }
             }
         } catch (JSONException e) {
             items.clear();
+            marks.clear();
+            money.clear();
+            photo.clear();
         }
-        return new WidgetPlan(items, done, now, zone);
+        return new WidgetPlan(items, done, now, zone, marks, money, photo);
+    }
+
+    private static Money money(JSONObject o) {
+        String ym = o == null ? null : text(o, "ym");
+        if (ym == null || !ym.matches("\\d{4}-\\d{2}")) return null;
+        int month = Integer.parseInt(ym.substring(5, 7));
+        if (month < 1 || month > 12) return null;
+        JSONArray s = o.optJSONArray("sum");
+        long[] sum = new long[3];
+        for (int i = 0; s != null && i < 3; i++) sum[i] = Math.max(0, s.optLong(i));
+        return new Money(Integer.parseInt(ym.substring(0, 4)), month, Math.max(0, o.optLong("yen")), o.optBoolean("open"),
+            Math.max(0, o.optInt("count")), Math.max(0, o.optInt("unpriced")), sum);
     }
 
     /** 足りない物がある予定は捨てる（1件のせいで全部が出なくならないように） */
@@ -168,6 +273,15 @@ public final class WidgetPlan {
     }
 
     static String dayOfMonth(int day) { return String.valueOf(civil(day).get(Calendar.DAY_OF_MONTH)); }
+
+    static int year(int day) { return civil(day).get(Calendar.YEAR); }
+
+    static int month(int day) { return civil(day).get(Calendar.MONTH) + 1; }
+
+    /** "¥12,400"。幅があれば「〜」を付ける */
+    static String yen(long yen, boolean open) {
+        return String.format(Locale.ROOT, "¥%,d", yen) + (open ? "〜" : "");
+    }
 
     static String weekday(int day) {
         return String.valueOf("日月火水木金土".charAt(civil(day).get(Calendar.DAY_OF_WEEK) - 1));
@@ -269,5 +383,22 @@ public final class WidgetPlan {
             for (long t : Arrays.asList(at - HOUR, at)) if (t > now && t < next) next = t;
         }
         return next;
+    }
+
+    // ── カレンダーと今月の目安 ──
+
+    /** 今日の月。0時の描き直しで、月が変われば次の月になる */
+    Month month() { return new Month(year(today), month(today)); }
+
+    int[] marksOn(int day) {
+        int[] m = marks.get(day);
+        return m == null ? NO_MARKS : m;
+    }
+
+    /** 今月の目安。アプリは今月から3か月ぶんを渡すので、しばらく開かなくても月が変われば次の月を出せる。無ければ null */
+    Money moneyNow() {
+        Month m = month();
+        for (Money x : money) if (x.year == m.year && x.month == m.month) return x;
+        return null;
     }
 }

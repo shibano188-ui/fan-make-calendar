@@ -1,6 +1,8 @@
 package jp.llp.fanhive.widget;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.util.AtomicFile;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -18,6 +20,8 @@ public final class WidgetStore {
     /** 終わった予定の id が溜まり続けないように、新しい 200 件だけ覚える */
     private static final int DONE_MAX = 200;
     private static final Object LOCK = new Object();
+
+    private static final String PHOTO = "photo.jpg";
 
     private final File dir;
 
@@ -52,6 +56,28 @@ public final class WidgetStore {
             write("done.json", new JSONArray(kept).toString().getBytes(StandardCharsets.UTF_8));
         }
     }
+
+    // ── 背景の写真 ──
+
+    /** アプリが縮めて渡す JPEG（長辺1200px まで）。読めない画像は入れない（前の写真のまま） */
+    public void writePhoto(byte[] jpeg) throws IOException {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length, bounds);
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth > 4096 || bounds.outHeight > 4096) throw new IOException("bad image");
+        Bitmap test = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length);
+        if (test == null) throw new IOException("bad image");
+        test.recycle();
+        write(PHOTO, jpeg);
+    }
+
+    public void clearPhoto() {
+        synchronized (LOCK) { new AtomicFile(new File(dir, PHOTO)).delete(); }
+    }
+
+    public boolean hasPhoto() { return photo().isFile(); }
+
+    File photo() { return new File(dir, PHOTO); }
 
     // ── ファイル ──
 
