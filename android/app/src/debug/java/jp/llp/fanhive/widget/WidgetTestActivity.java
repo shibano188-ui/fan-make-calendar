@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
 import java.util.TimeZone;
+import jp.llp.fanhive.cutout.Cutout;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -30,6 +31,9 @@ import org.json.JSONObject;
  *     --es board board_silver    ステッカーのボードの絵を入れる（files/ の中のフォルダーの S.jpg・M.jpg・L.jpg。アプリの setBoard と同じ）
  *     --es sheet sheet.json      [{label,kind,w,h,now,data,done,photo,board}] を並べて描く（photo は files/ の画像の名前。data の photo に kind を入れる。
  *                                board は files/ の中のフォルダーの名前）
+ *     --es cutout photo.jpg [--es xy 0.5,0.4] [--ez fake true]
+ *                                写真を切り抜いて（FanCutout と同じ処理）、市松模様の上に出す。結果は files/cutout.png とログ（FanCutout）。
+ *                                fake は部品の代わりに中央の楕円で切る（部品を入れられない端末で、向き・切り方・縮め方だけ見る）
  */
 public class WidgetTestActivity extends Activity {
 
@@ -48,12 +52,74 @@ public class WidgetTestActivity extends Activity {
             WidgetKind pin = WidgetKind.of(getIntent().getStringExtra("pin"));
             if (pin != null) AppWidgetManager.getInstance(this).requestPinAppWidget(new ComponentName(this, pin.provider), null, null);
             String sheet = getIntent().getStringExtra("sheet");
+            String cutout = getIntent().getStringExtra("cutout");
             if (sheet != null) sheet(new JSONArray(text(sheet)));
+            else if (cutout != null) cutout(cutout, getIntent().getStringExtra("xy"), getIntent().getBooleanExtra("fake", false));
             else if (pin == null) finish();
         } catch (Exception e) {
             Log.e("FanWidget", "test", e);
             finish();
         }
+    }
+
+    private void cutout(String name, String xy, boolean fake) throws Exception {
+        byte[] photo = bytes(name);
+        Float x = xy == null ? null : Float.parseFloat(xy.split(",")[0]);
+        Float y = xy == null ? null : Float.parseFloat(xy.split(",")[1]);
+        TextView status = new TextView(this);
+        status.setText("cutting " + name + (xy == null ? "" : " at " + xy));
+        status.setTextColor(0xff000000);
+        FrameLayout root = new FrameLayout(this);
+        root.setBackground(checker());
+        root.addView(status);
+        setContentView(root);
+        new Thread(() -> {
+            String result;
+            android.graphics.Bitmap image = null;
+            Cutout cut = new Cutout(this);
+            long start = android.os.SystemClock.elapsedRealtime();
+            try {
+                Cutout.Result r = fake ? Cutout.cutCenterForTest(photo) : cut.cut(photo, x, y);
+                byte[] png = android.util.Base64.decode(r.base64, android.util.Base64.DEFAULT);
+                try (java.io.FileOutputStream out = new java.io.FileOutputStream(new File(getFilesDir(), "cutout.png"))) { out.write(png); }
+                image = android.graphics.BitmapFactory.decodeByteArray(png, 0, png.length);
+                result = "ok " + r.width + "x" + r.height + " png " + png.length + "B";
+            } catch (Cutout.Unavailable e) {
+                result = "UNAVAILABLE " + e.getMessage();
+            } catch (Cutout.NoSubject e) {
+                result = "NO_SUBJECT";
+            } catch (Exception e) {
+                result = "error " + e;
+            } finally {
+                cut.close();
+            }
+            String line = name + (xy == null ? "" : " at " + xy) + (fake ? " fake" : "") + ": " + result + " (" + (android.os.SystemClock.elapsedRealtime() - start) + "ms)";
+            Log.i("FanCutout", line);
+            android.graphics.Bitmap shown = image;
+            runOnUiThread(() -> {
+                status.setText(line);
+                if (shown == null) return;
+                android.widget.ImageView view = new android.widget.ImageView(this);
+                view.setImageBitmap(shown);
+                view.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                root.addView(view, 0, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            });
+        }).start();
+    }
+
+    /** 透けている所が分かる市松模様 */
+    private android.graphics.drawable.Drawable checker() {
+        int n = (int) (12 * getResources().getDisplayMetrics().density);
+        android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(n * 2, n * 2, android.graphics.Bitmap.Config.ARGB_8888);
+        b.eraseColor(0xffffffff);
+        android.graphics.Canvas c = new android.graphics.Canvas(b);
+        android.graphics.Paint p = new android.graphics.Paint();
+        p.setColor(0xffd0d0d0);
+        c.drawRect(0, 0, n, n, p);
+        c.drawRect(n, n, n * 2, n * 2, p);
+        android.graphics.drawable.BitmapDrawable d = new android.graphics.drawable.BitmapDrawable(getResources(), b);
+        d.setTileModeXY(android.graphics.Shader.TileMode.REPEAT, android.graphics.Shader.TileMode.REPEAT);
+        return d;
     }
 
     private String text(String name) throws Exception {
