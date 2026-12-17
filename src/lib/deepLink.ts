@@ -29,7 +29,7 @@ export function widgetPathFromUrl(raw: string): string | null {
     const u = new URL(raw);
     if (u.protocol !== 'fanhive:' || u.host !== 'open') return null;
     const p = u.searchParams.get('path') ?? '';
-    return /^\/item\/[0-9a-f-]{36}$/i.test(p) || p === '/saved' || p === '/widgets' ? p : null;
+    return /^\/item\/[0-9a-f-]{36}$/i.test(p) || p === '/saved' || p === '/widgets' || p === '/stickers' ? p : null;
   } catch { return null; }
 }
 
