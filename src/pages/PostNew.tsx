@@ -1155,7 +1155,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
               aria-pressed={addToCalendar} aria-label="カレンダーに登録"
               className="pressable flex items-center gap-1 px-2.5 h-8 rounded-full text-[13px] font-bold"
               style={addToCalendar
-                ? { backgroundColor: 'var(--fill-primary)', border: '1px solid var(--accent-color)', color: 'var(--accent-text)' }
+                ? { backgroundColor: 'var(--label-primary)', border: '1px solid transparent', color: 'var(--bg-primary)' }
                 : { backgroundColor: 'var(--fill-tertiary)', border: '1px solid transparent', color: 'var(--label-tertiary)' }}>
               <CalendarPlus size={15} />カレンダー
             </button>}
@@ -1210,11 +1210,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
             </div>
           )}
           {/* AI入力（ヒーロー）。自分用の予定には出さない */}
-          {!personal && !review && !build && <div className="mt-3 rounded-[12px] border border-subtle p-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-            <div className="flex items-center gap-1.5 mb-2">
-              <Sparkles size={15} style={{ color: 'var(--accent-color)' }} />
-              <span className="text-[13px] font-bold">Xから投稿</span>
-            </div>
+          {!personal && !review && !build && <div className="mt-4">
             {!parsedList && fromList && (
               // 一覧から選んだ候補が気に入らなかったとき用（閉じる・スマホの戻るでも同じ）
               <button onClick={() => { haptic.select(); navigate(-1); }}
@@ -1252,7 +1248,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                 </div>
                 <p className="text-[13px] text-label-secondary mt-3">またはリンクを貼る</p>
                 </>) : (<>
-                <p className="text-[15px] font-bold">Xのリンクを貼るだけ</p>
+                <p className="text-[17px] font-extrabold">Xのリンクを貼るだけ</p>
                 {isStaff && <p className="text-[13px] text-label-secondary mt-1">公式通販の商品一覧のリンクを貼ると、シリーズごとの予定にまとめます。</p>}
                 </>)}
                 <div className="flex gap-2 mt-1.5">
@@ -1297,7 +1293,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                       {mergePick.has(i) && <Check size={14} strokeWidth={3} />}
                     </button>
                   )}
-                  <button onClick={() => pickFromList(i)} className="pressable flex-1 min-w-0 text-left px-3 py-2 rounded-[12px] text-[13px]" style={{ backgroundColor: 'var(--bg-primary)' }}>
+                  <button onClick={() => pickFromList(i)} className="pressable flex-1 min-w-0 text-left px-3 py-2 rounded-[12px] text-[13px]" style={{ backgroundColor: 'var(--bg-secondary)' }}>
                     <div className="font-normal truncate">{p.title ?? '（タイトルなし）'}</div>
                     {(p.date || p.prefecture || p.offers?.length) && <div className="text-[11px] text-label-tertiary">{[p.date?.slice(5).replace('-', '/'), p.prefecture, p.offers && p.offers.length > 1 ? `${p.offers.length}商品` : ''].filter(Boolean).join(' ')}</div>}
                   </button>

@@ -222,7 +222,7 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
                 </span>
                 {r.main && uncertain && (
                   <span className="flex-shrink-0 text-[11px] font-bold px-1.5 py-0.5 rounded"
-                    style={{ color: 'var(--status-info)', backgroundColor: 'color-mix(in srgb, var(--status-info) 14%, transparent)', animation: rise(rowDelay[r.mark] + 80) }}>未確定</span>
+                    style={{ color: 'var(--label-secondary)', backgroundColor: 'var(--fill-tertiary)', animation: rise(rowDelay[r.mark] + 80) }}>未確定</span>
                 )}
               </div>
             ))}

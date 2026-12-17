@@ -8,7 +8,7 @@ import StaffEditPanel from '../components/item/StaffEditPanel';
 import { getEventById, getWorkById, getDisplayName, toggleLike, getCalendarAddData, toggleCalendarAdd, listOfferContribs, addOfferContrib, removeOfferContrib, listStockReports, addStockReport, removeStockReport, reportEvent, listEventEdits, addEventEdit, removeEventEdit, applyEdits, listAllParticipatedWorks, upsertParticipation, leaveCalendar, listEventVisits, listEventSchedules, addEventSchedules, removeEventSchedule, getMyStaffRole, getPersonalEvent, proposeEdit, listEditProposals, type EditProposal, type OfferContrib, type StockReport, type EventEdit, type EventPatch } from '../lib/api';
 import { addToCalendar } from '../lib/googleCalendar';
 import { useToast } from '../components/ui/Toast';
-import { parseCategories, getPrimaryCategoryColor, addSeenEventId, seenKeyOf, ANON_NAME, isOfficialUser, FEATURE_PREMIUM, parseLinks } from '../lib/constants';
+import { parseCategories, addSeenEventId, seenKeyOf, ANON_NAME, isOfficialUser, FEATURE_PREMIUM, parseLinks } from '../lib/constants';
 import OfficialBadge from '../components/ui/OfficialBadge';
 import { deriveItemType, deriveStatus, itemDateLines, todayStr, isDateUncertain, stageFlow } from '../design/tokens';
 import PrBadge from '../components/PrBadge';
@@ -257,7 +257,6 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
   const credit = imageCredit(images[0], [...parseLinks(event.link), ...getOffers(eff).map((o) => o.url)], event.sourceUrl);
   let cats = parseCategories(event.category);
   if (cats.length > 1) cats = cats.filter((c) => c !== 'グッズ');
-  const catColor = getPrimaryCategoryColor(event.category);
   // 同じ商品を複数の店で売っているとき、一番安いリンクに「最安」を付ける
   const cheapest = cheapestOfferUrl(getOffers(eff));
   const buy = resolveBuy(event);
@@ -493,7 +492,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                 {/* 購入リンクのある予定は、開いてすぐ見える所に PR の印（リンクのタブの中だけだと、A8 に表記なしと見なされた） */}
                 {getOffers(eff).length > 0 && <PrBadge />}
                 {workName && <span className="truncate">{workName}</span>}
-                {catColor && <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: catColor }} />}
+                {workName && cats.length > 0 && <span className="flex-shrink-0 text-label-tertiary" aria-hidden>·</span>}
                 {cats.length > 0 && <span className="flex-shrink-0">{cats.join('・')}</span>}
               </div>
               {event.workId && !shared && (
@@ -599,7 +598,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                   </span>
                   {r.main && uncertain && (
                     <span className="flex-shrink-0 text-[11px] font-bold px-1.5 py-0.5 rounded"
-                      style={{ color: 'var(--status-info)', backgroundColor: 'color-mix(in srgb, var(--status-info) 14%, transparent)' }}>未確定</span>
+                      style={{ color: 'var(--label-secondary)', backgroundColor: 'var(--fill-tertiary)' }}>未確定</span>
                   )}
                 </div>
               ))}

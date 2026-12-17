@@ -606,7 +606,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
           <div className="absolute inset-y-0 inset-x-4 flex flex-col justify-end" style={{ opacity: folded ? 0 : 1, pointerEvents: folded ? 'none' : 'auto', transition: 'opacity .2s ease' }}>
             <div className="flex-1 flex items-center gap-x-3 gap-y-1 flex-wrap content-center text-[11px] text-label-secondary">
               <span className="flex items-center gap-1"><b style={{ color: MARKS['〆'].color }}>〆</b>締切</span>
-              <span className="flex items-center gap-1"><i className="w-[10px] h-[10px] rounded-full" style={{ boxShadow: `inset 0 0 0 2px ${MARKS['イ'].color}` }} />イベント</span>
+              <span className="flex items-center gap-1"><i className="w-[10px] h-[10px] rounded-full" style={{ boxShadow: `inset 0 0 0 1.5px ${MARKS['イ'].color}` }} />イベント</span>
               {works.length > 0 && (
                 <button data-hint="cal-icons" className="pressable ml-auto font-bold text-label-primary" onClick={() => { haptic.select(); setSheet({ kind: 'icons' }); }}>アイコン</button>
               )}
@@ -699,7 +699,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
 
       {/* ── これからの日 ── */}
       {future.map((d, i) => (
-        <DayRow key={d} day={d} today={today} hot={hot?.kind === 'on' && hot.day === d} last={i === future.length - 1}
+        <DayRow key={d} day={d} today={today} hot={hot?.kind === 'on' && hot.day === d} last={i === future.length - 1} due={days.get(d)!.some((m) => m.mark === '〆' && !m.tentative)}
           guess={days.get(d)!.every((m) => m.tentative)}>
           <Group list={days.get(d)!} today={today} dot={dot} onOpen={onOpen} onRemove={onRemove} onDrag={startDrag} onAll={() => setSheet({ kind: 'day', day: d })} />
         </DayRow>
@@ -966,7 +966,7 @@ function DayCell({ d, dow, today, list: all, active, event, outside, compact, do
       {compact && <span className="text-[11px] font-bold leading-none" style={{ color: dayColor(dow) ?? 'var(--label-secondary)' }}>{WEEKDAYS[dow]}</span>}
       <span className={`num ${compact ? 'w-7 h-7 text-[15px]' : 'w-8 h-8 text-[17px]'} rounded-full flex items-center justify-center font-bold ${arrive ? 'cal-arrive-num' : ''}`}
         style={isToday ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)', fontWeight: 700, ...landed }
-          : { color: past ? 'var(--label-tertiary)' : dayColor(dow) ?? 'var(--label-primary)', boxShadow: event ? `inset 0 0 0 2px ${MARKS['イ'].color}` : undefined, ...landed }}>
+          : { color: past ? 'var(--label-tertiary)' : dayColor(dow) ?? 'var(--label-primary)', boxShadow: event ? `inset 0 0 0 1.5px ${MARKS['イ'].color}` : undefined, ...landed }}>
         {parse(d).getDate()}
       </span>
       {/* 点が着いた瞬間に、日付のまわりに輪が1回ひろがる */}
@@ -991,10 +991,10 @@ function relLabel(day: string, today: string): string {
 // ─ 日ごとの行 ─
 
 /** 左に「あと○日」（大きな数字）と日付、縦の線でつなぎ、右に中身。2026-11-07 デザインの一新: 数字を主役にした */
-function DayRow({ day, today, last, hot, guess, children }: { day: string | null; today: string; last?: boolean; hot?: boolean; guess?: boolean; children: ReactNode }) {
+function DayRow({ day, today, last, hot, guess, due, children }: { day: string | null; today: string; last?: boolean; /** 締切のある日か（赤は締切だけ） */ due?: boolean; hot?: boolean; guess?: boolean; children: ReactNode }) {
   const isToday = day === today;
   const n = day ? daysBetween(today, day) : 0;
-  const soon = day && !isToday && n <= 3;
+  const soon = day && !isToday && n <= 3 && due;
   const dow = day ? dowOf(day) : 0;
   const ink = soon ? MARKS['〆'].color : 'var(--label-primary)';
   return (

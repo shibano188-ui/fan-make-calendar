@@ -152,14 +152,12 @@ export default function Premium() {
 
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
-      <div className="mx-auto w-full max-w-app flex-1 flex flex-col min-h-screen"
-        // はちみつ色をうっすら上から敷く
-        style={{ background: 'linear-gradient(180deg, color-mix(in srgb, #FBC000 20%, var(--bg-primary)) 0%, var(--bg-primary) 45%)' }}>
+      <div className="mx-auto w-full max-w-app flex-1 flex flex-col min-h-screen">
         <div className="flex items-center justify-between px-2 py-2" style={{ paddingTop: 'calc(var(--sat) + 8px)' }}>
           <button onClick={() => { haptic.select(); close(); }} aria-label="閉じる" className="pressable tap-44 p-2">
             <X size={22} />
           </button>
-          <span className="text-[11px] font-bold tracking-[0.2em] pr-4" style={{ color: 'var(--accent-text)' }}>FANHIVE PREMIUM</span>
+          <span className="text-[15px] font-bold pr-4">プレミアム</span>
         </div>
 
         {premium ? (
@@ -191,7 +189,7 @@ export default function Premium() {
             <div className="flex-1 flex flex-col justify-center pb-2">
               <PremiumSlides from={from} />
               {/* その人の数字を1行（lib/paywallFact.ts）。無いときは場所だけ空けておく（絵が上下に動かないように） */}
-              <p className="mt-3 min-h-[20px] px-6 text-center text-[13px] font-bold leading-snug" style={{ color: 'var(--accent-text)' }}>{fact ?? ''}</p>
+              <p className="mt-3 min-h-[20px] px-6 text-center text-[13px] font-bold leading-snug text-label-secondary">{fact ?? ''}</p>
             </div>
 
             {/* 購入。プラン・金額・期間・規約はボタンのすぐそばに置く（別画面に逃がすと審査で落ちる） */}
@@ -232,9 +230,9 @@ export default function Premium() {
               </p>
               <div className="flex items-center justify-center gap-3 mt-1.5 text-[11px]">
                 <button onClick={() => { haptic.select(); setCompare(true); }} className="pressable underline text-label-secondary">無料と比べる</button>
-                <a href="/terms.html" className="underline" style={{ color: 'var(--accent-text)' }}>利用規約</a>
-                <a href="/privacy.html" className="underline" style={{ color: 'var(--accent-text)' }}>プライバシー</a>
-                <button onClick={onRestore} className="pressable underline" style={{ color: 'var(--accent-text)' }}>購入を復元</button>
+                <a href="/terms.html" className="underline">利用規約</a>
+                <a href="/privacy.html" className="underline">プライバシー</a>
+                <button onClick={onRestore} className="pressable underline">購入を復元</button>
               </div>
             </div>
           </>
