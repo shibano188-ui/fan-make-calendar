@@ -145,6 +145,10 @@ export default function ItemCard({ event, layout = 'grid', isNew, viewed, likedI
   };
   const firstImg = displayImageUrls(event.imageUrl, event.authorId)[0];
   const showImg = !!firstImg && !imgError;
+  // 画像の代わりに日付の券が出ている行では、券と「あと◯日」で分かることを重ねて書かない（2026-12-17）
+  const ticket = !showImg && !isBirthdayEvent(event);
+  const dateLines = itemDateLines(event);
+  const sameAsTicket = ticket && !!event.date && !event.dateLabel && !event.time && !event.preorderStart && !event.preorderEnd && (!event.endDate || event.endDate === event.date);
 
   // 商品画像は切らずに全体を見せる（2026-11-06 柴野「見切れは気になる」）。
   // grid も切らない: アニメイト（A8）の規約で、商品画像は「縦横比を変えずに縮小のみ」（2026-12-09）
@@ -169,7 +173,7 @@ export default function ItemCard({ event, layout = 'grid', isNew, viewed, likedI
         <NoImageArt category={event.category} color={workColor} event={event} />
       )}
       <div className="absolute top-1.5 left-1.5">
-        <StatusBadge status={status} type={type} />
+        {!(ticket && layout !== 'grid' && status === 'sale_soon') && <StatusBadge status={status} type={type} />}
       </div>
       {isNew && (
         <span className="absolute top-1.5 right-1.5 text-[11px] font-bold rounded-full px-1.5 py-0.5" style={{ backgroundColor: 'var(--color-destructive)', color: '#fff' }}>{event.restockedAt ? '再入荷' : '新着'}</span>
@@ -229,7 +233,7 @@ export default function ItemCard({ event, layout = 'grid', isNew, viewed, likedI
             <div data-skin-part="card-title" className={`mt-0.5 text-[15px] font-bold leading-snug ${layout === 'compact' ? 'line-clamp-2' : 'line-clamp-3'}`}>{event.title}</div>
             <CategoryLine event={event} />
             {price && <div data-skin-part="card-price" className="num text-[20px] font-extrabold mt-1 flex items-center gap-1">{price}{isSet && setTag}</div>}
-            <div data-skin-part="card-date" className="text-[13px] text-label-secondary mt-0.5">{itemDateLines(event).join(' / ')}</div>
+            {!sameAsTicket && <div data-skin-part="card-date" className="text-[13px] text-label-secondary mt-0.5">{dateLines.join(' / ')}</div>}
             {offer?.retailer && (
               <div className="text-[13px] text-label-secondary mt-0.5 truncate">
                 {offer.retailer}

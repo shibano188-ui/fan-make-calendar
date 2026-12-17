@@ -10,7 +10,7 @@ import NoImageArt from './NoImageArt';
 import OptImg from '../ui/OptImg';
 
 /** 詳細画面の画像カルーセル。複数画像は横スワイプ＋ドット。詳細では全体を見せたいので object-contain。 */
-export default function ImageCarousel({ images, alt, event, color, page }: { images: string[]; alt: string; event: CalendarEvent; color?: string | null; /** 画像を見られる販売元のページ（画像が無いときだけ使う） */ page?: ImagePage | null }) {
+export default function ImageCarousel({ images, alt, event, color, page, count }: { images: string[]; alt: string; event: CalendarEvent; color?: string | null; /** 画像を見られる販売元のページ（画像が無いときだけ使う） */ page?: ImagePage | null; /** 券の中に出す残り日数 */ count?: { label: string; value: string } | null }) {
   const [idx, setIdx] = useState(0);
 
   // 画像なし。提携先の画像だけを出すようにしたので（lib/image の isLicensedImage・2026-12-09）、画像の無い予定が増えた。
@@ -18,7 +18,7 @@ export default function ImageCarousel({ images, alt, event, color, page }: { ima
   if (images.length === 0) {
     return (
       <div className="relative w-full aspect-[5/3]">
-        <NoImageArt category={event.category} color={color} size="lg" event={event} action={!!page} />
+        <NoImageArt category={event.category} color={color} size="lg" event={event} action={!!page} count={count} />
         {page && (
           <button onClick={() => { haptic.select(); logMoment('/item/image-page'); void openExternal(page.url); }}
             className="pressable absolute inset-0 flex items-end justify-center pb-2.5">

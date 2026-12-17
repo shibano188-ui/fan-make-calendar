@@ -29,6 +29,8 @@ import { sendLike } from '../lib/likeQueue';
 import { followEffect } from '../lib/followEffect';
 import ImageCarousel from '../components/item/ImageCarousel';
 import { imageCredit, imagePage } from '../lib/imageCredit';
+import BigCountdown from '../components/item/BigCountdown';
+import { countFace } from '../components/item/ticketCount';
 import OfficialPost from '../components/item/OfficialPost';
 import { officialPostId } from '../lib/officialX';
 import { openExternal } from '../lib/openExternal';
@@ -53,7 +55,6 @@ import FanHiveMark from '../components/FanHiveMark';
 import { VisitPicker } from '../components/board/VisitSheet';
 import { splitCountdown } from '../components/item/ItemCard';
 import { MARKS, type Mark } from '../components/board/boardModel';
-import RollNumber from '../components/ui/RollNumber';
 import { stripWorkName } from '../lib/stripWorkName';
 import { noteViewed } from '../lib/moments';
 import { displayImageUrls } from '../lib/image';
@@ -449,6 +450,8 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
   const span = priceSpan(eff, prim?.price ?? eff.price);
   const range = span && span.max > span.min ? span : null;
   const priceText = range ? `¥${range.min.toLocaleString()}〜¥${range.max.toLocaleString()}` : span ? `¥${span.min.toLocaleString()}` : null;
+  // 画像の無い予定は、残り日数を券の中に出す（同じ日付と日数が、券・その下・表に続けて出ていた。2026-12-17）
+  const ticketCount = !images.length && !birthday && countdown && countFace(eff, countdownText) ? countdown : null;
   const timetable = dateRows(eff, type === 'goods', todayStr());
   // 日付が未定・曖昧（9月下旬・春頃など）なら、まだ確かでないことを添える（終わった予定には出さない）
   const uncertain = isDateUncertain(eff) && (() => { const f = stageFlow(eff); return f.current < f.steps.length - 1; })();
@@ -522,7 +525,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                 color={event.workId ? buildWorkColorMap([{ id: event.workId }]).get(event.workId) : undefined} />
             ) : (
             <div data-fly-art className="relative rounded-[16px] overflow-hidden">
-              <ImageCarousel images={images} alt={event.title} event={eff}
+              <ImageCarousel images={images} alt={event.title} event={eff} count={ticketCount}
                 page={images.length || officialPostId(event.sourceUrl) ? null : imagePage(parseImageUrls(event.imageUrl ?? undefined), [...parseLinks(event.link), ...getOffers(eff).map((o) => o.url)], event.sourceUrl)}
                 color={event.workId ? buildWorkColorMap([{ id: event.workId }]).get(event.workId) : undefined} />
               {EXTERNAL_CALENDAR_ENABLED && calCount > 0 && (
@@ -551,14 +554,14 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
 
           <div className="px-4 pt-5">
             {/* あと○日（一番気になる日まで・カレンダーと同じ考え方）と値段。どちらも数字の書体で大きく */}
-            {(countdown || priceText) && (
+            {((countdown && !ticketCount) || priceText) && (
               <div className="flex items-end justify-between gap-3 flex-wrap">
-                {countdown ? <BigCountdown label={countdown.label} value={countdown.value} rollKey={`left:${event.id}:${countdown.label}`} /> : <span />}
+                {countdown && !ticketCount ? <BigCountdown label={countdown.label} value={countdown.value} rollKey={`left:${event.id}:${countdown.label}`} /> : null}
                 {priceText && (
-                  <div className="text-right ml-auto">
+                  <div className={ticketCount || !countdown ? 'w-full flex items-baseline gap-2' : 'text-right ml-auto'}>
                     <div className={`num font-extrabold leading-none ${range ? 'text-[24px]' : 'text-[28px]'}`}>{priceText}</div>
                     {(prim?.isSet || prim?.fetchedAt) && (
-                      <div className="mt-1 flex items-center justify-end gap-1.5 text-[11px] text-label-tertiary">
+                      <div className={`${ticketCount || !countdown ? '' : 'mt-1 justify-end'} flex items-center gap-1.5 text-[11px] text-label-tertiary`}>
                         {prim?.isSet && <span className="font-bold text-label-secondary px-1.5 py-px rounded" style={{ background: 'var(--fill-tertiary)' }}>セット</span>}
                         {prim?.fetchedAt && <span>{new Date(prim.fetchedAt).toLocaleDateString('ja-JP', { month: 'numeric', day: 'numeric' })}時点</span>}
                       </div>
@@ -922,25 +925,6 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
           onBlocked={() => { setViewingUserId(null); goBack(); }}
         />
       )}
-    </div>
-  );
-}
-
-/** 「締切まで」「あと3日」→ 小さい見出しと、大きな数字（カレンダーのボードと同じ見せ方）。3日以内は締切の赤 */
-function BigCountdown({ label, value, rollKey }: { label: string; value: string; rollKey: string }) {
-  const m = value.match(/^あと(約)?(\d+)(.*)$/);
-  const soon = m ? !m[1] && Number(m[2]) <= 3 && m[3] === '日' : /^本日/.test(value);
-  const ink = soon ? MARKS['〆'].color : 'var(--label-primary)';
-  return (
-    <div className="min-w-0" style={{ color: ink }}>
-      {label && <div className="text-[13px] font-bold" style={{ color: soon ? ink : 'var(--label-secondary)' }}>{label}</div>}
-      {m ? (
-        <div className="flex items-baseline mt-0.5">
-          <span className="text-[13px] font-extrabold mr-0.5">あと{m[1] ?? ''}</span>
-          <span className="num text-[46px] font-extrabold leading-[0.9]"><RollNumber value={Number(m[2])} rollKey={rollKey} from="down" /></span>
-          <span className="text-[15px] font-extrabold ml-0.5">{m[3]}</span>
-        </div>
-      ) : <div className="text-[28px] font-extrabold leading-tight">{value}</div>}
     </div>
   );
 }

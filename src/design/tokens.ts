@@ -151,7 +151,7 @@ function md(d?: string): string {
 
 const SEASON_LABELS = ['春頃', '夏頃', '秋頃', '冬頃'];
 /** 曖昧日付(dateLabel)を表示用に整形。上旬→"4月上旬" / 中(月のみ)→"4月" / 春頃→"春頃" */
-function formatDateLabel(date: string | undefined | null, dateLabel: string): string {
+export function formatDateLabel(date: string | undefined | null, dateLabel: string): string {
   const m = date ? Number(date.slice(5, 7)) : 0;
   const y = date && date.slice(0, 4) !== todayStr().slice(0, 4) ? `${date.slice(0, 4)}年` : '';
   if (SEASON_LABELS.includes(dateLabel)) return `${y}${dateLabel}`;

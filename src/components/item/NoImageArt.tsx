@@ -28,7 +28,7 @@ export function noImageKind(category?: string | null): { label: string; Icon: Lu
 
 const FALLBACK = '#8E8E93';
 
-export default function NoImageArt({ category, color, size = 'md', event, action, className = '' }: {
+export default function NoImageArt({ category, color, size = 'md', event, action, count, className = '' }: {
   category?: string | null;
   /** 作品の色（カレンダーと同じ）。無ければ灰色 */
   color?: string | null;
@@ -38,6 +38,8 @@ export default function NoImageArt({ category, color, size = 'md', event, action
   event?: CalendarEvent;
   /** 絵の下の方にボタンを重ねるとき */
   action?: boolean;
+  /** lg の券の中に出す残り日数（詳細） */
+  count?: { label: string; value: string } | null;
   className?: string;
 }) {
   const c = color || FALLBACK;
@@ -47,7 +49,7 @@ export default function NoImageArt({ category, color, size = 'md', event, action
   const bg = `color-mix(in srgb, ${c} 20%, var(--bg-primary))`;
   const ink = `color-mix(in srgb, ${c} 78%, var(--label-primary))`;
 
-  if (event && size !== 'sm') return <TicketArt event={event} size={size} Icon={Icon} label={label} bg={bg} ink={ink} action={action} className={className} />;
+  if (event && size !== 'sm') return <TicketArt event={event} size={size} Icon={Icon} label={label} bg={bg} ink={ink} action={action} count={count} className={className} />;
 
   if (size === 'sm' || size === 'md') {
     return (

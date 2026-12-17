@@ -2,6 +2,8 @@ import type { LucideIcon } from 'lucide-react';
 import type { CalendarEvent } from '../../types';
 import { MARKS, momentsOf, undatedMoments, type Mark } from '../board/boardModel';
 import { todayStr } from '../../design/tokens';
+import BigCountdown from './BigCountdown';
+import { countFace } from './ticketCount';
 import { useLike } from '../../lib/likeStore';
 
 // 画像の無い予定の「券」（2026-12-17 大型アップデート）。同じ種類のアイコンが並ぶと、どれも同じ絵に見えていたので、
@@ -35,12 +37,15 @@ export function ticketFaces(e: CalendarEvent, today = todayStr()): { main: Face 
 const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
 const wd = (d: string) => '日月火水木金土'[new Date(`${d}T00:00:00`).getDay()];
 
-export default function TicketArt({ event, size, Icon, label, bg, ink, action, className = '' }: {
-  event: CalendarEvent; size: 'md' | 'lg'; Icon: LucideIcon; label: string; bg: string; ink: string; /** 下にボタンを重ねる（その分、券を上へ） */ action?: boolean; className?: string;
+export default function TicketArt({ event, size, Icon, label, bg, ink, action, count, className = '' }: {
+  event: CalendarEvent; size: 'md' | 'lg'; Icon: LucideIcon; label: string; bg: string; ink: string; /** 下にボタンを重ねる（その分、券を上へ） */ action?: boolean; /** 残り日数。あれば主役にして、その日を半券に書く（詳細） */ count?: { label: string; value: string } | null; className?: string;
 }) {
   const { liked } = useLike(event.id, { liked: !!event.likedByMe, count: event.likes ?? 0 });
   const { main, stub, near, vague } = ticketFaces(event);
-  const red = (f: Face | null) => (f?.mark === '〆' && f.day >= todayStr() ? 'var(--color-destructive)' : undefined);
+  const red = (f: Face | null) => (f?.mark === '〆' && f.day >= todayStr() ? MARKS['〆'].color : undefined);
+
+  const face = count ? countFace(event, count.label + count.value) : null;
+  const faceRed = face?.word === '締切' ? MARKS['〆'].color : undefined;
 
   if (size === 'md') {
     // 一覧のタイル。日付1つと種類のアイコンだけ。幅の違うタイルに合わせて字も変える
@@ -62,6 +67,7 @@ export default function TicketArt({ event, size, Icon, label, bg, ink, action, c
     <div data-noimage-art className={`relative w-full h-full flex flex-col items-center justify-center overflow-hidden px-5 py-4 ${action ? 'pb-[52px]' : ''} ${className}`} style={{ background: bg }}>
       <div className="w-full max-w-[340px] flex-1 min-h-[104px] max-h-[170px] self-center flex" style={{ color: 'var(--label-primary)' }}>
         <div className="flex-1 min-w-0 rounded-[12px] flex flex-col justify-center pl-5 pr-3" style={{ backgroundColor: 'var(--bg-primary)' }}>
+          {count && face ? <BigCountdown label={count.label} value={count.value} rollKey={`left:${event.id}:${count.label}`} large /> : (<>
           <span className="text-[13px] font-bold" style={{ color: red(main) ?? 'var(--label-secondary)' }}>{main ? main.word : vague?.includes(' ') ? vague.split(' ')[0] : label}</span>
           {main ? (
             <span className="mt-1.5 flex items-baseline gap-1.5 whitespace-nowrap">
@@ -70,11 +76,19 @@ export default function TicketArt({ event, size, Icon, label, bg, ink, action, c
             </span>
           ) : <span className="mt-1.5 text-[24px] font-extrabold leading-tight">{vague && vague.includes(' ') ? vague.split(' ').slice(1).join(' ') : '日付未定'}</span>}
           {main?.time && <span className="num mt-1.5 text-[15px] font-bold">{main.time}</span>}
+          </>)}
         </div>
         {/* 半券。左の辺が切り取り線 */}
         <div className="relative w-[34%] flex-shrink-0 rounded-[12px] flex flex-col items-center justify-center text-center" style={{ backgroundColor: 'var(--bg-primary)' }}>
           <span aria-hidden className="absolute left-0 top-3 bottom-3 border-l-2 border-dashed" style={{ borderColor: bg }} />
-          {stub ? (
+          {face ? (
+            <>
+              <span className="text-[13px] font-bold" style={{ color: faceRed ?? 'var(--label-secondary)' }}>{face.word}</span>
+              {face.day ? <span className="num mt-1 text-[28px] font-extrabold leading-none" style={{ color: faceRed }}>{md(face.day)}</span>
+                : <span className="mt-1 text-[17px] font-extrabold leading-tight">{face.rough}</span>}
+              {face.day && <span className="mt-1.5 text-[13px] font-bold">{wd(face.day)}{face.time && <span className="num ml-1">{face.time.slice(0, 5)}</span>}</span>}
+            </>
+          ) : stub ? (
             <>
               <span className="text-[13px] font-bold" style={{ color: red(stub) ?? 'var(--label-secondary)' }}>{stub.word}</span>
               <span className="num mt-1 text-[24px] font-extrabold leading-none" style={{ color: red(stub) }}>{md(stub.day)}</span>
