@@ -2,15 +2,16 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-// iOS のホーム画面・ロック画面のウィジェット（3つ）。
-// 予定と写真は、本体の FanWidget プラグイン（App/FanWidgetPlugin.swift）が App Group に置いた物を読むだけ。通信はしない。
+// iOS のホーム画面・ロック画面のウィジェット（4つ）。
+// 予定は、本体の FanWidget プラグイン（App/FanWidgetPlugin.swift）が App Group に置いた物を読むだけ。通信はしない。
 
 @main
 struct FanHiveWidgetBundle: WidgetBundle {
     var body: some Widget {
         NextWidget()
-        FocusWidget()
         DeadlineWidget()
+        CalendarWidget()
+        MoneyWidget()
     }
 }
 
@@ -18,25 +19,26 @@ struct FanEntry: TimelineEntry {
     let date: Date
     let data: PlanData
     let done: Set<String>
-    let photo: WidgetPhoto?
+    /// 背景の写真。置いていなければ nil（どの種類に敷くかは data.photo）
+    var photo: URL?
 
-    var card: Card { Card(plan: Plan(data: data, done: done, now: date), photo: photo) }
+    var plan: Plan { Plan(data: data, done: done, now: date) }
 
     static func load(at date: Date) -> FanEntry {
-        guard let store = FanWidgetStore.shared() else { return FanEntry(date: date, data: PlanData(), done: [], photo: nil) }
-        return FanEntry(date: date, data: PlanData(json: store.readData()), done: Set(store.readDone()),
-                        photo: store.hasPhoto ? WidgetPhoto(source: .store(store)) : nil)
+        guard let store = FanWidgetStore.shared() else { return FanEntry(date: date, data: PlanData(), done: []) }
+        return FanEntry(date: date, data: PlanData(json: store.readData(), written: store.dataWritten()), done: Set(store.readDone()),
+                        photo: store.hasPhoto ? store.photoURL : nil)
     }
 
     /// ウィジェットを選ぶ画面の見本。名前は架空
     static func sample(_ kind: FanWidgetKind, at date: Date) -> FanEntry {
-        let today = PlanDay(date, planCalendar())
-        func day(_ n: Int) -> PlanDay { today.adding(n, planCalendar()) }
-        let plush = PlanItem(id: "s0", title: "ぬいぐるみ", kind: .release, day: day(kind == .focus ? 14 : 6))
+        let calendar = planCalendar()
+        let today = PlanDay(date, calendar)
+        func day(_ n: Int) -> PlanDay { today.adding(n, calendar) }
         var items = [
             PlanItem(id: "s1", title: "アクリルスタンド 第2弾", kind: .deadline, day: day(4)),
             PlanItem(id: "s2", title: "描き下ろし缶バッジ", kind: .start, day: day(kind == .deadline ? 2 : 8)),
-            plush,
+            PlanItem(id: "s0", title: "ぬいぐるみ", kind: .release, day: day(6)),
         ]
         if kind == .deadline {
             // いつ見ても「過ぎた」にならないように、時刻は見本のための 0 時を基準に出す
@@ -47,8 +49,15 @@ struct FanEntry: TimelineEntry {
                 PlanItem(id: "s6", title: "原画展 前売券", kind: .deadline, day: day(4)),
             ] + items.dropFirst()
         }
-        return FanEntry(date: kind == .deadline ? today.start(planCalendar()) : date, data: PlanData(items: items, focus: plush),
-                        done: ["s3"], photo: WidgetPhoto(source: .sample))
+        // カレンダーの点は、今月の決まった日に（設定の画面の見本と同じ）
+        let month = PlanMonth(today)
+        var marks: [PlanDay: PlanMark] = [:]
+        for (d, deadline, other) in [(6, 0, 1), (12, 1, 0), (18, 1, 1), (20, 0, 1), (25, 1, 0)] {
+            marks[PlanDay(year: month.year, month: month.month, day: d)] = PlanMark(deadline: deadline, other: other)
+        }
+        let money = [PlanMoney(month: month, yen: 12800, count: 5, sum: [4800, 6000, 2000])]
+        return FanEntry(date: kind == .deadline ? today.start(calendar) : date,
+                        data: PlanData(items: items, marks: marks, money: money, written: date), done: ["s3"])
     }
 }
 
@@ -60,18 +69,20 @@ struct FanProvider: TimelineProvider {
     func getSnapshot(in context: Context, completion: @escaping (FanEntry) -> Void) {
         let now = Date()
         let mine = FanEntry.load(at: now)
-        // 選ぶ画面では、自分の予定（B は写真）があればそれを、無ければ見本を見せる
+        let plan = mine.plan
+        // 選ぶ画面では、自分の予定があればそれを、無ければ見本を見せる
         let enough: Bool
         switch kind {
-        case .next: enough = !mine.card.plan.open.isEmpty
-        case .focus: enough = mine.photo != nil && mine.card.plan.focus != nil
-        case .deadline: enough = mine.card.plan.nextDeadline != nil
+        case .next: enough = !plan.open.isEmpty
+        case .deadline: enough = plan.nextDeadline != nil
+        case .calendar: enough = !plan.open.isEmpty || !mine.data.marks.isEmpty
+        case .money: enough = plan.money != nil
         }
         completion(context.isPreview && !enough ? .sample(kind, at: now) : mine)
     }
 
-    /// 0時と予定の時刻ごとに、先のぶんまで作っておく（アプリを開かなくても日付が変わる）。
-    /// 写真入りを何枚も持つとメモリが足りなくなるので、8回ぶんまで。その次に変わる時刻になったら作り直す
+    /// 0時と予定の時刻ごとに、先のぶんまで作っておく（アプリを開かなくても日付・月が変わる）。
+    /// 8回ぶんまで作り、その次に変わる時刻になったら作り直す
     func getTimeline(in context: Context, completion: @escaping (Timeline<FanEntry>) -> Void) {
         let now = Date()
         let first = FanEntry.load(at: now)
@@ -93,8 +104,8 @@ struct ToggleDoneIntent: AppIntent {
 
     func perform() async throws -> some IntentResult {
         try? FanWidgetStore.shared()?.toggleDone(id)
-        // 押されたウィジェット（締切）は iOS が描き直す。重ねて頼まず、ほかの2つだけ頼む
-        for kind in [FanWidgetKind.next, .focus] { WidgetCenter.shared.reloadTimelines(ofKind: kind.rawValue) }
+        // 押されたウィジェット（締切）は iOS が描き直す。重ねて頼まず、済を映すほかの2つだけ頼む
+        for kind in [FanWidgetKind.next, .calendar] { WidgetCenter.shared.reloadTimelines(ofKind: kind.rawValue) }
         return .result()
     }
 }
@@ -115,7 +126,7 @@ struct FanWidgetView: View {
     }
 
     var body: some View {
-        FanCardView(kind: kind, card: entry.card, size: size)
+        FanCardView(kind: kind, plan: entry.plan, size: size, photo: entry.data.photo.contains(kind.rawValue) ? entry.photo : nil)
             // StandBy・色を抜いた表示では iOS がここを外す。写真は中身のほうに置いてあるので残る
             .containerBackground(for: .widget) { Ink.paper }
     }
@@ -126,16 +137,6 @@ struct NextWidget: Widget {
         StaticConfiguration(kind: FanWidgetKind.next.rawValue, provider: FanProvider(kind: .next)) { FanWidgetView(kind: .next, entry: $0) }
             .configurationDisplayName("次の予定")
             .description("いちばん近い予定まで、あと何日")
-            .supportedFamilies([.systemSmall, .systemMedium])
-            .contentMarginsDisabled()
-    }
-}
-
-struct FocusWidget: Widget {
-    var body: some WidgetConfiguration {
-        StaticConfiguration(kind: FanWidgetKind.focus.rawValue, provider: FanProvider(kind: .focus)) { FanWidgetView(kind: .focus, entry: $0) }
-            .configurationDisplayName("だんだん見える写真")
-            .description("発売日が近づくほど、写真がはっきり")
             .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryCircular])
             .contentMarginsDisabled()
     }
@@ -147,6 +148,26 @@ struct DeadlineWidget: Widget {
             .configurationDisplayName("締切")
             .description("今日の締切を時刻の順に")
             .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryCircular])
+            .contentMarginsDisabled()
+    }
+}
+
+struct CalendarWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: FanWidgetKind.calendar.rawValue, provider: FanProvider(kind: .calendar)) { FanWidgetView(kind: .calendar, entry: $0) }
+            .configurationDisplayName("カレンダー")
+            .description("今月の予定と締切")
+            .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+            .contentMarginsDisabled()
+    }
+}
+
+struct MoneyWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: FanWidgetKind.money.rawValue, provider: FanProvider(kind: .money)) { FanWidgetView(kind: .money, entry: $0) }
+            .configurationDisplayName("今月の目安")
+            .description("今月かかるお金の目安")
+            .supportedFamilies([.systemSmall, .systemMedium])
             .contentMarginsDisabled()
     }
 }
