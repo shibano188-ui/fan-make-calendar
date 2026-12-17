@@ -234,6 +234,11 @@ func planInt(_ value: Any?) -> Int? {
     return nil
 }
 
+/// ステッカーのボードで、何を大きく見せるか。plan＝予定の札を大きく、stk＝ステッカーを大きく（札は小さく隅に）
+enum BoardMode: String {
+    case plan, stk
+}
+
 /// アプリは今月から3か月ぶんの点と目安を渡す。渡した日から数えて、この数の月までが分かる
 let planMonthsAhead = 3
 
@@ -246,15 +251,18 @@ struct PlanData {
     var written: Date?
     /// 写真を背景に敷くウィジェットの種類（"next"・"deadline"・"calendar"・"money"）
     var photo: Set<String> = []
+    /// ステッカーのボードの札の大きさ。無ければ plan
+    var board: BoardMode = .plan
 
-    init(items: [PlanItem] = [], marks: [PlanDay: PlanMark] = [:], money: [PlanMoney]? = nil, written: Date? = nil, photo: Set<String> = []) {
+    init(items: [PlanItem] = [], marks: [PlanDay: PlanMark] = [:], money: [PlanMoney]? = nil, written: Date? = nil, photo: Set<String> = [],
+         board: BoardMode = .plan) {
         // 同じ並びの中では、渡された順のまま
         self.items = items.enumerated().sorted {
             if PlanItem.isBefore($0.element, $1.element) { return true }
             if PlanItem.isBefore($1.element, $0.element) { return false }
             return $0.offset < $1.offset
         }.map(\.element)
-        self.marks = marks; self.money = money; self.written = written; self.photo = photo
+        self.marks = marks; self.money = money; self.written = written; self.photo = photo; self.board = board
     }
 
     /// 読めないデータは「予定なし」と同じ。読めない1件・1日は捨てる
@@ -268,7 +276,8 @@ struct PlanData {
         }
         self.init(items: (root["items"] as? [Any] ?? []).compactMap { PlanItem($0) }, marks: marks,
                   money: (root["money"] as? [Any])?.compactMap { PlanMoney($0) }, written: written,
-                  photo: Set((root["photo"] as? [Any] ?? []).compactMap { $0 as? String }))
+                  photo: Set((root["photo"] as? [Any] ?? []).compactMap { $0 as? String }),
+                  board: ((root["board"] as? [String: Any])?["mode"] as? String).flatMap(BoardMode.init(rawValue:)) ?? .plan)
     }
 }
 
@@ -356,8 +365,11 @@ struct Plan {
 }
 
 func fanWidgetURL(_ item: PlanItem?) -> URL {
-    var path = "/saved"
-    if let item { path = "/item/" + item.id }
+    fanWidgetURL(path: item.map { "/item/" + $0.id } ?? "/saved")
+}
+
+/// アプリの中の場所（"/stickers" など）を開く
+func fanWidgetURL(path: String) -> URL {
     var parts = URLComponents()
     parts.scheme = "fanhive"
     parts.host = "open"

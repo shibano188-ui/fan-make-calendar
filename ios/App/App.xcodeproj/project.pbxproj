@@ -31,6 +31,9 @@
 		F35782B0E53617745FED115F /* FanWidgetParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = C19D9052074579C2580224CD /* FanWidgetParts.swift */; };
 		F36E8A1F6983101C9F2E232E /* FanWidgetPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 528E01BC81807FDFC3F9722F /* FanWidgetPlugin.swift */; };
 		FFD64AF04F639604AABAE3B0 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E737C2DBB8E09223E32F4C0 /* ShareViewController.swift */; };
+		4A20C957B338D5741B3B8472 /* FanWidgetBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6AF621BD3A27705B0E77C703 /* FanWidgetBoard.swift */; };
+		38488F6FC8E7F1E04AB7DE8E /* FanCutout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 600BD511A744D30B6F256092 /* FanCutout.swift */; };
+		B136B9E05F1A373DB887C049 /* FanCutoutPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDA613ABDDA658FA9D274B5C /* FanCutoutPlugin.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -95,6 +98,9 @@
 		EF19446A03B7954038D912CE /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		F5304AEC776F6D2F0B33BA83 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		FDB1BBABB773A096DCAA3540 /* Outfit-Bold.ttf */ = {isa = PBXFileReference; includeInIndex = 1; name = "Outfit-Bold.ttf"; path = "Fonts/Outfit-Bold.ttf"; sourceTree = "<group>"; };
+		6AF621BD3A27705B0E77C703 /* FanWidgetBoard.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FanWidgetBoard.swift; sourceTree = "<group>"; };
+		600BD511A744D30B6F256092 /* FanCutout.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FanCutout.swift; sourceTree = "<group>"; };
+		CDA613ABDDA658FA9D274B5C /* FanCutoutPlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FanCutoutPlugin.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -133,6 +139,7 @@
 				79ECC770D82FB06D74E44803 /* FanWidgetViews.swift */,
 				3D91B1A257A09988BEF6C70A /* FanWidgetPlan.swift */,
 				19724445B12560E90332E22C /* FanWidgetStore.swift */,
+				6AF621BD3A27705B0E77C703 /* FanWidgetBoard.swift */,
 				FDB1BBABB773A096DCAA3540 /* Outfit-Bold.ttf */,
 				D7A1D2F516990ADB67A2C460 /* Outfit-ExtraBold.ttf */,
 				214B91AF5C1AA750CA3D19F3 /* OUTFIT-OFL.txt */,
@@ -180,6 +187,8 @@
 				E061A3FF9E776DDAC43AF824 /* GoogleService-Info.plist */,
 				A5CF0551E2B7F674B03A94E3 /* App.entitlements */,
 				528E01BC81807FDFC3F9722F /* FanWidgetPlugin.swift */,
+				600BD511A744D30B6F256092 /* FanCutout.swift */,
+				CDA613ABDDA658FA9D274B5C /* FanCutoutPlugin.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -354,6 +363,7 @@
 				8C213BCF4EE14BD943F21516 /* FanWidgetViews.swift in Sources */,
 				5AC00E18AFC9D650AAEEA5B5 /* FanWidgetPlan.swift in Sources */,
 				8DB57301C712D2416761A47D /* FanWidgetStore.swift in Sources */,
+				4A20C957B338D5741B3B8472 /* FanWidgetBoard.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -364,6 +374,8 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				A8C2D9B6583DE88F17FF69F1 /* FanWidgetStore.swift in Sources */,
 				F36E8A1F6983101C9F2E232E /* FanWidgetPlugin.swift in Sources */,
+				38488F6FC8E7F1E04AB7DE8E /* FanCutout.swift in Sources */,
+				B136B9E05F1A373DB887C049 /* FanCutoutPlugin.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

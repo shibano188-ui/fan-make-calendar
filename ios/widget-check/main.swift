@@ -2,7 +2,7 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-// ウィジェットの計算（FanWidgetPlan.swift）と写真の受け取り（FanWidgetStore.swift）を、端末なしで試す。Mac で:
+// ウィジェットの計算（FanWidgetPlan.swift）と写真・ボードの絵の受け取り（FanWidgetStore.swift）を、端末なしで試す。Mac で:
 //   swiftc ios/App/FanHiveWidget/FanWidgetPlan.swift ios/App/FanHiveWidget/FanWidgetStore.swift ios/widget-check/main.swift -o /tmp/widget-check && /tmp/widget-check
 
 var failed = 0
@@ -124,6 +124,45 @@ check(store.hasPhoto, "写真を保存")
 check(FanWidgetPhoto.load(store.photoURL, fill: CGSize(width: 510, height: 240)).map { $0.width == 510 && $0.height == 510 } ?? false, "枠を埋める大きさだけ読む")
 store.clearPhoto()
 check(!store.hasPhoto, "写真を消す")
+
+// ステッカーのボード: 3枚そろって入れ替わる。1枚でも壊れていたら何も書かず、前の3枚が残る
+check(PlanData(json: json).board == .plan, "board が無ければ plan")
+check(PlanData(json: #"{"items":[],"board":{"mode":"stk"}}"#.data(using: .utf8)).board == .stk, "board.mode を読む")
+check(PlanData(json: #"{"items":[],"board":{"mode":"xx"}}"#.data(using: .utf8)).board == .plan, "知らない mode は plan")
+check(PlanData(json: #"{"items":[],"board":"stk"}"#.data(using: .utf8)).board == .plan, "形の違う board は plan")
+check(FanWidgetKind(rawValue: "board") != nil, "WidgetKind に board")
+func boardSet() -> [FanWidgetStore.Board: Data] {
+    Dictionary(uniqueKeysWithValues: FanWidgetStore.Board.allCases.map { ($0, jpeg($0.pixels.width, $0.pixels.height)) })
+}
+let first = boardSet()
+check(!store.hasBoard, "はじめはボードが無い")
+do { try store.writeBoard(first) } catch { check(false, "ボードを保存 \(error)") }
+check(store.hasBoard, "3枚そろってボードがある")
+check(FanWidgetStore.Board.allCases.allSatisfy { (try? Data(contentsOf: store.boardURL($0))) == first[$0] }, "枠の大きさの JPEG は縮め直さずそのまま持つ")
+var broken = boardSet()
+broken[.M] = broken[.M]!.prefix(broken[.M]!.count / 2)
+check((try? store.writeBoard(broken)) == nil, "1枚が切れた JPEG なら投げる")
+var missing = boardSet()
+missing[.L] = nil
+check((try? store.writeBoard(missing)) == nil, "1枚足りなければ投げる")
+var notImage = boardSet()
+notImage[.S] = Data("not an image".utf8)
+check((try? store.writeBoard(notImage)) == nil, "画像でない物なら投げる")
+check(store.hasBoard && FanWidgetStore.Board.allCases.allSatisfy { (try? Data(contentsOf: store.boardURL($0))) == first[$0] }, "失敗しても前の3枚が残る")
+check(((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []).allSatisfy { !$0.contains(".new.") }, "書きかけのファイルを残さない")
+var huge = boardSet()
+huge[.L] = jpeg(3000, 3000)
+try? store.writeBoard(huge)
+check((try? Data(contentsOf: store.boardURL(.L))).flatMap(size).map { $0 == (1200, 1200) } ?? false, "大きすぎる絵は長辺 1200 に縮める")
+check(FanWidgetPhoto.load(store.boardURL(.M), fill: CGSize(width: 507, height: 237)).map { $0.width == 507 } ?? false, "ボードの絵も枠に要る大きさだけ読む")
+store.clearBoard()
+check(!store.hasBoard, "ボードを消す")
+
+// JS から来る base64（data: が付いていても読む）
+let raw = jpeg(10, 10)
+check(FanWidgetPhoto.decodeBase64(raw.base64EncodedString()) == raw, "base64")
+check(FanWidgetPhoto.decodeBase64("data:image/jpeg;base64," + raw.base64EncodedString()) == raw, "data: の付いた base64")
+check(FanWidgetPhoto.decodeBase64("") == nil && FanWidgetPhoto.decodeBase64("data:image/jpeg;base64,") == nil, "空の base64")
 try? FileManager.default.removeItem(at: dir)
 
 print(failed == 0 ? "OK" : "NG \(failed)")

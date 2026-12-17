@@ -10,7 +10,7 @@ import UniformTypeIdentifiers
 // ファイルなら、使えないとき（containerURL が nil）に「使えない」と分かる。
 
 enum FanWidgetKind: String, CaseIterable {
-    case next, deadline, calendar, money
+    case next, deadline, calendar, money, board
 }
 
 enum FanWidgetError: Error {
@@ -90,6 +90,51 @@ struct FanWidgetStore {
         removeOldPhotos()
     }
 
+    // MARK: ステッカーのボード（アプリが大きさごとに焼いた絵）
+
+    /// ボードの絵の大きさ。中身はアプリ（Web）が焼くので、ここでは置き場所の名前だけ
+    enum Board: String, CaseIterable {
+        case S, M, L
+        /// アプリが焼く大きさ（px）。確かめ用
+        var pixels: (width: Int, height: Int) {
+            switch self {
+            case .S: return (480, 480)
+            case .M: return (1014, 474)
+            case .L: return (1014, 1062)
+            }
+        }
+    }
+
+    func boardURL(_ size: Board) -> URL { dir.appendingPathComponent("board-\(size.rawValue).jpg") }
+    /// 3枚そろっているときだけ「ある」
+    var hasBoard: Bool { Board.allCases.allSatisfy { FileManager.default.fileExists(atPath: boardURL($0).path) } }
+
+    /// 3枚をまとめて入れ替える。1枚でも読めなければ何も書かずに投げる（前の3枚が残る）
+    func writeBoard(_ images: [Board: Data]) throws {
+        var checked: [Board: Data] = [:]
+        for size in Board.allCases {
+            guard let data = images[size] else { throw FanWidgetError.badPhoto }
+            checked[size] = try FanWidgetPhoto.board(data)
+        }
+        try prepareDir()
+        // 先に3枚とも別の名前で書き、書けてから名前を替える（途中で止まっても半端な組にしない）
+        var temps: [Board: URL] = [:]
+        defer { for url in temps.values { try? FileManager.default.removeItem(at: url) } }
+        for size in Board.allCases {
+            let temp = dir.appendingPathComponent("board-\(size.rawValue).new.jpg")
+            try checked[size]!.write(to: temp, options: .atomic)
+            temps[size] = temp
+        }
+        for size in Board.allCases {
+            guard rename(temps[size]!.path, boardURL(size).path) == 0 else { throw CocoaError(.fileWriteUnknown) }
+            temps[size] = nil
+        }
+    }
+
+    func clearBoard() {
+        for size in Board.allCases { try? FileManager.default.removeItem(at: boardURL(size)) }
+    }
+
     func clearPhoto() {
         try? FileManager.default.removeItem(at: photoURL)
         removeOldPhotos()
@@ -123,6 +168,29 @@ enum FanWidgetPhoto {
         CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { throw FanWidgetError.badPhoto }
         return out as Data
+    }
+
+    /// ボードの絵。アプリが枠の大きさで焼いた JPEG なので、読めるかだけ確かめてそのまま持つ（縮め直すと絵が甘くなる）。
+    /// 長辺が 1200px を超えるときだけ縮める（ウィジェットのメモリ対策）
+    static func board(_ data: Data) throws -> Data {
+        guard data.starts(with: [0xff, 0xd8]) else { throw FanWidgetError.badPhoto }
+        if data.suffix(1024).range(of: Data([0xff, 0xd9])) == nil { throw FanWidgetError.badPhoto }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              CGImageSourceGetStatus(source) == .statusComplete,
+              let side = longSide(source), side > 0,
+              // 一度読んでみる（頭だけ正しい壊れた物を弾く）
+              CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                                              kCGImageSourceThumbnailMaxPixelSize: 64] as CFDictionary) != nil
+        else { throw FanWidgetError.badPhoto }
+        return side > FanWidgetStore.photoSide ? try normalize(data, maxSide: FanWidgetStore.photoSide) : data
+    }
+
+    /// JS から来た base64。頭に `data:image/jpeg;base64,` が付いていても読む
+    static func decodeBase64(_ text: String) -> Data? {
+        var body = Substring(text)
+        if body.hasPrefix("data:"), let comma = body.firstIndex(of: ",") { body = body[body.index(after: comma)...] }
+        guard let data = Data(base64Encoded: String(body), options: .ignoreUnknownCharacters), !data.isEmpty else { return nil }
+        return data
     }
 
     /// 枠（ピクセル）を中央で切って埋めるのに足りる大きさに縮めて読む。ウィジェットはメモリが少ないので、元の大きさでは開かない

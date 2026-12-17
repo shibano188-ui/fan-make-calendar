@@ -709,6 +709,7 @@ struct FanCardView: View {
             case .deadline: DeadlineCard(plan: plan, size: size)
             case .calendar: CalendarCard(plan: plan, size: size)
             case .money: MoneyCard(plan: plan, size: size)
+            case .board: BoardPlate(plan: plan, size: size, mode: plan.data.board)
             }
         }
     }

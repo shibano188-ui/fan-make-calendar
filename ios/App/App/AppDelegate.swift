@@ -73,13 +73,15 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 }
 
-/// Capacitor の画面。アプリ内だけのプラグイン（TrackingPlugin・FanWidgetPlugin）をここで登録する。
+/// Capacitor の画面。アプリ内だけのプラグイン（TrackingPlugin・FanWidgetPlugin・FanCutoutPlugin）をここで登録する。
 /// Main.storyboard の customClass がこれを指している。
 class MainViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(TrackingPlugin())
         // ウィジェットは iOS 17 から。古い iOS では登録しないので、アプリの中の入口も出ない（src/lib/widget.ts の widgetSupported）
         if #available(iOS 17, *) { bridge?.registerPluginInstance(FanWidgetPlugin()) }
+        // 写真の切り抜き（ステッカー）。古い iOS でも登録し、available が ok: false を返す
+        bridge?.registerPluginInstance(FanCutoutPlugin())
     }
 }
 
