@@ -268,14 +268,17 @@ export function unwrapProductUrl(u: string): string {
 /** 楽天の商品ページ（item.rakuten.co.jp/{shop}/{item}/）。ページ本体はBot遮断されるのでAPIで引く。
  *  新API(20260401)の itemCode は数字の商品ID（shop:10565429）しか受けず、URLの商品管理番号では
  *  "itemCode is not valid" になる。店を shopCode で絞って管理番号をキーワードに検索し、
- *  itemUrl が同じ商品のものだけを採る（2026-09-26 実測で1件ちょうど返る）。 */
+ *  itemUrl が同じ商品のものだけを採る（2026-09-26 実測で1件ちょうど返る）。
+ *  availability=0（売り切れも含めて全部）を付ける。楽天の既定は 1（販売可能な商品だけ）で、売り切れた商品は
+ *  見つからずに null（取れなかった）になり、「在庫なし」が記録されない＝再入荷が分からなかった（2026-12-17）。
+ *  商品名の検索（rakutenRequest）は売り切れを混ぜると候補が埋まるので、既定のまま */
 async function lookupRakuten(u: URL): Promise<UrlLookup | null> {
   const [shop, item] = u.pathname.split('/').filter(Boolean);
   if (!shop || !item) return null;
   const appId = process.env.RAKUTEN_APP_ID?.trim();
   const accessKey = process.env.RAKUTEN_ACCESS_KEY?.trim();
   if (!appId || !accessKey) return null;
-  const params = new URLSearchParams({ applicationId: appId, shopCode: shop, keyword: item, hits: '5', format: 'json', formatVersion: '2' });
+  const params = new URLSearchParams({ applicationId: appId, shopCode: shop, keyword: item, hits: '5', format: 'json', formatVersion: '2', availability: '0' });
   const referer = process.env.RAKUTEN_REFERER || 'https://fan-make-calendar.vercel.app/'; // rakutenRequest と同じ（登録URLと一致させる）
   const get = () => fetch(`https://openapi.rakuten.co.jp/ichibams/api/IchibaItem/Search/20260401?${params.toString()}`, {
     headers: { accessKey, Referer: referer, Origin: referer.replace(/\/$/, '') },

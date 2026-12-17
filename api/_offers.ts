@@ -34,7 +34,8 @@ const SEARCH_PAGE_PATTERNS = [
 ];
 export const isSearchPage = (u: string) => !!u && SEARCH_PAGE_PATTERNS.some((re) => re.test(u));
 
-export interface OfferRow { retailer?: string; shop?: string; url: string; affiliateUrl?: string; hasAffiliate?: boolean; price?: number; fetchedAt?: string; official?: boolean; isSet?: boolean; inStock?: boolean; stockLabel?: string; pinned?: boolean; label?: string; jan?: string; }
+// fetchedAt は値段・在庫が取れた時刻。checkedAt は取りに行ったが取れなかった時刻（節目の取り直しが同じ窓で何度も叩かないための印。_boundary.ts）
+export interface OfferRow { retailer?: string; shop?: string; url: string; affiliateUrl?: string; hasAffiliate?: boolean; price?: number; fetchedAt?: string; checkedAt?: string; official?: boolean; isSet?: boolean; inStock?: boolean; stockLabel?: string; pinned?: boolean; label?: string; jan?: string; }
 // 保存は素のURLでも、表示時に src/lib/affiliate.ts がA8に包む販路（アニメイトの商品ページ）。
 // あみあみ（www.amiami.jp）も包んでいたが、2026-12-08 に提携解除。再提携したら戻す
 // クライアントの primaryOffer は包んだ後のURLで判定するので、代表価格の選び方だけはこれも数えて揃える。

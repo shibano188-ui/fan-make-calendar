@@ -94,15 +94,17 @@ async function sendOne(sa: ServiceAccount, auth: string, m: PushMessage): Promis
   return { ok: false, dead };
 }
 
-/** まとめて送る。同時実行は控えめ（Cronの中で回すので、他の処理の邪魔をしない程度）。 */
-export async function sendPushes(messages: PushMessage[]): Promise<{ sent: number; failed: number; deadTokens: string[] }> {
+/** まとめて送る。同時実行は控えめ（Cronの中で回すので、他の処理の邪魔をしない程度）。
+ *  retry は一時的に送れなかったもの（失効した宛先ではない）。送り直したい呼び出し元だけが使う（_pricewatch.ts） */
+export async function sendPushes(messages: PushMessage[]): Promise<{ sent: number; failed: number; deadTokens: string[]; retry: PushMessage[] }> {
   const sa = serviceAccount();
-  if (!sa || !messages.length) return { sent: 0, failed: 0, deadTokens: [] };
+  if (!sa || !messages.length) return { sent: 0, failed: 0, deadTokens: [], retry: [] };
   const auth = await accessToken(sa);
-  if (!auth) return { sent: 0, failed: messages.length, deadTokens: [] };
+  if (!auth) return { sent: 0, failed: messages.length, deadTokens: [], retry: [...messages] };
 
   let sent = 0, failed = 0;
   const deadTokens: string[] = [];
+  const retry: PushMessage[] = [];
   const CONCURRENCY = 8;
   for (let i = 0; i < messages.length; i += CONCURRENCY) {
     const chunk = messages.slice(i, i + CONCURRENCY);
@@ -112,7 +114,8 @@ export async function sendPushes(messages: PushMessage[]): Promise<{ sent: numbe
     results.forEach((r, j) => {
       if (r.ok) sent++; else failed++;
       if (r.dead) deadTokens.push(chunk[j].token);
+      else if (!r.ok) retry.push(chunk[j]);
     });
   }
-  return { sent, failed, deadTokens };
+  return { sent, failed, deadTokens, retry };
 }

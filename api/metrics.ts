@@ -4,6 +4,7 @@ import { loginPage, dashboardPage, enrichPage } from './_dashboard-html.js';
 import { planEnrich, applyEnrich } from './_enrich.js';
 import { runBot } from './_bot.js';
 import { sendPushes, fcmConfigured, type PushMessage } from './_fcm.js';
+import { priceWatchStatus } from './_pricewatch.js';
 import { collectAppStore, collectAppStoreAnalytics, collectPlay, type StoreResult } from './_stores.js';
 
 // 指標まわりの入口。Hobbyプランは1デプロイ12関数までで、既に11個あるため
@@ -341,7 +342,10 @@ async function series() {
   const out: Record<string, (number | null)[]> = {};
   for (const m of names) out[m] = days.map((d) => byDay.get(d)?.[m] ?? null);
 
-  return { days, series: out, lp, ref, howFound, feedbacks, surveys, updatedAt: new Date().toISOString() };
+  // 値下げ・再入荷の見張りの様子（bot_state。_pricewatch.ts）。読めなければ出さない
+  const priceWatch = await priceWatchStatus(client).catch(() => null);
+
+  return { days, series: out, lp, ref, howFound, feedbacks, surveys, priceWatch, updatedAt: new Date().toISOString() };
 }
 
 type SurveyQuestionTally = { title: string; answered: number; counts: [string, number][]; nums: number[] };

@@ -66,7 +66,7 @@ function manyMessage(list: Alert[]): { title: string; body: string } {
 
 /** プレミアムが今有効か（premium.ts の isPremiumActive と同じ判定をサーバー側に置いたもの）。
  *  'grace'（支払い猶予中）も有効に含める＝解約ではないため。 */
-function premiumActive(status: string | null, expiresAt: string | null): boolean {
+export function premiumActive(status: string | null, expiresAt: string | null): boolean {
   if (status !== 'active' && status !== 'grace') return false;
   if (!expiresAt) return true;
   const t = Date.parse(expiresAt);
@@ -150,8 +150,10 @@ export async function logNotifications(
   await writeSkippingBad('notifications', rows, (r) => db.from('notifications').insert(r));
 }
 
-/** 検知したものをプッシュする。戻り値は送信数（Cronのレスポンスに出して様子を見るため）。 */
-export async function pushAlerts(db: Db, alerts: Alert[]): Promise<{ sent: number; failed: number }> {
+/** 検知したものをプッシュする。戻り値は送信数（Cronのレスポンスに出して様子を見るため）。
+ *  collectRetry を付けると、一時的に送れなかったもの（宛先と文面）も返す。送り直すのは呼び出し元（_pricewatch.ts）。
+ *  宛先のトークンが入るので、Cron の応答にそのまま出さないこと */
+export async function pushAlerts(db: Db, alerts: Alert[], opts: { collectRetry?: boolean } = {}): Promise<{ sent: number; failed: number; retry?: PushMessage[] }> {
   if (!alerts.length) return { sent: 0, failed: 0 };
 
   const eventIds = [...new Set(alerts.map((c) => c.eventId))];
@@ -245,11 +247,11 @@ export async function pushAlerts(db: Db, alerts: Alert[]): Promise<{ sent: numbe
   }
   if (!messages.length) return { sent: 0, failed: 0 };
 
-  const { sent, failed, deadTokens } = await sendPushes(messages);
+  const { sent, failed, deadTokens, retry } = await sendPushes(messages);
   // 失効したトークンは残しても毎回失敗するだけなので消す
   if (deadTokens.length) await db.from('push_tokens').delete().in('token', deadTokens);
   await logPushRun(db, { kind: [...new Set(alerts.map((c) => c.kind))].join(','), users: perUser.size, sent, failed, dead: deadTokens.length });
-  return { sent, failed };
+  return opts.collectRetry ? { sent, failed, retry } : { sent, failed };
 }
 
 /** 送った結果を残す（bot_state の key='push_log'・新しい順に200回ぶん）。

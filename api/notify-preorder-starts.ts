@@ -5,6 +5,7 @@ import { pushAlerts, type Alert } from './_alerts.js';
 import { refreshAroundBoundaries } from './_boundary.js';
 import { runBotPaced } from './_pace.js';
 import { notifyAutoAdded } from './_autoadd.js';
+import { flushPriceAlerts } from './_pricewatch.js';
 
 // 受付開始・予約締切の即時通知（プレミアムの instantAlerts）。数分おきに叩かれる前提の軽い処理。
 //
@@ -56,6 +57,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // ① 受付開始・予約締切の通知（時刻が命なので先に）
   const alerts = await sendStartAlerts(db).catch((e: unknown) => ({ error: String(e) }));
   const ends = await sendEndAlerts(db).catch((e: unknown) => ({ error: String(e) }));
+  // ①' ためた値下げ・再入荷を送る（2026-12-17。_pricewatch.ts）。見つけるのはボット（GitHub Actions）・毎日の更新・節目の取り直しで、
+  //     ボットはプッシュの鍵を持たないので、5分おきのここから送る。夜中はためて朝に、値下げは12時・19時にまとめる
+  const priceAlerts = await flushPriceAlerts(db).catch((e: unknown) => ({ error: String(e) }));
   // ② 節目（予約開始・終了・発売）の前後だけ、購入リンクの値段・在庫を取り直す（_boundary.ts）。
   //    5分おきに呼ばれるので、1回あたり45秒までにして次の回と重ならないようにする
   //    店への機械的なアクセスの間隔を守る（アニメイトは約20分に1回。_pace.ts）
@@ -64,7 +68,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   //    そちらはプッシュの鍵を持たないので、5分おきのここから送る。表が無い環境では空振りするだけ
   const autoAdded = await notifyAutoAdded(db).catch((e: unknown) => ({ error: String(e) }));
   const status = 'error' in alerts || 'error' in ends ? 500 : 200;
-  return res.status(status).json({ ...alerts, ends, refresh, autoAdded });
+  return res.status(status).json({ ...alerts, ends, priceAlerts, refresh, autoAdded });
 }
 
 /** column の日付が days のどれかに当たる予定を、共同編集の直し（パッチ）を当てた実効値で返す。

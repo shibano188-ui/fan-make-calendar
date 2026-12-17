@@ -1,4 +1,4 @@
-// 運営のボットの1回ぶん。提案・投稿の確認 → おまかせ登録（_autoadd.ts）→ 巡回（_crawl.ts）→ 記事（_articles.ts）→ 店の全作品の巡回（_catalog.ts）→ 残りの時間で手直し。
+// 運営のボットの1回ぶん。提案・投稿の確認 → おまかせ登録（_autoadd.ts）→ ♡したグッズの値段・在庫（_pricewatch.ts）→ 巡回（_crawl.ts）→ 記事（_articles.ts）→ 店の全作品の巡回（_catalog.ts）→ 残りの時間で手直し。
 // 2026-11-21 から GitHub Actions（.github/workflows/bot.yml → scripts/bot/run.ts）で10分おきに回す。
 // Vercel の無料枠の CPU（月4時間）を、この巡回でほぼ使い切っていたため（柴野）。
 // api/metrics.ts の ?task=bot からも同じものを呼べる（古い pg_cron・手で回すとき用）。
@@ -11,6 +11,7 @@ import { crawlArticles } from './_articles.js';
 import { processProposals, processSubmissions, checkPending } from './_submissions.js';
 import { autoAdd } from './_autoadd.js';
 import { runBotPaced } from './_pace.js';
+import { watchLiked } from './_pricewatch.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = SupabaseClient<any>;
@@ -32,14 +33,18 @@ export async function runBot(client: Db, opts: { everyOther?: boolean } = {}) {
     const autoadd = await autoAdd(client, 10_000).catch((e) => ({ error: String(e) }));
     if (opts.everyOther && new Date().getUTCMinutes() % 20 >= 10) {
       const skipped = { skipped: '20分に1回' };
-      return { proposals, submissions, pending, autoadd, crawl: skipped, articles: skipped, catalog: skipped, enrich: skipped };
+      return { proposals, submissions, pending, autoadd, prices: skipped, crawl: skipped, articles: skipped, catalog: skipped, enrich: skipped };
     }
+    // ♡されたグッズの値段・在庫（2026-12-17。プレミアムの人の♡を先に。_pricewatch.ts）。値下げ・再入荷の通知の素なので、
+    // 巡回より先に30秒まで取る（全体の100秒ほどの枠の中。後ろの巡回・手直しは始めからの時間で枠を決めているので、その分短くなる）。
+    // 見つけた変化は price_changes に積むだけ。送るのはプッシュの鍵がある Vercel 側（notify-preorder-starts）
+    const prices = await watchLiked(client, Math.min(30_000, Math.max(0, 70_000 - (Date.now() - started)))).catch((e) => ({ error: String(e) }));
     const crawl = await crawlNext(client).catch((e) => ({ error: String(e) }));
     // 記事（PR TIMES・コラボカフェ）から作品のイベント（POP UP・コラボ）を読む（2026-12-01〜。_articles.ts）
     const articles = await crawlArticles(client, 25_000).catch((e) => ({ error: String(e) }));
     const catalog = await crawlCatalogs(client, Math.min(40_000, Math.max(0, 85_000 - (Date.now() - started)))).catch((e) => ({ error: String(e) }));
     const enrich = await autoEnrich(client, Math.max(0, 95_000 - (Date.now() - started)));
-    return { proposals, submissions, pending, autoadd, crawl, articles, catalog, enrich };
+    return { proposals, submissions, pending, autoadd, prices, crawl, articles, catalog, enrich };
   });
   // 毎回の結果をログに残す（どの店がどれだけ進んだかを見る）
   console.log('[bot]', JSON.stringify({ tookMs: Date.now() - started, ...result }));
