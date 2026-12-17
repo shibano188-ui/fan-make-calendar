@@ -20,7 +20,7 @@
     <string name="widget_calendar_description">今月の予定を点で</string>
     <string name="widget_money_name">今月の目安</string>
     <string name="widget_money_description">今月の予定にかかるお金の目安</string>
-    <string name="widget_board_name">ステッカーのボード</string>
+    <string name="widget_board_name">ステッカーボード</string>
     <string name="widget_board_description">推しのステッカーを貼った板に、これからの予定</string>
     <string name="widget_board_upcoming">これから</string>
     <string name="widget_board_empty">予定はありません</string>

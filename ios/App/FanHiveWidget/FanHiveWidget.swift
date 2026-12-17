@@ -187,8 +187,8 @@ struct MoneyWidget: Widget {
 struct BoardWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: FanWidgetKind.board.rawValue, provider: FanProvider(kind: .board)) { FanWidgetView(kind: .board, entry: $0) }
-            .configurationDisplayName("ステッカー")
-            .description("ステッカーを貼ったボードに、これからの予定")
+            .configurationDisplayName("ステッカーボード")
+            .description("自分のステッカーと、これからの予定")
             .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
             .contentMarginsDisabled()
     }

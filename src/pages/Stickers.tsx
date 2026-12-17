@@ -11,7 +11,7 @@ import { loadSaved, peekSaved } from '../lib/savedStore';
 import { hasNativePhotoPicker, pickPhoto } from '../lib/pickPhoto';
 import { canShareImage, saveImage } from '../lib/shareImage';
 import { pinWidget, sendBoard, syncWidget, widgetItems, widgetState, type WidgetState } from '../lib/widget';
-import { BOARDS, LIDS, addSticker, drawPlate, isDarkLid, layout, loadBoardConf, loadStickers, removeSticker, renderBoard, saveBoardConf, type BoardConf, type BoardSize, type Sticker } from '../lib/stickers';
+import { BOARDS, LIDS, addSticker, canAutoCut, drawPlate, isDarkLid, layout, loadBoardConf, loadStickers, removeSticker, renderBoard, saveBoardConf, type BoardConf, type BoardSize, type Sticker } from '../lib/stickers';
 import type { CalendarEvent } from '../types';
 
 // ステッカーのボード（2026-12-17）。自分の写真を切り抜いて、天板いっぱいに貼る。予定は白い札に載る。
@@ -47,6 +47,7 @@ export default function Stickers() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { if (user) loadSaved(user.id).then(setEvents).catch(() => {}); }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void canAutoCut(); }, []);   // Android: 切り抜きの部品を入れる要求を、写真を選ぶ前に出しておく
   useEffect(() => { loadStickers().then(setList, () => setList([])); }, []);
   useEffect(() => {
     const read = () => { if (document.visibilityState === 'visible') void widgetState().then(setState); };

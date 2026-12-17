@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { X } from 'lucide-react';
 import { useBackToClose } from '../../lib/backStack';
 import { haptic } from '../../lib/haptics';
@@ -19,9 +20,16 @@ export default function Cutter({ src, onDone, onClose }: { src: string; onDone: 
 
   useEffect(() => {
     let live = true;
-    void canAutoCut().then((ok) => { if (live) { setAuto(ok); setTrace(!ok); } });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Android は切り抜きの部品が後から入る。入るまでは指で囲み、入ったら「押して選ぶ」を出す
+    const look = (first: boolean) => void canAutoCut().then((ok) => {
+      if (!live) return;
+      setAuto(ok); if (first) setTrace(!ok);
+      if (!ok && Capacitor.isPluginAvailable('FanCutout')) timer = setTimeout(() => look(false), 4000);
+    });
+    look(true);
     readPhoto(src).then((c) => { if (live) setPhoto(c); }, () => { if (live) { toast('この写真は使えませんでした。別の写真でお試しください', 'error'); onClose(); } });
-    return () => { live = false; };
+    return () => { live = false; clearTimeout(timer); };
   }, [src]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const draw = () => {
