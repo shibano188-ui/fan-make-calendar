@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 大の「予定を大きく」。札は下に、幅いっぱい・枠の高さの約54% -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="43" />
+    <include layout="@layout/widget_board_list" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="57" />
+</LinearLayout>

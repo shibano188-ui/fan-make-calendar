@@ -5,7 +5,8 @@ public enum WidgetKind {
     NEXT("next", NextWidget.class, 170, 170),
     DEADLINE("deadline", DeadlineWidget.class, 364, 170),
     CALENDAR("calendar", CalendarWidget.class, 364, 170),
-    MONEY("money", MoneyWidget.class, 170, 170);
+    MONEY("money", MoneyWidget.class, 170, 170),
+    BOARD("board", BoardWidget.class, 364, 170);
 
     public final String id;
     public final Class<?> provider;

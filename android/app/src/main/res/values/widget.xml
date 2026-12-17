@@ -20,6 +20,10 @@
     <string name="widget_calendar_description">今月の予定を点で</string>
     <string name="widget_money_name">今月の目安</string>
     <string name="widget_money_description">今月の予定にかかるお金の目安</string>
+    <string name="widget_board_name">ステッカーのボード</string>
+    <string name="widget_board_description">推しのステッカーを貼った板に、これからの予定</string>
+    <string name="widget_board_upcoming">これから</string>
+    <string name="widget_board_empty">予定はありません</string>
     <string name="widget_empty">♡ した予定が\nここに並びます</string>
     <string name="widget_no_deadline">これからの締切は\nありません</string>
     <string name="widget_today_title">今日が締切</string>
@@ -57,9 +61,21 @@
     <color name="widget_photo_red">#FF6A5F</color>
     <color name="widget_photo_red_done">#73FF6A5F</color>
 
+    <!-- ステッカーのボード。札は白い紙のまま（暗い表示でも同じ色）。地は絵がまだ無いときの色 -->
+    <color name="widget_board_ground">#E6E5E0</color>
+    <color name="widget_board_paper">#FFFFFF</color>
+    <color name="widget_board_ink">#111111</color>
+    <color name="widget_board_sub">#77767D</color>
+    <color name="widget_board_line">#ECEAE3</color>
+    <color name="widget_board_red">#E5352B</color>
+
     <!-- 端が丸い背景。Android 12 以降は端末が決めた丸みで中身ごと切り抜く（values-v31） -->
     <style name="WidgetRoot">
         <item name="android:background">@drawable/widget_bg</item>
+    </style>
+
+    <style name="WidgetBoardRoot">
+        <item name="android:background">@drawable/widget_board_ground</item>
     </style>
 
     <!-- 日本語は端末の書体の太字。「…」は出さず、入り切らない分は切り落とす -->

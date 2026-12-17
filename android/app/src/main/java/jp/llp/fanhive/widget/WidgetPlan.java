@@ -129,12 +129,15 @@ public final class WidgetPlan {
     final List<Money> money;
     /** 背景に写真を敷く種類（WidgetKind の id） */
     final Set<String> photo;
+    /** ステッカーのボードで、ステッカーを大きく見せる（予定は小さな札1枚）。false は予定を大きく */
+    final boolean boardStickers;
 
     WidgetPlan(List<Item> items, Collection<String> done, long now, TimeZone zone) {
-        this(items, done, now, zone, Collections.emptyMap(), Collections.emptyList(), Collections.emptySet());
+        this(items, done, now, zone, Collections.emptyMap(), Collections.emptyList(), Collections.emptySet(), false);
     }
 
-    WidgetPlan(List<Item> items, Collection<String> done, long now, TimeZone zone, Map<Integer, int[]> marks, List<Money> money, Set<String> photo) {
+    WidgetPlan(List<Item> items, Collection<String> done, long now, TimeZone zone, Map<Integer, int[]> marks, List<Money> money, Set<String> photo,
+        boolean boardStickers) {
         // 日 → 時刻のある物が先 → 時刻 → 締切・受付開始・発売・開催・誕生日。同じなら渡された順のまま
         List<Item> sorted = new ArrayList<>(items);
         Collections.sort(sorted, (a, b) -> {
@@ -152,6 +155,7 @@ public final class WidgetPlan {
         this.marks = marks;
         this.money = money;
         this.photo = photo;
+        this.boardStickers = boardStickers;
     }
 
     /** 読めないデータは「予定なし」と同じ */
@@ -160,6 +164,7 @@ public final class WidgetPlan {
         Map<Integer, int[]> marks = new HashMap<>();
         List<Money> money = new ArrayList<>();
         Set<String> photo = new HashSet<>();
+        boolean stickers = false;
         try {
             if (json != null) {
                 JSONObject root = new JSONObject(json);
@@ -186,14 +191,18 @@ public final class WidgetPlan {
                     String kind = kinds.optString(i, null);
                     if (kind != null) photo.add(kind);
                 }
+                // board も後から足した。{ mode: 'plan' | 'stk' }。無い・知らない値は plan
+                JSONObject board = root.optJSONObject("board");
+                stickers = board != null && "stk".equals(board.optString("mode"));
             }
         } catch (JSONException e) {
             items.clear();
             marks.clear();
             money.clear();
             photo.clear();
+            stickers = false;
         }
-        return new WidgetPlan(items, done, now, zone, marks, money, photo);
+        return new WidgetPlan(items, done, now, zone, marks, money, photo, stickers);
     }
 
     private static Money money(JSONObject o) {
@@ -221,6 +230,33 @@ public final class WidgetPlan {
 
     private static String text(JSONObject o, String key) {
         return o.isNull(key) ? null : o.optString(key, null);
+    }
+
+    // ── ステッカーのボード ──
+
+    /** アプリが焼いて渡す、ボードの絵の3つの大きさ（px）。札の置き方もこの3つで分ける */
+    enum Board {
+        S(480, 480), M(1014, 474), L(1014, 1062);
+
+        final int width;
+        final int height;
+
+        Board(int width, int height) {
+            this.width = width;
+            this.height = height;
+        }
+
+        /**
+         * 枠（dp）の縦横比にいちばん近い絵。S と L はほとんど同じ形なので、狭い枠（wide 未満）は S、広い枠は L。
+         * 枠と形が違う分は、絵の中央を基準に枠を埋めて切る
+         */
+        static Board fit(float w, float h, float wide) {
+            double ratio = Math.log(w / h);
+            double toM = Math.abs(ratio - Math.log((double) M.width / M.height));
+            double toSquare = Math.min(Math.abs(ratio - Math.log((double) S.width / S.height)), Math.abs(ratio - Math.log((double) L.width / L.height)));
+            if (toM < toSquare) return M;
+            return w < wide ? S : L;
+        }
     }
 
     // ── 日付 ──

@@ -68,7 +68,8 @@ dependencies {
 }
 
 // ウィジェットを写真の上に描くときの見た目（字を白に）。res の widget_*.xml から色と見た目の名前だけを
-// widget_photo_* に置き換えて、ビルドのたびに作る（同じ形を手で二つ持たないため）。見本（widget_preview_*）は作らない
+// widget_photo_* に置き換えて、ビルドのたびに作る（同じ形を手で二つ持たないため）。見本（widget_preview_*）と
+// ステッカーのボード（widget_board_*。写真を敷かない）は作らない
 abstract class WidgetPhotoRes extends DefaultTask {
     @InputDirectory abstract DirectoryProperty getSource()
     @OutputDirectory abstract DirectoryProperty getOutput()
@@ -79,7 +80,7 @@ abstract class WidgetPhotoRes extends DefaultTask {
         out.deleteDir()
         ['layout', 'drawable'].each { type ->
             new File(getSource().get().asFile, type).listFiles()
-                .findAll { it.name.startsWith('widget_') && !it.name.startsWith('widget_preview_') && !it.name.startsWith('widget_photo') }
+                .findAll { it.name.startsWith('widget_') && !it.name.startsWith('widget_preview_') && !it.name.startsWith('widget_photo') && !it.name.startsWith('widget_board') }
                 .each { f ->
                     def text = f.getText('UTF-8')
                         .replaceAll(/@color\/widget_(ink_done|ink|sub|line|red_done|red|bg)\b/, '@color/widget_photo_$1')

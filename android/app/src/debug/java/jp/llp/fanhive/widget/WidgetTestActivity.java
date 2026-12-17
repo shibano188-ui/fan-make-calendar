@@ -27,7 +27,9 @@ import org.json.JSONObject;
  *     --es data data.json        予定を入れる（アプリの update と同じ）
  *     --es pin next              ホームに置く窓を出す
  *     --es photo photo.jpg       背景の写真を入れる（アプリの setPhoto と同じ）
- *     --es sheet sheet.json      [{label,kind,w,h,now,data,done,photo}] を並べて描く（photo は files/ の画像の名前。data の photo に kind を入れる）
+ *     --es board board_silver    ステッカーのボードの絵を入れる（files/ の中のフォルダーの S.jpg・M.jpg・L.jpg。アプリの setBoard と同じ）
+ *     --es sheet sheet.json      [{label,kind,w,h,now,data,done,photo,board}] を並べて描く（photo は files/ の画像の名前。data の photo に kind を入れる。
+ *                                board は files/ の中のフォルダーの名前）
  */
 public class WidgetTestActivity extends Activity {
 
@@ -40,6 +42,8 @@ public class WidgetTestActivity extends Activity {
             if (data != null) store.writeData(text(data));
             String photo = getIntent().getStringExtra("photo");
             if (photo != null) store.writePhoto(bytes(photo));
+            String board = getIntent().getStringExtra("board");
+            if (board != null) store.writeBoard(bytes(board + "/S.jpg"), bytes(board + "/M.jpg"), bytes(board + "/L.jpg"));
             WidgetUpdater.updateAll(this);
             WidgetKind pin = WidgetKind.of(getIntent().getStringExtra("pin"));
             if (pin != null) AppWidgetManager.getInstance(this).requestPinAppWidget(new ComponentName(this, pin.provider), null, null);
@@ -101,7 +105,8 @@ public class WidgetTestActivity extends Activity {
         WidgetPlan plan = WidgetPlan.parse(c.getJSONObject("data").toString(), done, at.getTimeInMillis(), TimeZone.getDefault());
         FrameLayout host = new FrameLayout(this);
         File photo = c.has("photo") ? new File(getFilesDir(), c.getString("photo")) : null;
-        host.addView(new WidgetRenderer(this, plan, photo).render(WidgetKind.of(c.getString("kind")), c.getInt("w"), c.getInt("h")).apply(getApplicationContext(), host));
+        File board = c.has("board") ? new File(getFilesDir(), c.getString("board")) : null;
+        host.addView(new WidgetRenderer(this, plan, photo, board).render(WidgetKind.of(c.getString("kind")), c.getInt("w"), c.getInt("h")).apply(getApplicationContext(), host));
         return host;
     }
 
