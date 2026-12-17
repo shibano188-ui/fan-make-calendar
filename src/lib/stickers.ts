@@ -185,7 +185,8 @@ export async function layout(stickers: Sticker[], size: BoardSize, mode: BoardMo
 // ─── 焼く ───
 /** 天板とステッカーを1枚の絵にする（札は入れない） */
 export async function renderBoard(stickers: Sticker[], placed: Placed[], size: BoardSize, lid: string): Promise<HTMLCanvasElement> {
-  const B = BOARDS[size], c = canvas(B.w * B.px, B.h * B.px), g = c.getContext('2d')!, L = LIDS.find((l) => l[0] === lid) ?? LIDS[0];
+  // GPU に描かせると、Android の一部で影を付けたときにほかの絵が消えた（2026-12-17 エミュレーター）。CPU で描く
+  const B = BOARDS[size], c = canvas(B.w * B.px, B.h * B.px), g = c.getContext('2d', { willReadFrequently: true })!, L = LIDS.find((l) => l[0] === lid) ?? LIDS[0];
   const bg = g.createLinearGradient(0, 0, c.width, c.height);
   bg.addColorStop(0, L[2]); bg.addColorStop(1, L[3]);
   g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
@@ -227,7 +228,10 @@ export function drawPlate(c: HTMLCanvasElement, size: BoardSize, mode: BoardMode
   const tone = (i: WidgetItem) => (i.kind === 'deadline' ? RED : INK);
   g.save();
   g.scale(B.px, B.px);
-  g.save(); g.shadowColor = 'rgba(0,0,0,.26)'; g.shadowBlur = 5 * B.px; g.shadowOffsetY = 1.5 * B.px; g.fillStyle = '#fff'; roundRectPath(g, x, y, w, h, 14); g.fill(); g.restore();
+  // 影は、薄い角丸を少しずつ広げて重ねる（shadowBlur は使わない。理由は renderBoard）
+  g.fillStyle = 'rgba(0,0,0,.035)';
+  for (let i = 6; i > 0; i--) { roundRectPath(g, x - i * 0.7, y - i * 0.7 + 1.4, w + i * 1.4, h + i * 1.4, 14 + i * 0.7); g.fill(); }
+  g.fillStyle = '#fff'; roundRectPath(g, x, y, w, h, 14); g.fill();
   const first = rows[0];
   if (!first) text('予定はありません', x + 12, y + h / 2, `700 12px ${JP}`, SUB, w - 24);
   else if (mode === 'stk') {
