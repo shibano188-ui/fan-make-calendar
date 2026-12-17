@@ -320,7 +320,17 @@ async function fetchReservationEndFromImage(imageUrlOrJson: string): Promise<str
 type TweetContent = { text: string; imageUrl: string | null };
 
 // ツイートのテキスト・外部リンク・画像をまとめて取得
-export async function fetchTweetContent(tweetUrl: string): Promise<TweetContent> {
+/** syndication の返事から画像を取り出す（1枚は文字列、複数は配列の JSON） */
+function synImages(syn: Record<string, unknown>): string | null {
+  const photos = syn.photos as Array<{ url: string }> | undefined;
+  const media = syn.mediaDetails as Array<{ media_url_https: string; type?: string }> | undefined;
+  const urls = photos?.length ? photos.map(p => p.url)
+    : (media ?? []).filter(m => !m.type || m.type === 'photo').map(m => m.media_url_https);
+  return urls.length === 0 ? null : urls.length === 1 ? urls[0] : JSON.stringify(urls);
+}
+
+/** onImage: 本文がそろう前に画像だけ分かったとき知らせる（投稿画面で、画像を先に出す） */
+export async function fetchTweetContent(tweetUrl: string, onImage?: (imageUrl: string) => void): Promise<TweetContent> {
   const tweetId = tweetUrl.match(/\/status\/(\d+)/)?.[1];
   if (!tweetId) return { text: `URL: ${tweetUrl}`, imageUrl: null };
 
@@ -343,19 +353,28 @@ export async function fetchTweetContent(tweetUrl: string): Promise<TweetContent>
 
   // oEmbed は元のURLと twitter.com/i/web/status/ 形式の両方を試す
   // （x.com/username/status/ は元URLで通り、x.com/i/status/ は twitter.com 形式で通る）
-  // 4つ同時に聞き、fxtwitter が本文を返したら、残りは待たない（前は一番遅い所まで必ず待っていて、
-  // 共有してから3秒ほど灰色の枠だけだった。2026-12-17）。fxtwitter が駄目なときだけ、ほかの返事を使う
+  // 同時に聞き、一番遅い所は待たない（前は全部そろうまで待っていて、共有してから3秒ほど灰色の枠だけだった。2026-12-17）。
+  //   syndication … 0.3秒ほどで返る。token が無いと中身の空の {} を 200 で返す（それを「読めた」と扱い、空の本文を AI に渡していた）。
+  //                 長い本文（note_tweet）は途中で切れているので、そのときだけ fxtwitter を待つ
+  //   fxtwitter   … 全文が取れるが、初めてのポストは2.5秒ほどかかる
+  //   oEmbed      … どちらも駄目なとき
   const fxP = fetch(`https://api.fxtwitter.com/status/${tweetId}`, {
     headers: { 'User-Agent': 'Mozilla/5.0' },
     signal: AbortSignal.timeout(5000),
   }).then(r => r.ok ? (r.json() as Promise<FxData>) : null).catch(() => null);
-  const synP = fetch(`https://cdn.syndication.twimg.com/tweet-result?id=${tweetId}&lang=ja`, {
+  const token = ((Number(tweetId) / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, '');
+  const synP = fetch(`https://cdn.syndication.twimg.com/tweet-result?id=${tweetId}&lang=ja&token=${token}`, {
+    headers: { 'User-Agent': 'Mozilla/5.0' },
     signal: AbortSignal.timeout(4000),
-  }).then(r => r.ok ? (r.json() as Promise<SynData>) : null).catch(() => null);
+  }).then(r => r.ok ? (r.json() as Promise<SynData>) : null)
+    .then(d => (d && typeof d.text === 'string' && d.text.trim() ? d : null)).catch(() => null);
   const oe1P = fetchOe(tweetUrl), oe2P = fetchOe(`https://twitter.com/i/web/status/${tweetId}`);
 
-  const fx = await fxP;
-  const [syn, oe1, oe2] = fx?.tweet?.text ? [null, null, null] : await Promise.all([synP, oe1P, oe2P]);
+  const syn = await Promise.race([synP, fxP.then(async (f) => (f?.tweet?.text ? null : synP))]);
+  const synImage = syn ? synImages(syn) : null;
+  if (synImage) onImage?.(synImage);
+  const fx = syn && !syn.note_tweet ? null : await fxP;
+  const [oe1, oe2] = syn || fx?.tweet?.text ? [null, null] : await Promise.all([oe1P, oe2P]);
   const oe  = (oe1?.html ? oe1 : null) ?? (oe2?.html ? oe2 : null);
 
   // ── 画像（fxtwitter → syndication の順）
@@ -363,14 +382,8 @@ export async function fetchTweetContent(tweetUrl: string): Promise<TweetContent>
   if (fx?.tweet?.media?.photos?.length) {
     const urls = fx.tweet.media.photos.map(p => p.url);
     imageUrl = urls.length === 1 ? urls[0] : JSON.stringify(urls);
-  } else if (syn) {
-    const photos = syn.photos as Array<{ url: string }> | undefined;
-    const mediaDetails = syn.mediaDetails as Array<{ media_url_https: string; type?: string }> | undefined;
-    let imgUrls: string[] = [];
-    if (photos?.length) imgUrls = photos.map(p => p.url);
-    else if (mediaDetails?.length) imgUrls = mediaDetails.filter(m => !m.type || m.type === 'photo').map(m => m.media_url_https);
-    if (imgUrls.length === 1) imageUrl = imgUrls[0];
-    else if (imgUrls.length > 1) imageUrl = JSON.stringify(imgUrls);
+  } else {
+    imageUrl = synImage;
   }
 
   // ── ツイート投稿日の取得（「本日」解決用）
@@ -398,9 +411,15 @@ export async function fetchTweetContent(tweetUrl: string): Promise<TweetContent>
   }
 
   if (syn) {
-    const tweetText = (syn.text ?? syn.full_text ?? '') as string;
+    // 本文は HTML の書き方（&amp; など）で届く
+    const rawText = ((syn.text ?? '') as string).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
     const authorName = (syn as { user?: { name?: string } }).user?.name ?? '';
-    const urlEntities = ((syn as { entities?: { urls?: Array<{ expanded_url?: string; display_url?: string }> } }).entities?.urls ?? []);
+    const urlEntities = ((syn as { entities?: { urls?: Array<{ url?: string; expanded_url?: string; display_url?: string }> } }).entities?.urls ?? []);
+    // t.co は行き先が一緒に届いているので、開きに行かずに書き換える（開くと1〜4秒かかる）。残りの t.co は画像のリンクなので消す
+    const tweetText = rawText.replace(/https?:\/\/t\.co\/\w+/g, (u) => {
+      const to = urlEntities.find((x) => x.url === u)?.expanded_url ?? '';
+      return /^https?:\/\/([\w-]+\.)?(twitter|x)\.com\//.test(to) ? '' : to;
+    }).trim();
     const extLinks = urlEntities
       .map(u => u.expanded_url)
       .filter((u): u is string => !!u && !/twitter\.com|x\.com|t\.co/.test(u) && !isNoiseLink(u));
@@ -849,7 +868,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       if (isXPostUrl(processUrl)) {
         const emit = startStream();
-        const { text: pageText, imageUrl: tweetImageUrl } = await fetchTweetContent(processUrl);
+        const { text: pageText, imageUrl: tweetImageUrl } = await fetchTweetContent(processUrl,
+          (image) => emit?.({ t: 'post', image }));
         // sharedText（X アプリが Web Share で送ってきたツイート本文）があれば先頭に追加
         const tweetContext = sharedText
           ? `ポスト本文（X アプリより直接）: ${await expandShortLinks(sharedText)}\n\n${pageText}`
