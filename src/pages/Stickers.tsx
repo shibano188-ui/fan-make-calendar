@@ -10,7 +10,7 @@ import { todayStr } from '../design/tokens';
 import { loadSaved, peekSaved } from '../lib/savedStore';
 import { hasNativePhotoPicker, pickPhoto } from '../lib/pickPhoto';
 import { canShareImage, saveImage } from '../lib/shareImage';
-import { pinWidget, sendBoard, syncWidget, widgetItems, widgetState, type WidgetState } from '../lib/widget';
+import { boardMode, pinWidget, sendBoard, syncWidget, widgetItems, widgetState, type WidgetState } from '../lib/widget';
 import { BOARDS, LIDS, addSticker, canAutoCut, drawPlate, isDarkLid, layout, loadBoardConf, loadStickers, removeSticker, renderBoard, saveBoardConf, type BoardConf, type BoardSize, type Sticker } from '../lib/stickers';
 import type { CalendarEvent } from '../types';
 
@@ -57,6 +57,7 @@ export default function Stickers() {
   }, []);
 
   const items = useMemo(() => widgetItems(events, today), [events, today]);
+  const mode = boardMode(conf, !items.length);
   const on = useMemo(() => (list ?? []).filter((s) => !conf.off.includes(s.id)), [list, conf.off]);
 
   // 見本を描く
@@ -65,15 +66,15 @@ export default function Stickers() {
     if (!list) return;
     let live = true;
     void (async () => {
-      const c = await renderBoard(on, await layout(on, size, conf.mode, conf.seed), size, conf.lid);
+      const c = await renderBoard(on, await layout(on, size, mode, conf.seed), size, conf.lid);
       await document.fonts?.ready;
       if (!live || !view.current) return;
-      drawPlate(c, size, conf.mode, items, today);
+      drawPlate(c, size, mode, items, today);
       view.current.width = c.width; view.current.height = c.height;
       view.current.getContext('2d')!.drawImage(c, 0, 0);
     })().catch(() => {});
     return () => { live = false; };
-  }, [list, on, size, conf, items, today]);
+  }, [list, on, size, conf, mode, items, today]);
 
   // ウィジェットへ渡す。続けて変えている間は待つ
   const changed = useRef(false);
@@ -81,7 +82,7 @@ export default function Stickers() {
     if (!list || !changed.current) return;
     const t = setTimeout(() => {
       syncWidget(events);
-      sendBoard(on, conf).catch(() => toast('ウィジェットに反映できませんでした。もう一度お試しください', 'error'));
+      sendBoard(on, conf, !items.length).catch(() => toast('ウィジェットに反映できませんでした。もう一度お試しください', 'error'));
     }, 700);
     return () => clearTimeout(t);
   }, [list, on, conf]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -107,8 +108,8 @@ export default function Stickers() {
   };
   const wallpaper = async () => {
     haptic.select();
-    const c = await renderBoard(on, await layout(on, 'K', conf.mode, conf.seed), 'K', conf.lid);
-    drawPlate(c, 'K', conf.mode, items, today);
+    const c = await renderBoard(on, await layout(on, 'K', mode, conf.seed), 'K', conf.lid);
+    drawPlate(c, 'K', mode, items, today);
     const blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, 'image/png'));
     if (!blob) { toast('画像を作れませんでした', 'error'); return; }
     logMoment('/sticker/wallpaper');
@@ -128,7 +129,7 @@ export default function Stickers() {
           <div className="pt-3"><Pick label="大きさ" list={SIZES} value={size} onPick={setSize} /></div>
           <div className="relative mt-4 flex items-center justify-center" style={{ height: 372 }}>
             <canvas ref={view} role="img" aria-label="ボードの見本" className="max-w-full max-h-full" style={{ aspectRatio: `${B.w} / ${B.h}`, width: size === 'K' ? undefined : B.w, height: size === 'K' ? '100%' : undefined, borderRadius: 24, boxShadow: '0 1px 2px rgba(0,0,0,.14), 0 8px 24px rgba(0,0,0,.14)' }} />
-            {list?.length === 0 && size === 'L' && conf.mode === 'plan' && <p className="absolute inset-x-0 top-[68px] text-center text-[15px] font-bold leading-relaxed" style={{ color: isDarkLid(conf.lid) ? 'rgba(255,255,255,.8)' : 'rgba(0,0,0,.55)' }}>グッズの写真を切り抜いて<br />ここに貼る</p>}
+            {list?.length === 0 && size === 'L' && <p className="absolute inset-x-0 top-[68px] text-center text-[15px] font-bold leading-relaxed" style={{ color: isDarkLid(conf.lid) ? 'rgba(255,255,255,.8)' : 'rgba(0,0,0,.55)' }}>グッズの写真を切り抜いて<br />ここに貼る</p>}
           </div>
 
           <div className="mt-5 flex gap-2.5">
