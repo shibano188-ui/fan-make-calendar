@@ -46,6 +46,7 @@ const NotificationSettings = lazy(() => import('./pages/NotificationSettings'));
 const Notices         = lazy(() => import('./pages/Notices'));
 const AutoAdd         = lazy(() => import('./pages/AutoAdd'));
 const Widgets         = lazy(() => import('./pages/Widgets'));
+const Stickers        = lazy(() => import('./pages/Stickers'));
 const Premium         = lazy(() => import('./pages/Premium'));
 const PremiumWelcome  = lazy(() => import('./pages/PremiumWelcome'));
 const WidgetCountdown = lazy(() => import('./pages/WidgetCountdown'));
@@ -451,6 +452,7 @@ export default function App() {
                     <Route path="/notices" element={<Notices />} />
                     <Route path="/auto-add" element={<AutoAdd />} />
                     <Route path="/widgets" element={<Widgets />} />
+                    <Route path="/stickers" element={<Stickers />} />
                     <Route path="/premium" element={<Premium />} />
                     <Route path="/premium/welcome" element={<PremiumWelcome />} />
                     <Route path="*"         element={<NotFound />} />

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronRight, Bell, Crown, CalendarSync, CalendarPlus, Palette, Pencil, Check, MessageCircle, MessageSquareText, MapPin, UserRound, Star, Trash2, Lightbulb, Images, PenLine, LayoutGrid } from 'lucide-react';
+import { ChevronRight, Bell, Crown, CalendarSync, CalendarPlus, Palette, Pencil, Check, MessageCircle, MessageSquareText, MapPin, UserRound, Star, Trash2, Lightbulb, Images, PenLine, LayoutGrid, Sticker } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
 
 // マイページ下部の規約類。iOS は画面を同梱していて住所が capacitor://localhost になるので、
 // 本番の URL を固定で開く（openExternal は http(s) しか開かない）
@@ -435,6 +436,14 @@ export default function MyPage() {
           <button onClick={() => { haptic.select(); navigate('/widgets'); }} className="w-full flex items-center gap-3 px-1 min-h-[52px] pressable text-left">
             <LayoutGrid size={20} className="text-label-secondary" />
             <span className="text-[15px] flex-1">ウィジェット</span>
+            <ChevronRight size={16} className="text-label-tertiary" />
+          </button>
+        )}
+        {/* ブラウザにはウィジェットが無いので、壁紙を作れるステッカーボードだけ出す */}
+        {!Capacitor.isNativePlatform() && (
+          <button onClick={() => { haptic.select(); navigate('/stickers'); }} className="w-full flex items-center gap-3 px-1 min-h-[52px] pressable text-left">
+            <Sticker size={20} className="text-label-secondary" />
+            <span className="text-[15px] flex-1">ステッカーボード</span>
             <ChevronRight size={16} className="text-label-tertiary" />
           </button>
         )}

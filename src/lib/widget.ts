@@ -5,23 +5,26 @@ import { momentsOf, monthMoney, type Mark } from '../components/board/boardModel
 import { buildWorkColorMap, eventColorFrom } from './workColors';
 import { isBirthdayEvent } from './birthday';
 import { stripWorkName } from './stripWorkName';
+import { boardJpeg, layout, loadBoardConf, renderBoard, type BoardConf, type BoardMode, type Sticker } from './stickers';
 
 // ホーム画面のウィジェット（2026-12-16 大型アップデート）へ渡すデータ。
 // 画面を描くのはネイティブ側（ios/App/FanHiveWidget・Android の widget）。ここは ♡ した予定を渡すだけ。
 // Android は本番の Web をそのまま表示しているので、プラグインの無い古いアプリからも読まれる。必ず widgetSupported() を見る
 
-export type WidgetKind = 'next' | 'deadline' | 'calendar' | 'money';
+export type WidgetKind = 'next' | 'deadline' | 'calendar' | 'money' | 'board';
 export type WidgetItem = { id: string; title: string; work: string | null; color: string | null; kind: 'deadline' | 'start' | 'release' | 'event' | 'birthday'; date: string; time: string | null };
 /** 月ごとの目安。sum は [締切, 発売, 開催] の円。open は「〜」を付ける（値段に幅がある） */
 export type WidgetMoney = { ym: string; yen: number; open: boolean; count: number; unpriced: number; sum: [number, number, number] };
 /** marks は日ごとの [締切の数, ほかの予定の数]（カレンダーの点）。money と同じく今月から3か月ぶん＝しばらく開かなくても月が変わったら次を出せる */
-export type WidgetData = { v: 1; items: WidgetItem[]; marks: Record<string, [number, number]>; money: WidgetMoney[]; photo: WidgetKind[] };
-export type WidgetState = { installed: WidgetKind[]; hasPhoto: boolean; canPin: boolean; done: string[] };
+export type WidgetData = { v: 1; items: WidgetItem[]; marks: Record<string, [number, number]>; money: WidgetMoney[]; photo: WidgetKind[]; /** ステッカーのボードの札の大きさ（lib/stickers.ts） */ board: { mode: BoardMode } };
+export type WidgetState = { installed: WidgetKind[]; hasPhoto: boolean; /** ステッカーのボードを描ける版だけが返す */ hasBoard?: boolean; canPin: boolean; done: string[] };
 
 const FanWidget = registerPlugin<{
   update(o: { data: string }): Promise<void>;
   setPhoto(o: { base64: string }): Promise<void>;
   clearPhoto(): Promise<void>;
+  setBoard(o: { S: string; M: string; L: string }): Promise<void>;
+  clearBoard(): Promise<void>;
   getState(): Promise<WidgetState>;
   pin(o: { kind: WidgetKind }): Promise<void>;
 }>('FanWidget');
@@ -125,8 +128,17 @@ export async function clearWidgetPhoto(): Promise<void> {
   savePhotoKinds([]);
 }
 
+/** ステッカーのボードの絵を3つの大きさで焼いて渡す。1枚も貼っていなければ外す。ボードの無い古いアプリでは何もしない */
+export async function sendBoard(stickers: Sticker[], conf: BoardConf): Promise<void> {
+  if (!widgetSupported() || (await widgetState())?.hasBoard === undefined) return;
+  if (!stickers.length) { await FanWidget.clearBoard(); return; }
+  const out = {} as Record<'S' | 'M' | 'L', string>;
+  for (const size of ['S', 'M', 'L'] as const) out[size] = boardJpeg(await renderBoard(stickers, await layout(stickers, size, conf.mode, conf.seed), size, conf.lid)).split(',')[1];
+  await FanWidget.setBoard(out);
+}
+
 export function buildWidgetData(events: CalendarEvent[], today = todayStr()): WidgetData {
-  return { v: 1, items: widgetItems(events, today).slice(0, MAX_ITEMS), marks: widgetMarks(events, today), money: widgetMoney(events, today), photo: loadPhotoKinds() };
+  return { v: 1, items: widgetItems(events, today).slice(0, MAX_ITEMS), marks: widgetMarks(events, today), money: widgetMoney(events, today), photo: loadPhotoKinds(), board: { mode: loadBoardConf().mode } };
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined;

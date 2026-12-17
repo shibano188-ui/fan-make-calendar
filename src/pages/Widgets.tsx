@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
-import { ArrowLeft, Check, ImagePlus } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, ImagePlus, Sticker } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/ui/Toast';
 import { haptic } from '../lib/haptics';
@@ -153,6 +153,14 @@ export default function Widgets() {
         </div>
 
         <div className="px-4 pb-12">
+          {/* ステッカーのボード（切り抜きとボードの入った新しいアプリ・ブラウザの見本） */}
+          {(state?.hasBoard !== undefined || !Capacitor.isNativePlatform()) && (
+            <button onClick={() => { haptic.select(); navigate('/stickers'); }} className="w-full flex items-center gap-3 min-h-[60px] pressable text-left border-b border-subtle">
+              <Sticker size={22} aria-hidden />
+              <span className="flex-1"><span className="block text-[15px] font-bold">ステッカーボード</span><span className="block text-[13px] text-label-secondary">推しの写真を切り抜いて貼る</span></span>
+              <ChevronRight size={16} className="text-label-tertiary" aria-hidden />
+            </button>
+          )}
           <section className="pt-4 pb-5 border-b border-subtle flex items-center gap-3">
             <button onClick={() => void choose()} disabled={busy} className="pressable h-11 px-5 rounded-full flex items-center gap-1.5 text-[15px] font-bold disabled:opacity-50" style={{ boxShadow: line }}>
               {photo ? <img src={photo} alt="" className="w-7 h-7 -ml-2 rounded-full object-cover" /> : <ImagePlus size={18} aria-hidden />}{photo ? '写真を変える' : '背景の写真を選ぶ'}
