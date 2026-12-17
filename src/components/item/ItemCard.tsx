@@ -165,8 +165,8 @@ export default function ItemCard({ event, layout = 'grid', isNew, viewed, likedI
         // 画像のない誕生日は、名前入りのケーキの絵
         <BirthdayArt name={birthdayName(event.title)} color={workColor} className="w-full h-full" />
       ) : (
-        // 画像のない予定は、作品の色と種類のアイコンの絵（2026-12-09）
-        <NoImageArt category={event.category} color={workColor} />
+        // 画像のない予定は、作品の色の券（2026-12-17）
+        <NoImageArt category={event.category} color={workColor} event={event} />
       )}
       <div className="absolute top-1.5 left-1.5">
         <StatusBadge status={status} type={type} />

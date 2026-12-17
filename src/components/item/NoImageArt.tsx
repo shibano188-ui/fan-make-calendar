@@ -4,6 +4,8 @@ import {
   CreditCard, Disc3, Palette, Smartphone, Gift, Package, BookOpen, PartyPopper, Film, UtensilsCrossed, Megaphone,
 } from 'lucide-react';
 import { parseCategories } from '../../lib/constants';
+import type { CalendarEvent } from '../../types';
+import TicketArt from './TicketArt';
 
 // 画像の無い予定の絵（2026-12-09 柴野）。提携先の画像だけを出すようにしたので（lib/image の isLicensedImage）、
 // 画像の無い予定が増えた。灰色の「画像なし」ではなく、作品の色と種類のアイコンで見せる。FanHive 自前の絵なので権利の心配がない。
@@ -26,14 +28,16 @@ export function noImageKind(category?: string | null): { label: string; Icon: Lu
 
 const FALLBACK = '#8E8E93';
 
-export default function NoImageArt({ category, color, size = 'md', note, className = '' }: {
+export default function NoImageArt({ category, color, size = 'md', event, action, className = '' }: {
   category?: string | null;
   /** 作品の色（カレンダーと同じ）。無ければ灰色 */
   color?: string | null;
   /** sm: 1行の一覧の小さい絵 / md: タイル / lg: 詳細の上 */
   size?: 'sm' | 'md' | 'lg';
-  /** lg のときに下に添える一文 */
-  note?: string;
+  /** 渡すと、md・lg は日付の入った「券」にする（TicketArt）。sm は字が読めないのでアイコンのまま */
+  event?: CalendarEvent;
+  /** 絵の下の方にボタンを重ねるとき */
+  action?: boolean;
   className?: string;
 }) {
   const c = color || FALLBACK;
@@ -42,6 +46,8 @@ export default function NoImageArt({ category, color, size = 'md', note, classNa
   // 作品の色を薄く敷いた面に、同じ色の濃いアイコンを1つだけ置く（濃い色の面が並ぶと、一覧が重く見えていた）
   const bg = `color-mix(in srgb, ${c} 20%, var(--bg-primary))`;
   const ink = `color-mix(in srgb, ${c} 78%, var(--label-primary))`;
+
+  if (event && size !== 'sm') return <TicketArt event={event} size={size} Icon={Icon} label={label} bg={bg} ink={ink} action={action} className={className} />;
 
   if (size === 'sm' || size === 'md') {
     return (
@@ -56,7 +62,6 @@ export default function NoImageArt({ category, color, size = 'md', note, classNa
     <div data-noimage-art className={`relative w-full h-full flex flex-col items-center justify-center gap-3 overflow-hidden ${className}`} style={{ background: bg, color: ink }}>
       <Icon strokeWidth={1.5} style={{ width: 84, height: 84 }} />
       <span className="text-[15px] font-bold leading-none">{label}</span>
-      {note && <span className="text-[11px] leading-none" style={{ opacity: 0.75 }}>{note}</span>}
     </div>
   );
 }

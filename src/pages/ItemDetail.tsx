@@ -28,7 +28,7 @@ import { useLike, setLike, getLike } from '../lib/likeStore';
 import { sendLike } from '../lib/likeQueue';
 import { followEffect } from '../lib/followEffect';
 import ImageCarousel from '../components/item/ImageCarousel';
-import { imageCredit } from '../lib/imageCredit';
+import { imageCredit, imagePage } from '../lib/imageCredit';
 import { openExternal } from '../lib/openExternal';
 import BirthdayGallery from '../components/birthday/BirthdayGallery';
 import { buildWorkColorMap } from '../lib/workColors';
@@ -55,6 +55,7 @@ import RollNumber from '../components/ui/RollNumber';
 import { stripWorkName } from '../lib/stripWorkName';
 import { noteViewed } from '../lib/moments';
 import { displayImageUrls } from '../lib/image';
+import { parseImageUrls } from '../lib/constants';
 
 // 外部カレンダー連携（Google/ics への追加）は一旦保留。再開時は true に戻す。
 const EXTERNAL_CALENDAR_ENABLED = false;
@@ -519,7 +520,8 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                 color={event.workId ? buildWorkColorMap([{ id: event.workId }]).get(event.workId) : undefined} />
             ) : (
             <div data-fly-art className="relative rounded-[16px] overflow-hidden">
-              <ImageCarousel images={images} alt={event.title} category={event.category}
+              <ImageCarousel images={images} alt={event.title} event={eff}
+                page={images.length ? null : imagePage(parseImageUrls(event.imageUrl ?? undefined), [...parseLinks(event.link), ...getOffers(eff).map((o) => o.url)], event.sourceUrl)}
                 color={event.workId ? buildWorkColorMap([{ id: event.workId }]).get(event.workId) : undefined} />
               {EXTERNAL_CALENDAR_ENABLED && calCount > 0 && (
                 <div className="absolute top-2 right-2 flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-normal"

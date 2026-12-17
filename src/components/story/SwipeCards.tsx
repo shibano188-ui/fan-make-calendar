@@ -693,7 +693,7 @@ function Card({ page, role, cardRef, weekly, color, likedInit, promo, onClick, o
           ? <OptImg src={img} w={828} alt={e.title} draggable={false} className="w-full h-full object-contain"
               style={{ opacity: loaded ? 1 : 0, transition: 'opacity 0.15s' }}
               onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />
-          : <NoImageArt category={e.category} color={color} size="lg" />}
+          : <NoImageArt category={e.category} color={color} size="lg" event={e} />}
         {/* なぜ出ているか（締切まであと2日・今週発売・人気・新着）と、♡ 済みの印 */}
         <div className="absolute left-3 top-3 flex items-center gap-1.5">
           {page.badge && (

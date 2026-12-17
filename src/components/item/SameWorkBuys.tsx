@@ -55,7 +55,7 @@ export default function SameWorkBuys({ event }: { event: CalendarEvent }) {
           return (
             <button key={e.id} onClick={() => { haptic.select(); logMoment('/samework/open'); navigate(`/item/${e.id}?tab=links`); }} className="pressable w-[120px] flex-shrink-0 text-left">
               <span className="block w-[120px] h-[120px] rounded-[12px] overflow-hidden bg-fill-3">
-                {img ? <OptImg src={img} w={384} alt="" loading="lazy" className="w-full h-full object-contain" /> : <NoImageArt category={e.category} color={eventColorFrom(colors, e)} size="md" />}
+                {img ? <OptImg src={img} w={384} alt="" loading="lazy" className="w-full h-full object-contain" /> : <NoImageArt category={e.category} color={eventColorFrom(colors, e)} size="md" event={e} />}
               </span>
               <span className="mt-1.5 block text-[13px] font-bold leading-snug line-clamp-2">{stripWorkName(e.title, e.workName)}</span>
               {span && <span className="num block mt-0.5 text-[15px] font-extrabold">¥{span.min.toLocaleString('ja-JP')}{span.max > span.min ? '〜' : ''}</span>}

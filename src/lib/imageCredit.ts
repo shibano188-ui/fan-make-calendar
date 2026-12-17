@@ -1,3 +1,5 @@
+import { isAffiliateUrl, isNoiseLink, isSearchPageUrl } from './affiliate';
+
 // 予定の画像の出典（どこの画像か）。詳細画面の画像の下に「画像: ムービック」と出し、元のページへ飛べるようにする。
 // App Store のレビューで「権利が怪しい」と言われたため、取ってきた先を見えるようにした（2026-12-06 柴野）
 
@@ -71,4 +73,25 @@ export function imageCredit(imageUrl: string | undefined, links: string[], sourc
   // 画像の置き場（CDN）の入口は開いても意味がないので、飛び先なしにする
   if (/yimg|rakuten|fastly/.test(host)) return { label, href: null };
   return { label, href: `https://${host}/` };
+}
+
+export type ImagePage = { label: string; url: string; ad: boolean };
+
+/** 画像を出せない予定で、画像を見られるページ（2026-12-17）。rawImages は出せない画像も含めた元の住所。
+ *  画像の取得元の商品ページ → ほかの商品ページ → 情報の元、の順。広告のリンクはそれしか無いときだけ使い、印を付ける（ad） */
+export function imagePage(rawImages: string[], links: string[], sourceUrl?: string): ImagePage | null {
+  const usable = links.filter((l) => hostOf(l) && !isNoiseLink(l) && !isSearchPageUrl(l) && new URL(l).pathname.length > 1);
+  const plain = usable.filter((l) => !isAffiliateUrl(l));
+  const c = imageCredit(rawImages[0], plain, sourceUrl);
+  // お店の入口（トップ）しか分からないときは、商品が見つからないので使わない
+  if (c?.href && hostOf(c.href) && new URL(c.href).pathname.length > 1) return { label: c.label, url: c.href, ad: false };
+  const url = plain[0] ?? (sourceUrl && hostOf(sourceUrl) ? sourceUrl : undefined) ?? usable[0];
+  if (!url) return null;
+  return { label: pageName(hostOf(url)!), url, ad: isAffiliateUrl(url) };
+}
+
+function pageName(host: string): string {
+  if (/(^|\.)(x|twitter)\.com$/.test(host)) return 'X';
+  return IMAGE_HOSTS.find((h) => h.link?.test(host) || h.img.test(host))?.name
+    ?? SHOP_HOSTS.find(([re]) => re.test(host))?.[1] ?? MAKESHOP_SHOPS.find(([, , re]) => re.test(host))?.[1] ?? bare(host);
 }

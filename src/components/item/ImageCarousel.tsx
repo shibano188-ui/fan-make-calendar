@@ -1,17 +1,32 @@
 import { useState } from 'react';
+import { ExternalLink } from 'lucide-react';
+import type { CalendarEvent } from '../../types';
+import type { ImagePage } from '../../lib/imageCredit';
+import { openExternal } from '../../lib/openExternal';
+import { haptic } from '../../lib/haptics';
+import { logMoment } from '../../lib/screenLog';
+import PrBadge from '../PrBadge';
 import NoImageArt from './NoImageArt';
 import OptImg from '../ui/OptImg';
 
 /** 詳細画面の画像カルーセル。複数画像は横スワイプ＋ドット。詳細では全体を見せたいので object-contain。 */
-export default function ImageCarousel({ images, alt, category, color }: { images: string[]; alt: string; category?: string | null; color?: string | null }) {
+export default function ImageCarousel({ images, alt, event, color, page }: { images: string[]; alt: string; event: CalendarEvent; color?: string | null; /** 画像を見られる販売元のページ（画像が無いときだけ使う） */ page?: ImagePage | null }) {
   const [idx, setIdx] = useState(0);
 
   // 画像なし。提携先の画像だけを出すようにしたので（lib/image の isLicensedImage・2026-12-09）、画像の無い予定が増えた。
-  // 正方形の灰色の枠だと壊れて見えるので、作品の色と種類のアイコンの絵（低め）にして、販売元のページで見られることを書く
+  // 正方形の灰色の枠だと壊れて見えるので、日付の券（低め）にして、押すと画像のある販売元のページが開く（2026-12-17）
   if (images.length === 0) {
     return (
-      <div className="w-full aspect-[5/3]">
-        <NoImageArt category={category} color={color} size="lg" note="商品の画像は、販売元のページで見られます" />
+      <div className="relative w-full aspect-[5/3]">
+        <NoImageArt category={event.category} color={color} size="lg" event={event} action={!!page} />
+        {page && (
+          <button onClick={() => { haptic.select(); logMoment('/item/image-page'); void openExternal(page.url); }}
+            className="pressable absolute inset-0 flex items-end justify-center pb-2.5">
+            <span className="h-8 px-3.5 max-w-[92%] rounded-full flex items-center gap-1.5 text-[13px] font-bold" style={{ backgroundColor: 'var(--bg-primary)', color: 'var(--label-primary)' }}>
+              <span className="truncate">{page.label}で画像を見る</span>{page.ad && <PrBadge />}<ExternalLink size={14} aria-hidden className="flex-shrink-0" />
+            </span>
+          </button>
+        )}
       </div>
     );
   }
