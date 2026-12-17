@@ -10,8 +10,9 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.nio.file.Files;
+import java.io.FileInputStream;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
@@ -25,7 +26,8 @@ import org.json.JSONObject;
  *   adb shell am start -n jp.llp.fanhive.debug/jp.llp.fanhive.widget.WidgetTestActivity
  *     --es data data.json        予定を入れる（アプリの update と同じ）
  *     --es pin next              ホームに置く窓を出す
- *     --es sheet sheet.json      [{label,kind,w,h,now,data,done}] を並べて描く
+ *     --es photo photo.jpg       背景の写真を入れる（アプリの setPhoto と同じ）
+ *     --es sheet sheet.json      [{label,kind,w,h,now,data,done,photo}] を並べて描く（photo は files/ の画像の名前。data の photo に kind を入れる）
  */
 public class WidgetTestActivity extends Activity {
 
@@ -36,6 +38,8 @@ public class WidgetTestActivity extends Activity {
             WidgetStore store = new WidgetStore(this);
             String data = getIntent().getStringExtra("data");
             if (data != null) store.writeData(text(data));
+            String photo = getIntent().getStringExtra("photo");
+            if (photo != null) store.writePhoto(bytes(photo));
             WidgetUpdater.updateAll(this);
             WidgetKind pin = WidgetKind.of(getIntent().getStringExtra("pin"));
             if (pin != null) AppWidgetManager.getInstance(this).requestPinAppWidget(new ComponentName(this, pin.provider), null, null);
@@ -49,7 +53,16 @@ public class WidgetTestActivity extends Activity {
     }
 
     private String text(String name) throws Exception {
-        return new String(Files.readAllBytes(new File(getFilesDir(), name).toPath()), "UTF-8");
+        return new String(bytes(name), "UTF-8");
+    }
+
+    /** files/ の中の物（minSdk 24 なので java.nio.file は使わない） */
+    private byte[] bytes(String name) throws Exception {
+        try (FileInputStream in = new FileInputStream(new File(getFilesDir(), name)); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[8192];
+            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
+            return out.toByteArray();
+        }
     }
 
     private void sheet(JSONArray cells) throws Exception {
@@ -87,7 +100,8 @@ public class WidgetTestActivity extends Activity {
             Integer.parseInt(now.substring(11, 13)), Integer.parseInt(now.substring(14, 16)));
         WidgetPlan plan = WidgetPlan.parse(c.getJSONObject("data").toString(), done, at.getTimeInMillis(), TimeZone.getDefault());
         FrameLayout host = new FrameLayout(this);
-        host.addView(new WidgetRenderer(this, plan).render(WidgetKind.of(c.getString("kind")), c.getInt("w"), c.getInt("h")).apply(getApplicationContext(), host));
+        File photo = c.has("photo") ? new File(getFilesDir(), c.getString("photo")) : null;
+        host.addView(new WidgetRenderer(this, plan, photo).render(WidgetKind.of(c.getString("kind")), c.getInt("w"), c.getInt("h")).apply(getApplicationContext(), host));
         return host;
     }
 
