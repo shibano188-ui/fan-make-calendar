@@ -1,14 +1,20 @@
 import SwiftUI
 import WidgetKit
 
-// 3つのウィジェットで使う部品。寸法は iPhone の大きい画面（小 170×170・中 364×170・大 364×382）のときの値で書き、
+// 4つのウィジェットで使う部品。寸法は iPhone の大きい画面（小 170×170・中 364×170・大 364×382）のときの値で書き、
 // 小さい画面では k を掛けて全体を同じ割合で縮める。
 
 private struct ScaleKey: EnvironmentKey { static let defaultValue: CGFloat = 1 }
+private struct OnPhotoKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
     var k: CGFloat {
         get { self[ScaleKey.self] }
         set { self[ScaleKey.self] = newValue }
+    }
+    /// 写真の上に描いている（字は白、線は白の薄い色）
+    var onPhoto: Bool {
+        get { self[OnPhotoKey.self] }
+        set { self[OnPhotoKey.self] = newValue }
     }
 }
 
@@ -26,21 +32,31 @@ struct Scaled<Content: View>: View {
 }
 
 enum Ink {
-    private static func pair(_ light: UInt32, _ dark: UInt32) -> Color {
+    fileprivate static func pair(_ light: UInt32, _ dark: UInt32) -> Color {
         Color(UIColor { $0.userInterfaceStyle == .dark ? rgb(dark) : rgb(light) })
     }
-    private static func rgb(_ v: UInt32) -> UIColor {
+    fileprivate static func rgb(_ v: UInt32) -> UIColor {
         UIColor(red: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
     }
     static let paper = pair(0xffffff, 0x1c1c1e)
-    static let ink = pair(0x111111, 0xffffff)
-    static let sub = pair(0x77767d, 0xa5a4ac)
-    static let line = pair(0xe6e5ea, 0x38373d)
+    static let ink = InkStyle(light: 0x111111, dark: 0xffffff, photo: .white)
+    static let sub = InkStyle(light: 0x77767d, dark: 0xa5a4ac, photo: .white.opacity(0.82))
+    static let line = InkStyle(light: 0xe6e5ea, dark: 0x38373d, photo: .white.opacity(0.4))
     /// 締切だけ
-    static let red = pair(0xe5352b, 0xff6a5f)
+    static let red = InkStyle(light: 0xe5352b, dark: 0xff6a5f, photo: Color(rgb(0xff7b70)))
     /// 今日の丸と「あとN件」だけ
     static let yellow = pair(0xfbbf00, 0xfbbf00)
-    static let onYellow = pair(0x111111, 0x111111)
+    static let onYellow = InkStyle(light: 0x111111, dark: 0x111111, photo: Color(rgb(0x111111)))
+}
+
+/// 明るい・暗い表示と、写真の上（onPhoto）で色を変える
+struct InkStyle: ShapeStyle {
+    let light: UInt32, dark: UInt32
+    let photo: Color
+    func resolve(in environment: EnvironmentValues) -> Color {
+        if environment.onPhoto { return photo }
+        return Color(Ink.rgb(environment.colorScheme == .dark ? dark : light))
+    }
 }
 
 /// Outfit の数字。行の高さは字の大きさ×line（書体の元の高さは 1.26 倍）。
@@ -177,8 +193,13 @@ struct KindLabel: View {
     }
 }
 
+/// 細い線。縦にするときは vertical
 struct Rule: View {
-    var body: some View { Rectangle().fill(Ink.line).frame(height: 1) }
+    var vertical = false
+    var body: some View {
+        let line = Rectangle().fill(Ink.line)
+        if vertical { line.frame(width: 1) } else { line.frame(height: 1) }
+    }
 }
 
 /// 下の1行（線＋中身）
@@ -199,6 +220,10 @@ struct EmptyNote: View {
     static let hint = "♡ した予定が\nここに並びます"
     static let hintLine = "♡ した予定がここに並びます"
     static let noDeadline = "これからの締切は\nありません"
+    static let noPlan = "これからの予定は\nありません"
+    static let noMoney = "値段のある予定は\nありません"
+    /// 今月の目安を、アプリがまだ渡していない（長く開いていない）
+    static let stale = "アプリを開くと\n出ます"
     var body: some View {
         Text(verbatim: text)
             .font(.system(size: 13 * k, weight: .bold))
@@ -210,41 +235,7 @@ struct EmptyNote: View {
     }
 }
 
-// MARK: 写真
-
-/// 先に作ってある画像を読むだけ（ここでは縮小しない）
-struct WidgetPhoto {
-    enum Source {
-        case store(FanWidgetStore)
-        case sample
-    }
-    let source: Source
-
-    func image(grid: Int?) -> UIImage? {
-        switch source {
-        case .store(let store):
-            return UIImage(contentsOfFile: store.photoURL(grid: grid).path)
-        case .sample:
-            let name = grid == nil ? ("sample-600", "jpg") : ("sample-16", "png")
-            return Bundle.main.path(forResource: name.0, ofType: name.1).flatMap(UIImage.init(contentsOfFile:))
-        }
-    }
-
-    /// 写真がまだ無いときの四角。作品の色の明るさを、決まった並びで少しずつ変える
-    static func mosaic(color: String?) -> UIImage? {
-        let hex = (color ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "# "))
-        let value = hex.count == 6 ? UInt32(hex, radix: 16) ?? 0xfbbf00 : 0xfbbf00
-        let base = [Double(value >> 16 & 255), Double(value >> 8 & 255), Double(value & 255)]
-        var seed: UInt32 = 20261216
-        var pixels: [UInt8] = []
-        for _ in 0..<64 {
-            seed = seed &* 1664525 &+ 1013904223
-            let light = 0.78 + 0.30 * Double(seed >> 16) / 65535
-            pixels += base.map { UInt8(min(255, $0 * light)) } + [255]
-        }
-        return FanWidgetPhoto.image(rgba: pixels, side: 8).map { UIImage(cgImage: $0) }
-    }
-}
+// MARK: 写真（背景）
 
 extension Image {
     /// 色を抜いた表示（iOS 18〜）でも、写真は元の色のまま出す
@@ -253,79 +244,57 @@ extension Image {
     }
 }
 
-struct PhotoFill: View {
-    let image: UIImage
-    var pixelated = false
-    var body: some View {
-        // resizable は Image のうちに付ける（keepColor のあとは Image ではなくなる）
-        Color.clear.overlay {
-            Image(uiImage: image)
-                .resizable()
-                .interpolation(pixelated ? .none : .high)
-                .keepColor()
-                .aspectRatio(contentMode: .fill)
-        }
-        .clipped()
-        .accessibilityHidden(true)
-    }
-}
+/// 写真を敷いた1枚。写真は枠に合わせて中央で切り、その上に暗がり、いちばん上に中身（白い字）。
+/// 背景（containerBackground）ではなく中身に置く（StandBy・色を抜いた表示では背景が外されるため）
+struct PhotoBackdrop<Content: View>: View {
+    @Environment(\.displayScale) private var scale
+    let url: URL
+    /// 暗がりの濃さ。上の端と下の端（0〜1）
+    let shade: (top: CGFloat, bottom: CGFloat)
+    @ViewBuilder let content: () -> Content
 
-/// 写真の上の白い字を読めるようにする、下だけの暗がり。
-/// 色を抜いた表示では図形の黒が白に変わって字が読めなくなるので、画像で持って元の色のまま出す
-struct PhotoShade: View {
-    private static let image: UIImage = {
-        let size = CGSize(width: 1, height: 64)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        return UIGraphicsImageRenderer(size: size, format: format).image { context in
-            for y in 0..<64 {
-                UIColor(white: 0, alpha: 0.62 * CGFloat(y) / 63).setFill()
-                context.fill(CGRect(x: 0, y: y, width: 1, height: 1))
-            }
-        }
-    }()
     var body: some View {
         GeometryReader { geo in
-            Image(uiImage: Self.image).resizable().keepColor()
-                .frame(width: geo.size.width, height: geo.size.height * 0.6)
-                .frame(maxHeight: .infinity, alignment: .bottom)
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-/// 全面の写真に、大きい字と1行（A・B の小）
-struct PhotoCard<Content: View>: View {
-    @Environment(\.k) private var k
-    let image: UIImage
-    var pixelated = false
-    var shade = true
-    @ViewBuilder let content: () -> Content
-    var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            PhotoFill(image: image, pixelated: pixelated)
-            if shade { PhotoShade() }
-            VStack(alignment: .leading, spacing: 5 * k) { content() }
-                .foregroundStyle(.white)
-                .padding(EdgeInsets(top: 0, leading: 16 * k, bottom: 14 * k, trailing: 12 * k))
-        }
-    }
-}
-
-/// 左に正方形の写真、右に中身（中サイズ）。写真が無ければ中身だけ
-struct PhotoSplit<Content: View>: View {
-    @Environment(\.k) private var k
-    let image: UIImage?
-    var pixelated = false
-    @ViewBuilder let content: () -> Content
-    var body: some View {
-        HStack(spacing: 0) {
-            if let image {
-                PhotoFill(image: image, pixelated: pixelated).aspectRatio(1, contentMode: .fit)
+            ZStack {
+                if let image = FanWidgetPhoto.load(url, fill: CGSize(width: geo.size.width * scale, height: geo.size.height * scale)) {
+                    // resizable は Image のうちに付ける（keepColor のあとは Image ではなくなる）
+                    Image(decorative: image, scale: scale)
+                        .resizable()
+                        .keepColor()
+                        .aspectRatio(contentMode: .fill)
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .clipped()
+                    PhotoShade(top: shade.top, bottom: shade.bottom)
+                }
+                content()
+                    .environment(\.onPhoto, true)
+                    // 細かい絵柄の上でも字のふちが溶けないように、薄い影を付ける
+                    .shadow(color: .black.opacity(0.55), radius: 1.5)
+                    .frame(width: geo.size.width, height: geo.size.height)
             }
-            VStack(alignment: .leading, spacing: 0) { content() }
-                .padding(EdgeInsets(top: 15 * k, leading: 16 * k, bottom: 14 * k, trailing: 16 * k))
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+}
+
+/// 写真の上の字を読めるようにする暗がり。上から下へ濃くなる。
+/// 色を抜いた表示では図形の黒が白に変わって字が読めなくなるので、画像で持って元の色のまま出す
+struct PhotoShade: View {
+    let top: CGFloat
+    let bottom: CGFloat
+    var body: some View {
+        Image(uiImage: Self.image(top: top, bottom: bottom)).resizable().keepColor().accessibilityHidden(true)
+    }
+
+    static func image(top: CGFloat, bottom: CGFloat) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: 1, height: 64), format: format).image { context in
+            for y in 0..<64 {
+                // 上の 1/10 は top のまま。そこから下へ滑らかに濃く
+                let t = max(0, (CGFloat(y) / 63 - 0.1) / 0.9)
+                UIColor(white: 0, alpha: top + (bottom - top) * t * t * (3 - 2 * t)).setFill()
+                context.fill(CGRect(x: 0, y: y, width: 1, height: 1))
+            }
         }
     }
 }

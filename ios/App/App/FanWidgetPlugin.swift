@@ -1,10 +1,10 @@
 import Capacitor
 import WidgetKit
 
-/// ホーム画面のウィジェットに、予定と写真を渡す口。JS からは registerPlugin('FanWidget')。
+/// ホーム画面のウィジェットに、予定と背景の写真を渡す口。JS からは registerPlugin('FanWidget')。
 ///
 /// 置き場所は App Group（FanWidgetStore）。使えないビルドでは、書く口だけが reject する（落とさない）。
-/// ウィジェットは iOS 17 から。15・16 でも呼んで害はない（supported が false になる）。
+/// ウィジェットは iOS 17 から。15・16 でも呼んで害はない（installed が空になる）。
 @objc(FanWidgetPlugin)
 public class FanWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "FanWidgetPlugin"
@@ -23,7 +23,7 @@ public class FanWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
         write(call) { try $0.writeData(data) }
     }
 
-    /// 写真（JPEG の base64）を保存する。粗い画像もここで先に作る
+    /// 背景の写真（JPEG の base64。縦横比はそのまま、長辺 1200px まで）を保存する。どの種類に敷くかは update のデータの photo
     @objc func setPhoto(_ call: CAPPluginCall) {
         guard let base64 = call.getString("base64"),
               let data = Data(base64Encoded: base64, options: .ignoreUnknownCharacters), !data.isEmpty else {
@@ -38,16 +38,14 @@ public class FanWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func getState(_ call: CAPPluginCall) {
         let store = FanWidgetStore.shared()
-        var supported = false
-        if #available(iOS 17, *) { supported = store != nil }
+        // 置いてあるウィジェットの種類（next・deadline・calendar・money）。iOS 16 以前は何も無い
         WidgetCenter.shared.getCurrentConfigurations { result in
             let placed = Set(((try? result.get()) ?? []).map(\.kind))
             call.resolve([
                 "installed": FanWidgetKind.allCases.map(\.rawValue).filter(placed.contains),
                 "hasPhoto": store?.hasPhoto ?? false,
                 "canPin": false,
-                "done": store?.readDone() ?? [],
-                "supported": supported
+                "done": store?.readDone() ?? []
             ])
         }
     }
