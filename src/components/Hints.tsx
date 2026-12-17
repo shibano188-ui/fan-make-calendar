@@ -109,11 +109,10 @@ const PREMIUM: Hint[] = [
     when: (m) => 'autoAdd' in PREMIUM_FEATURES && recent(m, 'sameKind'), text: () => '同じ種類の新しい予定を、自動でカレンダーに' },
   { id: 'p-instant', premium: 'instantAlerts', path: LIKE_PLACES,
     when: (m) => recent(m, 'preorderSoon'), text: () => '受付開始の瞬間に通知' },
-  { id: 'p-restock', premium: 'priceAlerts', path: LIKE_PLACES,
+  // 売り切れの詳細には同じ案内の行が出ているので、詳細では重ねない
+  { id: 'p-restock', premium: 'priceAlerts', path: ['/', '/explore', '/saved'],
     when: (m) => recent(m, 'soldout'), text: () => '再入荷したら通知' },
-  { id: 'p-new', premium: 'newEventDigest', path: '/', action: 'すぐ見る',
-    when: (m) => !!m.lateNew && m.lateNew.day === todayStr() && m.lateNew.n > 0,
-    text: (m) => `新着${m.lateNew?.n ?? 0}件は${m.lateNew?.when ?? '明日'}9時に表示されます` },
+  // 新着が9時まで待つことは、ホームの上に「あと◯件は、明日9時に表示されます」がいつも出ているので、ヒントでは言わない
   { id: 'p-sync', premium: 'calendarAutoSync', path: '/saved',
     when: (m) => m.likes >= 5, text: () => '♡ した予定を、いつものカレンダーにも自動で' },
   { id: 'p-style', premium: 'eventStyle', path: '/saved',
