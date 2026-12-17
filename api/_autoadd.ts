@@ -26,7 +26,7 @@
 // 知らせ方: 入れた分を1人1通にまとめて「おまかせで3件入れました」（notifyAutoAdded）。候補は別の1通「新しい候補が3件」。
 //   1人あたり1時間に1回まで（それまでに入った分は、次の1通にまとめる）。
 //   ボットは GitHub Actions で回っていてプッシュの鍵を持たないので、送るのは5分おきの api/notify-preorder-starts.ts から。
-//   締切や受付開始の通知は、♡ が付いたので今までの仕組み（_alerts.ts の pushAlerts）でそのまま届く。
+//   締切や受付開始の通知は、♡ が付いたので今までの仕組み（_alerts.ts ）でそのまま届く。
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { activePremiumUsers, selectAll, writeSkippingBad, logPushRun } from './_alerts.js';
 import { sendPushes, fcmConfigured, type PushMessage } from './_fcm.js';

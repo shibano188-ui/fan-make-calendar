@@ -200,7 +200,7 @@ export async function recordChanges(
 }
 
 /** 店が「再入荷」と出している商品を、再入荷として積む（ちいかわマーケット・ジャンプショップの再入荷の一覧。_crawl.ts）。
- *  前はその場で pushAlerts を呼んでいたが、ボット（GitHub Actions）はプッシュの鍵を持たないので履歴しか残らず、
+ *  前はその場で送ろうとしていたが、ボット（GitHub Actions）はプッシュの鍵を持たないので履歴しか残らず、
  *  ♡の見張りが同じ再入荷を見つけると別の経路で2通目になりえた。ここで price_changes に積めば、送るのは flushPriceAlerts だけ
  *  （同じ予定の再入荷は24時間に1回）。送る前の確かめ（在庫ありか）が通るよう、その商品のリンクを在庫ありにする。
  *  取り消されたリンクなら何もしない。積んだら true */
@@ -318,7 +318,7 @@ export function keepRetry(list: RetryItem[], now: number): RetryItem[] {
  *  順番: ①読むだけの準備（送る相手・宛先まで決める）→ ②送った印を書く → ③送る。
  *  ①で失敗したら（likes・user_private などの一時的な読み取り失敗）何も書かずに終わる＝次の回でそのまま送り直す。
  *  ③が始まった後に落ちたら、印はもう書いてあるので、同じ人に2回は送らない（そのときは届かないままになる。2回届くよりよい）。
- *  一時的に送れなかった端末だけ、次の回から送り直す。送り先の決まりは pushAlerts（preparePush）のまま */
+ *  一時的に送れなかった端末だけ、次の回から送り直す。送り先の決まりは preparePush（_alerts.ts）のまま */
 export async function flushPriceAlerts(db: Db, now = Date.now()): Promise<Record<string, unknown>> {
   const { data: st, error: stErr } = await db.from('bot_state').select('value').eq('key', ALERT_KEY).maybeSingle();
   if (stErr) throw new Error(`bot_state(${ALERT_KEY}): ${stErr.message}`);

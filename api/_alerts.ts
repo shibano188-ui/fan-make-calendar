@@ -263,14 +263,6 @@ export async function deliverPush(db: Db, plan: PushPlan, opts: { collectRetry?:
   return opts.collectRetry ? { sent, failed, retry } : { sent, failed };
 }
 
-/** 検知したものをプッシュする（準備 → 送る）。戻り値は送信数（Cronのレスポンスに出して様子を見るため）。 */
-export async function pushAlerts(db: Db, alerts: Alert[]): Promise<{ sent: number; failed: number }> {
-  const plan = await preparePush(db, alerts);
-  if (!plan) return { sent: 0, failed: 0 };
-  const { sent, failed } = await deliverPush(db, plan);
-  return { sent, failed };
-}
-
 /** 送った結果を残す（bot_state の key='push_log'・新しい順に200回ぶん）。
  *  前は pg_cron の応答（net._http_response）にしか無く、6時間ほどで消えて「9時のまとめが届いたか」を後から見られなかった（2026-12-05）。
  *  同じ瞬間に2か所から書くと片方が消えることがあるが、様子を見るためのものなので許す。失敗しても通知は止めない */

@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { loadEventPatches } from './_edits.js';
-import { pushAlerts, type Alert } from './_alerts.js';
+import { deliverPush, preparePush, type Alert } from './_alerts.js';
 import { refreshAroundBoundaries } from './_boundary.js';
 import { runBotPaced } from './_pace.js';
 import { notifyAutoAdded } from './_autoadd.js';
@@ -110,6 +110,20 @@ async function claim(db: Db, ids: string[], kind: 'preorder_start' | 'preorder_e
   return new Set((inserted ?? []).map((r) => r.event_id as string));
 }
 
+/** 印を取った予定を送る。送る相手や宛先の読み取りに失敗したとき（まだ1通も送っていない）は、印を戻してから投げる。
+ *  戻さないと次の回が「送信済み」と見て、その予定の通知が誰にも届かないままになる（2026-12-17）。
+ *  次の回（5分後）が送り直す（CATCH_UP_MS まで）。送り始めたあとは戻さない＝同じ人に2回は送らない */
+export async function sendClaimed(db: Db, alerts: Alert[], kind: 'preorder_start' | 'preorder_end'): Promise<{ sent: number; failed: number }> {
+  let plan: Awaited<ReturnType<typeof preparePush>>;
+  try { plan = await preparePush(db, alerts); } catch (e) {
+    const { error } = await db.from('event_alerts_sent').delete().eq('kind', kind).in('event_id', alerts.map((a) => a.eventId));
+    throw new Error(`${String(e)}${error ? `（印を戻せなかった: ${error.message}）` : '（次の回で送り直す）'}`);
+  }
+  if (!plan) return { sent: 0, failed: 0 };
+  const { sent, failed } = await deliverPush(db, plan);
+  return { sent, failed };
+}
+
 function toAlert(r: Record<string, unknown>, kind: 'preorder_start' | 'preorder_end'): Alert {
   return {
     eventId: r.id as string,
@@ -143,7 +157,7 @@ async function sendStartAlerts(db: Db): Promise<Record<string, unknown>> {
   const alerts = due.filter((r) => fresh.has(r.id as string)).map((r) => toAlert(r, 'preorder_start'));
 
   // 送り先の取得に失敗したら応答に出す（pg_cron の net._http_response / Vercelのログで気づけるように）
-  const push = await pushAlerts(db, alerts).catch((e: unknown) => ({ sent: 0, failed: 0, error: String(e) }));
+  const push = await sendClaimed(db, alerts, 'preorder_start').catch((e: unknown) => ({ sent: 0, failed: 0, error: String(e) }));
   return { due: due.length, fresh: fresh.size, push };
 }
 
@@ -188,6 +202,6 @@ async function sendEndAlerts(db: Db): Promise<Record<string, unknown>> {
     ...toAlert(r, 'preorder_end'),
     endTime: (r.preorder_end_time as string | null)?.slice(0, 5) ?? null,
   }));
-  const push = await pushAlerts(db, alerts).catch((e: unknown) => ({ sent: 0, failed: 0, error: String(e) }));
+  const push = await sendClaimed(db, alerts, 'preorder_end').catch((e: unknown) => ({ sent: 0, failed: 0, error: String(e) }));
   return { due: due.length, endedEarly: ended, fresh: fresh.size, push };
 }
