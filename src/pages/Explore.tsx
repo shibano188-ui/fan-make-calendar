@@ -23,6 +23,7 @@ import { REGIONS, ADJACENT } from '../lib/prefectures';
 import { useAuth } from '../contexts/AuthContext';
 import { useHiddenContent } from '../hooks/useHiddenContent';
 import { haptic } from '../lib/haptics';
+import AutoAddNudge from '../components/autoadd/AutoAddNudge';
 import { usePremium, isPremiumCached } from '../lib/premium';
 import { usePremiumGate } from '../hooks/usePremiumGate';
 import { useFollowGate } from '../hooks/useFollowGate';
@@ -56,6 +57,9 @@ function shiftMonths(base: string, n: number): string {
 function loadExploreSession() {
   try { return JSON.parse(sessionStorage.getItem('explore_filters') ?? '{}'); } catch { return {}; }
 }
+
+/** 探すの一覧で、おまかせ登録のはじめかたを出す位置（これからの予定の何件目のあと） */
+const NUDGE_AT = 5;
 
 export default function Explore() {
   const navigate = useNavigate();
@@ -555,6 +559,7 @@ export default function Explore() {
     setWin({ past: 20, up: WINDOW_STEP });
   }, [windowKey]);
   const shownPast = useMemo(() => past.slice(Math.max(0, past.length - win.past)), [past, win.past]);
+  const likedItems = useMemo(() => (items ?? []).filter((e) => likedIds.has(e.id)), [items, likedIds]);
   const shownUpcoming = useMemo(() => upcoming.slice(0, win.up), [upcoming, win.up]);
   // 上に足すと中身が下へずれるので、見ていた予定が動いた分だけスクロールを戻す。
   // 足した高さで戻すと、自分で位置を保つブラウザ（スクロールアンカーのある Safari）では二重に戻って大きく跳ねた（-8,090px）。
@@ -914,7 +919,14 @@ export default function Explore() {
               <div className="flex-1 h-px" style={{ backgroundColor: 'var(--separator)' }} />
             </div>
             {upcoming.length > 0
-              ? <><div className={gridClass}>{shownUpcoming.map(renderCard)}</div><div ref={bottomSentinel} /></>
+              ? <><div className={gridClass}>
+                  {shownUpcoming.slice(0, NUDGE_AT).map(renderCard)}
+                  {/* おまかせ登録のはじめかた（2026-12-17）。何件か見て、探すのが手間だと感じるあたりに1つだけ */}
+                  {user && !touring && shownUpcoming.length > NUDGE_AT && (
+                    <div className="pb-3"><AutoAddNudge place="explore" events={likedItems} fallback={upcoming} workIds={followed} userId={user.id} premium={premium} /></div>
+                  )}
+                  {shownUpcoming.slice(NUDGE_AT).map(renderCard)}
+                </div><div ref={bottomSentinel} /></>
               : <p className="text-center text-label-tertiary text-[13px] py-6">これからの{mode === 'goods' ? 'グッズ' : 'イベント'}はありません</p>}
           </>
         )}

@@ -543,6 +543,40 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
     </button>
   );
 
+  // ── 日付未定（ふだんは1行。開くと画像が並び、長押しで好きな日へ運んで仮に置ける） ──
+  const undatedBox = (undated.length > 0 || (!onlyMarks.size && placed.length > 0)) && (
+    // 仮置きした予定をここへ運ぶと、仮置きをやめて日付未定に戻る
+    <section data-undated-drop className="mt-3 rounded-[16px] overflow-hidden transition-colors"
+      style={{ backgroundColor: hot?.kind === 'back' ? 'color-mix(in srgb, var(--accent-color) 22%, var(--bg-primary))' : undefined, boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>
+      <button className="pressable w-full flex items-center gap-2 px-3 py-2 text-left" aria-expanded={undatedOpen} onClick={toggleUndated}>
+        <span className="text-[13px] font-bold whitespace-nowrap">日付未定</span>
+        <span className="text-[13px] text-label-secondary tabular-nums">{undated.length}件</span>
+        {!undatedOpen && (
+          <span className="flex ml-1 min-w-0 overflow-hidden">
+            {undated.slice(0, 6).map((m, k) => <span key={m.e.id} className="rounded-[8px] overflow-hidden flex-shrink-0" style={{ marginLeft: k ? -6 : 0, boxShadow: '0 0 0 1.5px var(--bg-primary)' }}><Pic e={m.e} size={26} /></span>)}
+          </span>
+        )}
+        <ChevronDown size={16} className="ml-auto flex-shrink-0 text-label-secondary" style={{ transform: undatedOpen ? 'rotate(180deg)' : undefined, transition: 'transform .25s' }} />
+      </button>
+      {undatedOpen && (
+        <>
+          {tourUndated && <div style={{ borderTop: '0.5px solid var(--separator)', borderBottom: '0.5px solid var(--separator)' }}><ItemRow m={tourUndated} hideMark today={today} dot={dot} onOpen={onOpen} onRemove={onRemove} /></div>}
+          <p className="px-3 pt-1 text-[11px] text-label-secondary">長押しして、好きな場所へ仮置きできます</p>
+          <div className="flex gap-2 overflow-x-auto no-scrollbar px-3 pt-2 pb-2">
+            {undated.map((m) => (
+              <LongPress key={m.e.id} onLong={(x, y, pid) => startDrag(m, x, y, pid)} onTap={() => onOpen(m.e)}
+                className="flex-shrink-0 w-[64px] text-left" style={{ opacity: drag?.m.e.id === m.e.id ? 0.3 : 1 }} label={m.e.title}>
+                <span className="relative block"><Pic e={m.e} size={64} /><span className="absolute right-[2px] bottom-[2px]">{dot(m.e.workId, 13, m.e.id)}</span></span>
+                <span className="block mt-1 text-[11px] font-bold leading-tight truncate">{m.label?.replace(/^(発売|開催) /, '')}</span>
+              </LongPress>
+            ))}
+          </div>
+          <FootButton onClick={() => setSheet({ kind: 'undated' })}>すべて見る</FootButton>
+        </>
+      )}
+    </section>
+  );
+
   return (
     <PicColor.Provider value={colors}>
     <div ref={rootRef} className="pb-6">
@@ -629,41 +663,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
         })}
       </div>
 
-      {nudge}
-
-      {/* ── 日付未定（ふだんは1行。開くと画像が並び、長押しで好きな日へ運んで仮に置ける） ── */}
-      {(undated.length > 0 || (!onlyMarks.size && placed.length > 0)) && (
-        // 仮置きした予定をここへ運ぶと、仮置きをやめて日付未定に戻る
-        <section data-undated-drop className="mt-3 rounded-[16px] overflow-hidden transition-colors"
-          style={{ backgroundColor: hot?.kind === 'back' ? 'color-mix(in srgb, var(--accent-color) 22%, var(--bg-primary))' : undefined, boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>
-          <button className="pressable w-full flex items-center gap-2 px-3 py-2 text-left" aria-expanded={undatedOpen} onClick={toggleUndated}>
-            <span className="text-[13px] font-bold whitespace-nowrap">日付未定</span>
-            <span className="text-[13px] text-label-secondary tabular-nums">{undated.length}件</span>
-            {!undatedOpen && (
-              <span className="flex ml-1 min-w-0 overflow-hidden">
-                {undated.slice(0, 6).map((m, k) => <span key={m.e.id} className="rounded-[8px] overflow-hidden flex-shrink-0" style={{ marginLeft: k ? -6 : 0, boxShadow: '0 0 0 1.5px var(--bg-primary)' }}><Pic e={m.e} size={26} /></span>)}
-              </span>
-            )}
-            <ChevronDown size={16} className="ml-auto flex-shrink-0 text-label-secondary" style={{ transform: undatedOpen ? 'rotate(180deg)' : undefined, transition: 'transform .25s' }} />
-          </button>
-          {undatedOpen && (
-            <>
-              {tourUndated && <div style={{ borderTop: '0.5px solid var(--separator)', borderBottom: '0.5px solid var(--separator)' }}><ItemRow m={tourUndated} hideMark today={today} dot={dot} onOpen={onOpen} onRemove={onRemove} /></div>}
-              <p className="px-3 pt-1 text-[11px] text-label-secondary">長押しして、好きな場所へ仮置きできます</p>
-              <div className="flex gap-2 overflow-x-auto no-scrollbar px-3 pt-2 pb-2">
-                {undated.map((m) => (
-                  <LongPress key={m.e.id} onLong={(x, y, pid) => startDrag(m, x, y, pid)} onTap={() => onOpen(m.e)}
-                    className="flex-shrink-0 w-[64px] text-left" style={{ opacity: drag?.m.e.id === m.e.id ? 0.3 : 1 }} label={m.e.title}>
-                    <span className="relative block"><Pic e={m.e} size={64} /><span className="absolute right-[2px] bottom-[2px]">{dot(m.e.workId, 13, m.e.id)}</span></span>
-                    <span className="block mt-1 text-[11px] font-bold leading-tight truncate">{m.label?.replace(/^(発売|開催) /, '')}</span>
-                  </LongPress>
-                ))}
-              </div>
-              <FootButton onClick={() => setSheet({ kind: 'undated' })}>すべて見る</FootButton>
-            </>
-          )}
-        </section>
-      )}
+      {tourUndated && undatedBox}
 
       {/* ── 今日 ── */}
       <DayRow day={today} today={today} hot={hot?.kind === 'on' && hot.day === today}>
@@ -721,6 +721,10 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
           )}
         </div>
       )}
+      {/* 2026-12-17 柴野: 予定の行がすぐ見えるように、日付未定とおまかせ登録のはじめかたは、並びの下へ移した
+          （最初の案内で見せている予定が日付未定のときだけは、上に出す） */}
+      {!tourUndated && undatedBox}
+      {nudge}
       {/* 最後の日まで、帯のすぐ下へ飛べるように下に余白を足す（高さは上で測る） */}
       <div ref={padRef} aria-hidden style={{ height: padH }} />
       </div>

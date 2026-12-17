@@ -10,15 +10,20 @@ import type { CalendarEvent } from '../../types';
 
 // カレンダーの上の、おまかせ登録のはじめかた（2026-12-16 大型アップデート）。
 // 入口がマイページの奥と探すの絞り込みだけで、プレミアムの人にも気づかれていなかった（柴野）。
+// 2026-12-17 柴野「入口が埋もれている」→ ホーム（新着を見終えたあと）と探す（一覧の途中）にも出す。閉じた日は3か所で共通。
 // 条件が1つも無い人にだけ、♡ から作った条件を1つ見せて、押すだけで始められるようにする。閉じたら14日は出さない
 
 const KEY = 'fan_autoadd_nudge_closed_at';
 const REST = 14 * 86400000;
 const rested = () => { try { return Date.now() - Number(localStorage.getItem(KEY) ?? 0) >= REST; } catch { return false; } };
 
-export default function AutoAddNudge({ events, workIds, userId, premium }: {
+export default function AutoAddNudge({ events, fallback, workIds, userId, premium, place = 'saved' }: {
   /** カレンダーに入っている予定 */
   events: CalendarEvent[];
+  /** ♡ がまだ少ない人に、代わりに条件を作る元（フォロー中の作品の予定） */
+  fallback?: CalendarEvent[];
+  /** 出している画面（どこから始めたかを数える） */
+  place?: 'saved' | 'home' | 'explore';
   /** フォロー中の作品（フォローしていない作品の条件は効かない） */
   workIds: Set<string>;
   userId?: string;
@@ -30,14 +35,14 @@ export default function AutoAddNudge({ events, workIds, userId, premium }: {
   const [closed, setClosed] = useState(() => !rested());
   const [busy, setBusy] = useState(false);
   const [started, setStarted] = useState(false);
-  const pick = useMemo(() => suggestRules(events, { works: workIds })[0] ?? null, [events, workIds]);
+  const pick = useMemo(() => suggestRules(events, { works: workIds })[0] ?? (fallback ? suggestRules(fallback, { works: workIds, min: 3, goodsOnly: true })[0] : null) ?? null, [events, fallback, workIds]);
   if (closed || !pick || !rules || (rules.length > 0 && !started)) return null;
 
   const close = () => { haptic.select(); try { localStorage.setItem(KEY, String(Date.now())); } catch { /* noop */ } setClosed(true); };
   const start = async () => {
     if (busy) return;
     haptic.select();
-    logMoment('/autoadd/nudge');
+    logMoment(place === 'saved' ? '/autoadd/nudge' : `/autoadd/nudge-${place}`);
     setBusy(true);
     const saved = await add(pick.rule);
     setBusy(false);
@@ -58,8 +63,8 @@ export default function AutoAddNudge({ events, workIds, userId, premium }: {
       ) : (
         <>
           <div className="flex-1 min-w-0">
-            <p className="text-[11px] font-bold text-label-secondary truncate">{pick.workName}</p>
-            <p className="mt-0.5 text-[15px] font-bold leading-snug">{premium ? `新しい${pick.category}を自動で入れる` : `新しい${pick.category}を候補に出す`}</p>
+            <p className="text-[11px] font-bold text-label-secondary truncate">おまかせ登録・{pick.workName}</p>
+            <p className="mt-0.5 text-[15px] font-bold leading-snug">{premium ? `新しい${pick.category}を自動で入れる` : `新しい${pick.category}を集めておく`}</p>
           </div>
           <button onClick={() => void start()} disabled={busy} className="pressable flex-shrink-0 h-9 px-4 rounded-full text-[13px] font-bold disabled:opacity-50"
             style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>はじめる</button>

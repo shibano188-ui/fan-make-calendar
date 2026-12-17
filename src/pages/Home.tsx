@@ -9,6 +9,7 @@ import { Capacitor } from '@capacitor/core';
 import { useTourStep } from '../components/OnboardingTour';
 import { hasPendingEvent } from '../lib/deepLink';
 import { listExploreEvents, listAllParticipatedWorks, listFollowDates, toggleLike, listLikedEventIds, listMyPriceChanges, type Work } from '../lib/api';
+import AutoAddNudge from '../components/autoadd/AutoAddNudge';
 import { useFeature, usePremium, isPremiumCached, freeFollowLimit } from '../lib/premium';
 import { unseenChanges } from '../lib/priceAlerts';
 import { getCached, setCached, loadCachedLarge, setCachedLarge, EXPLORE_EVENTS_KEY } from '../lib/swrCache';
@@ -205,6 +206,7 @@ export default function Home() {
   }, [items, passed, isHidden, today]);
   const [passedOpen, setPassedOpen] = useState(false);
   // 検索の候補（打っている途中から出す）。探すと同じく、フォロー中の作品の予定から
+  const likedItems = useMemo(() => (items ?? []).filter((e) => likedIds.has(e.id)), [items, likedIds]);
   const followedItems = useMemo(() => (items ?? []).filter((e) => e.workId && followIds.has(e.workId) && !isHidden(e)), [items, followIds, isHidden]);
   const suggest = useSearchSuggest(query, followedItems);
   const allGroups = useMemo(() => [weekGroup, ...workGroups], [weekGroup, workGroups]);
@@ -458,6 +460,10 @@ export default function Home() {
         </button>
       )}
       {alertRow}
+      {/* 新着を見終えた所で、おまかせ登録をすすめる（2026-12-17 柴野「入口が埋もれている」）。新着があるうちは新着が先 */}
+      {!loading && user && unseenTotal === 0 && !showCatchUp && (
+        <div className="px-4"><AutoAddNudge place="home" events={likedItems} fallback={followedItems} workIds={followIds} userId={user.id} premium={premium} /></div>
+      )}
       {/* 作品のアイコンに推しの画像を入れられることの案内は、場面ごとのヒント（Hints.tsx の home-icon）にした（2026-11-07 柴野） */}
       {loading ? (
         <div className="px-3 pt-3"><SkeletonList count={2} /></div>

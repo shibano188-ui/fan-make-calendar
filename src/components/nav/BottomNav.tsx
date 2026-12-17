@@ -87,7 +87,7 @@ export default function BottomNav() {
       </div>
       {/* しばらく使ったら「予定を投稿してみませんか？」（2026-12-17。＋を知らない人にも届くように） */}
       {!guide && !chooser && <PostNudge onTry={openPost} />}
-      <PostChooser open={chooser} onClose={() => setChooser(false)} />
+      <PostChooser open={chooser} onClose={() => setChooser(false)} onGuide={() => setGuide(true)} />
       {guide && <PostGuide onStart={() => { setGuide(false); setChooser(true); }} onClose={() => setGuide(false)} />}
     </nav>
   );
