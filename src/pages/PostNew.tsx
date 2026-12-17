@@ -181,6 +181,8 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     share.url && !shareParsed ? { image: null, events: [], stage: 'post' } : null);
   // 投稿できた後の締めくくり（♡ が付いて「カレンダーに入りました」）を出している間
   const [posted, setPosted] = useState<{ calendar: boolean } | null>(null);
+  // 同じポストの2件目以降を確かめているところ（なぜ別の予定が出たのかを、上に1行で言う）
+  const [followUp, setFollowUp] = useState(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   // 読み終えた予定を、カードで確かめているところ（2026-12-16 柴野: 合っていれば「投稿する」を押すだけ。直すときだけフォームを開く）
@@ -529,7 +531,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           : { sourceKind: 'url', sourceText: body.url };
     // 解析の間は、新しい版への切り替えで画面を読み込み直さない（終わってから）
     const releaseReload = holdReload();
-    setAiLoading(true); setAiError(''); setParsedList(null); setPendingParsed([]); setListMeta(null); setReview(false);
+    setAiLoading(true); setAiError(''); setParsedList(null); setPendingParsed([]); setListMeta(null); setReview(false); setFollowUp(false);
     // Xのポスト・貼った文章は、読めた順に少しずつ届く。届く前からカードの枠を出しておく（店の一覧は今までどおり）
     const input = body.url ?? '';
     const isLink = /^https?:\/\/\S+$/.test(input.trim());
@@ -1096,6 +1098,18 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
         const meta = listMeta;
         const stacked = !!fromList;
         resetForm();
+        // 複数の予定が書いてあるポスト: 次の予定のカードへ続ける（一覧に戻して選び直させない）
+        const next = review && !meta ? rest.findIndex(readable) : -1;
+        if (next >= 0) {
+          setPendingParsed(rest.filter((_, j) => j !== next));
+          setFromList({ p: rest[next], index: next });
+          applyParsed(rest[next]);
+          setReview(true);
+          window.scrollTo(0, 0);
+          setFollowUp(true);
+          setSaving(false);
+          return;
+        }
         setParsedList(rest);
         setListMeta(meta); // 「次のページを読む」を残す
         // 候補を選んだときに積んだ履歴を戻す（fromList は消したので一覧はそのまま）
@@ -1144,7 +1158,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
 
   // 確かめるカードに出す、フォームの今の値
   const reviewEvent = {
-    title: title || undefined, work: workName || workQuery || undefined, category: [...cats][0],
+    title: title || undefined, work: workName || workQuery || undefined, category: [...cats].find((c) => c !== 'グッズ' && c !== 'イベント') ?? [...cats][0],
     date: date || undefined, dateLabel: dateTBD ? (dateLabel || undefined) : undefined, endDate: dateTBD ? undefined : (endDate || undefined),
     time: allDay || dateTBD ? undefined : (time || undefined),
     price: price ? Number(price) : undefined,
@@ -1180,7 +1194,8 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                 : { backgroundColor: 'var(--fill-tertiary)', border: '1px solid transparent', color: 'var(--label-tertiary)' }}>
               <CalendarPlus size={15} />カレンダー
             </button>}
-            {(personal || formOpen) && <button onClick={onSubmit} disabled={!canSave}
+            {/* 確かめるカードの間は、下の大きい「投稿する」だけにする（同じボタンが2つ並んでいた） */}
+            {(personal || (formOpen && !review && !build)) && <button onClick={onSubmit} disabled={!canSave}
               className="pressable px-3 py-1.5 rounded-full text-[13px] font-bold"
               style={canSave ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-tertiary)' }}>
               {personal ? (saving ? '保存中…' : '保存') : saving ? '投稿中…' : '投稿'}
@@ -1207,13 +1222,15 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
               画像が複数あるポストは、読んでいる間の画像も配列で届く（1枚目を出す。そのまま img に渡すと壊れた画像になる） */}
           {!personal && (build || review) && (
             <div className="mt-3">
-              <PostBuildDetail image={parseImageUrls((build ? build.image : imageUrl) ?? undefined)[0] ?? null} event={build ? (build.events[0] ?? {}) : reviewEvent}
+              {followUp && review && fromList && <p className="text-[13px] font-bold text-label-secondary mb-2">同じポストの、次の予定です</p>}
+              <PostBuildDetail key={fromList && !build ? `${fromList.p.title}` : 'first'} image={parseImageUrls((build ? build.image : imageUrl) ?? undefined)[0] ?? null} event={build ? (build.events[0] ?? {}) : reviewEvent}
                 phase={build ? build.stage : 'done'} goods={build ? undefined : type === 'goods'} posted={posted} />
               {build && build.events.length > 1 && <p className="text-[13px] text-label-secondary mt-2 text-center">ほかに{build.events.length - 1}件</p>}
             </div>
           )}
           {!personal && review && !build && !posted && (
-            <div>
+            // 小さい画面でも「投稿する」が必ず見えるように、下に貼り付ける
+            <div className="sticky bottom-0 z-10 -mx-4 px-4 pb-3" style={{ backgroundColor: 'var(--bg-primary)', paddingBottom: 'max(12px, var(--sab))' }}>
               {dupBanner}
               {error && <div className="text-[13px] mt-3" style={{ color: 'var(--color-destructive)' }}>{error}</div>}
               <button onClick={onSubmit} disabled={!canSave}
@@ -1348,7 +1365,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           </div>}
 
           {/* フォームは解析してから開く（Xのポストから追加）。自分用の予定・共有から来たときは最初から */}
-          {(personal || formOpen) && !review && !build && (<>
+          {(personal || formOpen) && !review && !build && !(parsedList && share.url) && (<>
 
           {/* 画像プレビュー（AIが自動取得・全枚数） */}
           {imageUrl && (

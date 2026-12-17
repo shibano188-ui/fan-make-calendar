@@ -156,7 +156,8 @@ export default function PostBuildDetail({ image, event, phase, goods, posted }: 
   const hasDate = !!(date || preStart || preEnd);
 
   // あと◯日（詳細・カレンダーと同じ考え方）。「発売まで」「あと12日」に分ける
-  const countText = hasDate ? countdownLabel(ev, isGoods, today) : null;
+  // グッズは締切まで読めてから出す（発売日が先に届くと「発売まであと72日」→「締切まであと12日」と入れ替わって見える）
+  const countText = hasDate && (!working || !isGoods || preEnd) ? countdownLabel(ev, isGoods, today) : null;
   const cm = countText?.match(/^(.+?まで)(あと.+)$/);
   const count = countText ? (cm ? { label: cm[1], value: cm[2] } : { label: '', value: countText }) : null;
   const vm = count?.value.match(/^あと(約)?(\d+)(.*)$/);
