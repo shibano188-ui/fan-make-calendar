@@ -1,7 +1,7 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { CalendarEvent } from '../types';
 import { todayStr } from '../design/tokens';
-import { momentsOf, type Mark } from '../components/board/boardModel';
+import { momentsOf, monthMoney, type Mark } from '../components/board/boardModel';
 import { buildWorkColorMap, eventColorFrom } from './workColors';
 import { isBirthdayEvent } from './birthday';
 import { stripWorkName } from './stripWorkName';
@@ -10,15 +10,16 @@ import { stripWorkName } from './stripWorkName';
 // 画面を描くのはネイティブ側（ios/App/FanHiveWidget・Android の widget）。ここは ♡ した予定を渡すだけ。
 // Android は本番の Web をそのまま表示しているので、プラグインの無い古いアプリからも読まれる。必ず widgetSupported() を見る
 
-export type WidgetKind = 'next' | 'focus' | 'deadline';
+export type WidgetKind = 'next' | 'deadline' | 'calendar' | 'money';
 export type WidgetItem = { id: string; title: string; work: string | null; color: string | null; kind: 'deadline' | 'start' | 'release' | 'event' | 'birthday'; date: string; time: string | null };
-export type WidgetData = { v: 1; items: WidgetItem[]; focus: WidgetItem | null };
-export type WidgetState = { installed: WidgetKind[]; hasPhoto: boolean; canPin: boolean; done: string[] };
+/** 月ごとの目安。sum は [締切, 発売, 開催] の円。open は「〜」を付ける（値段に幅がある） */
+export type WidgetMoney = { ym: string; yen: number; open: boolean; count: number; unpriced: number; sum: [number, number, number] };
+/** marks は日ごとの [締切の数, ほかの予定の数]（カレンダーの点）。money と同じく今月から3か月ぶん＝しばらく開かなくても月が変わったら次を出せる */
+export type WidgetData = { v: 1; items: WidgetItem[]; marks: Record<string, [number, number]>; money: WidgetMoney[] };
+export type WidgetState = { installed: WidgetKind[]; canPin: boolean; done: string[] };
 
 const FanWidget = registerPlugin<{
   update(o: { data: string }): Promise<void>;
-  setPhoto(o: { base64: string }): Promise<void>;
-  clearPhoto(): Promise<void>;
   getState(): Promise<WidgetState>;
   pin(o: { kind: WidgetKind }): Promise<void>;
 }>('FanWidget');
@@ -50,19 +51,42 @@ export function widgetItems(events: CalendarEvent[], today = todayStr()): Widget
   return out.sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? '99').localeCompare(b.time ?? '99'));
 }
 
-const FOCUS_KEY = 'fan_widget_focus';
-export const loadWidgetFocus = (): string | null => { try { return localStorage.getItem(FOCUS_KEY); } catch { return null; } };
-export const saveWidgetFocus = (id: string | null): void => { try { if (id) localStorage.setItem(FOCUS_KEY, id); else localStorage.removeItem(FOCUS_KEY); } catch { /* noop */ } };
+const MONTHS = 3;
+/** 今月から n か月の 'YYYY-MM' */
+export function monthsFrom(today: string, n = MONTHS): string[] {
+  const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7)) - 1;
+  return Array.from({ length: n }, (_, i) => `${y + Math.floor((m + i) / 12)}-${String(((m + i) % 12) + 1).padStart(2, '0')}`);
+}
 
-/** だんだん見える写真の「楽しみの1件」。選んだ予定の発売・開催。選んでいない・過ぎたときは、いちばん近い発売か開催 */
-export function focusOf(items: WidgetItem[], id = loadWidgetFocus()): WidgetItem | null {
-  const days = items.filter((i) => i.kind === 'release' || i.kind === 'event' || i.kind === 'birthday');
-  return (id && days.find((i) => i.id === id)) || days[0] || null;
+/** カレンダーの点。月の頭からの過ぎた日も入れる。行く日・自分の予定は、続く日すべてに付ける。終わりの日（終）は付けない */
+export function widgetMarks(events: CalendarEvent[], today = todayStr()): Record<string, [number, number]> {
+  const months = monthsFrom(today);
+  const from = `${months[0]}-01`, to = `${months[months.length - 1]}-31`;
+  const out: Record<string, [number, number]> = {};
+  for (const e of events) {
+    for (const m of momentsOf(e)) {
+      if (m.mark === '終') continue;
+      const end = (m.mark === '行' || m.mark === '自') && m.end && m.end > m.day ? m.end : m.day;
+      const d = new Date(`${m.day < from ? from : m.day}T00:00:00`);
+      for (let day = todayStr(d); day <= end && day <= to; d.setDate(d.getDate() + 1), day = todayStr(d)) {
+        if (day < from) continue;
+        (out[day] ??= [0, 0])[m.mark === '〆' ? 0 : 1]++;
+      }
+    }
+  }
+  return out;
+}
+
+/** 月ごとの目安（ボードの「◯月の目安」と同じ計算）。値段のある予定が無い月は入れない */
+export function widgetMoney(events: CalendarEvent[], today = todayStr()): WidgetMoney[] {
+  return monthsFrom(today).flatMap((ym) => {
+    const m = monthMoney(events, ym, today);
+    return m ? [{ ym, yen: m.total.yen, open: m.total.open, count: m.total.n, unpriced: m.unpriced, sum: [m.sum['〆'].yen, m.sum['発'].yen, m.sum['イ'].yen] as [number, number, number] }] : [];
+  });
 }
 
 export function buildWidgetData(events: CalendarEvent[], today = todayStr()): WidgetData {
-  const items = widgetItems(events, today);
-  return { v: 1, items: items.slice(0, MAX_ITEMS), focus: focusOf(items) };
+  return { v: 1, items: widgetItems(events, today).slice(0, MAX_ITEMS), marks: widgetMarks(events, today), money: widgetMoney(events, today) };
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -80,38 +104,3 @@ export function syncWidget(events: CalendarEvent[]): void {
 
 export const widgetState = (): Promise<WidgetState | null> => (widgetSupported() ? FanWidget.getState().catch(() => null) : Promise.resolve(null));
 export const pinWidget = (kind: WidgetKind): Promise<boolean> => FanWidget.pin({ kind }).then(() => true, () => false);
-
-const PREVIEW_KEY = 'fan_widget_photo_preview';
-/** 設定の画面で見せる小さな控え（元の写真はネイティブ側にだけ置く） */
-export const loadWidgetPreview = (): string | null => { try { return localStorage.getItem(PREVIEW_KEY); } catch { return null; } };
-
-async function squareJpeg(src: string, size: number, quality: number): Promise<string> {
-  const img = new Image();
-  img.src = src;
-  await img.decode();
-  const side = Math.min(img.naturalWidth, img.naturalHeight);
-  const out = Math.min(size, side);
-  const c = document.createElement('canvas');
-  c.width = c.height = out;
-  c.getContext('2d')!.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, out, out);
-  return c.toDataURL('image/jpeg', quality);
-}
-
-/** 写真をまん中の正方形に切って、ウィジェットに渡す。端末の外には送らない */
-export async function setWidgetPhoto(dataUrl: string): Promise<string> {
-  const full = await squareJpeg(dataUrl, 1024, 0.88);
-  if (widgetSupported()) await FanWidget.setPhoto({ base64: full.slice(full.indexOf(',') + 1) });
-  const small = await squareJpeg(full, 384, 0.8);
-  try { localStorage.setItem(PREVIEW_KEY, small); } catch { /* 控えが無くてもウィジェットには入っている */ }
-  return small;
-}
-
-export async function clearWidgetPhoto(): Promise<void> {
-  if (widgetSupported()) await FanWidget.clearPhoto().catch(() => {});
-  try { localStorage.removeItem(PREVIEW_KEY); } catch { /* noop */ }
-}
-
-/** 残りの日数で、写真を何マスに分けるか（0 は元の写真）。ネイティブ側と同じ決まり */
-export function gridOf(daysLeft: number): number {
-  return daysLeft <= 0 ? 0 : daysLeft === 1 ? 48 : daysLeft <= 3 ? 32 : daysLeft <= 7 ? 24 : daysLeft <= 14 ? 16 : daysLeft <= 29 ? 12 : 8;
-}
