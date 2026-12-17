@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 予定が無いときの1行 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" style="@style/WidgetRoot"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:padding="16dp">
+    <TextView android:id="@+id/widget_message" style="@style/WidgetText.Name"
+        android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="center"
+        android:gravity="center" android:maxLines="4" android:text="@string/widget_empty" android:textColor="@color/widget_sub" />
+</FrameLayout>

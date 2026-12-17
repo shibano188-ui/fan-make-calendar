@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 選択画面の見本だけで使う「4」。Outfit の字の形をそのまま線にした物 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="35.2dp" android:height="64dp" android:viewportWidth="35.2" android:viewportHeight="64">
+    <path android:fillColor="@color/widget_ink" android:pathData="M0.6 40.1 14.6 10.3H26.8L12.5 40.1ZM0.6 46.4V40.1L4 36.9H37.1V46.4ZM21.6 55.7V28.4H32.8V55.7Z" />
+</vector>

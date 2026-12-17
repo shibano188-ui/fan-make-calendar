@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ホーム画面ウィジェットの色・文言・字の形。暗い表示の色は values-night/widget.xml -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <color name="widget_bg">#FFFFFF</color>
+    <color name="widget_ink">#111111</color>
+    <color name="widget_ink_done">#59111111</color>
+    <color name="widget_sub">#77767D</color>
+    <color name="widget_line">#E6E5EA</color>
+    <color name="widget_red">#E5352B</color>
+    <color name="widget_red_done">#59E5352B</color>
+    <!-- 黄色は明暗で同じ。上に乗る字はいつも黒 -->
+    <color name="widget_yellow">#FBBF00</color>
+    <color name="widget_on_yellow">#111111</color>
+
+    <string name="widget_next_name">次の予定</string>
+    <string name="widget_next_description">いちばん近い予定まで、あと何日</string>
+    <string name="widget_deadline_name">締切</string>
+    <string name="widget_deadline_description">今日の締切を時刻の順に</string>
+    <string name="widget_empty">♡ した予定が\nここに並びます</string>
+    <string name="widget_no_deadline">これからの締切は\nありません</string>
+    <string name="widget_today_title">今日が締切</string>
+    <string name="widget_next_deadline">次の締切</string>
+    <string name="widget_week_title">これから7日</string>
+    <string name="widget_done">済にする</string>
+    <string name="widget_undone">済を取り消す</string>
+
+    <!-- 選択画面の見本（架空の名前） -->
+    <string name="widget_preview_label">締切まで</string>
+    <string name="widget_preview_name">アクリルスタンド 第2弾</string>
+    <string name="widget_preview_unit">日</string>
+    <string name="widget_preview_count">あと2件</string>
+    <string name="widget_preview_row_1800">トレーディング缶バッジ</string>
+    <string name="widget_preview_row_2100">複製原画</string>
+    <string name="widget_preview_row_2359">アクリルスタンド 第2弾</string>
+
+    <!-- 端が丸い背景。Android 12 以降は端末が決めた丸みで中身ごと切り抜く（values-v31） -->
+    <style name="WidgetRoot">
+        <item name="android:background">@drawable/widget_bg</item>
+    </style>
+
+    <!-- 日本語は端末の書体の太字。「…」は出さず、入り切らない分は切り落とす -->
+    <style name="WidgetText">
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/widget_ink</item>
+        <item name="android:includeFontPadding">false</item>
+        <item name="android:ellipsize">none</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:fallbackLineSpacing" tools:targetApi="28">false</item>
+    </style>
+    <style name="WidgetText.Name">
+        <item name="android:textSize">14sp</item>
+        <item name="android:lineSpacingMultiplier">1.15</item>
+    </style>
+    <style name="WidgetText.Label">
+        <item name="android:textSize">12sp</item>
+    </style>
+    <!-- 秒読み。RemoteViews の字には自前の書体を当てられないので、端末の太い書体を使う -->
+    <style name="WidgetClock" parent="WidgetText">
+        <item name="android:fontFamily">sans-serif-black</item>
+        <item name="android:letterSpacing">-0.02</item>
+    </style>
+</resources>

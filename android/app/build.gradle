@@ -60,6 +60,8 @@ dependencies {
     // 共有ページから Play で入れた人の来た元（InstallReferrerPlugin）
     implementation "com.android.installreferrer:installreferrer:2.2"
     testImplementation "junit:junit:$junitVersion"
+    // 小さなテストで予定の JSON を読むため（android.jar の org.json は中身が空）。アプリには入らない
+    testImplementation "org.json:json:20240303"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     implementation project(':capacitor-cordova-android-plugins')
