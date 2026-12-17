@@ -1,18 +1,19 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
-import { ArrowLeft, Check } from 'lucide-react';
+import { ArrowLeft, Check, ImagePlus } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/ui/Toast';
 import { haptic } from '../lib/haptics';
 import { logMoment } from '../lib/screenLog';
 import { todayStr } from '../design/tokens';
 import { loadSaved, peekSaved } from '../lib/savedStore';
-import { monthsFrom, pinWidget, widgetItems, widgetMarks, widgetMoney, widgetState, type WidgetItem, type WidgetKind, type WidgetState } from '../lib/widget';
+import { hasNativePhotoPicker, pickPhoto } from '../lib/pickPhoto';
+import { clearWidgetPhoto, loadPhotoKinds, loadWidgetPreview, monthsFrom, pinWidget, savePhotoKinds, setWidgetPhoto, syncWidget, widgetItems, widgetMarks, widgetMoney, widgetState, type WidgetItem, type WidgetKind, type WidgetState } from '../lib/widget';
 import type { CalendarEvent } from '../types';
 
 // ホーム画面のウィジェットの設定（2026-12-16 大型アップデート）。
-// 4つの見た目を自分の予定でそのまま見せる。置き方は Android ならボタン1つ、iPhone は手順
+// 4つの見た目を自分の予定でそのまま見せ、背景の写真（1枚）をどれに敷くかを選ぶ。置き方は Android ならボタン1つ、iPhone は手順
 
 const KIND_WORD: Record<WidgetItem['kind'], string> = { deadline: '締切', start: '受付開始', release: '発売', event: '開催', birthday: '' };
 const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
@@ -35,13 +36,13 @@ const sampleMarks = (today: string): Record<string, [number, number]> =>
   Object.fromEntries([[6, 0, 1], [12, 1, 0], [18, 1, 1], [20, 0, 1], [25, 1, 0]].map(([d, a, b]) => [`${today.slice(0, 8)}${String(d).padStart(2, '0')}`, [a, b]]));
 
 /** 今月のカレンダー。点は 赤＝締切、灰＝ほかの予定。今日は黄色の丸 */
-function MonthTile({ today, marks }: { today: string; marks: Record<string, [number, number]> }) {
+function MonthTile({ today, marks, face }: { today: string; marks: Record<string, [number, number]>; face: { className: string; style: CSSProperties } }) {
   const ym = monthsFrom(today, 1)[0];
   const y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7));
   const lead = new Date(y, m - 1, 1).getDay();
   const days = new Date(y, m, 0).getDate();
   return (
-    <div className="w-full rounded-[24px] p-4" style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>
+    <div className={`w-full rounded-[24px] p-4 ${face.className}`} style={face.style}>
       <p className="text-[15px] font-extrabold mb-2">{m}月</p>
       <div className="grid grid-cols-7 text-center">
         {['日', '月', '火', '水', '木', '金', '土'].map((w) => <span key={w} className="text-[11px] text-label-tertiary pb-1">{w}</span>)}
@@ -74,6 +75,10 @@ export default function Widgets() {
   const ios = Capacitor.getPlatform() === 'ios';
   const [events, setEvents] = useState<CalendarEvent[]>(() => (user && peekSaved(user.id)) || []);
   const [state, setState] = useState<WidgetState | null>(null);
+  const [photo, setPhoto] = useState<string | null>(loadWidgetPreview);
+  const [kinds, setKinds] = useState<WidgetKind[]>(loadPhotoKinds);
+  const [busy, setBusy] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { if (user) loadSaved(user.id).then(setEvents).catch(() => {}); }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // 置いて戻ってきたら「置いてあります」に変える
@@ -88,6 +93,43 @@ export default function Widgets() {
   const next = items[0] ?? null;
   const marks = useMemo(() => widgetMarks(events, today), [events, today]);
   const money = useMemo(() => widgetMoney(events, today), [events, today]).find((m) => m.ym === today.slice(0, 7)) ?? null;
+  const apply = (next: WidgetKind[]) => { setKinds(next); savePhotoKinds(next); syncWidget(events); };
+  const take = async (dataUrl: string) => {
+    setBusy(true);
+    try {
+      setPhoto(await setWidgetPhoto(dataUrl));
+      if (!kinds.length) apply(['next', 'deadline', 'calendar', 'money']);   // 初めての写真は、まず全部に敷いて見せる
+      haptic.success(); logMoment('/widget/photo');
+    } catch { toast('この写真は使えませんでした。別の写真でお試しください', 'error'); }
+    finally { setBusy(false); }
+  };
+  const choose = async () => {
+    haptic.select();
+    if (!hasNativePhotoPicker()) { fileRef.current?.click(); return; }
+    const r = await pickPhoto();
+    if (r.status === 'picked') await take(r.dataUrl);
+    else if (r.status === 'denied') toast('写真が許可されていません。端末の設定から許可してください', 'error');
+  };
+  const removePhoto = async () => {
+    haptic.select();
+    try { await clearWidgetPhoto(); setPhoto(null); apply([]); }
+    catch { toast('写真を外せませんでした。もう一度お試しください', 'error'); }
+  };
+  /** 写真を敷いた面。字の多いものは全体を、少ないものは下を濃く */
+  const face = (kind: WidgetKind): { on: boolean; style: CSSProperties; className: string } => {
+    const on = !!photo && kinds.includes(kind);
+    if (!on) return { on, className: '', style: { boxShadow: line } };
+    const shade = kind === 'deadline' || kind === 'calendar' ? 'linear-gradient(rgba(0,0,0,.5), rgba(0,0,0,.5))' : 'linear-gradient(rgba(0,0,0,.28), rgba(0,0,0,.6))';
+    return { on, className: 'overflow-hidden', style: { '--label-secondary': 'rgba(255,255,255,.85)', '--label-tertiary': 'rgba(255,255,255,.65)', '--border-subtle': 'rgba(255,255,255,.25)', '--border-default': 'rgba(255,255,255,.6)', backgroundImage: `${shade}, url("${photo}")`, backgroundSize: 'cover', backgroundPosition: 'center', color: '#fff' } as CSSProperties };
+  };
+  const withPhoto = (kind: WidgetKind) => photo && (
+    <button role="switch" aria-checked={kinds.includes(kind)} className="pressable tap-44 mt-3 flex items-center gap-2 text-[13px] font-bold text-label-secondary"
+      onClick={() => { haptic.select(); apply(kinds.includes(kind) ? kinds.filter((k) => k !== kind) : [...kinds, kind]); }}>
+      <span className="w-[20px] h-[20px] rounded-full flex items-center justify-center" style={kinds.includes(kind) ? { backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)' } : { boxShadow: 'inset 0 0 0 2px var(--border-default)' }}>
+        {kinds.includes(kind) && <Check size={13} strokeWidth={3} aria-hidden />}
+      </span>写真を敷く
+    </button>
+  );
   const place = (kind: WidgetKind) => {
     if (state?.installed.includes(kind)) return <span className="flex items-center gap-1 text-[13px] font-bold text-label-secondary"><Check size={15} aria-hidden />配置済み</span>;
     if (!state?.canPin) return undefined;
@@ -111,16 +153,24 @@ export default function Widgets() {
         </div>
 
         <div className="px-4 pb-12">
+          <section className="pt-4 pb-5 border-b border-subtle flex items-center gap-3">
+            <button onClick={() => void choose()} disabled={busy} className="pressable h-11 px-5 rounded-full flex items-center gap-1.5 text-[15px] font-bold disabled:opacity-50" style={{ boxShadow: line }}>
+              {photo ? <img src={photo} alt="" className="w-7 h-7 -ml-2 rounded-full object-cover" /> : <ImagePlus size={18} aria-hidden />}{photo ? '写真を変える' : '背景の写真を選ぶ'}
+            </button>
+            {photo && <button onClick={() => void removePhoto()} className="pressable tap-44 px-2 text-[13px] text-label-secondary">外す</button>}
+          </section>
+
           <Block title="次の予定" action={place('next')}>
-            <div className={tile} style={{ boxShadow: line }}>
-              <span className="text-[13px] font-bold" style={{ color: !next || next.kind === 'deadline' ? 'var(--color-destructive)' : 'var(--label-secondary)' }}>{next?.kind === 'birthday' ? 'あと' : `${next ? KIND_WORD[next.kind] : '締切'}まで`}</span>
+            <div className={`${tile} ${face('next').className}`} style={face('next').style}>
+              <span className="text-[13px] font-bold" style={{ color: face('next').on ? '#fff' : !next || next.kind === 'deadline' ? 'var(--color-destructive)' : 'var(--label-secondary)' }}>{next?.kind === 'birthday' ? 'あと' : `${next ? KIND_WORD[next.kind] : '締切'}まで`}</span>
               <span className="num mt-1 text-[56px] font-extrabold leading-none tracking-[-0.04em]">{next && nextDays === 0 ? <span className="text-[34px]">今日</span> : <>{next ? nextDays : 4}<span className="text-[15px] ml-0.5 tracking-normal">日</span></>}</span>
               <span className="mt-auto text-[13px] font-bold leading-snug line-clamp-2">{next?.title ?? 'アクリルスタンド'}</span>
             </div>
+            {withPhoto('next')}
           </Block>
 
           <Block title="締切" action={place('deadline')}>
-            <div className="rounded-[24px] px-4 pt-3.5 pb-2" style={{ boxShadow: line }}>
+            <div className={`rounded-[24px] px-4 pt-3.5 pb-2 ${face('deadline').className}`} style={face('deadline').style}>
               <p className="text-[13px] font-extrabold">{todays.length || !deadlines.length ? '今日が締切' : '次の締切'}</p>
               <div className="mt-1.5">
                 {(deadlines.length ? deadlines.slice(0, 3).map((i) => ({ key: i.id + i.date, head: todays.length ? i.time ?? '今日' : md(i.date), title: i.title }))
@@ -133,19 +183,22 @@ export default function Widgets() {
                 ))}
               </div>
             </div>
+            {withPhoto('deadline')}
           </Block>
 
           <Block title="カレンダー" action={place('calendar')}>
-            <MonthTile today={today} marks={events.length ? marks : sampleMarks(today)} />
+            <MonthTile face={face('calendar')} today={today} marks={events.length ? marks : sampleMarks(today)} />
+            {withPhoto('calendar')}
           </Block>
 
           <Block title="今月の目安" action={place('money')}>
-            <div className={tile} style={{ boxShadow: line }}>
+            <div className={`${tile} ${face('money').className}`} style={face('money').style}>
               <span className="text-[13px] font-bold text-label-secondary">{Number(today.slice(5, 7))}月の目安</span>
               <span className="num mt-2 text-[28px] font-extrabold leading-none tracking-[-0.03em] whitespace-nowrap">¥{(money ? money.yen : events.length ? 0 : 12800).toLocaleString('ja-JP')}{money?.open && '〜'}</span>
               <span className="mt-auto text-[13px] font-bold">{money ? money.count : events.length ? 0 : 5}件</span>
               {!!money?.unpriced && <span className="text-[13px] text-label-secondary">値段未定 {money.unpriced}件</span>}
             </div>
+            {withPhoto('money')}
           </Block>
 
           {ios && (
@@ -160,6 +213,13 @@ export default function Widgets() {
           )}
         </div>
       </div>
+      {!hasNativePhotoPicker() && (
+        <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => {
+          const f = e.target.files?.[0]; e.target.value = '';
+          if (!f) return;
+          const r = new FileReader(); r.onload = () => void take(r.result as string); r.readAsDataURL(f);
+        }} />
+      )}
     </div>
   );
 }

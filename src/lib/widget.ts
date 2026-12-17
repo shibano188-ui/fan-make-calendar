@@ -15,11 +15,13 @@ export type WidgetItem = { id: string; title: string; work: string | null; color
 /** 月ごとの目安。sum は [締切, 発売, 開催] の円。open は「〜」を付ける（値段に幅がある） */
 export type WidgetMoney = { ym: string; yen: number; open: boolean; count: number; unpriced: number; sum: [number, number, number] };
 /** marks は日ごとの [締切の数, ほかの予定の数]（カレンダーの点）。money と同じく今月から3か月ぶん＝しばらく開かなくても月が変わったら次を出せる */
-export type WidgetData = { v: 1; items: WidgetItem[]; marks: Record<string, [number, number]>; money: WidgetMoney[] };
-export type WidgetState = { installed: WidgetKind[]; canPin: boolean; done: string[] };
+export type WidgetData = { v: 1; items: WidgetItem[]; marks: Record<string, [number, number]>; money: WidgetMoney[]; photo: WidgetKind[] };
+export type WidgetState = { installed: WidgetKind[]; hasPhoto: boolean; canPin: boolean; done: string[] };
 
 const FanWidget = registerPlugin<{
   update(o: { data: string }): Promise<void>;
+  setPhoto(o: { base64: string }): Promise<void>;
+  clearPhoto(): Promise<void>;
   getState(): Promise<WidgetState>;
   pin(o: { kind: WidgetKind }): Promise<void>;
 }>('FanWidget');
@@ -85,8 +87,46 @@ export function widgetMoney(events: CalendarEvent[], today = todayStr()): Widget
   });
 }
 
+// 背景の写真（1枚）と、それを敷くウィジェットの種類。元の写真はネイティブ側（端末の中）にだけ置き、ここには小さな控えだけを持つ
+const PREVIEW_KEY = 'fan_widget_photo_preview';
+const PHOTO_KINDS_KEY = 'fan_widget_photo_kinds';
+export const loadWidgetPreview = (): string | null => { try { return localStorage.getItem(PREVIEW_KEY); } catch { return null; } };
+export function loadPhotoKinds(): WidgetKind[] {
+  try { const v = JSON.parse(localStorage.getItem(PHOTO_KINDS_KEY) ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
+}
+export const savePhotoKinds = (kinds: WidgetKind[]): void => { try { localStorage.setItem(PHOTO_KINDS_KEY, JSON.stringify(kinds)); } catch { /* noop */ } };
+
+/** 縦横比はそのまま、長い辺を size までに縮める。切るのは枠の形を知っているネイティブ側 */
+async function fitJpeg(src: string, size: number, quality: number): Promise<string> {
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  const k = Math.min(1, size / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);   // 透明な PNG の下が黒くならないように
+  g.drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', quality);
+}
+
+/** 写真をウィジェットに渡す。端末の外には送らない。設定の画面で見せる小さな控えを返す */
+export async function setWidgetPhoto(dataUrl: string): Promise<string> {
+  const full = await fitJpeg(dataUrl, 1200, 0.88);
+  if (widgetSupported()) await FanWidget.setPhoto({ base64: full.slice(full.indexOf(',') + 1) });
+  const small = await fitJpeg(full, 640, 0.8);
+  try { localStorage.setItem(PREVIEW_KEY, small); } catch { /* 控えが無くてもウィジェットには入っている */ }
+  return small;
+}
+
+export async function clearWidgetPhoto(): Promise<void> {
+  if (widgetSupported()) await FanWidget.clearPhoto();
+  try { localStorage.removeItem(PREVIEW_KEY); } catch { /* noop */ }
+  savePhotoKinds([]);
+}
+
 export function buildWidgetData(events: CalendarEvent[], today = todayStr()): WidgetData {
-  return { v: 1, items: widgetItems(events, today).slice(0, MAX_ITEMS), marks: widgetMarks(events, today), money: widgetMoney(events, today) };
+  return { v: 1, items: widgetItems(events, today).slice(0, MAX_ITEMS), marks: widgetMarks(events, today), money: widgetMoney(events, today), photo: loadPhotoKinds() };
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined;
