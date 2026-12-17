@@ -41,7 +41,7 @@ function MonthTile({ today, marks }: { today: string; marks: Record<string, [num
   const lead = new Date(y, m - 1, 1).getDay();
   const days = new Date(y, m, 0).getDate();
   return (
-    <div className="w-full max-w-[344px] rounded-[24px] p-4" style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>
+    <div className="w-full rounded-[24px] p-4" style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>
       <p className="text-[15px] font-extrabold mb-2">{m}月</p>
       <div className="grid grid-cols-7 text-center">
         {['日', '月', '火', '水', '木', '金', '土'].map((w) => <span key={w} className="text-[11px] text-label-tertiary pb-1">{w}</span>)}
@@ -121,7 +121,7 @@ export default function Widgets() {
 
           <Block title="締切" action={place('deadline')}>
             <div className="rounded-[24px] px-4 pt-3.5 pb-2" style={{ boxShadow: line }}>
-              <p className="text-[13px] font-extrabold">{todays.length ? '今日が締切' : '次の締切'}</p>
+              <p className="text-[13px] font-extrabold">{todays.length || !deadlines.length ? '今日が締切' : '次の締切'}</p>
               <div className="mt-1.5">
                 {(deadlines.length ? deadlines.slice(0, 3).map((i) => ({ key: i.id + i.date, head: todays.length ? i.time ?? '今日' : md(i.date), title: i.title }))
                   : [{ key: 'a', head: '21:00', title: '複製原画' }, { key: 'b', head: '23:59', title: 'アクリルスタンド 第2弾' }]).map((r) => (
