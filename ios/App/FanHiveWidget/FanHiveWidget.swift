@@ -2,7 +2,7 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-// iOS のホーム画面・ロック画面のウィジェット（4つ）。
+// iOS のホーム画面・ロック画面のウィジェット（5つ）。
 // 予定は、本体の FanWidget プラグイン（App/FanWidgetPlugin.swift）が App Group に置いた物を読むだけ。通信はしない。
 
 @main
@@ -12,6 +12,7 @@ struct FanHiveWidgetBundle: WidgetBundle {
         DeadlineWidget()
         CalendarWidget()
         MoneyWidget()
+        BoardWidget()
     }
 }
 
@@ -21,13 +22,15 @@ struct FanEntry: TimelineEntry {
     let done: Set<String>
     /// 背景の写真。置いていなければ nil（どの種類に敷くかは data.photo）
     var photo: URL?
+    /// ステッカーのボードの絵（3枚そろっている置き場所）。まだ無ければ nil
+    var board: FanWidgetStore?
 
     var plan: Plan { Plan(data: data, done: done, now: date) }
 
     static func load(at date: Date) -> FanEntry {
         guard let store = FanWidgetStore.shared() else { return FanEntry(date: date, data: PlanData(), done: []) }
         return FanEntry(date: date, data: PlanData(json: store.readData(), written: store.dataWritten()), done: Set(store.readDone()),
-                        photo: store.hasPhoto ? store.photoURL : nil)
+                        photo: store.hasPhoto ? store.photoURL : nil, board: store.hasBoard ? store : nil)
     }
 
     /// ウィジェットを選ぶ画面の見本。名前は架空
@@ -77,6 +80,7 @@ struct FanProvider: TimelineProvider {
         case .deadline: enough = plan.nextDeadline != nil
         case .calendar: enough = !plan.open.isEmpty || !mine.data.marks.isEmpty
         case .money: enough = plan.money != nil
+        case .board: enough = mine.board != nil || !plan.open.isEmpty
         }
         completion(context.isPreview && !enough ? .sample(kind, at: now) : mine)
     }
@@ -87,7 +91,9 @@ struct FanProvider: TimelineProvider {
         let now = Date()
         let first = FanEntry.load(at: now)
         let changes = Plan.changes(data: first.data, after: now, countdown: kind == .next, limit: 8)
-        let entries = [first] + changes.dropLast().map { FanEntry(date: $0, data: first.data, done: first.done, photo: first.photo) }
+        let entries = [first] + changes.dropLast().map {
+            FanEntry(date: $0, data: first.data, done: first.done, photo: first.photo, board: first.board)
+        }
         completion(Timeline(entries: entries, policy: changes.last.map { .after($0) } ?? .atEnd))
     }
 }
@@ -104,8 +110,8 @@ struct ToggleDoneIntent: AppIntent {
 
     func perform() async throws -> some IntentResult {
         try? FanWidgetStore.shared()?.toggleDone(id)
-        // 押されたウィジェット（締切）は iOS が描き直す。重ねて頼まず、済を映すほかの2つだけ頼む
-        for kind in [FanWidgetKind.next, .calendar] { WidgetCenter.shared.reloadTimelines(ofKind: kind.rawValue) }
+        // 押されたウィジェット（締切）は iOS が描き直す。重ねて頼まず、済を映すほかの3つだけ頼む
+        for kind in [FanWidgetKind.next, .calendar, .board] { WidgetCenter.shared.reloadTimelines(ofKind: kind.rawValue) }
         return .result()
     }
 }
@@ -126,9 +132,15 @@ struct FanWidgetView: View {
     }
 
     var body: some View {
-        FanCardView(kind: kind, plan: entry.plan, size: size, photo: entry.data.photo.contains(kind.rawValue) ? entry.photo : nil)
-            // StandBy・色を抜いた表示では iOS がここを外す。写真は中身のほうに置いてあるので残る
-            .containerBackground(for: .widget) { Ink.paper }
+        if kind == .board {
+            BoardCard(plan: entry.plan, size: size, mode: entry.data.board, picture: entry.board?.boardURL(.init(size)))
+                // 絵は中身のほうに置いてあるので、StandBy・色を抜いた表示でも残る
+                .containerBackground(for: .widget) { boardGround }
+        } else {
+            FanCardView(kind: kind, plan: entry.plan, size: size, photo: entry.data.photo.contains(kind.rawValue) ? entry.photo : nil)
+                // StandBy・色を抜いた表示では iOS がここを外す。写真は中身のほうに置いてあるので残る
+                .containerBackground(for: .widget) { Ink.paper }
+        }
     }
 }
 
@@ -168,6 +180,16 @@ struct MoneyWidget: Widget {
             .configurationDisplayName("今月の目安")
             .description("今月かかるお金の目安")
             .supportedFamilies([.systemSmall, .systemMedium])
+            .contentMarginsDisabled()
+    }
+}
+
+struct BoardWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: FanWidgetKind.board.rawValue, provider: FanProvider(kind: .board)) { FanWidgetView(kind: .board, entry: $0) }
+            .configurationDisplayName("ステッカー")
+            .description("ステッカーを貼ったボードに、これからの予定")
+            .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
             .contentMarginsDisabled()
     }
 }
