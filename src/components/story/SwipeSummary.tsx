@@ -211,7 +211,7 @@ function PassedRow({ event: e, likedInit, color, onOpen, onLike }: {
         <Thumb event={e} color={color} size={44} />
         <span className="min-w-0 flex-1">
           {e.workName && <span className="block text-[11px] text-label-secondary truncate">{e.workName}</span>}
-          <span className="block text-[15px] font-bold leading-snug line-clamp-2">{e.title}</span>
+          <span className="text-[15px] font-bold leading-snug line-clamp-2">{e.title}</span>
         </span>
       </button>
       <button onClick={(ev) => onLike(ev.currentTarget)} aria-label="いいね" aria-pressed={liked}
