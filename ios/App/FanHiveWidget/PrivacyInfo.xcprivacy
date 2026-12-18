@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- ウィジェット拡張の分（本体の分は App/PrivacyInfo.xcprivacy）。
+	     FanWidgetStore.dataWritten が、App Group に置いた予定のファイルの書いた時刻（modificationDate）を読む
+	     （今月の目安が古くなっていないかを見る）。C617.1 = アプリ・App Group の中のファイルの時刻を読む。
+	     拡張の中に申告が無いと、アップロードで ITMS-91053（理由の申告が無い）になる -->
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>C617.1</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

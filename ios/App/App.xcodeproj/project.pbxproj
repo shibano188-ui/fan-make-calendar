@@ -10,6 +10,8 @@
 		0437863772598D98720D990F /* ShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 862800FB15BFCFF390825470 /* ShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		1C1DF87725FAE8A59A4FC55E /* FanHiveWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C6DCE75322D8189DE68C2CCD /* FanHiveWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		2B79BACECA04F1D9DDEDA464 /* OUTFIT-OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 214B91AF5C1AA750CA3D19F3 /* OUTFIT-OFL.txt */; };
+		7E1A0C5D2F0B4A6E9D3C1B21 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 7E1A0C5D2F0B4A6E9D3C1B20 /* PrivacyInfo.xcprivacy */; };
+		7E1A0C5D2F0B4A6E9D3C1B22 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 7E1A0C5D2F0B4A6E9D3C1B23 /* PrivacyInfo.xcprivacy */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		3A9DC7E76D432519E1F40DE5 /* Outfit-ExtraBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D7A1D2F516990ADB67A2C460 /* Outfit-ExtraBold.ttf */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
@@ -72,6 +74,8 @@
 		0BA59E18EC370359D00098C4 /* FanHiveWidget.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = FanHiveWidget.xcconfig; sourceTree = "<group>"; };
 		19724445B12560E90332E22C /* FanWidgetStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FanWidgetStore.swift; sourceTree = "<group>"; };
 		214B91AF5C1AA750CA3D19F3 /* OUTFIT-OFL.txt */ = {isa = PBXFileReference; includeInIndex = 1; name = "OUTFIT-OFL.txt"; path = "Fonts/OUTFIT-OFL.txt"; sourceTree = "<group>"; };
+		7E1A0C5D2F0B4A6E9D3C1B20 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		7E1A0C5D2F0B4A6E9D3C1B23 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		3D91B1A257A09988BEF6C70A /* FanWidgetPlan.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FanWidgetPlan.swift; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
@@ -143,6 +147,7 @@
 				FDB1BBABB773A096DCAA3540 /* Outfit-Bold.ttf */,
 				D7A1D2F516990ADB67A2C460 /* Outfit-ExtraBold.ttf */,
 				214B91AF5C1AA750CA3D19F3 /* OUTFIT-OFL.txt */,
+				7E1A0C5D2F0B4A6E9D3C1B20 /* PrivacyInfo.xcprivacy */,
 				A2E938FDE1814A4F2A9108CD /* Info.plist */,
 				5446F9F3C0CA7F6F4297CEE3 /* FanHiveWidget.entitlements */,
 				0BA59E18EC370359D00098C4 /* FanHiveWidget.xcconfig */,
@@ -186,6 +191,7 @@
 				50B271D01FEDC1A000F3C39B /* public */,
 				E061A3FF9E776DDAC43AF824 /* GoogleService-Info.plist */,
 				A5CF0551E2B7F674B03A94E3 /* App.entitlements */,
+				7E1A0C5D2F0B4A6E9D3C1B23 /* PrivacyInfo.xcprivacy */,
 				528E01BC81807FDFC3F9722F /* FanWidgetPlugin.swift */,
 				600BD511A744D30B6F256092 /* FanCutout.swift */,
 				CDA613ABDDA658FA9D274B5C /* FanCutoutPlugin.swift */,
@@ -331,6 +337,7 @@
 				504EC30D1FED79650016851F /* Main.storyboard in Resources */,
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
 				CBC6AB678F8ECB7D4EE69145 /* GoogleService-Info.plist in Resources */,
+				7E1A0C5D2F0B4A6E9D3C1B22 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -341,6 +348,7 @@
 				DB46F1784A0BCB10C2EA2BB3 /* Outfit-Bold.ttf in Resources */,
 				3A9DC7E76D432519E1F40DE5 /* Outfit-ExtraBold.ttf in Resources */,
 				2B79BACECA04F1D9DDEDA464 /* OUTFIT-OFL.txt in Resources */,
+				7E1A0C5D2F0B4A6E9D3C1B21 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

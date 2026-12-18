@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- 本体の分（ウィジェット拡張の分は FanHiveWidget/PrivacyInfo.xcprivacy）。
+	     @capacitor/filesystem（中身は IONFilesystemLib）がアプリの中のファイルの作成・更新の時刻を読む。
+	     プラグインの説明どおり C617.1（アプリ・App Group の中のファイルの時刻を読む）。本体に入っている
+	     FanWidgetStore.swift の dataWritten も同じ理由。1.30 までは Firebase の同梱の申告に偶然含まれていただけ。
+	     プラグインを足して「PrivacyInfo に書く」と言われたら、ここの配列に足す -->
+	<key>NSPrivacyAccessedAPITypes</key>
+	<array>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>C617.1</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>
