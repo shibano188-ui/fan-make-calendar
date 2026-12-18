@@ -8,6 +8,7 @@ import { supabase } from '../lib/supabase';
 import { searchWorks, getOrCreateWork, createEvents, upsertParticipation, listAllParticipatedWorks, type Work } from '../lib/api';
 import { serializeCategories } from '../lib/constants';
 import { uploadBirthdayImage } from '../lib/birthday';
+import { hasNativePhotoPicker, pickPhotoFile } from '../lib/pickPhoto';
 import { todayStr } from '../design/tokens';
 import BirthdayArt from '../components/birthday/BirthdayArt';
 
@@ -49,6 +50,16 @@ export default function BirthdayPost() {
   const fileRef = useRef<HTMLInputElement>(null);
   const preview = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+
+  // iOS ではファイル入力を押すと「写真を撮る」が出て、カメラの利用目的が無いので落ちる（lib/pickPhoto.ts）。ネイティブは写真ライブラリだけを開く
+  const pickImage = () => {
+    haptic.select();
+    if (!hasNativePhotoPicker()) { fileRef.current?.click(); return; }
+    void pickPhotoFile().then((res) => {
+      if (res.status === 'picked') setFile(res.file);
+      else if (res.status === 'denied') toast('写真へのアクセスが必要です。設定アプリ ＞ FanHive ＞ 写真 で許可してください');
+    });
+  };
 
   const goBack = () => {
     const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
@@ -148,7 +159,7 @@ export default function BirthdayPost() {
 
           <div className={labelCls}>画像（任意）</div>
           <p className="text-[13px] text-label-tertiary mb-2">自分で描いたファンアートや、グッズの写真を投稿して盛り上げよう！</p>
-          <button onClick={() => { haptic.select(); fileRef.current?.click(); }}
+          <button onClick={pickImage}
             className="pressable relative w-40 aspect-square rounded-[16px] overflow-hidden flex items-center justify-center"
             style={{ backgroundColor: 'var(--fill-tertiary)' }} aria-label={file ? '画像を選び直す' : '画像を追加'}>
             {preview ? <img src={preview} alt="" className="w-full h-full object-cover" />

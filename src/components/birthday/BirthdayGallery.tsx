@@ -7,6 +7,7 @@ import { haptic } from '../../lib/haptics';
 import { useToast } from '../ui/Toast';
 import { useConfirm } from '../ui/ConfirmDialog';
 import { getBlockedUserIds } from '../../lib/api';
+import { hasNativePhotoPicker, pickPhotoFile } from '../../lib/pickPhoto';
 import {
   BIRTHDAY_STAMPS, listBirthdayImages, setBirthdayStamp, uploadBirthdayImage, deleteBirthdayImage, reportBirthdayImage,
   listOfficialStamps, setOfficialStamp, type BirthdayImage, type BirthdayStamp, type StampTally,
@@ -70,7 +71,12 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
   const pick = () => {
     if (!userId) { toast('画像を追加するにはログインが必要です'); return; }
     haptic.select();
-    fileRef.current?.click();
+    // iOS ではファイル入力を押すと「写真を撮る」が出て、カメラの利用目的が無いので落ちる（lib/pickPhoto.ts）。ネイティブは写真ライブラリだけを開く
+    if (!hasNativePhotoPicker()) { fileRef.current?.click(); return; }
+    void pickPhotoFile().then((res) => {
+      if (res.status === 'picked') void onFile(res.file);
+      else if (res.status === 'denied') toast('写真へのアクセスが必要です。設定アプリ ＞ FanHive ＞ 写真 で許可してください');
+    });
   };
   const onFile = async (file: File | undefined) => {
     if (!file || !userId) return;
