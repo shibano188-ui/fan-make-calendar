@@ -226,7 +226,8 @@ export default function SurveyFlow({ forced, onFinish }: { forced: boolean; onFi
             <MessageCircle size={14} />
             運営から
           </div>
-          <h1 className="mt-2 text-[24px] font-bold leading-snug">アプリの改善にご協力ください！</h1>
+          {/* 「ご協力くださ/い！」と語の途中で折れていたので、句の切れ目で折る */}
+          <h1 className="mt-2 text-[24px] font-bold leading-snug"><span className="inline-block">アプリの改善に</span><span className="inline-block">ご協力ください！</span></h1>
           <p className="mt-3 text-[15px] text-label-secondary leading-relaxed">
             1分ほどで終わる簡単アンケートです。
           </p>

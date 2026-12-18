@@ -73,7 +73,8 @@ export default function PremiumWelcome() {
             <div className="flex-1">
               <div className="flex items-center gap-2 mb-1">
                 <Crown size={22} style={{ color: 'var(--accent-color)' }} />
-                <h1 className="text-[24px] font-bold">プレミアムプランに加入しました</h1>
+                {/* 「加入しま/した」と語の途中で折れていたので、句の切れ目で折る */}
+                <h1 className="text-[24px] font-bold"><span className="inline-block">プレミアムプランに</span><span className="inline-block">加入しました</span></h1>
               </div>
               <p className="text-[13px] text-label-secondary mb-5"></p>
               <div className="rounded-[12px] overflow-hidden" style={{ backgroundColor: 'var(--bg-secondary)' }}>
