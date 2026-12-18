@@ -3,6 +3,7 @@
 import type { CalendarEvent } from '../types';
 import { parseCategories, isGoodsSubcategory } from '../lib/constants';
 import { stockHint, isStockStale } from '../lib/affiliate';
+import { isBirthdayEvent } from '../lib/birthday';
 
 export type ItemType = 'event' | 'goods';
 
@@ -196,14 +197,15 @@ export function itemDateLines(
     else if (e.preorderEnd) lines.push(`予約・受注 〜${md(e.preorderEnd)}`);
     else if (e.preorderStart) lines.push(`予約・受注 ${md(e.preorderStart)}〜`);
   }
-  // 発売（グッズ）・開催（イベント）。曖昧日付は dateLabel を優先表示
+  // 発売（グッズ）・開催（イベント）・誕生日。曖昧日付は dateLabel を優先表示
+  // キャラの誕生日は「開催」ではなく「誕生日」（詳細の日付の表 dateRows と同じ呼び方）
+  const main = type === 'goods' ? '発売' : isBirthdayEvent(e) ? '誕生日' : '開催';
   if (e.dateLabel) {
-    const label = formatDateLabel(e.date, e.dateLabel);
-    lines.push(type === 'goods' ? `発売 ${label}` : `開催 ${label}`);
+    lines.push(`${main} ${formatDateLabel(e.date, e.dateLabel)}`);
   } else if (e.date) {
     const period = e.endDate && e.endDate !== e.date ? `${md(e.date)}〜${md(e.endDate)}` : md(e.date);
     const time = e.time ? ` ${e.time}` : '';
-    lines.push(type === 'goods' ? `発売 ${period}${time}` : `開催 ${period}${time}`);
+    lines.push(`${main} ${period}${time}`);
   }
   if (lines.length === 0) lines.push('日付未定');
   return lines;

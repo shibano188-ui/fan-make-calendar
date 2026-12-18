@@ -173,7 +173,8 @@ export default function ItemCard({ event, layout = 'grid', isNew, viewed, likedI
         <NoImageArt category={event.category} color={workColor} event={event} />
       )}
       <div className="absolute top-1.5 left-1.5">
-        {!(ticket && layout !== 'grid' && status === 'sale_soon') && <StatusBadge status={status} type={type} />}
+        {/* キャラの誕生日には「開催前」などの段階を出さない（誕生日は1日だけ。詳細でも段階の流れは出していない） */}
+        {!isBirthdayEvent(event) && !(ticket && layout !== 'grid' && status === 'sale_soon') && <StatusBadge status={status} type={type} />}
       </div>
       {isNew && (
         <span className="absolute top-1.5 right-1.5 text-[11px] font-bold rounded-full px-1.5 py-0.5" style={{ backgroundColor: 'var(--color-destructive)', color: '#fff' }}>{event.restockedAt ? '再入荷' : '新着'}</span>
