@@ -11,7 +11,7 @@ import OnboardingTour, { useTourStep, tourBusy, TOUR_FINISHED_EVENT } from './co
 import HintLayer from './components/Hints';
 import LaunchSplash, { markPageLoading } from './components/LaunchSplash';
 import { Capacitor } from '@capacitor/core';
-import { initAdMob, showBanner, hideBanner } from './lib/admob';
+import { initAdMob, showBanner, hideBanner, removeLeftoverBanner } from './lib/admob';
 import { installExternalLinkHandler } from './lib/openExternal';
 import { useFeature } from './lib/premium';
 import { useAdsSuppressed } from './lib/adSuppress';
@@ -247,7 +247,8 @@ function DeepLinkHandler() {
 
 function AdMobController() {
   useEffect(() => {
-    if (!BANNER_ADS) return;
+    // 広告をやめた版でも、前の版（広告あり）から読み込み直して替わった Android には、バナーが残っていることがある。最初に1回だけ外す
+    if (!BANNER_ADS) { removeLeftoverBanner(); return; }
     // トラッキングの許可(ATT)は、オンボーディングを見終えた人にだけ起動時に聞く（答え済みなら何も出ない）。
     // 見ている途中の人には、Onboarding が終わったときに聞く。広告SDKは回答が出るまで起動しない
     let done = !SHOW_ONBOARDING;

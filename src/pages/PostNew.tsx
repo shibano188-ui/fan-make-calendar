@@ -228,9 +228,11 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     window.scrollTo(0, 0);
   }, []);
 
+  // 投稿し終えて画面を離れるところ。下書きを消したあとの描き直しで、投稿済みの内容をまた下書きに書かない
+  const draftDone = useRef(false);
   // 下書き保持（確認のため離れて戻っても内容を復元）。毎レンダーで保存。
   useEffect(() => {
-    if (personal) return;
+    if (personal || draftDone.current) return;
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify({
       formOpen, review, type, workId, workName, workQuery, title, cats: [...cats], allDay, dateTBD, dateLabel, date, endDate, time, endTime,
       isOrder, preAllDay, preStart, preEnd, preStartTime, preEndTime, price, link, offers, showExtra, stockNote, memo, imageUrl, prefecture, locationDetail,
@@ -250,7 +252,8 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
   const forgetShare = () => { try { sessionStorage.removeItem(SHARE_HANDLED_KEY); sessionStorage.removeItem(SHARE_DONE_KEY); } catch { /* ignore */ } };
   // 一覧から候補を選んだ状態で閉じたら、画面を閉じずに一覧へ戻る（下の「戻る」と同じ）
   const onClose = () => {
-    if (fromList) { navigate(-1); return; }
+    // 戻る先が無いとき（投稿の締めくくりの間に「戻る」を押して履歴の先頭にいる）は、押しても何も起きなくなるので閉じる
+    if (fromList && ((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) { navigate(-1); return; }
     clearDraft(); forgetShare(); goBack();
   };
 
@@ -392,6 +395,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     setCandidates(null); setSearchingProduct(false); setPicked(new Set());
     setDupMatches([]); setDupDismissed(false); setDupStrong(false);
     aiSourceRef.current = null; aiLogRef.current = null;
+    draftDone.current = false;
     clearDraft();
   };
 
@@ -605,8 +609,11 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     setFromList(null);
     window.scrollTo(0, 0);
   };
+  // 最後の1件を投稿して戻るところ（下の onSubmit）。戻った先が共有で開いた投稿画面なら、一覧を出さずにホームへ
+  const leaveHome = useRef(false);
   // 「戻る」（閉じる・スマホの戻る）で印の無い履歴に戻ったら一覧を出す
   useEffect(() => {
+    if (leaveHome.current) { leaveHome.current = false; navigate('/', { replace: true }); return; }
     if (fromList && !(location.state as { listPick?: boolean } | null)?.listPick) backToList();
   }, [location.key]); // eslint-disable-line react-hooks/exhaustive-deps
   // 要らない候補を一覧から消す。同じ一覧をまた解析しても出さないよう、購入リンクを覚えておく
@@ -1119,6 +1126,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
         setSaving(false);
         return;
       }
+      draftDone.current = true;
       clearDraft();
       forgetShare();
       // 黙って増えないと「なぜフォローされていないのか」が分からないので、そのときだけ伝える
@@ -1128,7 +1136,10 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
       // 組み上がった予定が、そのまま本物の詳細ページになる（戻ると、投稿の前にいた画面）
       if (review && createdIds[0] && !fromList) { navigate(`/item/${createdIds[0]}`, { replace: true }); return; }
       // 一覧から選んだ候補を投稿したときは、積んだ履歴の分も戻る
-      if (fromList && ((window.history.state as { idx?: number } | null)?.idx ?? 0) >= 2) navigate(-2);
+      const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+      if (fromList && idx >= 2) navigate(-2);
+      // 共有で開いたときは投稿画面が履歴の先頭で、1つ戻った先も投稿画面。そのままだと、投稿し終えた予定が一覧に戻って出ていた
+      else if (fromList && idx === 1) { leaveHome.current = true; navigate(-1); }
       else goBack();
     } catch (e) {
       const timedOut = e instanceof DOMException && e.name === 'AbortError';
