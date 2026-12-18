@@ -51,7 +51,7 @@ export default function ReactionButton({ eventId, size = 18, variant = 'icon' }:
       <button {...flickRest}
         onClick={flickClick ?? ((e) => { e.stopPropagation(); if (!user) return; haptic.select(); setOpen(true); })}
         aria-label="スタンプ" aria-pressed={reacted}
-        className={variant === 'labeled' ? 'pressable flex flex-col items-center gap-0.5' : 'pressable tap-44 flex items-center'}>
+        className={variant === 'labeled' ? 'pressable tap-44 flex flex-col items-center gap-0.5' : 'pressable tap-44 flex items-center'}>
         <span className="flex items-center gap-1 rounded-full px-1.5 py-0.5"
           style={reacted ? { backgroundColor: STAMP_ON_BG } : undefined}>
           {icon}
