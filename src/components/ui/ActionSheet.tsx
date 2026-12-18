@@ -43,9 +43,10 @@ export function ActionSheetProvider({ children }: { children: ReactNode }) {
       {opts && createPortal(
         <div
           className="fixed inset-0 z-[500]"
-          style={{ backgroundColor: 'rgba(0,0,0,0.4)', animation: 'fadeIn 0.2s ease both' }}
           onClick={() => close(null)}
         >
+          {/* 暗い幕は別の層で薄く出す（幕ごと opacity で出すと、Chrome では磨りガラスが下をぼかせず透けていた。ConfirmDialog と同じ） */}
+          <div aria-hidden className="absolute inset-0" style={{ backgroundColor: 'rgba(0,0,0,0.4)', animation: 'fadeIn 0.2s ease both' }} />
           <div
             className="absolute inset-x-0 bottom-0 max-w-app mx-auto px-3"
             style={{ paddingBottom: 'max(12px, var(--sab))' }}

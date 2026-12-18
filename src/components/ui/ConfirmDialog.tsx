@@ -43,11 +43,13 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       {opts && createPortal(
         <div
           className="fixed inset-0 z-[500] flex items-center justify-center px-8"
-          style={{ backgroundColor: 'rgba(0,0,0,0.4)', animation: 'fadeIn 0.2s ease both' }}
           onClick={() => { if (!opts.hideCancel) close(false); }}
         >
+          {/* 暗い幕は別の層で薄く出す。幕ごと opacity で出すと、Chrome（Android の WebView）では中の磨りガラスが
+              幕より下をぼかせず、後ろの予定の字がそのまま透けて読みにくかった */}
+          <div aria-hidden className="absolute inset-0" style={{ backgroundColor: 'rgba(0,0,0,0.4)', animation: 'fadeIn 0.2s ease both' }} />
           <div
-            className="material-thick w-[270px] rounded-[16px] overflow-hidden"
+            className="material-thick relative w-[270px] rounded-[16px] overflow-hidden"
             style={{ animation: 'confirmIn 0.24s cubic-bezier(0.34,1.2,0.64,1) both' }}
             onClick={e => e.stopPropagation()}
           >
