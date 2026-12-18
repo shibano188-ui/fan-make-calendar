@@ -9,6 +9,7 @@ import { haptic } from '../../lib/haptics';
 import { spring, prefersReducedMotion } from '../../lib/fluid';
 import { deriveItemType, isDateUncertain, itemDateLines, stageFlow, todayStr } from '../../design/tokens';
 import { countdownLabel } from '../../lib/relativeDay';
+import { isBirthdayEvent } from '../../lib/birthday';
 
 // 投稿画面で、AI がポストを読んでいる間に見せる「予定の詳細ページ」（2026-12-17 柴野）。
 // 投稿の案内（PostGuide）で見せている組み上がり方と同じものを、本物のポストで見せる
@@ -167,7 +168,8 @@ export default function PostBuildDetail({ image, event, phase, goods, posted }: 
   const rows: Row[] = [];
   if (preStart) rows.push({ mark: '受', label: isGoods ? '予約開始' : '受付開始', value: mdw(preStart, today), num: true });
   if (preEnd) rows.push({ mark: '〆', label: isGoods ? '予約締切' : '受付締切', value: mdw(preEnd, today), num: true });
-  const mainLabel = isGoods ? '発売' : '開催';
+  // キャラの誕生日は「誕生日」（詳細の dateRows・itemDateLines と同じ）。「開催 」で探すと、日付が「上旬」などの誕生日が「未定」になる
+  const mainLabel = isGoods ? '発売' : isBirthdayEvent(ev) ? '誕生日' : '開催';
   if (event.dateLabel && date) {
     const l = itemDateLines(ev).find((x) => x.startsWith(`${mainLabel} `));
     rows.push({ mark: isGoods ? '発' : 'イ', label: mainLabel, value: l ? l.slice(mainLabel.length + 1) : '未定', num: false, main: true });
