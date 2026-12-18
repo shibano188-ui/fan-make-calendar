@@ -228,9 +228,11 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     window.scrollTo(0, 0);
   }, []);
 
+  // 投稿し終えて画面を離れるところ。下書きを消したあとの描き直しで、投稿済みの内容をまた下書きに書かない
+  const draftDone = useRef(false);
   // 下書き保持（確認のため離れて戻っても内容を復元）。毎レンダーで保存。
   useEffect(() => {
-    if (personal) return;
+    if (personal || draftDone.current) return;
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify({
       formOpen, review, type, workId, workName, workQuery, title, cats: [...cats], allDay, dateTBD, dateLabel, date, endDate, time, endTime,
       isOrder, preAllDay, preStart, preEnd, preStartTime, preEndTime, price, link, offers, showExtra, stockNote, memo, imageUrl, prefecture, locationDetail,
@@ -392,6 +394,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     setCandidates(null); setSearchingProduct(false); setPicked(new Set());
     setDupMatches([]); setDupDismissed(false); setDupStrong(false);
     aiSourceRef.current = null; aiLogRef.current = null;
+    draftDone.current = false;
     clearDraft();
   };
 
@@ -1122,6 +1125,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
         setSaving(false);
         return;
       }
+      draftDone.current = true;
       clearDraft();
       forgetShare();
       // 黙って増えないと「なぜフォローされていないのか」が分からないので、そのときだけ伝える
