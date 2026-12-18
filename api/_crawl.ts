@@ -363,8 +363,16 @@ export async function syncShopStock(db: Db, wid: string, products: ProductList['
       if (!o.url.includes(host)) return o;
       const p = stock.get(productKey(o.url));
       if (!p && !complete) return o; // 一覧が途中までなら、載っていない商品の在庫は分からない
+      const inStock = !!p && p.inStock !== false;
+      // 在庫が同じなら書き直さない。events は書くたびに updated_at が進み、全員の端末がその予定を取り直す
+      // （毎日この店の予定を全部書き直すと Supabase の転送量を使う。_pricewatch.ts の worthWriting と同じ考え方）。
+      // 「在庫なし」のままのものだけ、見た時刻が2日より前なら進める（再入荷の判定は、在庫なしを見たのが4日以内かを見る。STALE_MS）
+      if (o.inStock === inStock) {
+        const seen = Math.max(Date.parse(o.stockAt ?? '') || 0, Date.parse(o.fetchedAt ?? '') || 0);
+        if (inStock || Date.now() - seen < 2 * 86400_000) return o;
+      }
       touched = true;
-      return { ...o, inStock: !!p && p.inStock !== false, stockAt: stamp };
+      return { ...o, inStock, stockAt: stamp };
     });
     if (!touched) continue;
     if (!(await offersUnchanged(db, row.id as string, original))) continue; // ほかの経路が先に書いた
