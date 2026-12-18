@@ -162,18 +162,21 @@ function toProducts(origin: string, raw: any[]): ShopifyProduct[] {
 }
 
 /** 店の全商品（/products.json を250件ずつ最後まで。多くても30ページ）。巡回ボットがジャンプショップの最初の全件登録で使う */
-export async function fetchShopifyAll(origin: string): Promise<{ shop: string; products: ShopifyProduct[] } | null> {
+/** 店の全商品。complete は最後のページまで読めたか（途中のページが読めなかった・30ページで打ち切ったら false） */
+export async function fetchShopifyAll(origin: string): Promise<{ shop: string; products: ShopifyProduct[]; complete: boolean } | null> {
   const u = await safePublicUrl(origin);
   if (!u) return null;
   const products: ShopifyProduct[] = [];
+  let complete = false;
   for (let page = 1; page <= 30; page++) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const list = await getJson<{ products?: any[] }>(`${u.origin}/products.json?limit=250&page=${page}`).catch(() => null);
-    if (!list?.products?.length) break;
+    if (!list) break; // 読めなかった＝途中まで
+    if (!list.products?.length) { complete = true; break; }
     products.push(...toProducts(u.origin, list.products));
-    if (list.products.length < 250) break;
+    if (list.products.length < 250) { complete = true; break; }
   }
-  return products.length ? { shop: await shopifyShopName(u.origin), products } : null;
+  return products.length ? { shop: await shopifyShopName(u.origin), products, complete } : null;
 }
 
 /** 店の新着（/products.json は公開の新しい順）。巡回ボットがジャンプショップなど作品ごとのコレクションが大きい店で使う */

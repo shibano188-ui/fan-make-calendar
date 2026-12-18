@@ -14,16 +14,17 @@ import { listEvents, type ListEvent } from './_listgroup.js';
 import { representativePrice, type OfferRow } from './_offers.js';
 import { lookupByUrl, parseReleaseText } from './_product-search.js';
 import { botCanFetch } from './_pace.js';
-import { pushAlerts, type Alert } from './_alerts.js';
+import { queueRestock, snapshot, recordChanges, offersUnchanged } from './_pricewatch.js';
 
-/** 再入荷を♡した人（プレミアム）にすぐ知らせる（2026-12-05 柴野）。前は新着のまとめに「再入荷」で入るだけで、
+/** 再入荷を♡した人（プレミアム）に知らせる（2026-12-05 柴野）。前は新着のまとめに「再入荷」で入るだけで、
  *  値下げ・再入荷の通知（refresh-offers）はちいかわマーケット・ジャンプショップの再入荷を見ていなかった。
- *  再入荷した時刻から半日以上たっていたら送らない（ちいかわは6時間おきに見るので、それより遅れることはふつう無い） */
+ *  再入荷した時刻から半日以上たっていたら送らない（ちいかわは6時間おきに見るので、それより遅れることはふつう無い）。
+ *  2026-12-17: その場で送らず、値下げ・再入荷の通知の列（price_changes）に積む（_pricewatch.ts の queueRestock）。
+ *  このボット（GitHub Actions）はプッシュの鍵を持たず履歴しか残らなかったのと、♡の見張りが同じ再入荷を見つけると2通になるため。
+ *  送るのは5分おきの notify-preorder-starts（同じ予定の再入荷は24時間に1回） */
 const RESTOCK_PUSH_MS = 12 * 3600_000;
-async function pushRestocks(db: Db, rows: { id: string; title: string; work_id: string | null; workName: string }[]): Promise<void> {
-  if (!rows.length) return;
-  const alerts: Alert[] = rows.map((r) => ({ eventId: r.id, workId: r.work_id, title: r.title, workName: r.workName, kind: 'restock' }));
-  await pushAlerts(db, alerts).catch((e: unknown) => console.error('[crawl] 再入荷の通知:', String(e)));
+async function pushRestocks(db: Db, rows: { id: string; url: string }[]): Promise<void> {
+  for (const r of rows) await queueRestock(db, r.id, r.url).catch((e: unknown) => console.error('[crawl] 再入荷の通知:', String(e)));
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -89,7 +90,7 @@ const BLACKSTAR_STORE: Source = {
     // 登録済みの商品の在庫も見るので、毎回全商品を読む（syncShopStock）
     const got = await fetchShopifyAll(BLACKSTAR_ORIGIN);
     if (!got) return [];
-    return [{ title: '', shop: got.shop, retailer: got.shop, nextPage: null, products: got.products.map(withBodyDates) }];
+    return [{ title: '', shop: got.shop, retailer: got.shop, nextPage: null, complete: got.complete, products: got.products.map(withBodyDates) }];
   },
 };
 
@@ -330,22 +331,55 @@ export async function crawlNext(db: Db): Promise<{ sources: string[]; added: num
   return { sources: picks.map((p) => p.key), added: results.reduce((n, r) => n + r.added, 0), merged: results.reduce((n, r) => n + r.merged, 0), read: results.reduce((n, r) => n + r.read, 0), ...(retry.length ? { retry } : {}) };
 }
 
-/** 公式ストアの全商品を読んだ回に、登録済みの予定の在庫を店に合わせる。店から消えた商品は売り切れにする */
-async function syncShopStock(db: Db, wid: string, products: ProductList['products']): Promise<void> {
+/** 公式ストアの全商品を読んだ回に、登録済みの予定の在庫を店に合わせる。店から消えた商品は売り切れにする。
+ *  2026-12-17: 変化は値下げ・再入荷として記録する（前は上書きするだけで、再入荷が黙って消えていた。_pricewatch.ts）。
+ *  在庫だけを見ているので、値段を見た時刻（fetchedAt）は進めず、在庫を見た時刻（stockAt）を入れる（再入荷の判定はこれで新しさを見る）。
+ *  「一覧に無い＝売り切れ」とみなすのは、一覧を最後まで読めたとき（complete）だけ。途中で切れた・読めなかった回に
+ *  在庫なしにすると、次の回で「再入荷」の誤った通知になる */
+export async function syncShopStock(db: Db, wid: string, products: ProductList['products'], complete: boolean): Promise<void> {
   if (!products.length) return;
   const host = new URL(products[0].url).host;
   const stock = new Map(products.map((p) => [productKey(p.url), p]));
+  const stamp = new Date().toISOString();
   const { data } = await db.from('events').select('id, offers').eq('work_id', wid).eq('pool', 0).limit(1000);
-  for (const row of data ?? []) {
-    let changed = false;
-    const offers = ((Array.isArray(row.offers) ? row.offers : []) as OfferRow[]).map((o) => {
+  const rows = (data ?? []).filter((r) => Array.isArray(r.offers) && (r.offers as OfferRow[]).some((o) => o.url.includes(host)));
+  // 取り消されたリンクは比べない（値下げ・再入荷の判定から外す）
+  const removedBy = new Map<string, Set<string>>();
+  for (let i = 0; i < rows.length; i += 100) {
+    const { data: edits, error } = await db.from('event_edits').select('event_id, patch').in('event_id', rows.slice(i, i + 100).map((r) => r.id)).not('patch->removedOfferUrls', 'is', null);
+    if (error) return; // 読めないまま比べない（次の回にまた合わせる）
+    for (const e of edits ?? []) {
+      const set = removedBy.get(e.event_id as string) ?? new Set<string>();
+      for (const u of ((e.patch as { removedOfferUrls?: string[] } | null)?.removedOfferUrls ?? [])) set.add(u);
+      removedBy.set(e.event_id as string, set);
+    }
+  }
+  for (const row of rows) {
+    const original = JSON.stringify(row.offers ?? null);
+    const list = row.offers as OfferRow[];
+    const removed = removedBy.get(row.id as string) ?? new Set<string>();
+    let touched = false;
+    const offers = list.map((o) => {
       if (!o.url.includes(host)) return o;
-      const inStock = stock.get(productKey(o.url))?.inStock !== false && stock.has(productKey(o.url));
-      if (o.inStock === inStock) return o;
-      changed = true;
-      return { ...o, inStock };
+      const p = stock.get(productKey(o.url));
+      if (!p && !complete) return o; // 一覧が途中までなら、載っていない商品の在庫は分からない
+      const inStock = !!p && p.inStock !== false;
+      // 在庫が同じなら書き直さない。events は書くたびに updated_at が進み、全員の端末がその予定を取り直す
+      // （毎日この店の予定を全部書き直すと Supabase の転送量を使う。_pricewatch.ts の worthWriting と同じ考え方）。
+      // 「在庫なし」のままのものだけ、見た時刻が2日より前なら進める（再入荷の判定は、在庫なしを見たのが4日以内かを見る。STALE_MS）
+      if (o.inStock === inStock) {
+        const seen = Math.max(Date.parse(o.stockAt ?? '') || 0, Date.parse(o.fetchedAt ?? '') || 0);
+        if (inStock || Date.now() - seen < 2 * 86400_000) return o;
+      }
+      touched = true;
+      return { ...o, inStock, stockAt: stamp };
     });
-    if (changed) await db.from('events').update({ offers }).eq('id', row.id);
+    if (!touched) continue;
+    if (!(await offersUnchanged(db, row.id as string, original))) continue; // ほかの経路が先に書いた
+    const { error } = await db.from('events').update({ offers }).eq('id', row.id);
+    if (error) continue;
+    const live = (l: OfferRow[]) => l.filter((o) => !removed.has(o.url));
+    await recordChanges(db, row.id as string, snapshot(live(list)), live(offers)).catch(() => []);
   }
 }
 
@@ -366,7 +400,7 @@ async function crawlSource(db: Db, src: Source, authorId: string, first = false)
   lists.push(...((await src.lists?.(first).catch(() => { failed++; return []; })) ?? []));
   for (const got of lists) {
     read += got.products.length;
-    if (src.wholeShop) await syncShopStock(db, wid, got.products);
+    if (src.wholeShop) await syncShopStock(db, wid, got.products, got.complete === true);
     const mine = src.key === CHIIKAWA_MARKET.key || src.wholeShop ? got : await onlyThisWork(db, got, wid, src.work);
     const buyable = src.wholeShop ? recentInStore(mine) : upcoming(mine, src.key === CHIIKAWA_MARKET.key);
     const { list } = await excludeRegistered(buyable).catch(() => ({ list: buyable }));
@@ -401,7 +435,7 @@ async function crawlChiikawaRestock(db: Db, authorId: string): Promise<{ added: 
   const day = (n: number) => new Date(Date.now() + 9 * 3600_000 + n * 86400_000).toISOString().slice(0, 10).replace(/-/g, '');
   const cols = got.collections.filter((c) => { const d = c.handle.match(/^re(\d{8})$/)?.[1]; return !!d && d >= day(-2) && d <= day(7); });
   const findRows = async (url: string) => (await db.from('events').select('id, restocked_at, title, work_id').eq('pool', 0).filter('offers', 'cs', JSON.stringify([{ url }])).limit(5)).data ?? [];
-  const toPush: { id: string; title: string; work_id: string | null; workName: string }[] = [];
+  const toPush: { id: string; url: string }[] = [];
   for (const c of cols) {
     const list = await fetchProductList(`https://chiikawamarket.jp/collections/${c.handle}`).catch(() => null);
     if (!list) { out.failed++; continue; }
@@ -425,7 +459,7 @@ async function crawlChiikawaRestock(db: Db, authorId: string): Promise<{ added: 
         if (!error) out.restocked++;
         const atMs = Date.parse(at);
         if (!error && atMs <= Date.now() && Date.now() - atMs < RESTOCK_PUSH_MS && p.inStock !== false) {
-          toPush.push({ id: row.id as string, title: (row.title as string) ?? '', work_id: (row.work_id as string | null) ?? null, workName: CHIIKAWA_RESTOCK.work });
+          toPush.push({ id: row.id as string, url: p.url });
         }
       }
     }
@@ -725,12 +759,12 @@ async function crawlJumpShop(db: Db, authorId: string, mode: 'initial' | 'daily'
     const value = (st2?.value ?? {}) as Record<string, unknown>;
     const before = Array.isArray(value.restockSeen) ? new Set(value.restockSeen as string[]) : null;
     if (before) {
-      const toPush: { id: string; title: string; work_id: string | null; workName: string }[] = [];
+      const toPush: { id: string; url: string }[] = [];
       for (const p of restocked.filter((x) => x.inStock === true && !before.has(x.url))) {
         const { data: rows } = await db.from('events').select('id, title, work_id, works(name)').eq('pool', 0).filter('offers', 'cs', JSON.stringify([{ url: p.url }])).limit(5);
         for (const r of rows ?? []) {
           const { error } = await db.from('events').update({ restocked_at: new Date().toISOString() }).eq('id', r.id);
-          if (!error) toPush.push({ id: r.id as string, title: (r.title as string) ?? '', work_id: (r.work_id as string | null) ?? null, workName: ((r.works as { name?: string } | null)?.name) ?? '' });
+          if (!error) toPush.push({ id: r.id as string, url: p.url });
         }
       }
       await pushRestocks(db, toPush);
