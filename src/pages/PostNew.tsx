@@ -605,8 +605,11 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     setFromList(null);
     window.scrollTo(0, 0);
   };
+  // 最後の1件を投稿して戻るところ（下の onSubmit）。戻った先が共有で開いた投稿画面なら、一覧を出さずにホームへ
+  const leaveHome = useRef(false);
   // 「戻る」（閉じる・スマホの戻る）で印の無い履歴に戻ったら一覧を出す
   useEffect(() => {
+    if (leaveHome.current) { leaveHome.current = false; navigate('/', { replace: true }); return; }
     if (fromList && !(location.state as { listPick?: boolean } | null)?.listPick) backToList();
   }, [location.key]); // eslint-disable-line react-hooks/exhaustive-deps
   // 要らない候補を一覧から消す。同じ一覧をまた解析しても出さないよう、購入リンクを覚えておく
@@ -1128,7 +1131,10 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
       // 組み上がった予定が、そのまま本物の詳細ページになる（戻ると、投稿の前にいた画面）
       if (review && createdIds[0] && !fromList) { navigate(`/item/${createdIds[0]}`, { replace: true }); return; }
       // 一覧から選んだ候補を投稿したときは、積んだ履歴の分も戻る
-      if (fromList && ((window.history.state as { idx?: number } | null)?.idx ?? 0) >= 2) navigate(-2);
+      const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+      if (fromList && idx >= 2) navigate(-2);
+      // 共有で開いたときは投稿画面が履歴の先頭で、1つ戻った先も投稿画面。そのままだと、投稿し終えた予定が一覧に戻って出ていた
+      else if (fromList && idx === 1) { leaveHome.current = true; navigate(-1); }
       else goBack();
     } catch (e) {
       const timedOut = e instanceof DOMException && e.name === 'AbortError';
