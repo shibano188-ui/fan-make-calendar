@@ -389,9 +389,11 @@ export async function fetchTweetContent(tweetUrl: string, onImage?: (imageUrl: s
   // ── ツイート投稿日の取得（「本日」解決用）
   const parseTweetDate = (ts: number | string | undefined): string | null => {
     if (!ts) return null;
-    const d = new Date(typeof ts === 'number' ? ts * 1000 : ts);
-    if (isNaN(d.getTime())) return null;
-    return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+    const at = new Date(typeof ts === 'number' ? ts * 1000 : ts);
+    if (isNaN(at.getTime())) return null;
+    // 日本時間の日付にする。サーバー（Vercel）の時計は UTC なので、そのまま読むと 0〜9時のポストが前の日になり、「本日」が1日ずれる
+    const d = new Date(at.getTime() + 9 * 60 * 60 * 1000);
+    return `${d.getUTCFullYear()}年${d.getUTCMonth() + 1}月${d.getUTCDate()}日`;
   };
   const tweetDate =
     parseTweetDate(fx?.tweet?.created_at) ??
