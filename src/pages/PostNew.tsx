@@ -252,7 +252,8 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
   const forgetShare = () => { try { sessionStorage.removeItem(SHARE_HANDLED_KEY); sessionStorage.removeItem(SHARE_DONE_KEY); } catch { /* ignore */ } };
   // 一覧から候補を選んだ状態で閉じたら、画面を閉じずに一覧へ戻る（下の「戻る」と同じ）
   const onClose = () => {
-    if (fromList) { navigate(-1); return; }
+    // 戻る先が無いとき（投稿の締めくくりの間に「戻る」を押して履歴の先頭にいる）は、押しても何も起きなくなるので閉じる
+    if (fromList && ((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) { navigate(-1); return; }
     clearDraft(); forgetShare(); goBack();
   };
 
