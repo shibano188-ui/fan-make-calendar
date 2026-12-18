@@ -6,6 +6,7 @@ import type { CalendarEvent, Offer } from '../../types';
 import { WEEK_KEY, CATCHUP_KEY, type StoryGroup, type StoryPage } from '../../lib/story';
 import { deriveStatus, deriveItemType, itemDateLines, todayStr } from '../../design/tokens';
 import { FEATURE_PREMIUM } from '../../lib/constants';
+import { isBirthdayEvent } from '../../lib/birthday';
 import { useFeature, isPreorderSoon } from '../../lib/premium';
 import { optimizedImage, displayImageUrls } from '../../lib/image';
 import { getOffers, priceSpan, isStockStale, stockBadge, offerUrl, isSearchPageUrl, isAffiliateUrl, isOfficialOffer } from '../../lib/affiliate';
@@ -740,7 +741,7 @@ function Card({ page, role, cardRef, weekly, color, likedInit, promo, onClick, o
       <div className="flex-shrink-0 flex flex-col px-4 pt-3 pb-3.5">
         {weekly && e.workName && <div className="mb-1 text-[13px] text-label-secondary truncate">{e.workName}</div>}
         <div className="flex items-center gap-1.5 flex-wrap">
-          <StatusBadge status={deriveStatus(e)} type={type} />
+          {!isBirthdayEvent(e) && <StatusBadge status={deriveStatus(e)} type={type} />}
           {/* お店のリンク（広告を含む）を出すときは PR の印 */}
           {shops.shown.length > 0 && <PrBadge />}
         </div>

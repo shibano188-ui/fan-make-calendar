@@ -44,7 +44,7 @@ export default function NotifyBell({ event, liked, onSave, size = 18, variant = 
     : <Bell size={iconSize} className="text-label-secondary" />;
 
   return variant === 'labeled' ? (
-    <button onClick={onTap} aria-label="通知" aria-pressed={on} data-tour="bell" className="pressable flex flex-col items-center gap-0.5">
+    <button onClick={onTap} aria-label="通知" aria-pressed={on} data-tour="bell" className="pressable tap-44 flex flex-col items-center gap-0.5">
       {Icon}
       <span className="text-[11px] text-label-tertiary leading-none">{on ? '通知ON' : '通知'}</span>
     </button>

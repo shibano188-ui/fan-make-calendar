@@ -251,7 +251,10 @@ export default function Premium() {
             <div key={label} className="flex items-center py-2.5 border-b border-subtle">
               <span className="flex-1 text-[13px]">{label}</span>
               <span className="w-[80px] text-center text-[13px] text-label-tertiary">{free}</span>
-              <span className="w-[82px] text-center text-[13px] font-bold">{paid}</span>
+              {/* 狭い列で「何個でも・自/動」と語の途中で折れていたので、折れるなら「・」の後で */}
+              <span className="w-[82px] text-center text-[13px] font-bold">
+                {paid.split('・').map((w, i, a) => <span key={i} className="inline-block">{w}{i < a.length - 1 ? '・' : ''}</span>)}
+              </span>
             </div>
           ))}
         </div>

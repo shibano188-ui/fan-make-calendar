@@ -764,7 +764,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
                   <Pic e={m.e} size={48} />
                   <span className="min-w-0">
                     <span className="block text-[11px] font-bold">{m.label}{at && <span className="ml-1.5 text-label-secondary">仮置き {md(at)}</span>}</span>
-                    <span className="block text-[13px] font-bold leading-snug line-clamp-2">{stripWorkName(m.e.title, m.e.workName)}</span>
+                    <span className="text-[13px] font-bold leading-snug line-clamp-2">{stripWorkName(m.e.title, m.e.workName)}</span>
                   </span>
                 </button>
                 {at && (
@@ -828,7 +828,7 @@ function MoneyRow({ it, onOpen, children }: { it: MoneyItem; onOpen: () => void;
             <MarkChip mark={it.mark} small /><span className="num font-bold text-label-primary">{md(it.day)}</span>
             <span className="truncate">{it.e.workName}</span>
           </span>
-          <span className="block mt-0.5 text-[13px] font-bold leading-snug line-clamp-2">{stripWorkName(it.e.title, it.e.workName)}</span>
+          <span className="mt-0.5 text-[13px] font-bold leading-snug line-clamp-2">{stripWorkName(it.e.title, it.e.workName)}</span>
         </span>
       </button>
       {children}

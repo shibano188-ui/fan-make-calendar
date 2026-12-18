@@ -938,7 +938,8 @@ export default function Explore() {
         )}
       </div>
 
-      {tab === 'list' && items && items.length > 0 && (
+      {/* 今日の線は、出す予定があるときだけある（検索や絞り込みで0件だと、押しても何も起きなかった） */}
+      {tab === 'list' && visible.length > 0 && (
         <button
           onClick={() => { haptic.select(); scrollToToday(true); }}
           aria-label="今日へ"

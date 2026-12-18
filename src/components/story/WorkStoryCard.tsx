@@ -113,7 +113,7 @@ export function WorkStoryCard({ group, followDays, next, height, onStory, onPick
                 <span className="block mt-1 text-[11px] font-bold leading-tight whitespace-nowrap">{next.main.label}</span>
               </span>
             </span>
-            <span className="block text-[13px] font-bold leading-snug line-clamp-2 mt-1.5">{next.main.event.title}</span>
+            <span className="text-[13px] font-bold leading-snug line-clamp-2 mt-1.5">{next.main.event.title}</span>
           </button>
         ) : (
           <div className="text-[13px] text-label-tertiary mt-1">予定なし</div>

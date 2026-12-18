@@ -155,7 +155,7 @@ function StampCard({ s, next, today, liked, onOpen, onLike }: {
         ) : (
           <span className="block mt-1.5 text-[11px] text-label-tertiary">{e.date ? md(e.date) : '日付未定'}</span>
         )}
-        <span className="block text-[13px] font-bold leading-snug line-clamp-2 mt-0.5">{stripWorkName(e.title, e.workName)}</span>
+        <span className="text-[13px] font-bold leading-snug line-clamp-2 mt-0.5">{stripWorkName(e.title, e.workName)}</span>
         <span className="block text-[11px] text-label-secondary truncate mt-0.5">{e.workName}</span>
       </button>
       {/* ♡ ＝カレンダーに入れる（ボードに並ぶ）。とっておいた予定を本気で追いかけるとき */}

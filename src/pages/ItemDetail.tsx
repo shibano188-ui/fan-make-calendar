@@ -673,13 +673,14 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
             {/* アクション: いいね・スタンプ・通知・共有。囲まずに、細い線のあいだに並べる */}
             {!shared && (
               <div className="mt-5 flex items-center justify-around py-2.5" style={{ borderTop: line, borderBottom: line }}>
-                <button onClick={(e) => { if (!liked) likeEffect(e.currentTarget); onLike(); }} className="pressable flex flex-col items-center gap-0.5" aria-label="いいね">
+                {/* 字が短いと幅が22pxほどしかなかったので、tap-44 で押せる所を44pxに広げる（見た目は同じ） */}
+                <button onClick={(e) => { if (!liked) likeEffect(e.currentTarget); onLike(); }} className="pressable tap-44 flex flex-col items-center gap-0.5" aria-label="いいね">
                   <Heart size={22} fill={liked ? 'var(--accent-color)' : 'none'} style={{ color: liked ? 'var(--accent-color)' : 'var(--label-secondary)' }} />
                   <span className="text-[11px] text-label-tertiary leading-none">{likeCount > 0 ? likeCount : 'いいね'}</span>
                 </button>
                 <ReactionButton eventId={event.id} size={22} variant="labeled" />
                 {EXTERNAL_CALENDAR_ENABLED && (
-                  <button onClick={onCalendar} className="pressable flex flex-col items-center gap-0.5" aria-label="カレンダーに追加">
+                  <button onClick={onCalendar} className="pressable tap-44 flex flex-col items-center gap-0.5" aria-label="カレンダーに追加">
                     <CalendarPlus size={22} style={{ color: calAdded ? 'var(--accent-color)' : 'var(--label-secondary)' }} />
                     <span className="text-[11px] text-label-tertiary leading-none">{calAdded ? '追加済み' : 'カレンダー'}</span>
                   </button>
@@ -687,7 +688,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                 <NotifyBell event={eff} liked={liked} onSave={onLike} variant="labeled" />
                 {/* 「X で共有もできます」は、場面ごとのヒント（Hints.tsx の item-share）で、このボタンが画面に見えたときに出す。
                     前はいいねした予定を開いた瞬間に出ていて、ボタンが画面の下に隠れていても出ていた（2026-11-07 柴野） */}
-                <button data-hint="item-share" onClick={onShare} className="pressable flex flex-col items-center gap-0.5" aria-label="共有">
+                <button data-hint="item-share" onClick={onShare} className="pressable tap-44 flex flex-col items-center gap-0.5" aria-label="共有">
                   <Share2 size={22} className="text-label-secondary" />
                   <span className="text-[11px] text-label-tertiary leading-none">共有</span>
                 </button>

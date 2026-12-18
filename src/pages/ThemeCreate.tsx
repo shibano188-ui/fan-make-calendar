@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ImagePlus, History, X, Check } from 'lucide-react';
 import { haptic } from '../lib/haptics';
 import Layout from '../components/Layout';
-import Header from '../components/Header';
+import SubPageHeader from '../components/SubPageHeader';
 import LineLoader from '../components/ui/LineLoader';
 import { useToast } from '../components/ui/Toast';
 import { useConfirm } from '../components/ui/ConfirmDialog';
@@ -225,7 +225,8 @@ export default function ThemeCreate() {
 
   return (
     <Layout hideBottomTab>
-      <Header title={draft.editingId ? 'テーマを直す' : 'テーマを作る'} onBack={quit} />
+      {/* 見出しはほかの設定のページ（テーマ・見た目など）と同じ形に。戻るときは作りかけを確かめる（quit） */}
+      <SubPageHeader title={draft.editingId ? 'テーマを直す' : 'テーマを作る'} onBack={quit} />
 
       <div className="px-4 pt-4 pb-8 flex flex-col gap-4">
         {/* 名前は自分で付け替えられる。付けたらAIの付ける名前で上書きしない */}
