@@ -49,12 +49,13 @@ export default function TicketArt({ event, size, Icon, label, bg, ink, action, c
 
   if (size === 'md') {
     // 一覧のタイル。日付1つと種類のアイコンだけ。幅の違うタイルに合わせて字も変える
+    // cqw は iOS 16 から。効かない端末では style の cqw が捨てられ、class の固定の大きさ（幅128pxのタイルと同じ）が残る
     return (
       <div data-noimage-art className={`relative w-full h-full flex flex-col items-center justify-center overflow-hidden ${className}`} style={{ background: bg, color: ink, containerType: 'inline-size' }}>
         {near ? (
           <>
-            <span className="num font-extrabold leading-none tracking-[-0.04em]" style={{ fontSize: '30cqw' }}>{md(near.day)}</span>
-            <span className="flex items-center font-bold leading-none" style={{ fontSize: 'max(11px, 10cqw)', marginTop: '6cqw', gap: '3cqw' }}>
+            <span className="num text-[38px] font-extrabold leading-none tracking-[-0.04em]" style={{ fontSize: '30cqw' }}>{md(near.day)}</span>
+            <span className="flex items-center gap-1 mt-2 text-[13px] font-bold leading-none" style={{ fontSize: 'max(11px, 10cqw)', marginTop: '6cqw', gap: '3cqw' }}>
               <Icon aria-hidden color={ink} strokeWidth={2} style={{ width: '1.3em', height: '1.3em' }} />{near.word}
             </span>
           </>
