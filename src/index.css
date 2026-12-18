@@ -208,6 +208,11 @@
   from { opacity: 0; transform: translateY(10px); }
   to   { opacity: 1; transform: none; }
 }
+/* ようこその「好き」の2字。上から落ちてきて、少し傾いた位置に収まる（--r が収まる傾き） */
+@keyframes introType {
+  from { opacity: 0; transform: translateY(-34px) rotate(calc(var(--r) * -2.4)) scale(0.82); }
+  to   { opacity: 1; transform: rotate(var(--r)); }
+}
 @keyframes introDot {
   0%, 100% { opacity: 0.25; transform: translateY(0); }
   50%      { opacity: 1;    transform: translateY(-3px); }
