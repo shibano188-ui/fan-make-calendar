@@ -527,7 +527,8 @@ export default function MyPage() {
           <div className="px-1 py-3.5" data-tour="account">
             <div className="flex items-center gap-3">
               <UserRound size={20} className="text-label-secondary" />
-              <span className="text-[15px] flex-1">アカウント（データ引き継ぎ）</span>
+              {/* 「データ引き継/ぎ」と語の途中で折れていたので、折れるならかっこの前で */}
+              <span className="text-[15px] flex-1"><span className="inline-block">アカウント</span><span className="inline-block">（データ引き継ぎ）</span></span>
               <button onClick={() => { haptic.select(); setAcctSheet('link'); }}
                 className="pressable text-[13px] font-bold px-3 py-1 rounded-full"
                 style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
