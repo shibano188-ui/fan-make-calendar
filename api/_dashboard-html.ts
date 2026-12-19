@@ -229,6 +229,13 @@ var BOXES = [
          '押された率＝ボタンを押した回数 ÷ 閲覧。',
     kind:'table', render:lpTables },
 
+  { title:'ストアの順位',
+    note:'毎日0時半ごろに記録（2026-12-20から）。数字＝上から何番目か、圏外＝読んだ範囲に無かった、—＝記録が無い日。' +
+         'iPhoneの検索は iTunes Search API の並び（App Store アプリの並びとは少し違う目安・200位まで）、' +
+         'Androidの検索は Google Play の検索ページの並び（ページに出る25件ほどまで）、カテゴリは App Store の無料ランキング（100位まで）。' +
+         '一番良い＝表示している期間で一番上だった順位。言葉の一覧は api/_stores.ts の RANK_TERMS。',
+    kind:'table', render:rankTables },
+
   { title:'iPhoneはどこから入れたか',
     note:'縦軸＝初回ダウンロードの累計（App Store Connect の App Analytics）。横軸＝日付。' +
          '検索＝App Storeの検索から、ブラウズ＝App Storeのおすすめ・ランキングなどから、' +
@@ -402,6 +409,41 @@ function acqTables(days){
   return '<div class="tables"><div><h3>新しく来た人</h3>' + t1 + '</div><div><h3>どこで知ったか（アプリの案内の最後の質問）</h3>' + t4 +
          '</div><div><h3>アプリはストアのどこから入れたか</h3>' + t2 +
          '</div><div><h3>Webはどこから来たか</h3>' + t3 + '</div></div>';
+}
+
+// ストアの順位（metrics_daily の source = 'rank'。0 は圏外）
+function rankTables(days){
+  var keys = Object.keys(DATA.series).filter(function(k){ return k.indexOf('rank_') === 0; });
+  if(!keys.length) return '<div class="note">まだ記録がありません（次の0時半から）。</div>';
+  var n = DATA.days.length;
+  var at = function(k, back){ var v = (DATA.series[k] || [])[n - 1 - back]; return v == null ? null : v; };
+  var show = function(v){ return v == null ? '—' : v === 0 ? '圏外' : v + '位'; };
+  var move = function(now, before){
+    if(!now || !before) return '';
+    var d = before - now;
+    return d > 0 ? ' <span style="color:#4ea87a">↑' + d + '</span>' : d < 0 ? ' <span style="color:#d06a6a">↓' + (-d) + '</span>' : '';
+  };
+  var i0 = Math.max(0, DATA.days.indexOf(days[0]));
+  var best = function(k){
+    var a = DATA.series[k] || [], b = null;
+    for(var i = i0; i < a.length; i++){
+      if(a[i] === 0 && b == null) b = 0;
+      else if(a[i] && (!b || a[i] < b)) b = a[i];
+    }
+    return b;
+  };
+  var GROUPS = [['ios:', 'iPhone（App Storeの検索）'], ['play:', 'Android（Google Playの検索）'], ['ios_cat:', 'iPhone（カテゴリの無料ランキング）']];
+  // 列が多いので、横に2つ並べず1つずつ全幅で出す
+  return '<div class="tables" style="grid-template-columns:1fr">' + GROUPS.map(function(g){
+    var ks = keys.filter(function(k){ return k.indexOf('rank_' + g[0]) === 0; });
+    if(!ks.length) return '';
+    return '<div><h3>' + g[1] + '</h3>' + table(['言葉', '今日', '前の日', '7日前', '30日前', '一番良い'], ks.map(function(k){
+      var now = at(k, 0);
+      var nw = function(t){ return '<span style="white-space:nowrap">' + t + '</span>'; };
+      return [esc(k.slice(('rank_' + g[0]).length)), nw('<b>' + show(now) + '</b>' + move(now, at(k, 1))),
+              nw(show(at(k, 1))), nw(show(at(k, 7)) + move(now, at(k, 7))), nw(show(at(k, 30))), nw(show(best(k)))];
+    })) + '</div>';
+  }).join('') + '</div>';
 }
 
 var FB_KIND = { bug:'バグ', improve:'改善してほしい', feature:'ほしい機能', other:'その他' };
