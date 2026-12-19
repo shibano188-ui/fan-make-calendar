@@ -79,14 +79,18 @@ struct FanWidgetStore {
 
     // MARK: 写真（背景）
 
+    /// 全部に敷く共通の1枚。2026-12-20 から、種類ごとの写真（photo-<kind>.jpg）も持てる。自分だけの写真が無い種類は共通の1枚
     var photoURL: URL { dir.appendingPathComponent("photo.jpg") }
-    var hasPhoto: Bool { FileManager.default.fileExists(atPath: photoURL.path) }
+    func photoURL(_ kind: FanWidgetKind) -> URL { dir.appendingPathComponent("photo-\(kind.rawValue).jpg") }
+    var hasPhoto: Bool { FileManager.default.fileExists(atPath: photoURL.path) || !photoKinds.isEmpty }
+    /// 自分だけの写真がある種類
+    var photoKinds: [FanWidgetKind] { FanWidgetKind.allCases.filter { FileManager.default.fileExists(atPath: photoURL($0).path) } }
 
-    /// 届いた JPEG を確かめ、向きを直して長辺 1200px までにして保存する。枠に合わせて切るのはウィジェットの側
-    func writePhoto(_ data: Data) throws {
+    /// 届いた JPEG を確かめ、向きを直して長辺 1200px までにして保存する。枠に合わせて切るのはウィジェットの側。kind があればその種類だけの写真
+    func writePhoto(_ data: Data, kind: FanWidgetKind? = nil) throws {
         let jpeg = try FanWidgetPhoto.normalize(data, maxSide: Self.photoSide)
         try prepareDir()
-        try jpeg.write(to: photoURL, options: .atomic)
+        try jpeg.write(to: kind.map(photoURL) ?? photoURL, options: .atomic)
         removeOldPhotos()
     }
 
@@ -135,8 +139,11 @@ struct FanWidgetStore {
         for size in Board.allCases { try? FileManager.default.removeItem(at: boardURL(size)) }
     }
 
-    func clearPhoto() {
+    /// kind が無ければ全部外す
+    func clearPhoto(kind: FanWidgetKind? = nil) {
+        if let kind { try? FileManager.default.removeItem(at: photoURL(kind)); return }
         try? FileManager.default.removeItem(at: photoURL)
+        for k in FanWidgetKind.allCases { try? FileManager.default.removeItem(at: photoURL(k)) }
         removeOldPhotos()
     }
 

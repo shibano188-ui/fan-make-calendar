@@ -20,8 +20,10 @@ struct FanEntry: TimelineEntry {
     let date: Date
     let data: PlanData
     let done: Set<String>
-    /// 背景の写真。置いていなければ nil（どの種類に敷くかは data.photo）
+    /// 背景の写真（全部に敷く共通の1枚）。置いていなければ nil（どの種類に敷くかは data.photo）
     var photo: URL?
+    /// 種類ごとの写真（あれば共通の1枚より先）
+    var photos: [FanWidgetKind: URL] = [:]
     /// ステッカーのボードの絵（3枚そろっている置き場所）。まだ無ければ nil
     var board: FanWidgetStore?
 
@@ -29,8 +31,10 @@ struct FanEntry: TimelineEntry {
 
     static func load(at date: Date) -> FanEntry {
         guard let store = FanWidgetStore.shared() else { return FanEntry(date: date, data: PlanData(), done: []) }
+        let shared = FileManager.default.fileExists(atPath: store.photoURL.path) ? store.photoURL : nil
         return FanEntry(date: date, data: PlanData(json: store.readData(), written: store.dataWritten()), done: Set(store.readDone()),
-                        photo: store.hasPhoto ? store.photoURL : nil, board: store.hasBoard ? store : nil)
+                        photo: shared, photos: Dictionary(uniqueKeysWithValues: store.photoKinds.map { ($0, store.photoURL($0)) }),
+                        board: store.hasBoard ? store : nil)
     }
 
     /// ウィジェットを選ぶ画面の見本。名前は架空
@@ -92,7 +96,7 @@ struct FanProvider: TimelineProvider {
         let first = FanEntry.load(at: now)
         let changes = Plan.changes(data: first.data, after: now, countdown: kind == .next, limit: 8)
         let entries = [first] + changes.dropLast().map {
-            FanEntry(date: $0, data: first.data, done: first.done, photo: first.photo, board: first.board)
+            FanEntry(date: $0, data: first.data, done: first.done, photo: first.photo, photos: first.photos, board: first.board)
         }
         completion(Timeline(entries: entries, policy: changes.last.map { .after($0) } ?? .atEnd))
     }
@@ -137,7 +141,7 @@ struct FanWidgetView: View {
                 // 絵は中身のほうに置いてあるので、StandBy・色を抜いた表示でも残る
                 .containerBackground(for: .widget) { boardGround }
         } else {
-            FanCardView(kind: kind, plan: entry.plan, size: size, photo: entry.data.photo.contains(kind.rawValue) ? entry.photo : nil)
+            FanCardView(kind: kind, plan: entry.plan, size: size, photo: entry.data.photo.contains(kind.rawValue) ? entry.photos[kind] ?? entry.photo : nil)
                 // StandBy・色を抜いた表示では iOS がここを外す。写真は中身のほうに置いてあるので残る
                 .containerBackground(for: .widget) { Ink.paper }
         }

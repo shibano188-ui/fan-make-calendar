@@ -6,7 +6,7 @@ import { buildWorkColorMap, eventColorFrom } from './workColors';
 import { isBirthdayEvent } from './birthday';
 import { stripWorkName } from './stripWorkName';
 import { widgetTitle } from './widgetTitle';
-import { boardJpeg, layout, loadBoardConf, loadStickers, renderBoard, type BoardConf, type BoardMode, type Sticker } from './stickers';
+import { LIDS, boardJpeg, layout, loadBoardConf, loadStickers, renderBoard, stickerPng, type BoardConf, type BoardMode, type Sticker } from './stickers';
 
 // ホーム画面のウィジェット（2026-12-16 大型アップデート）へ渡すデータ。
 // 画面を描くのはネイティブ側（ios/App/FanHiveWidget・Android の widget）。ここは ♡ した予定を渡すだけ。
@@ -18,12 +18,17 @@ export type WidgetItem = { id: string; title: string; work: string | null; color
 export type WidgetMoney = { ym: string; yen: number; open: boolean; count: number; unpriced: number; sum: [number, number, number] };
 /** marks は日ごとの [締切の数, ほかの予定の数]（カレンダーの点）。money と同じく今月から3か月ぶん＝しばらく開かなくても月が変わったら次を出せる */
 export type WidgetData = { v: 1; items: WidgetItem[]; marks: Record<string, [number, number]>; money: WidgetMoney[]; photo: WidgetKind[]; /** ステッカーのボードの札の大きさ（lib/stickers.ts） */ board: { mode: BoardMode } };
-export type WidgetState = { installed: WidgetKind[]; hasPhoto: boolean; /** ステッカーのボードを描ける版だけが返す */ hasBoard?: boolean; canPin: boolean; done: string[] };
+export type WidgetState = {
+  installed: WidgetKind[]; hasPhoto: boolean; /** ステッカーのボードを描ける版だけが返す */ hasBoard?: boolean; canPin: boolean; done: string[];
+  /** 種類ごとの写真を受け付ける版（2026-12-20〜）だけが返す。自分だけの写真がある種類 */ photos?: WidgetKind[];
+  /** ステッカーそのものを受け取って、置かれた大きさに合わせて並べる版（Android 1.3.2〜）だけが返す。持っているステッカーの id */ stickers?: string[];
+};
 
 const FanWidget = registerPlugin<{
   update(o: { data: string }): Promise<void>;
-  setPhoto(o: { base64: string }): Promise<void>;
-  clearPhoto(): Promise<void>;
+  setPhoto(o: { base64: string; kind?: WidgetKind }): Promise<void>;
+  clearPhoto(o?: { kind?: WidgetKind }): Promise<void>;
+  setStickers(o: { ids: string[]; seed: number; top: string; bottom: string; add: { id: string; base64: string }[] }): Promise<void>;
   setBoard(o: { S: string; M: string; L: string }): Promise<void>;
   clearBoard(): Promise<void>;
   getState(): Promise<WidgetState>;
@@ -91,10 +96,12 @@ export function widgetMoney(events: CalendarEvent[], today = todayStr()): Widget
   });
 }
 
-// 背景の写真（1枚）と、それを敷くウィジェットの種類。元の写真はネイティブ側（端末の中）にだけ置き、ここには小さな控えだけを持つ
+// 背景の写真と、それを敷くウィジェットの種類。元の写真はネイティブ側（端末の中）にだけ置き、ここには小さな控えだけを持つ。
+// 前は全部に同じ1枚（PREVIEW_KEY）。2026-12-20 から、新しいアプリでは種類ごとに1枚（PREVIEW_KEY_<kind>）。自分だけの写真が無い種類は共通の1枚
 const PREVIEW_KEY = 'fan_widget_photo_preview';
 const PHOTO_KINDS_KEY = 'fan_widget_photo_kinds';
-export const loadWidgetPreview = (): string | null => { try { return localStorage.getItem(PREVIEW_KEY); } catch { return null; } };
+const previewKey = (kind?: WidgetKind) => (kind ? `${PREVIEW_KEY}_${kind}` : PREVIEW_KEY);
+export const loadWidgetPreview = (kind?: WidgetKind): string | null => { try { return localStorage.getItem(previewKey(kind)); } catch { return null; } };
 export function loadPhotoKinds(): WidgetKind[] {
   try { const v = JSON.parse(localStorage.getItem(PHOTO_KINDS_KEY) ?? '[]'); return Array.isArray(v) ? v : []; } catch { return []; }
 }
@@ -114,39 +121,56 @@ async function fitJpeg(src: string, size: number, quality: number): Promise<stri
   return c.toDataURL('image/jpeg', quality);
 }
 
-/** 写真をウィジェットに渡す。端末の外には送らない。設定の画面で見せる小さな控えを返す */
-export async function setWidgetPhoto(dataUrl: string): Promise<string> {
+/** 写真をウィジェットに渡す。kind があればその種類だけ（種類ごとの写真を受け付ける版だけ）。端末の外には送らない。設定の画面で見せる小さな控えを返す */
+export async function setWidgetPhoto(dataUrl: string, kind?: WidgetKind): Promise<string> {
   const full = await fitJpeg(dataUrl, 1200, 0.88);
-  if (widgetSupported()) await FanWidget.setPhoto({ base64: full.slice(full.indexOf(',') + 1) });
+  if (widgetSupported()) await FanWidget.setPhoto({ base64: full.slice(full.indexOf(',') + 1), ...(kind ? { kind } : {}) });
   const small = await fitJpeg(full, 640, 0.8);
-  try { localStorage.setItem(PREVIEW_KEY, small); } catch { /* 控えが無くてもウィジェットには入っている */ }
+  try { localStorage.setItem(previewKey(kind), small); } catch { /* 控えが無くてもウィジェットには入っている */ }
   return small;
 }
 
-export async function clearWidgetPhoto(): Promise<void> {
-  if (widgetSupported()) await FanWidget.clearPhoto();
-  try { localStorage.removeItem(PREVIEW_KEY); } catch { /* noop */ }
-  savePhotoKinds([]);
+/** kind が無ければ全部外す。kind があれば、その種類だけの写真を外す（共通の1枚が残っていればそれに戻る） */
+export async function clearWidgetPhoto(kind?: WidgetKind): Promise<void> {
+  if (widgetSupported()) await FanWidget.clearPhoto(kind ? { kind } : undefined);
+  try {
+    if (kind) localStorage.removeItem(previewKey(kind));
+    else for (const k of ['', 'next', 'deadline', 'calendar', 'money'] as const) localStorage.removeItem(previewKey(k || undefined));
+  } catch { /* noop */ }
+  if (!kind) savePhotoKinds([]);
 }
 
 /** 予定が1件も無い間は、札を小さくしてステッカーで埋める（大きな札の場所を空けておくと、真ん中が抜けて見える） */
 export const boardMode = (conf: BoardConf, empty: boolean): BoardMode => (empty ? 'stk' : conf.mode);
 const BOARD_MODE_KEY = 'fan_sticker_board_mode';
 /** 並べ方の版。並べ方を変えたら上げる（もう貼ってある人のボードも、次に開いたときに並べ直す） */
-const BOARD_LAYOUT = '2';
+const BOARD_LAYOUT = '3';
 const BOARD_LAYOUT_KEY = 'fan_sticker_board_layout';
 /** 予定が0件になった・最初の1件が入ったときは、札の大きさが変わるので並べ直して渡す。並べ方を変えた版でも1回並べ直す */
 async function refitBoard(empty: boolean): Promise<void> {
   const conf = loadBoardConf(), was = localStorage.getItem(BOARD_MODE_KEY);
-  if (!was || (was === boardMode(conf, empty) && localStorage.getItem(BOARD_LAYOUT_KEY) === BOARD_LAYOUT)) return;
+  if (!was) return;
+  // アプリを新しい版（ステッカーそのものを受け取る Android）にした人は、焼いた絵しか持っていないので、1回渡す
+  const state = await widgetState();
+  const upgraded = !!state?.hasBoard && state.stickers?.length === 0;
+  if (!upgraded && was === boardMode(conf, empty) && localStorage.getItem(BOARD_LAYOUT_KEY) === BOARD_LAYOUT) return;
   await sendBoard((await loadStickers()).filter((s) => !conf.off.includes(s.id)), conf, empty);
 }
 
 /** ステッカーのボードの絵を3つの大きさで焼いて渡す。1枚も貼っていなければ外す。ボードの無い古いアプリでは何もしない */
 export async function sendBoard(stickers: Sticker[], conf: BoardConf, empty: boolean): Promise<void> {
   const mode = boardMode(conf, empty);
-  if (!widgetSupported() || (await widgetState())?.hasBoard === undefined) return;
+  const state = widgetSupported() ? await widgetState() : null;
+  if (state?.hasBoard === undefined) return;
   if (!stickers.length) { await FanWidget.clearBoard(); return; }
+  // 新しい Android: ステッカーそのものを渡し、置かれた大きさに合わせてウィジェットが並べる（焼いた絵を広げると、形が違う大きさでは切れていた）
+  if (state.stickers) {
+    const have = new Set(state.stickers), lid = LIDS.find((l) => l[0] === conf.lid) ?? LIDS[0];
+    const add = await Promise.all(stickers.filter((s) => !have.has(s.id)).map(async (s) => ({ id: s.id, base64: (await stickerPng(s)).split(',')[1] })));
+    await FanWidget.setStickers({ ids: stickers.map((s) => s.id), seed: conf.seed, top: lid[2], bottom: lid[3], add });
+    try { localStorage.setItem(BOARD_MODE_KEY, mode); localStorage.setItem(BOARD_LAYOUT_KEY, BOARD_LAYOUT); } catch { /* noop */ }
+    return;
+  }
   const out = {} as Record<'S' | 'M' | 'L', string>;
   for (const size of ['S', 'M', 'L'] as const) out[size] = boardJpeg(await renderBoard(stickers, await layout(stickers, size, mode, conf.seed), size, conf.lid)).split(',')[1];
   await FanWidget.setBoard(out);

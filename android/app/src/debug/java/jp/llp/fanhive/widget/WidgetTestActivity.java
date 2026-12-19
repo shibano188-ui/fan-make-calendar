@@ -30,7 +30,7 @@ import org.json.JSONObject;
  *     --es photo photo.jpg       背景の写真を入れる（アプリの setPhoto と同じ）
  *     --es board board_silver    ステッカーのボードの絵を入れる（files/ の中のフォルダーの S.jpg・M.jpg・L.jpg。アプリの setBoard と同じ）
  *     --es sheet sheet.json      [{label,kind,w,h,now,data,done,photo,board}] を並べて描く（photo は files/ の画像の名前。data の photo に kind を入れる。
- *                                board は files/ の中のフォルダーの名前）
+ *                                board は files/ の中のフォルダーの名前。stickers は conf.json と <id>.png のフォルダーの名前＝setStickers と同じ）
  *     --es cutout photo.jpg [--es xy 0.5,0.4] [--ez fake true]
  *                                写真を切り抜いて（FanCutout と同じ処理）、市松模様の上に出す。結果は files/cutout.png とログ（FanCutout）。
  *                                fake は部品の代わりに中央の楕円で切る（部品を入れられない端末で、向き・切り方・縮め方だけ見る）
@@ -158,6 +158,25 @@ public class WidgetTestActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(wall);
         setContentView(scroll);
+        // 1枚ずつ files/shots/<番号>.png にも描いて残す（画面を流して撮ると抜けるので）
+        File dir = new File(getFilesDir(), "shots");
+        dir.mkdirs();
+        File[] old = dir.listFiles();
+        if (old != null) for (File f : old) f.delete();
+        for (int i = 0; i < cells.length(); i++) {
+            JSONObject c = cells.getJSONObject(i);
+            int w = (int) (c.getInt("w") * density), h = (int) (c.getInt("h") * density);
+            View v = widget(c);
+            v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+            v.layout(0, 0, w, h);
+            android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+            b.eraseColor(night ? 0xff22252c : 0xffdfe1e6);
+            v.draw(new android.graphics.Canvas(b));
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(new File(dir, String.format(java.util.Locale.ROOT, "%02d.png", i)))) {
+                b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
+            }
+        }
+        Log.i("FanWidget", "shots " + cells.length());
     }
 
     private View widget(JSONObject c) throws Exception {
@@ -172,7 +191,8 @@ public class WidgetTestActivity extends Activity {
         FrameLayout host = new FrameLayout(this);
         File photo = c.has("photo") ? new File(getFilesDir(), c.getString("photo")) : null;
         File board = c.has("board") ? new File(getFilesDir(), c.getString("board")) : null;
-        host.addView(new WidgetRenderer(this, plan, photo, board).render(WidgetKind.of(c.getString("kind")), c.getInt("w"), c.getInt("h")).apply(getApplicationContext(), host));
+        File stickers = c.has("stickers") ? new File(getFilesDir(), c.getString("stickers")) : null;
+        host.addView(new WidgetRenderer(this, plan, photo, board, stickers).render(WidgetKind.of(c.getString("kind")), c.getInt("w"), c.getInt("h")).apply(getApplicationContext(), host));
         return host;
     }
 

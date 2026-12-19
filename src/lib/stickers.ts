@@ -195,23 +195,29 @@ export async function layout(stickers: Sticker[], size: BoardSize, mode: BoardMo
 /** これより少ないときは、空いている所の真ん中に大きく置く（乱数で詰めると、置き場所が偏って変な余白が出た。2026-12-20 柴野） */
 const FEW = 3;
 /**
- * 札をよけた空き（FREE のマス）から長方形を探し、枚数で等分して1枚ずつ真ん中に置く。
- * 長方形は「ステッカーがいちばん大きく入る」ものを選ぶ（いちばん広い所とは限らない。横に細長い所に正方形は大きく入らない）
+ * 札をよけた空き（FREE のマス）から長方形を探し、何列に分けるか（1列〜n列）も選んで、1枚ずつ升の真ん中に置く。
+ * 長方形と列の数は「ステッカーがいちばん大きく入る」ものを選ぶ（いちばん広い所とは限らない）。
+ * 前は横一列か縦一列だけで、壁紙のような縦長の空きでは3枚が小さく一列に並んでいた（2026-12-20 柴野「サイズが変わらない」）。
+ * Android のウィジェット（StickerBoard.java の few）も同じ
  */
 function few(use: Sticker[], B: (typeof BOARDS)[BoardSize], grid: Uint8Array, gw: number, gh: number, rnd: () => number): Placed[] {
   const n = use.length, pad = 6, most = Math.min(B.w, B.h) * 0.78;
-  /** 長方形 w×h（pt）を n 等分して置いたときの、ステッカーの大きさの合計と、1枚ずつの枠 */
+  /** 長方形 w×h（pt）を cols 列に分けて置いたときの、ステッカーの大きさの合計と、1枚ずつの枠 */
   const fit = (w: number, h: number) => {
-    const across = w >= h, cw = across ? w / n : w, ch = across ? h : h / n;
-    let sum = 0;
-    const sizes = use.map((st) => {
-      const r = st.w / st.h, iw = Math.max(1, cw - pad * 2), ih = Math.max(1, ch - pad * 2);
-      let sw = Math.min(iw, ih * r), sh = sw / r;
-      const k = Math.min(1, most / Math.max(sw, sh));
-      sw *= k; sh *= k; sum += sw * sh;
-      return [sw, sh] as const;
-    });
-    return { sum, across, cw, ch, sizes };
+    let best: { sum: number; cols: number; cw: number; ch: number; sizes: (readonly [number, number])[] } | null = null;
+    for (let cols = 1; cols <= n; cols++) {
+      const rows = Math.ceil(n / cols), cw = w / cols, ch = h / rows;
+      let sum = 0;
+      const sizes = use.map((st) => {
+        const r = st.w / st.h, iw = Math.max(1, cw - pad * 2), ih = Math.max(1, ch - pad * 2);
+        let sw = Math.min(iw, ih * r), sh = sw / r;
+        const k = Math.min(1, most / Math.max(sw, sh));
+        sw *= k; sh *= k; sum += sw * sh;
+        return [sw, sh] as const;
+      });
+      if (!best || sum > best.sum * 1.001) best = { sum, cols, cw, ch, sizes };
+    }
+    return best!;
   };
   // マスごとの「上へ続く空きの高さ」から、空きだけでできた長方形を数え上げる
   const up = new Uint16Array(gw);
@@ -231,12 +237,15 @@ function few(use: Sticker[], B: (typeof BOARDS)[BoardSize], grid: Uint8Array, gw
     }
   }
   if (!best) return [];
-  const { x, y, f } = best;
+  const { x, y, w, f } = best, rows = Math.ceil(n / f.cols);
   return use.map((st, i) => {
-    const [w, h] = f.sizes[i], a = ((rnd() - 0.5) * 8 * Math.PI) / 180;
+    const [sw, sh] = f.sizes[i], a = ((rnd() - 0.5) * 8 * Math.PI) / 180;
+    // 最後の段が埋まらないときは、その段を真ん中に寄せる
+    const row = Math.floor(i / f.cols), inRow = row === rows - 1 ? n - row * f.cols : f.cols, col = i % f.cols;
+    const left = x + (w - inRow * f.cw) / 2;
     // 少し傾けるぶん、はみ出さないように縮める
-    const k = 1 / (Math.abs(Math.cos(a)) + Math.abs(Math.sin(a)) * Math.max(w / h, h / w));
-    return { id: st.id, x: x + (f.across ? f.cw * (i + 0.5) : f.cw / 2), y: y + (f.across ? f.ch / 2 : f.ch * (i + 0.5)), w: w * k, h: h * k, a };
+    const k = 1 / (Math.abs(Math.cos(a)) + Math.abs(Math.sin(a)) * Math.max(sw / sh, sh / sw));
+    return { id: st.id, x: left + f.cw * (col + 0.5), y: y + f.ch * (row + 0.5), w: sw * k, h: sh * k, a };
   });
 }
 
@@ -263,6 +272,14 @@ export async function renderBoard(stickers: Sticker[], placed: Placed[], size: B
   return c;
 }
 export const boardJpeg = (c: HTMLCanvasElement) => c.toDataURL('image/jpeg', 0.88);
+/** ウィジェットに渡すステッカー（長い辺 480px までの PNG）。ウィジェットの大きさなら、これより細かくは要らない */
+export async function stickerPng(s: Sticker, max = 480): Promise<string> {
+  const k = Math.min(1, max / Math.max(s.w, s.h));
+  if (k === 1) return s.url;
+  const c = canvas(s.w * k, s.h * k);
+  c.getContext('2d')!.drawImage(await decode(s.url), 0, 0, c.width, c.height);
+  return c.toDataURL('image/png');
+}
 
 const RED = '#d92d20', INK = '#1c1c1e', SUB = '#6e6e73', RULE = '#e6e6e8';
 const JP = '"LINE Seed JP", -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif', NUM = `Outfit, ${JP}`;
