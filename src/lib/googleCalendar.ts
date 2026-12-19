@@ -40,6 +40,14 @@ let cachedExp = 0;
 function loadGIS(): Promise<void> {
   return new Promise((resolve, reject) => {
     const w = window as any;
+    // 起動時には読まない（index.html から外した）。初めて要るときに差し込む
+    if (!w.google?.accounts?.oauth2 && !document.querySelector('script[data-gsi]')) {
+      const s = document.createElement('script');
+      s.src = 'https://accounts.google.com/gsi/client';
+      s.async = true;
+      s.dataset.gsi = '1';
+      document.head.appendChild(s);
+    }
     let tries = 0;
     const check = () => {
       if (w.google?.accounts?.oauth2) return resolve();

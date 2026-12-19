@@ -235,7 +235,9 @@ export default function Explore() {
   const [seenSnapshot, setSeenSnapshot] = useState<Set<string>>(loadSeenEventIds);
   // 見た予定が増えるたびに進める（未読の円を、スクロールに合わせて減らすため）
   const [seenTick, setSeenTick] = useState(0);
-  const seenIdsRef = useRef(loadSeenEventIds());
+  // 描くたびに localStorage を読み直さないよう、最初の1回だけ読む（12/19 軽量化）
+  const [seenInit] = useState(loadSeenEventIds);
+  const seenIdsRef = useRef(seenInit);
   const seenObserverRef = useRef<IntersectionObserver | null>(null);
   if (!seenObserverRef.current && typeof window !== 'undefined' && 'IntersectionObserver' in window) {
     seenObserverRef.current = new IntersectionObserver((entries) => {

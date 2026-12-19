@@ -141,7 +141,7 @@ export default function SwipeRow({ children, onSwipe, label, icon, color = 'var(
             </span>
           ) : (
             <span className="text-[13px] font-bold text-white flex items-center gap-1 transition-transform"
-              style={{ transform: `scale(${Math.abs(dx) > threshold() ? 1.12 : 0.92})` }}>{side.icon}{side.label}</span>
+              style={{ transform: `scale(${drag.current?.past ? 1.12 : 0.92})` }}>{side.icon}{side.label}</span>
           )}
         </div>
       )}

@@ -49,6 +49,15 @@ if (
   window.history.replaceState(null, '', START_PATH);
 }
 
+// 最初に出す画面のプログラムを、枠（AppShell）を待たずに読み始める（12/19 軽量化）。
+// App.tsx の lazy() と同じ文字列なので、読み込みは1回にまとまる。違う画面を当てても、1つ余分に読むだけ
+{
+  const p = window.location.pathname;
+  if (p === '/saved') void import('./pages/Saved');
+  else if (p === '/') void import('./pages/Home');
+  else if (p === '/explore') void import('./pages/Explore');
+}
+
 // ブラウザで初めて来た人が予定の直リンク（fanhive.jp/item/<id>）を開いたら、共有ページ（/e/<id>）に差し替える
 // （2026-11-28 柴野「アプリを入れていない人が、いいねや通知を使えちゃうと変」。X に /item/ のリンクを載せていた）。
 // 共有ページは押せる物を減らし、アプリへ案内する。アプリ（Android・iOS）と、案内を終えた Web の人は今までどおり

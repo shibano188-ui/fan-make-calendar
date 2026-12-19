@@ -15,6 +15,8 @@ const dropWoff = {
 };
 
 export default defineConfig({
+  // 書体（woff/woff2）は CSS に base64 で埋め込まない。埋め込むと描画を止める CSS が 60KiB ほど重くなる（12/19 軽量化）
+  build: { assetsInlineLimit: (file: string) => (/\.woff2?$/.test(file) ? false : undefined) },
   define: {
     // どのビルドが動いているか端末で判別するための刻印（マイページ最下部に表示）
     __BUILD_TIME__: JSON.stringify(
@@ -57,10 +59,13 @@ export default defineConfig({
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,
-        globPatterns: ['**/*.{js,css,html,svg,ico,woff,woff2}'],
+        // 古い形式の woff は先読みしない（今の端末は woff2 を読む）
+        globPatterns: ['**/*.{js,css,html,svg,ico,woff2}'],
         // LP（lp.html と public/lp/ の画像・フォント）と使い方ガイド（guide.html と public/guide/ の画像）は
         // アプリの利用者に先読みさせる必要が無いので外す（入れると更新が1回遅れて見える）
         globIgnores: ['lp.html', 'lp/**', 'guide.html', 'guide/**',
+          // 規約などのページはネットから読む作り（navigateFallbackDenylist）なので、先読みは要らない
+          'privacy.html', 'terms.html', 'get.html', 'tokushoho.html', 'press.html',
           // 画面の書体は全部で約11MB。先読みせず、使った範囲だけ下の runtimeCaching で残す
           'assets/line-seed-jp-*'],
         runtimeCaching: [
