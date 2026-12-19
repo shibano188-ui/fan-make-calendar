@@ -65,31 +65,41 @@ public final class Cutout {
     private static boolean installRequested;
 
     private final Context context;
-    private SubjectSegmenter segmenter;
+    /** 写っている物すべての重なり（x・y が無いとき） */
+    private SubjectSegmenter all;
+    /** 物ごとの形（x・y があるとき） */
+    private SubjectSegmenter each;
 
     public Cutout(Context context) { this.context = context.getApplicationContext(); }
 
-    private synchronized SubjectSegmenter segmenter() {
-        if (segmenter == null) {
-            // 写っている物すべての重なり（x・y が無いとき）と、物ごとの形（x・y があるとき）を1回で受け取る
-            segmenter = SubjectSegmentation.getClient(new SubjectSegmenterOptions.Builder()
-                .enableForegroundConfidenceMask()
+    // 2つの頼み方を1つの部品にまとめると、部品の中（GPU の処理）で落ちる（2026-12-20 Android 17 の実機で毎回。
+    // どちらか一方だけなら落ちない）。だから部品を分けて、要る方だけ呼ぶ
+    private synchronized SubjectSegmenter all() {
+        if (all == null) all = SubjectSegmentation.getClient(new SubjectSegmenterOptions.Builder().enableForegroundConfidenceMask().build());
+        return all;
+    }
+
+    private synchronized SubjectSegmenter each() {
+        if (each == null) {
+            each = SubjectSegmentation.getClient(new SubjectSegmenterOptions.Builder()
                 .enableMultipleSubjects(new SubjectSegmenterOptions.SubjectResultOptions.Builder().enableConfidenceMask().build())
                 .build());
         }
-        return segmenter;
+        return each;
     }
 
     public synchronized void close() {
-        if (segmenter != null) segmenter.close();
-        segmenter = null;
+        if (all != null) all.close();
+        if (each != null) each.close();
+        all = null;
+        each = null;
     }
 
     /** 部品が入っていて使えるか。入っていなければ入れる要求を出して false。Play 開発者サービスの無い端末も false */
     public boolean available() {
         try {
             ModuleInstallClient client = ModuleInstall.getClient(context);
-            if (Tasks.await(client.areModulesAvailable(segmenter())).areModulesAvailable()) return true;
+            if (Tasks.await(client.areModulesAvailable(each())).areModulesAvailable()) return true;
             requestInstall(client);
             return false;
         } catch (ExecutionException | InterruptedException | RuntimeException e) {
@@ -101,7 +111,7 @@ public final class Cutout {
     private synchronized void requestInstall(ModuleInstallClient client) {
         if (installRequested) return;
         installRequested = true;
-        client.installModules(ModuleInstallRequest.newBuilder().addApi(segmenter()).build())
+        client.installModules(ModuleInstallRequest.newBuilder().addApi(each()).build())
             .addOnFailureListener(e -> {
                 synchronized (Cutout.this) { installRequested = false; }
             });
@@ -114,10 +124,11 @@ public final class Cutout {
     public Result cut(byte[] image, Float x, Float y) throws IOException, Unavailable, NoSubject {
         if (!available()) throw new Unavailable("module not installed");
         Bitmap photo = decode(image);
+        boolean one = x != null && y != null;
         try {
             SubjectSegmentationResult result;
             try {
-                result = Tasks.await(segmenter().process(InputImage.fromBitmap(photo, 0)));
+                result = Tasks.await((one ? each() : all()).process(InputImage.fromBitmap(photo, 0)));
             } catch (ExecutionException e) {
                 if (e.getCause() instanceof MlKitException && ((MlKitException) e.getCause()).getErrorCode() == MlKitException.UNAVAILABLE) {
                     requestInstall(ModuleInstall.getClient(context));
@@ -128,7 +139,7 @@ public final class Cutout {
                 Thread.currentThread().interrupt();
                 throw new IOException("interrupted", e);
             }
-            return png(x != null && y != null ? one(photo, result.getSubjects(), x, y) : all(photo, result.getForegroundConfidenceMask()));
+            return png(one ? one(photo, result.getSubjects(), x, y) : all(photo, result.getForegroundConfidenceMask()));
         } finally {
             photo.recycle();
         }
