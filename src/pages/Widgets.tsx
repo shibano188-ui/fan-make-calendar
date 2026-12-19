@@ -9,6 +9,7 @@ import { logMoment } from '../lib/screenLog';
 import { todayStr } from '../design/tokens';
 import { loadSaved, peekSaved } from '../lib/savedStore';
 import { hasNativePhotoPicker, pickPhoto } from '../lib/pickPhoto';
+import PhotoFrame from '../components/widget/PhotoFrame';
 import { clearWidgetPhoto, loadPhotoKinds, loadWidgetPreview, monthsFrom, pinWidget, savePhotoKinds, setWidgetPhoto, syncWidget, widgetItems, widgetMarks, widgetMoney, widgetState, type WidgetItem, type WidgetKind, type WidgetState } from '../lib/widget';
 import type { CalendarEvent } from '../types';
 
@@ -78,6 +79,8 @@ export default function Widgets() {
   const [photo, setPhoto] = useState<string | null>(loadWidgetPreview);
   const [kinds, setKinds] = useState<WidgetKind[]>(loadPhotoKinds);
   const [busy, setBusy] = useState(false);
+  /** 範囲を選んでいる写真（選び終えたら take へ） */
+  const [framing, setFraming] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { if (user) loadSaved(user.id).then(setEvents).catch(() => {}); }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -107,7 +110,7 @@ export default function Widgets() {
     haptic.select();
     if (!hasNativePhotoPicker()) { fileRef.current?.click(); return; }
     const r = await pickPhoto();
-    if (r.status === 'picked') await take(r.dataUrl);
+    if (r.status === 'picked') setFraming(r.dataUrl);
     else if (r.status === 'denied') toast('写真が許可されていません。端末の設定から許可してください', 'error');
   };
   const removePhoto = async () => {
@@ -225,9 +228,10 @@ export default function Widgets() {
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => {
           const f = e.target.files?.[0]; e.target.value = '';
           if (!f) return;
-          const r = new FileReader(); r.onload = () => void take(r.result as string); r.readAsDataURL(f);
+          const r = new FileReader(); r.onload = () => setFraming(r.result as string); r.readAsDataURL(f);
         }} />
       )}
+      {framing && <PhotoFrame src={framing} onClose={() => setFraming(null)} onDone={(url) => { setFraming(null); void take(url); }} />}
     </div>
   );
 }
