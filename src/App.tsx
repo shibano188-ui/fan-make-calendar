@@ -9,6 +9,7 @@ import PhoneFrame from './components/PhoneFrame';
 import Onboarding from './components/Onboarding';
 import OnboardingTour, { useTourStep, tourBusy, TOUR_FINISHED_EVENT } from './components/OnboardingTour';
 import HintLayer from './components/Hints';
+import AppNews from './components/AppNews';
 import LaunchSplash, { markPageLoading } from './components/LaunchSplash';
 import { Capacitor } from '@capacitor/core';
 import { initAdMob, showBanner, hideBanner, removeLeftoverBanner } from './lib/admob';
@@ -426,6 +427,8 @@ export default function App() {
                   {SHOW_ONBOARDING && <OnboardingTour />}
                   {/* 場面ごとのヒント（最初の案内が終わった人に、1回ずつ） */}
                   {SHOW_ONBOARDING && <HintLayer />}
+                  {/* 新しい版がストアにあるときのお知らせ・アップデートした人への新機能の紹介 */}
+                  <AppNews />
                   <Routes>
                     <Route element={<AppShell />}>
                       <Route path="/"        element={<Home />} />

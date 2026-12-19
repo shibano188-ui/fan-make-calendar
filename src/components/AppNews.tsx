@@ -1,0 +1,117 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { ChevronRight, Heart, LayoutGrid, Sticker, Wallet } from 'lucide-react';
+import Sheet from './ui/Sheet';
+import { appVersion, newer, platform, storeUrl, storeVersion, type Platform } from '../lib/storeUpdate';
+import { widgetSupported } from '../lib/widget';
+import { openInApp } from '../lib/openExternal';
+import { haptic } from '../lib/haptics';
+import { logMoment } from '../lib/screenLog';
+import { SHOW_ONBOARDING, ONBOARDING_KEY } from '../lib/constants';
+import { tourBusy } from './OnboardingTour';
+
+// アプリを開いたときに1つだけ出す知らせ（2026-12-20 柴野）。
+// ・ストアに新しい版がある → 「最新版が利用可能です」（1日1回まで）
+// ・新しい版で使い始めた人 → 新機能の紹介（1回だけ）。くどくならないよう、1枚に短く並べて、押せばその画面へ
+// 最初の案内（オンボーディング）の途中・まだの人には出さない。案内で同じことを見せているので、案内の前に入れた人は「見た」にする
+
+/** 新機能の紹介の番号。次の紹介を作るときは変える（変えると、もう一度全員に1回出る） */
+const NEWS_ID = '2026-12-big';
+const NEWS_KEY = 'fan_news_seen';
+const UPDATE_KEY = 'fan_update_asked';
+const DAY = 24 * 60 * 60 * 1000;
+const TAB_ROOTS = ['/', '/explore', '/saved', '/mypage'];
+
+const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+const set = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* 出しすぎるだけ */ } };
+const onboarded = () => !SHOW_ONBOARDING || !!get(ONBOARDING_KEY);
+
+type Show = { kind: 'update'; p: Platform; latest: string } | { kind: 'news' };
+
+export default function AppNews() {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const [show, setShow] = useState<Show | null>(null);
+  // 1回の起動で1回だけ確かめる。state にすると、立てたときに下の effect が片付けられて、確かめた結果を捨ててしまう
+  const checked = useRef(false);
+  const atTab = TAB_ROOTS.includes(pathname);
+
+  useEffect(() => {
+    // 案内の前に入れた人（新しく入れた人）は、紹介を見たことにする
+    if (!onboarded()) set(NEWS_KEY, NEWS_ID);
+  }, []);
+
+  useEffect(() => {
+    if (checked.current || !atTab) return;
+    const p = platform();
+    if (!p) return;
+    let live = true;
+    // 開いた直後の画面の動き（広告・ヒント）と重ならないよう、少し待つ
+    const timer = setTimeout(async () => {
+      if (!live || !onboarded() || tourBusy()) return;
+      checked.current = true;
+      const [mine, latest] = await Promise.all([appVersion(), storeVersion(p)]);
+      if (!live) return;
+      if (mine && latest && newer(latest, mine)) {
+        const last = Number(get(UPDATE_KEY)?.split('@')[1] ?? 0);
+        if (get(UPDATE_KEY)?.startsWith(`${latest}@`) && Date.now() - last < DAY) return;
+        setShow({ kind: 'update', p, latest });
+        return;
+      }
+      if (get(NEWS_KEY) !== NEWS_ID) setShow({ kind: 'news' });
+    }, 1500);
+    return () => { live = false; clearTimeout(timer); };
+  }, [atTab]);
+
+  if (!show) return null;
+
+  if (show.kind === 'update') {
+    const close = () => { set(UPDATE_KEY, `${show.latest}@${Date.now()}`); setShow(null); };
+    return (
+      <Sheet onClose={close} showClose={false} maxHeight="60dvh" ariaLabel="アップデートのお知らせ">
+        <div className="px-5 pt-2 pb-5 text-center">
+          <p className="text-[20px] font-extrabold">最新版が利用可能です</p>
+          <p className="mt-2 text-[15px] text-label-secondary leading-relaxed">{show.p === 'ios' ? 'App Store' : 'Google Play'} からアップデートしてください</p>
+          <button onClick={() => { haptic.select(); logMoment('/news/update'); close(); void openInApp(storeUrl(show.p)); }}
+            className="pressable mt-5 w-full h-[52px] rounded-full text-[15px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>アップデート</button>
+          <button onClick={() => { haptic.select(); close(); }} className="pressable mt-1 w-full h-[44px] text-[15px] font-bold text-label-secondary">あとで</button>
+        </div>
+      </Sheet>
+    );
+  }
+
+  const close = () => { set(NEWS_KEY, NEWS_ID); setShow(null); };
+  const go = (to: string, name: string) => { haptic.select(); logMoment(`/news/${name}`); close(); navigate(to); };
+  // ウィジェットとステッカーのボードは、それを描ける版のアプリだけ
+  const native = widgetSupported();
+  const rows: { icon: ReactNode; title: string; text: string; to: string; name: string }[] = [
+    ...(native ? [
+      { icon: <LayoutGrid size={22} />, title: 'ホーム画面にウィジェット', text: '開かなくても、締切まであと何日か分かる', to: '/widgets', name: 'widgets' },
+      { icon: <Sticker size={22} />, title: 'ステッカーボード', text: '推しの写真で、ホーム画面を自分だけのボードに', to: '/stickers', name: 'stickers' },
+    ] : []),
+    { icon: <Wallet size={22} />, title: '今月の目安', text: '今月いくら要るか、カレンダーでひと目で', to: '/saved', name: 'money' },
+    { icon: <Heart size={22} />, title: 'フォローは無料で5作品まで', text: '好きな作品の新作を、もっと逃さない', to: '/follows', name: 'follows' },
+  ];
+  return (
+    <Sheet onClose={close} showClose={false} maxHeight="85dvh" ariaLabel="新しくなったところ">
+      <div className="px-5 pt-1 pb-5">
+        <p className="text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>アップデート</p>
+        <p className="mt-1 text-[24px] font-extrabold leading-tight">FanHive が<br />大きく新しくなりました</p>
+        <p className="mt-2 text-[13px] text-label-secondary">みなさんの声から生まれた機能です</p>
+        <div className="mt-3">
+          {rows.map((r) => (
+            <button key={r.name} onClick={() => go(r.to, r.name)} className="pressable w-full flex items-center gap-3.5 min-h-[64px] text-left border-b border-subtle last:border-b-0">
+              <span className="w-11 h-11 rounded-[14px] flex-shrink-0 flex items-center justify-center" style={{ backgroundColor: 'var(--fill-tertiary)' }} aria-hidden>{r.icon}</span>
+              <span className="flex-1 min-w-0">
+                <span className="block text-[15px] font-bold">{r.title}</span>
+                <span className="block text-[13px] text-label-secondary">{r.text}</span>
+              </span>
+              <ChevronRight size={16} className="text-label-tertiary flex-shrink-0" aria-hidden />
+            </button>
+          ))}
+        </div>
+        <button onClick={() => { haptic.select(); close(); }} className="pressable mt-4 w-full h-[52px] rounded-full text-[15px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>はじめる</button>
+      </div>
+    </Sheet>
+  );
+}

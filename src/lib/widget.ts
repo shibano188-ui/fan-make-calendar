@@ -5,6 +5,7 @@ import { momentsOf, monthMoney, type Mark } from '../components/board/boardModel
 import { buildWorkColorMap, eventColorFrom } from './workColors';
 import { isBirthdayEvent } from './birthday';
 import { stripWorkName } from './stripWorkName';
+import { widgetTitle } from './widgetTitle';
 import { boardJpeg, layout, loadBoardConf, loadStickers, renderBoard, type BoardConf, type BoardMode, type Sticker } from './stickers';
 
 // ホーム画面のウィジェット（2026-12-16 大型アップデート）へ渡すデータ。
@@ -50,7 +51,7 @@ export function widgetItems(events: CalendarEvent[], today = todayStr()): Widget
     for (const m of momentsOf(e)) {
       const kind = isBirthdayEvent(e) ? 'birthday' : KIND[m.mark];
       if (!kind || m.day < today) continue;
-      out.push({ id: e.id, title: stripWorkName(e.title, e.workName), work: e.workName || null, color: color.startsWith('#') ? color : null, kind, date: m.day, time: timeOf(e, m.mark, m.day)?.slice(0, 5) ?? null });
+      out.push({ id: e.id, title: widgetTitle(stripWorkName(e.title, e.workName)), work: e.workName || null, color: color.startsWith('#') ? color : null, kind, date: m.day, time: timeOf(e, m.mark, m.day)?.slice(0, 5) ?? null });
     }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? '99').localeCompare(b.time ?? '99'));
@@ -131,10 +132,13 @@ export async function clearWidgetPhoto(): Promise<void> {
 /** 予定が1件も無い間は、札を小さくしてステッカーで埋める（大きな札の場所を空けておくと、真ん中が抜けて見える） */
 export const boardMode = (conf: BoardConf, empty: boolean): BoardMode => (empty ? 'stk' : conf.mode);
 const BOARD_MODE_KEY = 'fan_sticker_board_mode';
-/** 予定が0件になった・最初の1件が入ったときは、札の大きさが変わるので並べ直して渡す */
+/** 並べ方の版。並べ方を変えたら上げる（もう貼ってある人のボードも、次に開いたときに並べ直す） */
+const BOARD_LAYOUT = '2';
+const BOARD_LAYOUT_KEY = 'fan_sticker_board_layout';
+/** 予定が0件になった・最初の1件が入ったときは、札の大きさが変わるので並べ直して渡す。並べ方を変えた版でも1回並べ直す */
 async function refitBoard(empty: boolean): Promise<void> {
   const conf = loadBoardConf(), was = localStorage.getItem(BOARD_MODE_KEY);
-  if (!was || was === boardMode(conf, empty)) return;
+  if (!was || (was === boardMode(conf, empty) && localStorage.getItem(BOARD_LAYOUT_KEY) === BOARD_LAYOUT)) return;
   await sendBoard((await loadStickers()).filter((s) => !conf.off.includes(s.id)), conf, empty);
 }
 
@@ -146,7 +150,7 @@ export async function sendBoard(stickers: Sticker[], conf: BoardConf, empty: boo
   const out = {} as Record<'S' | 'M' | 'L', string>;
   for (const size of ['S', 'M', 'L'] as const) out[size] = boardJpeg(await renderBoard(stickers, await layout(stickers, size, mode, conf.seed), size, conf.lid)).split(',')[1];
   await FanWidget.setBoard(out);
-  try { localStorage.setItem(BOARD_MODE_KEY, mode); } catch { /* noop */ }
+  try { localStorage.setItem(BOARD_MODE_KEY, mode); localStorage.setItem(BOARD_LAYOUT_KEY, BOARD_LAYOUT); } catch { /* noop */ }
 }
 
 export function buildWidgetData(events: CalendarEvent[], today = todayStr()): WidgetData {

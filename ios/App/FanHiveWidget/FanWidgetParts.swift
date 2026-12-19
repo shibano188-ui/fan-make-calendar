@@ -99,8 +99,8 @@ struct Jp: View {
     }
 }
 
-/// 予定の名前。入り切らないときは「…」を付けず、そのまま切り落とす。
-/// 隠した Text（lineLimit あり）で大きさを決め、その上に全文を重ねて、はみ出した所を切る
+/// 予定の名前。入り切らないときは、まず 8割まで縮め、それでも入らなければ後ろを「…」にする。
+/// 前は「…」を付けずに切り落としていたが、何の予定か分からなくなるのでやめた（大きさの決まり方は前と同じ）
 struct Name: View {
     @Environment(\.k) private var k
     let text: String
@@ -111,24 +111,24 @@ struct Name: View {
         self.text = text; self.size = size; self.weight = weight; self.lines = lines
     }
 
-    private var label: some View {
-        Text(verbatim: text).font(.system(size: size * k, weight: weight)).lineSpacing(1.5 * k)
-    }
-
     var body: some View {
+        let label = Text(verbatim: text)
+            .font(.system(size: size * k, weight: weight))
+            .lineSpacing(1.5 * k)
+            // Link の中では2行目が中央に寄るので、左にそろえる
+            .multilineTextAlignment(.leading)
+            .lineLimit(lines)
+            .truncationMode(.tail)
+            .minimumScaleFactor(0.8)
         if lines == 1 {
-            label.lineLimit(1).hidden()
-                .overlay(alignment: .leading) { label.lineLimit(1).fixedSize() }
-                .clipped()
+            label
         } else {
-            label.lineLimit(lines).frame(maxWidth: .infinity, alignment: .leading).hidden()
-                .overlay(alignment: .topLeading) { label.fixedSize(horizontal: false, vertical: true) }
-                .clipped()
+            label.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
 
-/// 「名前 発売」。名前が長いときも、後ろの言葉は残す
+/// 「名前 発売」。名前が長いときも、後ろの言葉は残す（縮む・「…」になるのは名前だけ）
 struct NameAndKind: View {
     @Environment(\.k) private var k
     let item: PlanItem
@@ -137,7 +137,7 @@ struct NameAndKind: View {
     var body: some View {
         HStack(spacing: size * 0.3 * k) {
             Name(item.title, size, weight)
-            if let word = item.kind.word { Jp(word, size, weight).fixedSize() }
+            if let word = item.kind.word { Jp(word, size, weight).fixedSize().layoutPriority(1) }
         }
     }
 }

@@ -71,8 +71,10 @@ export default function TicketArt({ event, size, kind, label, bg, ink, action, c
       <div data-noimage-art className={`relative w-full h-full flex flex-col items-center justify-center overflow-hidden ${className}`} style={{ background: bg, color: ink, containerType: 'inline-size' }}>
         <GoodsShape kind={kind} className={near ? 'w-[60px] h-[60px]' : 'w-[64px] h-[64px]'} style={{ width: near ? '47cqw' : '50cqw', height: near ? '47cqw' : '50cqw' }} />
         {near && (
-          <span className="num mt-1.5 flex items-baseline gap-1 text-[17px] font-extrabold leading-none tracking-[-0.02em] whitespace-nowrap" style={{ fontSize: '13.5cqw', marginTop: '5cqw', gap: '2.5cqw', color: `color-mix(in srgb, ${ink} 60%, var(--label-primary))` }}>
-            {md(near.day)}<span className="text-[11px] font-bold tracking-normal" style={{ fontSize: 'max(10px, 8.5cqw)' }}>{near.word}</span>
+          // flex で並べない（2026-12-20 iPad で日付と「発売」が重なった）。cqw の字の大きさは、WebKit で幅を測った後に変わることがあり、
+          // flex は測った幅のまま並べるので隣にはみ出す。ふつうの文字の並びなら、描くときの大きさで並び直す
+          <span className="num block mt-1.5 text-[17px] font-extrabold leading-none tracking-[-0.02em] whitespace-nowrap" style={{ fontSize: '13.5cqw', marginTop: '5cqw', color: `color-mix(in srgb, ${ink} 60%, var(--label-primary))` }}>
+            {md(near.day)}<span className="ml-1 text-[11px] font-bold tracking-normal" style={{ fontSize: 'max(10px, 8.5cqw)', marginLeft: '2.5cqw' }}>{near.word}</span>
           </span>
         )}
       </div>

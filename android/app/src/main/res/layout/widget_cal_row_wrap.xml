@@ -11,6 +11,6 @@
             <ImageView android:id="@+id/widget_number_red" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginEnd="8dp"
                 android:tint="@color/widget_red" android:contentDescription="@null" android:visibility="gone" />
         </FrameLayout>
-        <TextView android:id="@+id/widget_name" style="@style/WidgetText" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textSize="13sp" />
+        <TextView android:id="@+id/widget_name" android:ellipsize="end" style="@style/WidgetText" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textSize="13sp" />
     </LinearLayout>
 </LinearLayout>
