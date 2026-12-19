@@ -53,6 +53,11 @@ public final class WidgetUpdater {
 
     /** 端末が出しうる大きさ（縦向き・横向き・折りたたみ）ごとに作って渡す */
     private static RemoteViews build(WidgetRenderer renderer, WidgetKind kind, Bundle options) {
+        if (Log.isLoggable(TAG, Log.DEBUG)) {
+            StringBuilder s = new StringBuilder("options " + kind.id);
+            for (String key : options.keySet()) s.append(' ').append(key.replace("appWidget", "")).append('=').append(options.get(key));
+            Log.d(TAG, s.toString());
+        }
         if (Build.VERSION.SDK_INT >= 31) {
             List<SizeF> sizes = options.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
             if (sizes != null && !sizes.isEmpty()) {

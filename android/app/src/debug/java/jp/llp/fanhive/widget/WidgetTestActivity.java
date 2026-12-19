@@ -158,6 +158,25 @@ public class WidgetTestActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(wall);
         setContentView(scroll);
+        // 1枚ずつ files/shots/<番号>.png にも描いて残す（画面を流して撮ると抜けるので）
+        File dir = new File(getFilesDir(), "shots");
+        dir.mkdirs();
+        File[] old = dir.listFiles();
+        if (old != null) for (File f : old) f.delete();
+        for (int i = 0; i < cells.length(); i++) {
+            JSONObject c = cells.getJSONObject(i);
+            int w = (int) (c.getInt("w") * density), h = (int) (c.getInt("h") * density);
+            View v = widget(c);
+            v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+            v.layout(0, 0, w, h);
+            android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+            b.eraseColor(night ? 0xff22252c : 0xffdfe1e6);
+            v.draw(new android.graphics.Canvas(b));
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(new File(dir, String.format(java.util.Locale.ROOT, "%02d.png", i)))) {
+                b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
+            }
+        }
+        Log.i("FanWidget", "shots " + cells.length());
     }
 
     private View widget(JSONObject c) throws Exception {

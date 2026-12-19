@@ -113,6 +113,8 @@ public final class WidgetRenderer {
             if (photo == null) return content;
             RemoteViews frame = new RemoteViews(context.getPackageName(), R.layout.widget_photo_frame);
             frame.setImageViewBitmap(R.id.widget_photo, photo);
+            // 大きさを変えたとき、ホームは前の枠を使い回して足すだけなので、先に空にする（しないと前の中身と重なる）
+            frame.removeAllViews(R.id.widget_photo_content);
             frame.addView(R.id.widget_photo_content, content);
             return frame;
         } finally {
