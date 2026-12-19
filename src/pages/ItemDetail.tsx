@@ -983,7 +983,7 @@ const TABS: { key: DetailTab; label: string }[] = [
   { key: 'detail', label: '詳細' },
   { key: 'links', label: 'リンク' },
   { key: 'stock', label: '在庫情報' },
-  { key: 'contributors', label: 'Contributors' },
+  { key: 'contributors', label: '投稿した人' },
 ];
 
 /** 詳細の下半分の切り替え。探すの上部と同じ（太い字・選んでいるものだけ黒い下線） */

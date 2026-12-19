@@ -26,6 +26,7 @@ import WorkFollowSheet from '../components/WorkFollowSheet';
 import { haptic } from '../lib/haptics';
 import { todayStr, deriveItemType, type ItemType } from '../design/tokens';
 import { SEASON_LABELS, DATE_LABEL_OPTIONS, ambiguousDate } from '../lib/ambiguousDate';
+import SiteLink from '../components/SiteLink';
 
 const GOODS_CATS = [...GOODS_SUBCATEGORIES, 'グルメ', '書籍'];
 const EVENT_CATS = ['イベント', 'アニメ・映画', '誕生日', 'キャンペーン', GOODS_TAG];
@@ -1260,7 +1261,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                 </button>
               )}
               <p className="text-[11px] text-label-tertiary mt-2 text-center leading-relaxed">
-                {!demo && <>投稿すると<a href="/terms.html" className="underline" style={{ color: 'var(--accent-text)' }}>利用規約</a>に同意したものとみなされます。</>}
+                {!demo && <>投稿すると<SiteLink path="/terms.html" style={{ color: 'var(--accent-text)' }}>利用規約</SiteLink>に同意したものとみなされます。</>}
               </p>
             </div>
           )}
@@ -1741,7 +1742,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           {/* UGCの同意点。審査(1.2)で「規約に同意する場所」を見られる。自分用の予定はほかの人に見えないので出さない */}
           {!personal && (
             <p className="text-[11px] text-label-tertiary mt-3 text-center leading-relaxed">
-              投稿すると<a href="/terms.html" className="underline" style={{ color: 'var(--accent-text)' }}>利用規約</a>に同意したものとみなされます。
+              投稿すると<SiteLink path="/terms.html" style={{ color: 'var(--accent-text)' }}>利用規約</SiteLink>に同意したものとみなされます。
               <br />不適切な投稿は削除され、繰り返した場合は利用を停止します。
             </p>
           )}

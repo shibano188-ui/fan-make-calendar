@@ -6,13 +6,15 @@ import { useAuth } from '../contexts/AuthContext';
 import { usePremium, freeFollowLimit } from '../lib/premium';
 import { logMoment } from '../lib/screenLog';
 import { usePaywallFact } from '../lib/paywallFact';
-import { PLANS, planOf, trialAvailable, billingSupported, billingNotConfigured, startPurchase, restorePurchase, lastPurchaseError, yen, type PlanId } from '../lib/billing';
+import { PLANS, planOf, trialAvailable, trialAssumed, manageSubscriptionURL, billingSupported, billingNotConfigured, startPurchase, restorePurchase, lastPurchaseError, yen, type PlanId } from '../lib/billing';
 import { useToast } from '../components/ui/Toast';
 import { haptic } from '../lib/haptics';
 import { PAYWALL_SEEN_KEY } from '../lib/constants';
 import { BANNER_ADS } from '../lib/ads';
 import { PremiumSlides } from '../components/premium/PremiumSlides';
 import Sheet from '../components/ui/Sheet';
+import SiteLink from '../components/SiteLink';
+import { openExternal } from '../lib/openExternal';
 
 // プレミアムの案内＝購入画面。設計は [[fanhive-paywall-design]]。
 //
@@ -50,7 +52,7 @@ export default function Premium() {
   const [allPlans, setAllPlans] = useState(ios);
   const [busy, setBusy] = useState(false);
   // 初月無料が付くか。確かめ終えるまでは付く前提で出す（ほとんどの人は初めて買う）
-  const [trial, setTrial] = useState(true);
+  const [trial, setTrial] = useState(trialAssumed);
 
   // 開いたら一番上から。前の画面（マイページの下の方など）のスクロール位置を引き継ぐと、左上の × が隠れる
   useEffect(() => { window.scrollTo(0, 0); }, []);
@@ -163,9 +165,10 @@ export default function Premium() {
             <PremiumSlides from={from} />
             <div className="mt-8 border-t border-subtle pt-4">
               <p className="text-[15px] font-bold">プレミアムを利用中です</p>
-              <p className="text-[13px] text-label-secondary mt-1 leading-relaxed">
-                解約や支払い方法の変更は、Google Play・App Storeの定期購入の画面から行えます。
-              </p>
+              <button onClick={() => { haptic.select(); void manageSubscriptionURL().then(openExternal); }}
+                className="pressable text-[13px] text-label-secondary underline mt-1">
+                解約・支払い方法の変更
+              </button>
               <button onClick={() => { haptic.select(); navigate('/auto-add'); }}
                 className="pressable w-full flex items-center gap-2 mt-4 px-3 py-2.5 rounded-[12px] text-left"
                 style={{ backgroundColor: 'var(--bg-secondary)' }}>
@@ -228,8 +231,8 @@ export default function Premium() {
               </p>
               <div className="flex items-center justify-center gap-3 mt-1.5 text-[11px]">
                 <button onClick={() => { haptic.select(); setCompare(true); }} className="pressable underline text-label-secondary">無料と比べる</button>
-                <a href="/terms.html" className="underline">利用規約</a>
-                <a href="/privacy.html" className="underline">プライバシー</a>
+                <SiteLink path="/terms.html">利用規約</SiteLink>
+                <SiteLink path="/privacy.html">プライバシー</SiteLink>
                 <button onClick={onRestore} className="pressable underline">購入を復元</button>
               </div>
             </div>

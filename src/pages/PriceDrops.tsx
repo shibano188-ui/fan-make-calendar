@@ -111,7 +111,6 @@ export default function PriceDrops() {
         <div className="sticky top-0 z-20 flex items-center gap-1 px-2 py-2 material-bar scroll-edge" style={{ paddingTop: 'calc(var(--sat) + 8px)' }}>
           <button onClick={() => { haptic.select(); navigate(-1); }} aria-label="戻る" className="pressable tap-44 p-2"><ArrowLeft size={22} /></button>
           <span className="text-[17px] font-bold">値下げ・再入荷</span>
-          <span className="text-[11px] font-bold px-1.5 py-0.5 rounded" style={{ color: 'var(--accent-text)', background: 'var(--fill-secondary, rgba(120,120,128,0.16))' }}>ベータ</span>
         </div>
 
         <div className="px-3 pb-8">
