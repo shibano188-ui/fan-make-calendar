@@ -5,6 +5,7 @@ import { momentsOf, monthMoney, type Mark } from '../components/board/boardModel
 import { buildWorkColorMap, eventColorFrom } from './workColors';
 import { isBirthdayEvent } from './birthday';
 import { stripWorkName } from './stripWorkName';
+import { widgetTitle } from './widgetTitle';
 import { boardJpeg, layout, loadBoardConf, loadStickers, renderBoard, type BoardConf, type BoardMode, type Sticker } from './stickers';
 
 // ホーム画面のウィジェット（2026-12-16 大型アップデート）へ渡すデータ。
@@ -50,7 +51,7 @@ export function widgetItems(events: CalendarEvent[], today = todayStr()): Widget
     for (const m of momentsOf(e)) {
       const kind = isBirthdayEvent(e) ? 'birthday' : KIND[m.mark];
       if (!kind || m.day < today) continue;
-      out.push({ id: e.id, title: stripWorkName(e.title, e.workName), work: e.workName || null, color: color.startsWith('#') ? color : null, kind, date: m.day, time: timeOf(e, m.mark, m.day)?.slice(0, 5) ?? null });
+      out.push({ id: e.id, title: widgetTitle(stripWorkName(e.title, e.workName)), work: e.workName || null, color: color.startsWith('#') ? color : null, kind, date: m.day, time: timeOf(e, m.mark, m.day)?.slice(0, 5) ?? null });
     }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? '99').localeCompare(b.time ?? '99'));
