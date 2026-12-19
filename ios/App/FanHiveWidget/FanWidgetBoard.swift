@@ -166,6 +166,8 @@ struct BoardPlate: View {
     /// 「これから」＋行。大は右に今日の日付、行の右に種類
     private func list(_ rows: [PlanItem], kindWord: Bool) -> some View {
         let large = size == .large
+        // 入る行数の半分までなら、行を高くして名前を2行まで出す
+        let lines = rows.count <= (large ? 2 : 1) ? 2 : 1
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline) {
                 Jp("これから", large ? 13 : 12, .heavy).foregroundStyle(PlateInk.ink)
@@ -176,21 +178,21 @@ struct BoardPlate: View {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, item in
                 Rectangle().fill(PlateInk.line).frame(height: 1)
                 // 行の高さは札を埋める割り（中 3行・大 4行）。少ないときは上に詰める
-                Link(destination: fanWidgetURL(item)) { row(item, kindWord: kindWord) }
-                    .frame(height: (large ? 41 : 40) * k)
+                Link(destination: fanWidgetURL(item)) { row(item, kindWord: kindWord, lines: lines) }
+                    .frame(height: (lines == 2 ? 56 : large ? 41 : 40) * k)
             }
             Spacer(minLength: 0)
         }
         .padding(EdgeInsets(top: 10 * k, leading: 13 * k, bottom: large ? 4 * k : 2 * k, trailing: 13 * k))
     }
 
-    private func row(_ item: PlanItem, kindWord: Bool) -> some View {
+    private func row(_ item: PlanItem, kindWord: Bool, lines: Int) -> some View {
         let large = size == .large
         return HStack(spacing: 7 * k) {
             BoardWhen(item: item, plan: plan, size: large ? 19 : 18)
                 .foregroundStyle(tone(item, main: true)).widgetAccentable(isRed(item))
                 .frame(width: (large ? 56 : 52) * k, alignment: .leading)
-            Name(item.title, large ? 14 : 13).foregroundStyle(PlateInk.ink)
+            Name(item.title, large ? 14 : 13, lines: lines).foregroundStyle(PlateInk.ink)
             Spacer(minLength: 0)
             if kindWord, let word = self.kindWord(item) {
                 Jp(word, 11).foregroundStyle(tone(item)).widgetAccentable(isRed(item)).fixedSize()

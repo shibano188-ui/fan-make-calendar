@@ -71,7 +71,8 @@ struct NextCard: View {
             if onPhoto { Spacer(minLength: 0) }
             if let label = plan.label(item) { KindLabel(label, 12, red: item.kind == .deadline) }
             BigText(big: plan.big(item), size: 46, long: 46, unit: 15).padding(.top, 3 * k)
-            Name(item.title, 14, lines: onPhoto ? 1 : 2).padding(.top, 5 * k)
+            // 写真の上は字を下に寄せて隙間を詰めているので、下に次の予定があるときは1行
+            Name(item.title, 14, lines: onPhoto && next != nil ? 1 : 2).padding(.top, 5 * k)
             if onPhoto { Color.clear.frame(height: 10 * k) } else { Spacer(minLength: 0) }
             if let next {
                 Link(destination: fanWidgetURL(next)) {
@@ -239,6 +240,8 @@ struct DeadlineCard: View {
             EmptyNote(text: EmptyNote.noDeadline).widgetURL(fanWidgetURL(nil))
         } else {
             let left = plan.todayDeadlines.filter { !plan.isDone($0) }.count
+            // 1件だけなら下が空くので、名前を2行まで出す
+            let lines = rows.count == 1 ? 2 : 1
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
                     if today.isEmpty { KindLabel("次の締切", 13, red: true) } else { Jp("今日が締切", 13, .heavy) }
@@ -250,7 +253,7 @@ struct DeadlineCard: View {
                 VStack(spacing: 0) {
                     ForEach(Array(rows.enumerated()), id: \.offset) { i, item in
                         if i > 0 { Rule().padding(.trailing, 16 * k) }
-                        row(item, check: !today.isEmpty).frame(height: 37 * k)
+                        row(item, check: !today.isEmpty, lines: lines).frame(height: (lines == 1 ? 37 : 52) * k)
                     }
                 }
                 .padding(.top, 6 * k)
@@ -271,13 +274,13 @@ struct DeadlineCard: View {
             }
     }
 
-    private func row(_ item: PlanItem, check: Bool) -> some View {
+    private func row(_ item: PlanItem, check: Bool, lines: Int) -> some View {
         let done = check && plan.isDone(item)
         return HStack(spacing: 0) {
             Link(destination: fanWidgetURL(item)) {
                 HStack(spacing: 10 * k) {
                     When(item: item, plan: plan, size: 18, even: true).frame(width: 54 * k, alignment: .leading)
-                    Name(item.title, 13.5)
+                    Name(item.title, 13.5, lines: lines)
                     Spacer(minLength: 0)
                 }
                 .frame(maxHeight: .infinity)
@@ -312,6 +315,8 @@ struct DeadlineCard: View {
         let items = plan.weekItems
         // 7日のうちに無ければ、その先のいちばん近い1件
         let rows = items.isEmpty ? Array(plan.upcoming.prefix(1)) : Array(items.prefix(6))
+        // 6行入る所に3行までなら、名前を2行まで出す
+        let lines = rows.count <= 3 ? 2 : 1
         return VStack(alignment: .leading, spacing: 0) {
             Jp("これから7日", 13, .heavy)
             HStack(spacing: 0) {
@@ -321,7 +326,7 @@ struct DeadlineCard: View {
             .padding(.bottom, 10 * k)
             ForEach(Array(rows.enumerated()), id: \.offset) { _, item in
                 Rule()
-                Link(destination: fanWidgetURL(item)) { weekRow(item) }.frame(maxHeight: 43 * k)
+                Link(destination: fanWidgetURL(item)) { weekRow(item, lines: lines) }.frame(maxHeight: (lines == 1 ? 43 : 52) * k)
             }
             Spacer(minLength: 0)
         }
@@ -359,11 +364,11 @@ struct DeadlineCard: View {
         .accessibilityLabel(Text(verbatim: "\(day.month)月\(day.day)日 予定\(items.count)件"))
     }
 
-    private func weekRow(_ item: PlanItem) -> some View {
+    private func weekRow(_ item: PlanItem, lines: Int) -> some View {
         let deadline = item.kind == .deadline
         return HStack(spacing: 6 * k) {
             When(item: item, plan: plan, size: 20, heavy: true, even: true).frame(width: 58 * k, alignment: .leading)
-            Name(item.title, 14)
+            Name(item.title, 14, lines: lines)
             Spacer(minLength: 0)
             if let word = item.kind.word {
                 KindLabel(deadline && item.day == plan.today ? "今日が締切" : word, 11, red: deadline).fixedSize()
@@ -527,7 +532,8 @@ struct CalendarCard: View {
                     VStack(spacing: 0) {
                         ForEach(Array(rows.enumerated()), id: \.offset) { i, item in
                             if i > 0 { Rule() }
-                            Link(destination: fanWidgetURL(item)) { stacked(item) }
+                            // 3件入る所に2件までなら、名前を2行まで出す
+                            Link(destination: fanWidgetURL(item)) { stacked(item, lines: rows.count < 3 ? 2 : 1) }
                         }
                         if rows.count < 3 { Spacer(minLength: 0) }
                     }
@@ -539,15 +545,15 @@ struct CalendarCard: View {
     }
 
     /// 中の右の1件。日付と種類、下に名前
-    private func stacked(_ item: PlanItem) -> some View {
+    private func stacked(_ item: PlanItem, lines: Int) -> some View {
         VStack(alignment: .leading, spacing: 2 * k) {
             HStack(alignment: .firstTextBaseline, spacing: 6 * k) {
                 When(item: item, plan: plan, size: 15)
                 if let word = item.kind.word { KindLabel(item.kind == .deadline && item.day == plan.today ? "今日が締切" : word, 11, red: item.kind == .deadline) }
             }
-            Name(item.title, 12.5)
+            Name(item.title, 12.5, lines: lines)
         }
-        .frame(maxWidth: .infinity, maxHeight: 44 * k, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: (lines == 1 ? 44 : 62) * k, alignment: .leading)
         .contentShape(Rectangle())
     }
 
@@ -563,9 +569,11 @@ struct CalendarCard: View {
                     .foregroundStyle(Ink.sub)
                     .frame(height: 36 * k)
             }
+            // 3件入る所に2件までなら、名前を2行まで出す
+            let lines = rows.count < 3 ? 2 : 1
             ForEach(Array(rows.enumerated()), id: \.offset) { _, item in
                 Rule()
-                Link(destination: fanWidgetURL(item)) { ItemRow(item: item, plan: plan) }.frame(height: 36 * k)
+                Link(destination: fanWidgetURL(item)) { ItemRow(item: item, plan: plan, lines: lines) }.frame(height: (lines == 1 ? 36 : 46) * k)
             }
         }
         .padding(EdgeInsets(top: 14 * k, leading: 16 * k, bottom: 6 * k, trailing: 16 * k))
@@ -577,11 +585,12 @@ struct ItemRow: View {
     @Environment(\.k) private var k
     let item: PlanItem
     let plan: Plan
+    var lines = 1
     var body: some View {
         let deadline = item.kind == .deadline
         HStack(spacing: 6 * k) {
             When(item: item, plan: plan, size: 18, heavy: true, even: true).frame(width: 56 * k, alignment: .leading)
-            Name(item.title, 14)
+            Name(item.title, 14, lines: lines)
             Spacer(minLength: 0)
             if let word = item.kind.word {
                 KindLabel(deadline && item.day == plan.today ? "今日が締切" : word, 11, red: deadline).fixedSize()
