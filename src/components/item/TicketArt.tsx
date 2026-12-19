@@ -71,7 +71,7 @@ export default function TicketArt({ event, size, kind, label, bg, ink, action, c
       <div data-noimage-art className={`relative w-full h-full flex flex-col items-center justify-center overflow-hidden ${className}`} style={{ background: bg, color: ink, containerType: 'inline-size' }}>
         <GoodsShape kind={kind} className={near ? 'w-[60px] h-[60px]' : 'w-[64px] h-[64px]'} style={{ width: near ? '47cqw' : '50cqw', height: near ? '47cqw' : '50cqw' }} />
         {near && (
-          <span className="num mt-1.5 flex items-baseline gap-1 text-[17px] font-extrabold leading-none tracking-[-0.02em] whitespace-nowrap" style={{ fontSize: '13.5cqw', marginTop: '5cqw', gap: '2.5cqw' }}>
+          <span className="num mt-1.5 flex items-baseline gap-1 text-[17px] font-extrabold leading-none tracking-[-0.02em] whitespace-nowrap" style={{ fontSize: '13.5cqw', marginTop: '5cqw', gap: '2.5cqw', color: `color-mix(in srgb, ${ink} 60%, var(--label-primary))` }}>
             {md(near.day)}<span className="text-[11px] font-bold tracking-normal" style={{ fontSize: 'max(10px, 8.5cqw)' }}>{near.word}</span>
           </span>
         )}

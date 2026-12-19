@@ -148,7 +148,7 @@ export function WorkStoryCard({ group, followDays, next, height, onStory, onPick
           {/* 件数は右上の丸に（文字に入れると狭い画面で2行に折れる） */}
           {group.unseen > 0 && (
             <span className="absolute -top-1.5 -right-1 min-w-[20px] h-5 px-1.5 rounded-full flex items-center justify-center text-[11px] font-bold tabular-nums"
-              style={{ backgroundColor: 'var(--color-destructive)', color: '#fff' }}>
+              style={{ backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)' }}>
               {group.unseen > 99 ? '99+' : group.unseen}
             </span>
           )}

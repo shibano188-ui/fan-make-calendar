@@ -168,6 +168,7 @@ export default function OnboardingWorkPicker({ onCountChange, onRequested }: Pro
   return (
     <div className="flex-1 flex flex-col min-h-0">
       <p className="text-[24px] font-bold text-label-primary leading-snug text-center">好きな作品を選ぶ</p>
+      <p className="mt-1 text-[13px] text-label-secondary text-center">複数選択可</p>
 
       <div className="mt-5 flex items-center gap-2 rounded-[12px] px-3 py-2.5" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
         <Search size={16} className="text-label-tertiary flex-shrink-0" />

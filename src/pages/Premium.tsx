@@ -40,7 +40,7 @@ export default function Premium() {
   const { user } = useAuth();
   const toast = useToast();
   const premium = usePremium();
-  const fact = usePaywallFact(from, user?.id);
+  const fact = usePaywallFact(from, user?.id, useSearchParams()[0].get('event'));
 
   // 初月無料は**初めて買う人全員**（2026-09-29 柴野。前は Android だけ「5件投稿で初月無料」だった）。
   //  App Store: 導入価格は Apple が「初めての人」を判定して自動で当てる。
@@ -132,14 +132,14 @@ export default function Premium() {
     : `${per}${yen(selected.price)}。${per}ごとに自動更新・いつでも解約できます。`;
 
   const table: [string, string, string][] = [
-    // 2026-10-05 に今の動きに合わせて直した（無料の人に届くのは、ベルを押した予定の当日の朝の通知だけ）
+    // 無料でも、ベルを押した予定の受付開始は前もって・当日の朝に届く。再入荷は朝のまとめに件数が入る（12/19 に今の動きに合わせた）
     // おまかせ登録（2026-12-16）。条件に合う新しい予定が自動でカレンダーに入る
-    ['おまかせ登録', '条件1つ', '何個でも・自動'],
+    ['おまかせ登録', '条件1つ', '無制限・自動'],
     ['フォローできる作品', `${limit}作品まで`, '無制限'],
     ...(BANNER_ADS ? [['広告', '表示', '非表示'] as [string, string, string]] : []),
-    ['受付開始の通知', '当日の朝', '始まった瞬間'],
+    ['受付開始の通知', '前もって・当日の朝', '始まった瞬間'],
     ['新着の通知', '毎朝9時', 'すぐ・選べる'],
-    ['値下げ・再入荷の通知', 'なし', 'あり'],
+    ['値下げ・再入荷の通知', '再入荷の件数を朝に', '♡したグッズごと'],
     // 2026-12-05 柴野: 自分の好みに合わせる機能は課金者向けに（今いる人も）
     ['絞り込み', 'なし', 'あり'],
     ['行く日を選ぶ', 'なし', 'あり'],
@@ -223,7 +223,7 @@ export default function Premium() {
                 style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
                 {trial ? '1か月無料で始める' : 'プレミアムを始める'}
               </button>
-              <p className="text-[11px] text-label-tertiary mt-2 text-center leading-relaxed">
+              <p className="text-[13px] text-label-secondary mt-2 text-center leading-relaxed">
                 {billingLine}
                 {!billingSupported() && (billingNotConfigured()
                   ? ' ただいまお支払いの準備中です。'

@@ -130,7 +130,7 @@ export const SURVEY_QUESTIONS: SurveyQuestion[] = [
     options: [
       { code: 'instant', label: '予約受付が始まった瞬間に通知' },
       { code: 'price', label: '値下げ・再入荷の通知' },
-      { code: 'new', label: 'グッズやイベントの新着をすぐに確認' },
+      { code: 'new', label: '新着をすぐに見られる' },
       { code: 'follow', label: 'フォローできる作品が無制限' },
       { code: 'noads', label: '広告なし' },
       { code: 'sync', label: 'いつものカレンダー（Apple・Google など）に自動で入る' },

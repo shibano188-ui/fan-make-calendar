@@ -111,7 +111,7 @@ export default function NotificationSettings() {
     haptic.select();
     setDigestEnabled(next);
     if (user) await setDigestOn(user.id, next);
-    toast(next ? '毎朝9時にまとめてお知らせします' : '新着のまとめ通知を止めました');
+    toast(next ? '毎朝9時にまとめてお知らせします' : '新着・締切のまとめを止めました');
   };
 
   const onChangeMode = async (next: NotifyMode) => {

@@ -48,6 +48,15 @@ export function setStoryAdsSuppressed(next: boolean): void {
   listeners.forEach((l) => l());
 }
 
+// 全画面のアンケートを開いている間も伏せる（上の「前の質問へ」がバナーの下に隠れる）
+let survey = false;
+
+export function setSurveyAdsSuppressed(next: boolean): void {
+  if (survey === next) return;
+  survey = next;
+  listeners.forEach((l) => l());
+}
+
 export function useAdsSuppressed(): boolean {
-  return useSyncExternalStore(subscribe, () => suppressed || splash || story, () => false);
+  return useSyncExternalStore(subscribe, () => suppressed || splash || story || survey, () => false);
 }

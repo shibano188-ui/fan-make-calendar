@@ -939,7 +939,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
   // 投稿できるのはフォローしている作品か、今フォローできる作品だけ（柴野の判断・2026-09-27）。
   // フォローしていない作品に投稿できると、投稿した予定が「探す」に出ず、フォローの意味も薄れるため。
   // フォローできる（上限に空きがある）なら、投稿と一緒にフォローする（下の onSubmit・bulkPost）
-  const FOLLOW_TO_POST = `投稿できるのはフォロー中の作品だけです。フォローを解除するか、プレミアムで増やしてください（無料プランは${freeFollowLimit()}作品まで）`;
+  const FOLLOW_TO_POST = `フォロー中の作品にだけ投稿できます。ほかの作品のフォローを外すか、プレミアムにしてください（無料は${freeFollowLimit()}作品まで）`;
   const canPostTo = (follows: Work[], id: string | null, name: string) =>
     follows.some((w) => (id ? w.id === id : sameWorkName(w.name, name))) || canFollowMore(follows.length, isPremiumCached());
 

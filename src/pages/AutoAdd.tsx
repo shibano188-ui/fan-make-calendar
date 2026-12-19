@@ -439,7 +439,7 @@ function Start({ works, events, likedIds, premium, onBack, onCustom, onStart }: 
           <h1 className="px-1 text-[24px] font-extrabold leading-snug">{premium ? <>選んだ予定が、<br />出たらカレンダーに入る</> : <>選んだ予定が、<br />出たらここに並ぶ</>}</h1>
           {ideas.length > 0 && (
             <div className="mt-6">
-              <p className="px-1 text-[13px] font-bold text-label-secondary">よく♡する組み合わせ</p>
+              <p className="px-1 text-[13px] font-bold text-label-secondary">よく♡する組み合わせ{premium ? '（複数選択可）' : ''}</p>
               {ideas.map((s) => row(`${s.workId}|${s.category}`, s.rule, s.category, s.workName))}
             </div>
           )}
@@ -751,7 +751,7 @@ function Editor({ editing, works, pool, likedIds, today, premium, overFree, onCl
             className="pressable w-full flex items-center justify-center gap-1.5 py-3.5 rounded-full text-[15px] font-bold disabled:opacity-50"
             style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)', animation: likedNow > 0 && !editing.id ? 'countPop 0.4s 0.2s ease-out both' : undefined }}>
             {overFree && FEATURE_PREMIUM && <Crown size={16} strokeWidth={2.5} />}
-            {editing.id ? '登録' : !premium ? (overFree ? 'この条件を追加' : 'この条件で候補を見る') : likedNow > 0
+            {editing.id ? '保存' : !premium ? (overFree ? 'この条件を追加' : 'この条件で候補を見る') : likedNow > 0
               ? (mode === 'suggest' ? 'これから出る予定も知らせる' : 'これから出る予定も自動で入れる')
               : (mode === 'suggest' ? 'これから出る予定を知らせる' : 'これから出る予定を自動で入れる')}
           </button>

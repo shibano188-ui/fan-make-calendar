@@ -63,7 +63,8 @@ function buildGhost(art: HTMLElement | null): HTMLElement {
     box.style.justifyContent = 'center';
     const copy = icon.cloneNode(true) as SVGElement;
     copy.removeAttribute('class');
-    copy.setAttribute('style', 'width:52%;height:52%;opacity:0.95;');
+    // 形は currentColor（作品の色）で塗るので、元の色を写す。写さないと黒（暗い画面では白）になる
+    copy.setAttribute('style', `width:52%;height:52%;opacity:0.95;color:${getComputedStyle(icon).color};`);
     box.appendChild(copy);
     return box;
   }

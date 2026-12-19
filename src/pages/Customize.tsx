@@ -245,7 +245,7 @@ const ACCENTS = ['#FBBF00', '#D85A30', '#1D9E75', '#378ADD', '#D4537E'] as const
 
 export default function Customize() {
   const { settings, updateSettings, currentWorkId, skin, setSkin, userThemeId, appliedAccent, activeSpec,
-    lookWorkId, setLookWorkId, workLooks, setLookActive } = useTheme();
+    lookWorkId, setLookWorkId, workLooks, setLookActive, userThemes } = useTheme();
 
   // ── 作品の並び替え（つまんで動かす） ──
   // 指が今どの行の上にあるかで入れ替える。指を離したところで並びを保存する。
@@ -625,8 +625,8 @@ export default function Customize() {
         )}
 
         {/* テーマ（外皮）＝ 形・書体・質感・色をひとまとめにした層。アプリ全体に効く。
-            AIで作ったテーマも、いずれこの一覧に並ぶ。 */}
-        <section>
+            選べるのが「デフォルト」1枚だけのときは欄ごと出さない（AIテーマを作る機能は 2026-12-19 に外した） */}
+        {(SKIN_IDS.length > 1 || userThemes.length > 0 || isCommunityActive) && <section>
           <p className="text-label-tertiary text-xs mb-3">テーマ</p>
           <div className="grid grid-cols-3 gap-2">
             {SKIN_IDS.map(id => {
@@ -652,7 +652,7 @@ export default function Customize() {
               以前の配色「{COMMUNITY_THEMES.find(t => t.id === settings.communityThemeId)?.name}」を使用中。カラーモードを選ぶと解除されます
             </p>
           )}
-        </section>
+        </section>}
 
         {/* カラーモード（旧「明るさ」。マイページから移した）。テーマは明暗2組の色を持つので、この選択とは独立して効く */}
         <section>

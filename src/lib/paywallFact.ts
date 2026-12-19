@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { CalendarEvent } from '../types';
 import type { Work } from './api';
-import { deriveItemType, todayStr } from '../design/tokens';
+import { deriveItemType, deriveStatus, todayStr } from '../design/tokens';
 import { getCached, loadCachedLarge, EXPLORE_EVENTS_KEY } from './swrCache';
 import { loadMoments } from './moments';
 import { freeFollowLimit, isPreorderSoon } from './premium';
@@ -11,7 +11,7 @@ import { freeFollowLimit, isPreorderSoon } from './premium';
 // 通信はしない。ホーム・探すが端末に置いている一覧（swrCache）と、きっかけの数（moments）から数える。
 // 数えられない・0 のときは何も出さない（無い数字を作らない・大げさに言わない）。
 
-type Data = { items: CalendarEvent[]; follows: Work[]; liked: Set<string> };
+type Data = { items: CalendarEvent[]; follows: Work[]; liked: Set<string>; eventId?: string | null };
 
 function factFor(from: string | null, d: Data): string | null {
   const today = todayStr();
@@ -39,7 +39,14 @@ function factFor(from: string | null, d: Data): string | null {
       const n = d.items.filter((e) => e.workId && followIds.has(e.workId) && upcoming(e)).length;
       return n >= 10 ? `フォロー中の作品の予定は ${n}件` : null;
     }
-    case 'noAds': case 'priceAlerts': case 'customLook': case 'eventStyle': case 'visits':
+    case 'priceAlerts': {
+      // 売り切れの予定の「再入荷したら通知」から来たとき（12/19 点検: 再入荷を目当てに来た人に、その商品の話が出なかった）
+      const ev = d.eventId ? d.items.find((e) => e.id === d.eventId) : undefined;
+      if (ev) return `「${ev.title}」が再入荷したら、すぐお知らせします`;
+      const n = d.items.filter((e) => d.liked.has(e.id) && deriveStatus(e, today) === 'soldout').length;
+      return n > 0 ? `♡ したグッズのうち${n}件が売り切れ中` : null;
+    }
+    case 'noAds': case 'customLook': case 'eventStyle': case 'visits':
       return null;
     default: {
       // 入口が機能でないとき（最初の案内の最後・マイページなど）。今いちばん身近な数字を1つ
@@ -52,7 +59,7 @@ function factFor(from: string | null, d: Data): string | null {
 }
 
 /** 案内に出す1行。出すものが無ければ null */
-export function usePaywallFact(from: string | null, userId: string | undefined): string | null {
+export function usePaywallFact(from: string | null, userId: string | undefined, eventId?: string | null): string | null {
   const [fact, setFact] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
@@ -62,10 +69,10 @@ export function usePaywallFact(from: string | null, userId: string | undefined):
         const follows = getCached<Work[]>(`follows:${userId}`) ?? [];
         const liked = new Set(getCached<string[]>(`liked:${userId}`) ?? []);
         const items = getCached<CalendarEvent[]>(EXPLORE_EVENTS_KEY) ?? (await loadCachedLarge<CalendarEvent[]>(EXPLORE_EVENTS_KEY)) ?? [];
-        if (alive) setFact(factFor(from, { items, follows, liked }));
+        if (alive) setFact(factFor(from, { items, follows, liked, eventId }));
       } catch { /* 行が出ないだけ */ }
     })();
     return () => { alive = false; };
-  }, [from, userId]);
+  }, [from, userId, eventId]);
   return fact;
 }

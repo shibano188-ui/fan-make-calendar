@@ -393,7 +393,7 @@ export default function MyPage() {
           <span className="text-[15px] flex-1">おまかせ登録</span>
           {/* 今どうなっているか。0件の人には、まだ始めていないことが分かるように */}
           {autoAdd.rules && (autoAdd.rules.some((r) => r.enabled)
-            ? <span className="text-[13px] text-label-tertiary">{premium ? `${autoAdd.rules.filter((r) => r.enabled).length}つ動作中` : '候補あり'}</span>
+            ? <span className="text-[13px] text-label-tertiary">{premium ? `${autoAdd.rules.filter((r) => r.enabled).length}つ動作中` : '条件1つ'}</span>
             : <span className="text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>はじめる</span>)}
           <ChevronRight size={16} className="text-label-tertiary" />
         </button>

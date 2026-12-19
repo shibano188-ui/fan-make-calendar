@@ -113,7 +113,7 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
           <h2 className="mt-3 text-[24px] font-extrabold leading-snug">
             <span className="num">{liked.length}</span>件をカレンダーに入れました
           </h2>
-          {notifying && <p className="mt-1 text-[15px] text-label-secondary">締め切りの前にお知らせします</p>}
+          {notifying && <p className="mt-1 text-[15px] text-label-secondary">締切の前にお知らせします</p>}
           <div className="mt-4 overflow-y-auto" style={{ maxHeight: '36vh', touchAction: 'pan-y' }}>
             {liked.map((e) => (
               <div key={e.id} className="flex items-center gap-3 py-2" style={{ borderBottom: '0.5px solid var(--separator)' }}>
@@ -141,7 +141,7 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
           <button onClick={() => { haptic.select(); void notifyAll(); }} disabled={asking}
             className="pressable w-full mb-2 py-3 rounded-full text-[15px] font-bold flex items-center justify-center gap-1.5"
             style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
-            <Bell size={17} aria-hidden />締め切りの前に知らせる
+            <Bell size={17} aria-hidden />締切の前に知らせる
           </button>
         )}
         <button onClick={() => { haptic.select(); onCalendar(); }}

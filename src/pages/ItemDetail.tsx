@@ -575,15 +575,16 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
             {!birthday && <div className={countdown || priceText ? 'mt-5' : ''}><StageStepper event={eff} /></div>}
             {/* 受付開始の即時通知の案内（無料の人・予約受付がこれから始まるグッズだけ・2026-10-05）。
                 一番ほしくなるのは「予約開始前」を見ているときなので、段階の表示のすぐ下に置く */}
-            {!shared && FEATURE_PREMIUM && !instantAlerts && isPreorderSoon({ type: deriveItemType(eff), preorderStart: eff.preorderStart }, todayStr()) && (
-              <PromoLine className="mt-3" icon={<BellRing size={15} />} text="予約受付が始まった瞬間に通知" badge="プレミアム"
+            {/* 時刻の決まっている予定だけ（無料でも当日の朝には届くので、時刻が無いと違いが無い・12/19 点検） */}
+            {!shared && FEATURE_PREMIUM && !instantAlerts && !!eff.preorderStartTime && isPreorderSoon({ type: deriveItemType(eff), preorderStart: eff.preorderStart }, todayStr()) && (
+              <PromoLine className="mt-3" icon={<BellRing size={15} />} text={`${eff.preorderStartTime} の受付開始に、すぐ通知`} badge="プレミアム"
                 onClick={() => navigate('/premium?from=instantAlerts')} />
             )}
             {/* 売り切れを見ているときが、再入荷の通知をいちばんほしい時（2026-12-17。無料の人にだけ）。
                 何年も前に売り切れたものは、まず戻らないので出さない（発売から半年まで） */}
             {!shared && FEATURE_PREMIUM && !priceAlerts && deriveStatus(eff) === 'soldout' && !!eff.date && eff.date >= todayStr(new Date(Date.now() - 180 * 86400000)) && (
               <PromoLine className="mt-3" icon={<BellRing size={15} />} text="再入荷したら通知" badge="プレミアム"
-                onClick={() => navigate('/premium?from=priceAlerts')} />
+                onClick={() => navigate(`/premium?from=priceAlerts&event=${encodeURIComponent(eff.id)}`)} />
             )}
 
             {/* 日付と場所の表（〆受発の印・名前・日付）。過ぎた日は薄く */}
@@ -664,7 +665,12 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                   <button onClick={openBuy} className="pressable w-full h-12 rounded-full font-bold flex items-center justify-center gap-2"
                     style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
                     {buyMode === 'cart' ? <ShoppingCart size={18} /> : <ExternalLink size={18} />}
-                    {buyMode === 'cart' || (retailer && !retailer.includes('.')) ? `購入する${retailer ? `（${retailer}）` : ''}` : '販売ページを開く'}
+                    {buyMode === 'cart' || (retailer && !retailer.includes('.'))
+                      ? <span className="min-w-0 flex flex-col items-start leading-tight">
+                          <span>購入する</span>
+                          {retailer && <span className="max-w-full truncate text-[11px] font-medium opacity-75">{retailer}</span>}
+                        </span>
+                      : '販売ページを開く'}
                   </button>
                 )}
               </div>
@@ -887,7 +893,13 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
               {buyMode === 'cart' ? <ShoppingCart size={18} className="flex-shrink-0" /> : <ExternalLink size={18} className="flex-shrink-0" />}
               {/* 店名が分かる販路（アフィ未提携のアニメイト等も）は「購入する」。前は一律「公式サイトを開く」で、
                   購入リンクなのに公式サイトに見えていた。店名が取れずホスト名のままのものだけ「販売ページを開く」 */}
-              <span className="min-w-0 truncate">{deriveStatus(eff) !== 'soldout' && (buyMode === 'cart' || (retailer && !retailer.includes('.'))) ? `購入する${retailer ? `（${retailer}）` : ''}` : '販売ページを開く'}</span>
+              {/* 「購入する（公式オンラインショッ…」と切れていたので、店名は2行目に小さく（12/19 点検） */}
+              {deriveStatus(eff) !== 'soldout' && (buyMode === 'cart' || (retailer && !retailer.includes('.')))
+                ? <span className="min-w-0 flex flex-col items-start leading-tight">
+                    <span>購入する</span>
+                    {retailer && <span className="max-w-full truncate text-[11px] font-medium opacity-75">{retailer}</span>}
+                  </span>
+                : <span className="min-w-0 truncate">販売ページを開く</span>}
             </button>
             {user && <AlphaButton onClick={() => { haptic.select(); setAddOpen(true); }} />}
             </div>

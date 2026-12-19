@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { setSurveyAdsSuppressed } from '../lib/adSuppress';
 import { createPortal } from 'react-dom';
 import { Capacitor } from '@capacitor/core';
 import { useAuth } from '../contexts/AuthContext';
@@ -17,6 +18,7 @@ const RETRY_MS = 1500;
 export default function SurveySheet() {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
+  useEffect(() => { setSurveyAdsSuppressed(open); return () => setSurveyAdsSuppressed(false); }, [open]);
 
   // 前に送れなかった回答を送り直す
   useEffect(() => {
