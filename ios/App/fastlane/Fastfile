@@ -85,6 +85,24 @@ platform :ios do
 
   desc "指定ビルドを 1.0 に紐付けて審査に提出（例: fastlane submit build:8）"
   lane :submit do |options|
+    # App Store Connect の「提出物の下書き」に、サブスクの説明の直しなどが先に入っていることがある。
+    # deliver はそのとき「fastlane の知らない物が入っている」で止まるので、下書きの中身ごと版と一緒に出す（12/19）
+    require "deliver"
+    Deliver::SubmitForReview.class_eval do
+      def create_review_submission(options, app, version, platform)
+        UI.user_error!("審査中の提出物があるので出せません") if app.get_in_progress_review_submission(platform: platform)
+        submission = app.get_ready_review_submission(platform: platform, includes: "items") || app.create_review_submission(platform: platform)
+        UI.important("下書きに入っていた #{submission.items.size} 件も、版と一緒に審査に出します") unless submission.items.empty?
+        submission.add_app_store_version_to_review_items(app_store_version_id: version.id)
+        10.times do
+          v = Spaceship::ConnectAPI::AppStoreVersion.get(app_store_version_id: version.id)
+          break if v.app_version_state == Spaceship::ConnectAPI::AppStoreVersion::AppVersionState::READY_FOR_REVIEW
+          UI.message("版が READY_FOR_REVIEW になるのを待っています…")
+          sleep(15)
+        end
+        submission.submit_for_review
+      end
+    end
     deliver(
       api_key: asc_key,
       build_number: options[:build],
