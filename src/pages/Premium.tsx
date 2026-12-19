@@ -92,7 +92,7 @@ export default function Premium() {
     try {
       const r = await startPurchase(plan, { trial });
       // 買って終わりにしない。何が使えるようになったかと、今すぐ効く設定をこの流れで済ませる
-      if (r === 'done') { navigate('/premium/welcome', { replace: true }); }
+      if (r === 'done') { navigate(`/premium/welcome${from ? `?from=${encodeURIComponent(from)}` : ''}`, { replace: true }); }
       else if (r === 'canceled') { /* 本人が閉じただけ。何も言わない */ }
       // 失敗の理由は普段は出さない（技術的な文字列を利用者に見せない）。
       // 実機で原因を追うときだけ localStorage.fan_billing_debug='1' で出す
@@ -137,9 +137,9 @@ export default function Premium() {
     ['おまかせ登録', '条件1つ', '無制限・自動'],
     ['フォローできる作品', `${limit}作品まで`, '無制限'],
     ...(BANNER_ADS ? [['広告', '表示', '非表示'] as [string, string, string]] : []),
-    ['受付開始の通知', '前もって・当日の朝', '始まった瞬間'],
+    ['受付開始の通知', '前もって・当日', '始まった瞬間'],
     ['新着の通知', '毎朝9時', 'すぐ・選べる'],
-    ['値下げ・再入荷の通知', '再入荷の件数を朝に', '♡したグッズごと'],
+    ['値下げ・再入荷の通知', '再入荷を朝に', 'すぐ'],
     // 2026-12-05 柴野: 自分の好みに合わせる機能は課金者向けに（今いる人も）
     ['絞り込み', 'なし', 'あり'],
     ['行く日を選ぶ', 'なし', 'あり'],
@@ -251,8 +251,10 @@ export default function Premium() {
           {table.map(([label, free, paid]) => (
             <div key={label} className="flex items-center py-2.5 border-b border-subtle">
               <span className="flex-1 text-[13px]">{label}</span>
-              <span className="w-[80px] text-center text-[13px] text-label-tertiary">{free}</span>
-              {/* 狭い列で「何個でも・自/動」と語の途中で折れていたので、折れるなら「・」の後で */}
+              {/* 狭い列で「何個でも・自/動」と語の途中で折れていたので、折れるなら「・」の後で（無料の列も同じ） */}
+              <span className="w-[80px] text-center text-[13px] text-label-tertiary">
+                {free.split('・').map((w, i, a) => <span key={i} className="inline-block">{w}{i < a.length - 1 ? '・' : ''}</span>)}
+              </span>
               <span className="w-[82px] text-center text-[13px] font-bold">
                 {paid.split('・').map((w, i, a) => <span key={i} className="inline-block">{w}{i < a.length - 1 ? '・' : ''}</span>)}
               </span>
