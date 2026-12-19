@@ -86,7 +86,7 @@ export default function AppNews() {
   const native = widgetSupported();
   const rows: { icon: ReactNode; title: string; text: string; to: string; name: string }[] = [
     ...(native ? [
-      { icon: <LayoutGrid size={22} />, title: 'ホーム画面にウィジェット', text: 'アプリを開かなくても、次の締切まであと何日か', to: '/widgets', name: 'widgets' },
+      { icon: <LayoutGrid size={22} />, title: 'ホーム画面にウィジェット', text: '開かなくても、締切まであと何日か分かる', to: '/widgets', name: 'widgets' },
       { icon: <Sticker size={22} />, title: 'ステッカーボード', text: 'グッズの写真を切り抜いて、ぺたぺた貼れる', to: '/stickers', name: 'stickers' },
     ] : []),
     { icon: <Wallet size={22} />, title: '今月の目安', text: '今月いくら要るか、カレンダーでひと目で', to: '/saved', name: 'money' },
