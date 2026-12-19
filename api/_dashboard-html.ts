@@ -179,6 +179,13 @@ var USDJPY = function(v){ return USD(v) + '（約' + YEN(v * RATE) + '）'; };
 var NUM = function(v){ return Math.round(v).toLocaleString('ja-JP'); };
 
 var BOXES = [
+  { title:'ストアの順位',
+    note:'毎日0時半ごろに記録（2026-12-20から）。数字＝上から何番目か、圏外＝読んだ範囲に無かった、—＝記録が無い日。' +
+         'iPhoneの検索は iTunes Search API の並び（App Store アプリの並びとは少し違う目安・200位まで）、' +
+         'Androidの検索は Google Play の検索ページの並び（ページに出る25件ほどまで）、カテゴリは App Store の無料ランキング（100位まで）。' +
+         '一番良い＝表示している期間で一番上だった順位。言葉の一覧は api/_stores.ts の RANK_TERMS。',
+    kind:'table', render:rankTables },
+
   { title:'問い合わせ（バグ・改善の報告）',
     note:'マイページの「バグ・改善の報告」から届いたもの。新しい順に最大100件（期間の切り替えに関係なく出す）。' +
          'contact@fanhive.jp へのメールはここには出ない。',
@@ -228,13 +235,6 @@ var BOXES = [
     note:'表示している期間の合計。経路＝LPのURLに付けた ?src= の値（付いていなければ direct）。' +
          '押された率＝ボタンを押した回数 ÷ 閲覧。',
     kind:'table', render:lpTables },
-
-  { title:'ストアの順位',
-    note:'毎日0時半ごろに記録（2026-12-20から）。数字＝上から何番目か、圏外＝読んだ範囲に無かった、—＝記録が無い日。' +
-         'iPhoneの検索は iTunes Search API の並び（App Store アプリの並びとは少し違う目安・200位まで）、' +
-         'Androidの検索は Google Play の検索ページの並び（ページに出る25件ほどまで）、カテゴリは App Store の無料ランキング（100位まで）。' +
-         '一番良い＝表示している期間で一番上だった順位。言葉の一覧は api/_stores.ts の RANK_TERMS。',
-    kind:'table', render:rankTables },
 
   { title:'iPhoneはどこから入れたか',
     note:'縦軸＝初回ダウンロードの累計（App Store Connect の App Analytics）。横軸＝日付。' +
