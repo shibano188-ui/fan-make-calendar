@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { ticketFaces } from '../components/item/TicketArt';
 import { useNavigate, useSearchParams, useNavigationType, useLocation } from 'react-router-dom';
 import { ArrowDown, ArrowUp, CalendarPlus, ChevronRight, EyeOff, Heart, Plus, SlidersHorizontal, X } from 'lucide-react';
 import { ruleFromFilters, saveAutoAddDraft } from '../lib/autoAdd';
@@ -536,7 +537,7 @@ export default function Explore() {
     return { n, total: visible.length };
   }, [visible, seenTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 今日起点: 過去（上）／これから（下）に分割（並びは取得順=日付昇順のまま）。
+  // 今日起点: 過去（上）／これから（下）に分割（過去は取得順=日付昇順のまま。これからは下で並べ替える）。
   // 「未読のみ」ON のときは閲覧済み（スナップショット）を除外する。
   const { past, upcoming } = useMemo(() => {
     const p: CalendarEvent[] = [];
@@ -546,6 +547,12 @@ export default function Explore() {
       const ref = e.endDate || e.date || '';
       // 新着だけのときは上下に分けない（終わった新着が「今日」より上に隠れて見落とされる）
       (!newOnly && ref && ref < today ? p : u).push(e);
+    }
+    // これからの側は、カードに出しているいちばん近い日（締切・受付開始・発売・開催）の順に（2026-12-19 柴野。
+    // 発売日順だと、今日が締切の予定が下に埋もれていた）。同じ日なら今までの順。新着だけのときは今までどおり
+    if (!newOnly) {
+      const key = new Map(u.map((e) => [e.id, ticketFaces(e, today).near?.day ?? e.date ?? '9999']));
+      u.sort((a, b) => key.get(a.id)!.localeCompare(key.get(b.id)!));
     }
     return { past: p, upcoming: u };
   }, [visible, today, showUnseenOnly, seenSnapshot, newOnly]);
