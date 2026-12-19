@@ -1,4 +1,5 @@
 import { registerPlugin, Capacitor } from '@capacitor/core';
+import { appVersion, newer } from './storeUpdate';
 import { roundRectPath } from './timetableImage';
 import type { WidgetItem } from './widget';
 
@@ -73,8 +74,16 @@ const FanCutout = registerPlugin<{
   available(): Promise<{ ok: boolean }>;
   cut(o: { base64: string; x?: number; y?: number }): Promise<{ base64: string; width: number; height: number }>;
 }>('FanCutout');
-export const canAutoCut = async (): Promise<boolean> =>
-  Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('FanCutout') && FanCutout.available().then((r) => r.ok, () => false);
+/** Android 1.3.0 の切り抜きは、押すと部品の中で落ちる（1.3.1 で直した）。それより前のアプリでは指で囲むだけにする */
+const CUT_FIXED_ANDROID = '1.3.1';
+export const canAutoCut = async (): Promise<boolean> => {
+  if (!Capacitor.isNativePlatform() || !Capacitor.isPluginAvailable('FanCutout')) return false;
+  if (Capacitor.getPlatform() === 'android') {
+    const v = await appVersion();
+    if (!v || newer(CUT_FIXED_ANDROID, v)) return false;
+  }
+  return FanCutout.available().then((r) => r.ok, () => false);
+};
 
 const canvas = (w: number, h: number) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
 const decode = async (src: string) => { const i = new Image(); i.src = src; await i.decode(); return i; };

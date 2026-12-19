@@ -87,7 +87,7 @@ export default function AppNews() {
   const rows: { icon: ReactNode; title: string; text: string; to: string; name: string }[] = [
     ...(native ? [
       { icon: <LayoutGrid size={22} />, title: 'ホーム画面にウィジェット', text: '開かなくても、締切まであと何日か分かる', to: '/widgets', name: 'widgets' },
-      { icon: <Sticker size={22} />, title: 'ステッカーボード', text: 'グッズの写真を切り抜いて、ぺたぺた貼れる', to: '/stickers', name: 'stickers' },
+      { icon: <Sticker size={22} />, title: 'ステッカーボード', text: '推しの写真で、ホーム画面を自分だけのボードに', to: '/stickers', name: 'stickers' },
     ] : []),
     { icon: <Wallet size={22} />, title: '今月の目安', text: '今月いくら要るか、カレンダーでひと目で', to: '/saved', name: 'money' },
     { icon: <Heart size={22} />, title: 'フォローは無料で5作品まで', text: '好きな作品の新作を、もっと逃さない', to: '/follows', name: 'follows' },
