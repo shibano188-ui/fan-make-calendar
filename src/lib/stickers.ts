@@ -147,6 +147,7 @@ export async function layout(stickers: Sticker[], size: BoardSize, mode: BoardMo
   }
   const use = stickers.slice(-B.max);
   if (!use.length) return [];
+  if (use.length <= FEW) return few(use, B, grid, gw, gh, rnd);
   const base = Math.sqrt((free * CELL * CELL * 1.3) / use.length), most = Math.min(B.w, B.h) * 0.62;
   const steps = [1.25, 1.1, 1, 1, 0.92, 0.85, 0.8];
   const order = use.map((s, i) => ({ s, k: steps[i % steps.length] * (0.95 + rnd() * 0.1) })).sort((a, b) => b.k - a.k);
@@ -180,6 +181,54 @@ export async function layout(stickers: Sticker[], size: BoardSize, mode: BoardMo
     out.push({ id: s.id, x, y, w, h, a });
   }
   return out;
+}
+
+/** これより少ないときは、空いている所の真ん中に大きく置く（乱数で詰めると、置き場所が偏って変な余白が出た。2026-12-20 柴野） */
+const FEW = 3;
+/**
+ * 札をよけた空き（FREE のマス）から長方形を探し、枚数で等分して1枚ずつ真ん中に置く。
+ * 長方形は「ステッカーがいちばん大きく入る」ものを選ぶ（いちばん広い所とは限らない。横に細長い所に正方形は大きく入らない）
+ */
+function few(use: Sticker[], B: (typeof BOARDS)[BoardSize], grid: Uint8Array, gw: number, gh: number, rnd: () => number): Placed[] {
+  const n = use.length, pad = 6, most = Math.min(B.w, B.h) * 0.78;
+  /** 長方形 w×h（pt）を n 等分して置いたときの、ステッカーの大きさの合計と、1枚ずつの枠 */
+  const fit = (w: number, h: number) => {
+    const across = w >= h, cw = across ? w / n : w, ch = across ? h : h / n;
+    let sum = 0;
+    const sizes = use.map((st) => {
+      const r = st.w / st.h, iw = Math.max(1, cw - pad * 2), ih = Math.max(1, ch - pad * 2);
+      let sw = Math.min(iw, ih * r), sh = sw / r;
+      const k = Math.min(1, most / Math.max(sw, sh));
+      sw *= k; sh *= k; sum += sw * sh;
+      return [sw, sh] as const;
+    });
+    return { sum, across, cw, ch, sizes };
+  };
+  // マスごとの「上へ続く空きの高さ」から、空きだけでできた長方形を数え上げる
+  const up = new Uint16Array(gw);
+  let best: { x: number; y: number; w: number; h: number; f: ReturnType<typeof fit> } | null = null;
+  for (let y = 0; y < gh; y++) {
+    for (let x = 0; x < gw; x++) up[x] = grid[y * gw + x] === FREE ? up[x] + 1 : 0;
+    for (let x = 0; x < gw; x++) {
+      let h = up[x];
+      for (let r = x; r < gw && h > 0; r++) {
+        h = Math.min(h, up[r]);
+        if (!h) break;
+        const X = x * CELL, Y = (y - h + 1) * CELL, W = Math.min(B.w, (r + 1) * CELL) - X, H = Math.min(B.h, (y + 1) * CELL) - Y;
+        const f = fit(W, H);
+        // 大きさが同じくらいなら広い長方形（高さで大きさが決まる所では、左端の細い長方形も同じ大きさになり、左に寄っていた）
+        if (!best || f.sum > best.f.sum * 1.01 || (f.sum > best.f.sum * 0.99 && W * H > best.w * best.h)) best = { x: X, y: Y, w: W, h: H, f };
+      }
+    }
+  }
+  if (!best) return [];
+  const { x, y, f } = best;
+  return use.map((st, i) => {
+    const [w, h] = f.sizes[i], a = ((rnd() - 0.5) * 8 * Math.PI) / 180;
+    // 少し傾けるぶん、はみ出さないように縮める
+    const k = 1 / (Math.abs(Math.cos(a)) + Math.abs(Math.sin(a)) * Math.max(w / h, h / w));
+    return { id: st.id, x: x + (f.across ? f.cw * (i + 0.5) : f.cw / 2), y: y + (f.across ? f.ch / 2 : f.ch * (i + 0.5)), w: w * k, h: h * k, a };
+  });
 }
 
 // ─── 焼く ───
