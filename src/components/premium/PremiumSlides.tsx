@@ -158,35 +158,6 @@ function SyncArt() {
   );
 }
 
-/** 7. 推しのテーマを好きなだけ保存（保存は無制限・作れるのは1日20回なので「作り放題」「生成し放題」とは書かない）: 言葉の吹き出しから、スマホの見た目が次々に変わる */
-function ThemeArt() {
-  const sw = ['#FFB74D', '#4FC3F7', '#BA68C8', '#81C784'];
-  return (
-    <svg viewBox="0 0 320 220" className="w-full h-full" aria-hidden="true">
-      {/* 言葉の例を吹き出しで（2026-11-26 柴野「いくつか例を吹き出しに」） */}
-      {[['推しの色で', 18, 30], ['レトロゲーム風', 6, 86], ['パステルでかわいく', 18, 142]].map(([t, x, y], i) => {
-        const w = (t as string).length * 13 + 22;
-        return (
-          <g key={t as string} style={{ animation: `pwNew 2.6s ${(i * 0.25).toFixed(2)}s ease-out both`, }}>
-            <rect x={x as number} y={y as number} width={w} height="34" rx="12" fill="var(--bg-primary)" stroke="var(--label-primary)" strokeWidth="2" />
-            <text x={(x as number) + w / 2} y={(y as number) + 22} textAnchor="middle" fontSize="13" fontWeight="700" fill="var(--label-primary)">{t}</text>
-          </g>
-        );
-      })}
-      <text x="176" y="126" fontSize="20" fill={HONEY} style={{ animation: 'pwRing 2.6s ease-in-out infinite', transformBox: 'fill-box', transformOrigin: 'center' }}>✦</text>
-      {sw.map((c, i) => (
-        // 傾きは外の g、出てくる動きは中の rect に分ける（同じ要素に付けると CSS の動きが傾きを上書きする）
-        <g key={i} transform={`rotate(${(i - 1.5) * 9} 236 240)`}>
-          <rect x="204" y="52" width="64" height="130" rx="14" fill={c} stroke="var(--bg-primary)" strokeWidth="3"
-            style={{ animation: `pwPop 2.6s ${(0.3 + i * 0.12).toFixed(2)}s both infinite`, transformBox: 'fill-box', transformOrigin: 'bottom' }} />
-          <rect x="214" y="70" width="44" height="8" rx="4" fill="#fff" opacity="0.7" />
-          <rect x="214" y="86" width="30" height="8" rx="4" fill="#fff" opacity="0.5" />
-        </g>
-      ))}
-    </svg>
-  );
-}
-
 /** 8. カレンダーを自分好みに（並び替え・背景画像・文字色・予定の色とアイコン）: 背景が敷かれ、予定の丸に色とアイコンが付く */
 function LookArt() {
   const marks: [number, number, string, string][] = [[1, 0, '#4FC3F7', '★'], [4, 1, '#F06292', '♥'], [2, 2, '#81C784', '♪']];
@@ -281,7 +252,6 @@ const FIRST: Record<string, Slide | string> = {
   priceAlerts: 'price',
   newEventDigest: 'new',
   calendarAutoSync: 'sync',
-  themes: 'theme',
   customLook: LOOK,
   eventStyle: LOOK,
   visits: { key: 'visits', art: <VisitArt />, line: '行く日だけカレンダーに' },
@@ -302,7 +272,6 @@ export function PremiumSlides({ from }: { from?: string | null }) {
     // 分かりにくい3つだけ、短い補足を1行（2026-11-26 柴野「そもそもどういうこと？ってなりそう」）
     { key: 'new', art: <NewArt />, line: 'グッズやイベントの新着をすぐに確認' },
     { key: 'sync', art: <SyncArt />, line: 'いつものカレンダーに自動で', note: 'Apple・Google・Outlook と同期' },
-    { key: 'theme', art: <ThemeArt />, line: '推しのテーマを好きなだけ保存', note: 'アプリ全体の見た目を、あなたが伝えたイメージに合わせてAIが生成します' },
   ];
   const first = from ? FIRST[from] : undefined;
   const slides: Slide[] = !first ? base

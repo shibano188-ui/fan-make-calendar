@@ -48,11 +48,9 @@ export const PREMIUM_FEATURES = {
   calendarAutoSync: 'カレンダー自動同期',
   /** フォロー数の上限なし */
   unlimitedFollow: 'フォロー無制限',
-  /** 言葉から作るテーマを、いくつでも作って切り替えられる（2026-08-23 追加。2026-12-05 無料は最初の1回だけに） */
-  themes: 'AIテーマを何個でも',
   // ── 2026-12-05 柴野: 機能が多すぎて分かりにくいと言われたので、無料は「予定を見る・入れる・通知」に絞り、
   //    自分の好みに合わせる機能は課金者向けにした（全員に当てる。今いる人も）→ [[2026-12-05-fanhive-premium-reorg]]
-  /** 探す・カレンダーの絞り込み（無料は2作品までしかフォローできないので要らない） */
+  /** 探す・カレンダーの絞り込み */
   filters: '絞り込み',
   /** 会期のあるイベントで、行く日を選ぶ */
   visits: '行く日',
@@ -65,13 +63,14 @@ export const PREMIUM_FEATURES = {
 export type PremiumFeature = keyof typeof PREMIUM_FEATURES;
 
 /** 無料プランでフォローできる作品数。
+ *  2026-12-19 メンバーと相談して、無料でも全員5作品までにした（FREE_FOLLOW_LIMIT_NEW を 5 に）。
  *  2026-12-11 柴野: 1作品だと始めにくい（レビューが荒れた）ので2作品に上げた。
  *  2026-11-26 柴野: これから入る人は1作品まで。それより前にアカウントを作った人は5作品のまま
  *  （直近30日に開いた人のうち、2作品以上フォローしているのは34人。今いる人の使い方は変えない）。
  *  **既に上限を超えている人からは絶対に取り上げない**（追加が止まるだけ）。不利益変更にしないため。
  *  数字はここだけを変える。画面の文言は freeFollowLimit() から作る */
 export const FREE_FOLLOW_LIMIT_LEGACY = 5;
-export const FREE_FOLLOW_LIMIT_NEW = 2;
+export const FREE_FOLLOW_LIMIT_NEW = 5;
 /** この時刻以降に作られたアカウントが FREE_FOLLOW_LIMIT_NEW になる */
 const FOLLOW_LIMIT_SINCE = Date.parse('2026-11-27T00:00:00+09:00');
 
@@ -98,7 +97,7 @@ export function followLimitTitle(): string {
  *  PREMIUM_FEATURES に足したらここにも足す（漏れると案内に出ない）。 */
 export const PREMIUM_FEATURE_ORDER: PremiumFeature[] = [
   'autoAdd', 'instantAlerts', 'priceAlerts', 'unlimitedFollow', ...(BANNER_ADS ? ['noAds' as const] : []), 'newEventDigest',
-  'calendarAutoSync', 'filters', 'visits', 'themes', 'customLook', 'eventStyle',
+  'calendarAutoSync', 'filters', 'visits', 'customLook', 'eventStyle',
 ];
 
 /** 案内画面に出す一行説明。使う人の言葉で書く（機能名だけでは何が嬉しいか伝わらない）。
@@ -111,7 +110,6 @@ export const PREMIUM_FEATURE_NOTES: Record<PremiumFeature, string> = {
   noAds: '',
   calendarAutoSync: 'いいねした予定と自分の投稿が、Apple・Google・Outlookのカレンダーに自動で入ります。',
   unlimitedFollow: '',
-  themes: '好きな雰囲気を言葉で伝えると、テーマができます。何個でも保存できます。',
   filters: '受付中・カテゴリ・地域などで、予定を絞り込めます。',
   visits: '選んだ日だけがカレンダーに入ります。',
   customLook: '',
@@ -124,7 +122,6 @@ export const PREMIUM_GATE_TITLES: Partial<Record<PremiumFeature, string>> = {
   visits: '行く日はプレミアム',
   customLook: 'この設定はプレミアム',
   eventStyle: '色とアイコンはプレミアム',
-  themes: 'AIテーマは無料で1回まで',
   // おまかせ登録そのものは無料でも使える（条件1つ・候補を自分で ♡）。止めるのは、自動・まとめて・2つ目の条件
   autoAdd: '自動で入れるのはプレミアム',
 };
