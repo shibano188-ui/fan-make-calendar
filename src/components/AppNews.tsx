@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ChevronRight, Heart, LayoutGrid, Sticker, Wallet } from 'lucide-react';
 import Sheet from './ui/Sheet';
@@ -32,7 +32,8 @@ export default function AppNews() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [show, setShow] = useState<Show | null>(null);
-  const [checked, setChecked] = useState(false);
+  // 1回の起動で1回だけ確かめる。state にすると、立てたときに下の effect が片付けられて、確かめた結果を捨ててしまう
+  const checked = useRef(false);
   const atTab = TAB_ROOTS.includes(pathname);
 
   useEffect(() => {
@@ -41,14 +42,14 @@ export default function AppNews() {
   }, []);
 
   useEffect(() => {
-    if (checked || !atTab) return;
+    if (checked.current || !atTab) return;
     const p = platform();
     if (!p) return;
     let live = true;
     // 開いた直後の画面の動き（広告・ヒント）と重ならないよう、少し待つ
     const timer = setTimeout(async () => {
       if (!live || !onboarded() || tourBusy()) return;
-      setChecked(true);
+      checked.current = true;
       const [mine, latest] = await Promise.all([appVersion(), storeVersion(p)]);
       if (!live) return;
       if (mine && latest && newer(latest, mine)) {
@@ -60,7 +61,7 @@ export default function AppNews() {
       if (get(NEWS_KEY) !== NEWS_ID) setShow({ kind: 'news' });
     }, 1500);
     return () => { live = false; clearTimeout(timer); };
-  }, [atTab, checked]);
+  }, [atTab]);
 
   if (!show) return null;
 
