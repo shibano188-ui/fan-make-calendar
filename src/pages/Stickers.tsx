@@ -133,7 +133,7 @@ export default function Stickers() {
           </div>
 
           <div className="mt-5 flex gap-2.5">
-            <button onClick={() => void choose()} className="pressable flex-1 h-[52px] rounded-full flex items-center justify-center gap-2 text-[15px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}><ImagePlus size={19} aria-hidden />写真から作る</button>
+            <button onClick={() => void choose()} className="pressable flex-1 h-[52px] rounded-full flex items-center justify-center gap-2 text-[15px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}><ImagePlus size={19} aria-hidden />ステッカーを追加</button>
             {on.length > 1 && <button onClick={() => { haptic.select(); change({ seed: conf.seed + 1 }); }} className="pressable h-[52px] px-5 rounded-full flex items-center gap-2 text-[15px] font-bold" style={{ boxShadow: line }}><Shuffle size={17} aria-hidden />並べ直す</button>}
           </div>
           {size === 'K'
