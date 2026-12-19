@@ -179,10 +179,16 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
   anchorRef.current = anchor;
   // 帯で前後の週を見ているときのずれ（スクロールで今見ている日が変わると0に戻る）
   const [weekShift, setWeekShift] = useState(0);
+  // 月の高さ。前は描くたびに offsetHeight を読んでいて、カレンダーを描くたびにレイアウトをやり直させていた（12/19 軽量化）。
+  // 高さが変わったときだけ ResizeObserver で知らされる形にした
   useLayoutEffect(() => {
-    const h = monthRef.current?.offsetHeight ?? 0;
-    if (h !== monthH) setMonthH(h);
-  });
+    const el = monthRef.current;
+    if (!el) return;
+    setMonthH(el.offsetHeight);
+    const ro = new ResizeObserver(() => setMonthH(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // ─ 一番下の余白。最後の日の行が、たたんだカレンダーの帯のすぐ下まで上がれるぶんだけ足す ─
   // 2026-11-08 柴野「やたら下までスクロールできてしまう」: 前は 100dvh から決め打ちで引いていて、
@@ -207,7 +213,8 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
     const h = Math.max(0, Math.round(window.innerHeight - monthRef.current!.offsetHeight - stickyTop - BAR - 6 - lastH - below));
     setPadH((p) => (Math.abs(p - h) > 1 ? h : p));
   };
-  useLayoutEffect(measurePad);
+  // 月の高さ・上の帯の位置が変わったときだけ。一覧の行の増減は下の ResizeObserver が拾う
+  useLayoutEffect(measurePad, [monthH, stickyTop]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const ro = new ResizeObserver(() => measurePad());
     if (listRef.current) ro.observe(listRef.current);
