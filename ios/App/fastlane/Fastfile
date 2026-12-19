@@ -68,7 +68,13 @@ platform :ios do
 
   desc "アーカイブだけする（送信はしない）"
   lane :archive do
-    build_app(scheme: "App", export_method: "app-store", output_directory: "build")
+    # ウィジェット・共有の拡張のプロファイルが無いと書き出しで落ちるので、足りない物は作らせる（-allowProvisioningUpdates）。
+    # API キーの .p8 があれば、Xcode のアカウントに頼らずに署名まで通す
+    cfg = JSON.parse(File.read(ASC_KEY_JSON))
+    p8 = File.expand_path("~/.appstoreconnect/private_keys/AuthKey_#{cfg.fetch("key_id")}.p8")
+    xcargs = "-allowProvisioningUpdates"
+    xcargs += " -authenticationKeyPath #{p8} -authenticationKeyID #{cfg.fetch("key_id")} -authenticationKeyIssuerID #{cfg.fetch("issuer_id")}" if File.exist?(p8)
+    build_app(scheme: "App", export_method: "app-store", output_directory: "build", xcargs: xcargs)
   end
 
   desc "アーカイブ済みの build/App.ipa を TestFlight へ送る"
