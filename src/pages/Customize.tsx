@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect } from 'react';
-import { Upload, ChevronDown, GripVertical, ImagePlus, X, Check, Plus } from 'lucide-react';
+import { Upload, ChevronDown, GripVertical, ImagePlus, X, Check } from 'lucide-react';
 import { getContrastText } from '../lib/color';
 import Layout from '../components/Layout';
 import SubPageHeader from '../components/SubPageHeader';
@@ -15,9 +15,8 @@ import { haptic } from '../lib/haptics';
 import { hasNativePhotoPicker, pickPhoto } from '../lib/pickPhoto';
 import { SKINS, SKIN_IDS, type SkinDef } from '../design/skins';
 import ThemeList from '../components/theme/ThemeList';
-import { useNavigate, useNavigationType } from 'react-router-dom';
+import { useNavigationType } from 'react-router-dom';
 import { usePremium } from '../lib/premium';
-import { canMakeTheme } from '../lib/userThemes';
 import { usePremiumGate } from '../hooks/usePremiumGate';
 import { useBackToClose } from '../lib/backStack';
 
@@ -245,9 +244,8 @@ function SkinPreview({ def, dark }: { def: SkinDef; dark: boolean }) {
 const ACCENTS = ['#FBBF00', '#D85A30', '#1D9E75', '#378ADD', '#D4537E'] as const;
 
 export default function Customize() {
-  const { settings, updateSettings, currentWorkId, skin, setSkin, userThemeId, userThemes, appliedAccent, activeSpec,
+  const { settings, updateSettings, currentWorkId, skin, setSkin, userThemeId, appliedAccent, activeSpec,
     lookWorkId, setLookWorkId, workLooks, setLookActive } = useTheme();
-  const navigate = useNavigate();
 
   // ── 作品の並び替え（つまんで動かす） ──
   // 指が今どの行の上にあるかで入れ替える。指を離したところで並びを保存する。
@@ -295,8 +293,6 @@ export default function Customize() {
     return () => setLookActive(false);
   }, [setLookActive]);
   const premiumForThemes = usePremium();
-  // 無料プランのAIテーマは最初の1回だけ。作ったことがあれば、作りに行かせる前に案内を出す（2026-12-05）
-  const themeCapped = !canMakeTheme(premiumForThemes, userThemes.length);
   // 並び替え・背景画像・文字色はプレミアム（2026-12-05 柴野）
   const gate = usePremiumGate();
   const lookLocked = !premiumForThemes;
@@ -646,14 +642,8 @@ export default function Customize() {
                 </button>
               );
             })}
-            {/* 作ったテーマも同じ並びに出す（別の見出しを立てない） */}
+            {/* 前に作ったAIテーマも同じ並びに出す（作る機能は 2026-12-19 に外した。作ってある人の分だけ残す） */}
             <ThemeList />
-            {/* 作る入口はここ（テーマの並びの中）。無料の枠が埋まっていたら先に案内へ送る */}
-            <button onClick={async () => { if (themeCapped && await gate('themes')) return; navigate('/customize/theme'); }}
-              className="rounded-xl border-2 border-dashed border-subtle flex flex-col items-center justify-center gap-1 py-4">
-              <Plus size={18} className="text-label-secondary" />
-              <span className="text-[11px] text-label-secondary text-center leading-tight px-1">AIテーマを作る</span>
-            </button>
           </div>
           {/* 以前の「みんなのテーマ」を選んだままの人への逃げ道。選択中は色がそちら優先のままなので、
               下の明るさを押せば解除される（communityThemeId を空にする）ことを明示する */}

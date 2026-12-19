@@ -134,7 +134,7 @@ export const SURVEY_QUESTIONS: SurveyQuestion[] = [
       { code: 'follow', label: 'フォローできる作品が無制限' },
       { code: 'noads', label: '広告なし' },
       { code: 'sync', label: 'いつものカレンダー（Apple・Google など）に自動で入る' },
-      { code: 'look', label: '見た目を変える（AIテーマ・背景画像・文字色・予定の色とアイコン）' },
+      { code: 'look', label: '見た目を変える（背景画像・文字色・予定の色とアイコン）' },
       { code: 'plan', label: '絞り込み・行く日' },
       { code: 'auto', label: '条件に合う予定が、自動でカレンダーに入る（開発中）' },
       { code: 'mine', label: '予定を自分用に直す（写真・メモ・リンク）（開発中）' },

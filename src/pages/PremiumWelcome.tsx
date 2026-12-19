@@ -102,7 +102,7 @@ export default function PremiumWelcome() {
                 あとからマイページのプレミアムでも設定できます。
               </p>
 
-              {/* 一番上は、買ってすぐ体で分かるもの（2026-12-17）。無料は2作品までだったのが、ここからいくつでも足せる */}
+              {/* 一番上は、買ってすぐ体で分かるもの（2026-12-17）。無料は5作品までだったのが、ここからいくつでも足せる */}
               <div className="rounded-[12px] p-3.5 mb-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
                 <p className="text-[15px] font-bold">フォロー無制限</p>
                 <button onClick={() => { haptic.select(); setFollowOpen(true); }}

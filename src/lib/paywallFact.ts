@@ -39,7 +39,7 @@ function factFor(from: string | null, d: Data): string | null {
       const n = d.items.filter((e) => e.workId && followIds.has(e.workId) && upcoming(e)).length;
       return n >= 10 ? `フォロー中の作品の予定は ${n}件` : null;
     }
-    case 'noAds': case 'priceAlerts': case 'themes': case 'customLook': case 'eventStyle': case 'visits':
+    case 'noAds': case 'priceAlerts': case 'customLook': case 'eventStyle': case 'visits':
       return null;
     default: {
       // 入口が機能でないとき（最初の案内の最後・マイページなど）。今いちばん身近な数字を1つ

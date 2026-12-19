@@ -39,7 +39,6 @@ const Matome          = lazy(() => import('./pages/Matome'));
 const Survey          = lazy(() => import('./pages/Survey'));
 const ItemDetail      = lazy(() => import('./pages/ItemDetail'));
 const Customize       = lazy(() => import('./pages/Customize'));
-const ThemeCreate     = lazy(() => import('./pages/ThemeCreate'));
 const PriceDrops      = lazy(() => import('./pages/PriceDrops'));
 const Follows         = lazy(() => import('./pages/Follows'));
 const NotificationSettings = lazy(() => import('./pages/NotificationSettings'));
@@ -444,7 +443,8 @@ export default function App() {
                     <Route path="/item/:id" element={<ItemDetail />} />
                     <Route path="/matome" element={<Matome />} />
                     <Route path="/customize" element={<Customize />} />
-                    <Route path="/customize/theme" element={<ThemeCreate />} />
+                    {/* AIテーマを作る画面は 2026-12-19 に外した（メンバーと相談）。古いリンクから来たらカスタマイズへ */}
+                    <Route path="/customize/theme" element={<Navigate to="/customize" replace />} />
                     <Route path="/price-drops" element={<PriceDrops />} />
                     <Route path="/follows" element={<Follows />} />
                     {/* ランキングの画面は 2026-11-07 になくした（柴野）。ヌシの通知（api/metrics.ts）が /ranking?work= を開くので、マイページへ送る */}
