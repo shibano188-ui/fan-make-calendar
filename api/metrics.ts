@@ -5,7 +5,7 @@ import { planEnrich, applyEnrich } from './_enrich.js';
 import { runBot } from './_bot.js';
 import { sendPushes, fcmConfigured, type PushMessage } from './_fcm.js';
 import { priceWatchStatus } from './_pricewatch.js';
-import { collectAppStore, collectAppStoreAnalytics, collectPlay, type StoreResult } from './_stores.js';
+import { collectAppStore, collectAppStoreAnalytics, collectPlay, collectRanks, type StoreResult } from './_stores.js';
 
 // 指標まわりの入口。Hobbyプランは1デプロイ12関数までで、既に11個あるため
 // 「集める・返す・見せる」の3つを1本にまとめてある。呼ばれ方で分岐する:
@@ -101,14 +101,16 @@ async function collectStores(today: string, days: number) {
     const { error } = await client.from('metrics_daily').upsert(r.rows, { onConflict: 'day,source,metric' });
     return error ? { ok: false, detail: error.message } : { ok: r.ok, detail: r.detail };
   };
-  const [appStore, play, appStoreAnalytics] = await Promise.all([
+  const [appStore, play, appStoreAnalytics, ranks] = await Promise.all([
     run(() => collectAppStore(today, days)),
     // Play の CSV は1週間以上遅れて行が足されることがある。7日だと遅れた日を二度と拾えないので長めに読み直す
     run(() => collectPlay(today, Math.max(days, 35))),
     // 分析レポートは Apple が作った分を毎回まとめて取り直す（日数の指定は関係ない）
     run(() => collectAppStoreAnalytics()),
+    // 検索とカテゴリの順位（今日の分だけ。過去は取れない）
+    run(() => collectRanks(today)),
   ]);
-  return { appStore, play, appStoreAnalytics };
+  return { appStore, play, appStoreAnalytics, ranks };
 }
 
 /** ランキングの集計と、月初だけ走る前月の確定。

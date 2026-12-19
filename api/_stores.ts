@@ -267,3 +267,74 @@ export async function collectPlay(today: string, days = 7): Promise<StoreResult>
   }
   return { ok: true, detail: { saved: rows.length, notYet: missing }, rows };
 }
+
+// ── ストアの順位 ─────────────────────────────────────────
+//   検索の順位とカテゴリの順位を1日1回記録する（source = 'rank'）。どちらのストアも公式の数字は無いので、
+//   誰でも見られるページから読む。値は順位（1が一番上）。読んだ範囲に無かった日は 0（＝圏外）を入れる。
+//   取りに行けなかった日は行を入れない（圏外と区別するため）。
+//   metric は「ios:推し活」「play:推し活」「ios_cat:エンタメ」の形。ダッシュボードは rank_ で始まるものを全部出すので、
+//   言葉を足し引きするときは下の一覧だけ直せばよい。
+//
+//   iPhone の検索 … iTunes Search API の並び（App Store アプリの並びと同じではないので目安。上位200件まで）
+//   Android の検索 … play.google.com の検索結果のページに出る順（ブラウザで見たときと同じ並び。25件ほどまで）
+//   iPhone のカテゴリ … 無料のトップチャート（Apple の RSS。上位100位まで）
+
+/** 順位を見る検索の言葉。宣伝で狙っている言葉に合わせて足し引きする */
+export const RANK_TERMS = ['推し活', '推し活カレンダー', '推し カレンダー', 'グッズ 管理', 'オタ活', 'グッズ 予約'];
+/** App Store のカテゴリ（1つ目 エンターテインメント・2つ目 ユーティリティ） */
+const RANK_GENRES: [string, number][] = [['エンタメ', 6016], ['ユーティリティ', 6002]];
+
+const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
+
+/** 一覧の中での位置（1始まり）。無ければ 0。 */
+function position(ids: string[], id: string): number {
+  return ids.indexOf(id) + 1;
+}
+
+async function iosSearch(term: string): Promise<number | null> {
+  const u = `https://itunes.apple.com/search?country=jp&entity=software&limit=200&term=${encodeURIComponent(term)}`;
+  const r = await fetch(u, { headers: { 'user-agent': UA } });
+  if (!r.ok) return null;
+  const j: any = await r.json().catch(() => null);
+  if (!Array.isArray(j?.results)) return null;
+  return position(j.results.map((x: any) => String(x.trackId)), APP_ID);
+}
+
+async function playSearch(term: string): Promise<number | null> {
+  const u = `https://play.google.com/store/search?c=apps&hl=ja&gl=JP&q=${encodeURIComponent(term)}`;
+  const r = await fetch(u, { headers: { 'user-agent': UA, 'accept-language': 'ja' } });
+  if (!r.ok) return null;
+  const html = await r.text();
+  // ページに出る順に、重複を除いたパッケージ名を並べる。1件も無ければ読み方が変わったとみなす
+  const ids = [...new Set([...html.matchAll(/details\?id=([A-Za-z0-9._]+)/g)].map(m => m[1]))];
+  if (ids.length < 5) return null;
+  return position(ids, PACKAGE);
+}
+
+async function iosGenre(genre: number): Promise<number | null> {
+  const r = await fetch(`https://itunes.apple.com/jp/rss/topfreeapplications/limit=200/genre=${genre}/json`, { headers: { 'user-agent': UA } });
+  if (!r.ok) return null;
+  const j: any = await r.json().catch(() => null);
+  const e = j?.feed?.entry;
+  if (!Array.isArray(e)) return null;
+  return position(e.map((x: any) => String(x?.id?.attributes?.['im:id'])), APP_ID);
+}
+
+/** 今日の順位。1つ読めなくても残りは記録する。 */
+export async function collectRanks(today: string): Promise<StoreResult> {
+  const jobs: [string, () => Promise<number | null>][] = [
+    ...RANK_TERMS.map((t): [string, () => Promise<number | null>] => [`ios:${t}`, () => iosSearch(t)]),
+    ...RANK_TERMS.map((t): [string, () => Promise<number | null>] => [`play:${t}`, () => playSearch(t)]),
+    ...RANK_GENRES.map(([name, g]): [string, () => Promise<number | null>] => [`ios_cat:${name}`, () => iosGenre(g)]),
+  ];
+  const got = await Promise.all(jobs.map(async ([metric, f]) => {
+    try { return [metric, await f()] as const; } catch { return [metric, null] as const; }
+  }));
+  const rows: StoreRow[] = [];
+  const failed: string[] = [];
+  for (const [metric, v] of got) {
+    if (v == null) failed.push(metric);
+    else rows.push({ day: today, source: 'rank', metric, value: v });
+  }
+  return { ok: failed.length === 0, detail: { saved: rows.length, failed }, rows };
+}
