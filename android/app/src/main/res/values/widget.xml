@@ -78,7 +78,7 @@
         <item name="android:background">@drawable/widget_board_ground</item>
     </style>
 
-    <!-- 日本語は端末の書体の太字。「…」は出さず、入り切らない分は切り落とす -->
+    <!-- 日本語は端末の書体の太字。「…」は出さず、入り切らない分は切り落とす（予定の名前だけは layout で ellipsize="end"。WidgetRenderer.name が縮めてから「…」） -->
     <style name="WidgetText">
         <item name="android:textStyle">bold</item>
         <item name="android:textColor">@color/widget_ink</item>

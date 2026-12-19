@@ -16,6 +16,9 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.SystemClock;
+import android.text.Layout;
+import android.text.StaticLayout;
+import android.text.TextPaint;
 import android.util.DisplayMetrics;
 import android.util.SparseIntArray;
 import android.util.TypedValue;
@@ -45,6 +48,8 @@ import jp.llp.fanhive.widget.WidgetPlan.Month;
  * ・背景に写真を敷く種類は、写真の画像（widget_photo_frame）の上に、字を白にした widget_photo_* の layout で描く
  *   （widget_photo_* は build.gradle がビルドのたびに widget_* から作る）。
  * ・ステッカーのボードは、アプリが焼いた絵（widget_board）の上に白い札を1枚貼る。札は明暗どちらでも白い紙に黒い字。
+ * ・予定の名前は、入らなければ字を 8割まで縮め、それでも入らなければ末尾を「…」にする（name）。高さに余裕のある所は2行まで。
+ *   幅は置かれた大きさと layout の寸法から見積もる（RemoteViews の autoSize は API 26 から、高さが中身なりの TextView では当てにならない）。
  */
 public final class WidgetRenderer {
 
@@ -280,7 +285,8 @@ public final class WidgetRenderer {
         r.setTextColor(R.id.widget_label, red ? RED : SUB);
         number(r, R.id.widget_number, when(item), "", 27, 700, -0.03f, w - 16 - 22);
         r.setInt(R.id.widget_number, "setColorFilter", red ? RED : INK);
-        r.setTextViewText(R.id.widget_name, breakable(item.title));
+        // 札を高くすると絵が隠れるので1行
+        name(r, R.id.widget_name, item.title, 11, true, w - 16 - 22, 0, 1);
         open(r, R.id.widget_board_paper, item);
         return r;
     }
@@ -296,9 +302,10 @@ public final class WidgetRenderer {
         r.setTextColor(R.id.widget_label, red ? RED : SUB);
         show(r, R.id.widget_name, !small);
         if (!small) {
-            r.setTextViewText(R.id.widget_name, breakable(item.title));
-            // 札の幅を中 約120・大 約132 にそろえる（左右の余白 22 を引いた分）
-            r.setInt(R.id.widget_name, "setWidth", px(size == Board.M ? 98 : 110));
+            // 札の幅を中 約120・大 約132 にそろえる（左右の余白 22 を引いた分）。幅が狭いので2行まで
+            float width = size == Board.M ? 98 : 110;
+            name(r, R.id.widget_name, item.title, 11, true, width, Float.MAX_VALUE, 2);
+            r.setInt(R.id.widget_name, "setWidth", px(width));
         }
         r.setContentDescription(R.id.widget_board_paper, when(item) + " " + item.kind.word + " " + item.title);
         open(r, R.id.widget_board_paper, item);
@@ -324,6 +331,7 @@ public final class WidgetRenderer {
         float plate = large ? (h - 16) * 0.57f : h - 16;
         float rows = plate - 17 - Math.max(12, sp(12)) * 1.17f - 4;
         int slots = slots(rows, Math.max(25, sp(12) * 1.17f + 10), large ? 4 : 3);
+        float rowHeight = rows / slots;
         float width = large ? w - 16 - 24 : (w - 16) * 0.66f - 24;
         r.removeAllViews(R.id.widget_rows);
         for (int i = 0; i < slots; i++) {
@@ -334,13 +342,16 @@ public final class WidgetRenderer {
             Item item = items.get(i);
             boolean red = item.kind == Kind.DEADLINE;
             RemoteViews row = new RemoteViews(context.getPackageName(), R.layout.widget_board_row);
-            number(row, R.id.widget_number, when(item), "", 17, 700, -0.02f, Math.min(60, width / 3));
+            float number = number(row, R.id.widget_number, when(item), "", 17, 700, -0.02f, Math.min(60, width / 3));
             row.setInt(R.id.widget_number, "setColorFilter", red ? RED : INK);
-            row.setTextViewText(R.id.widget_name, breakable(item.title));
+            float nameWidth = width - Math.max(47, number + 8);
             if (large) {
-                text(row, R.id.widget_label, boardLabel(item));
+                String label = boardLabel(item);
+                text(row, R.id.widget_label, label);
                 row.setTextColor(R.id.widget_label, red ? RED : SUB);
+                if (!label.isEmpty()) nameWidth -= 6 + textWidth(label, 11, true);
             }
+            name(row, R.id.widget_name, item.title, 12, true, nameWidth, rowHeight - 1 - 8, 2);
             row.setContentDescription(R.id.widget_row, when(item) + " " + item.kind.word + " " + item.title);
             open(row, R.id.widget_row, item);
             r.addView(R.id.widget_rows, row);
@@ -430,7 +441,8 @@ public final class WidgetRenderer {
 
     private RemoteViews deadlineList(float w, float h) {
         RemoteViews v = views(R.layout.widget_list);
-        int slots = slots(h - 26 - 4 - Math.max(20, sp(12) * 1.17f + 6), Math.max(31, sp(13.5f) * 1.17f + 8), 3);
+        float rowsHeight = h - 26 - 4 - Math.max(20, sp(12) * 1.17f + 6);
+        int slots = slots(rowsHeight, Math.max(31, sp(13.5f) * 1.17f + 8), 3);
         boolean today = !plan.todayDeadlines().isEmpty();
         List<Item> rows = today ? plan.todayRows(slots) : plan.laterDeadlines();
         if (rows.isEmpty()) return message(R.string.widget_no_deadline, w);
@@ -450,8 +462,9 @@ public final class WidgetRenderer {
             boolean done = plan.isDone(item);
             RemoteViews r = views(done ? R.layout.widget_list_row_done : R.layout.widget_list_row);
             if (i == 0) r.setViewVisibility(R.id.widget_row_line, View.INVISIBLE);
-            number(r, R.id.widget_number, when(item), "", 18, 700, -0.02f, 60);
-            r.setTextViewText(R.id.widget_name, breakable(item.title));
+            float number = number(r, R.id.widget_number, when(item), "", 18, 700, -0.02f, 60);
+            // 左右の余白 16・8、日付の欄、済の丸の 48 を除いた幅。行の高さに入れば2行
+            name(r, R.id.widget_name, item.title, 13.5f, true, w - 24 - Math.max(64, number + 8) - (today ? 48 : 0), rowsHeight / slots - 1 - 8, 2);
             show(r, R.id.widget_check, today);
             if (today) {
                 r.setContentDescription(R.id.widget_check, context.getString(done ? R.string.widget_undone : R.string.widget_done) + " " + item.title);
@@ -483,7 +496,8 @@ public final class WidgetRenderer {
             }
             v.addView(R.id.widget_days, d);
         }
-        int slots = slots(h - 25 - 12 - sp(13) * 1.17f - 53 - sp(11) * 1.17f, 38, 6);
+        float rowsHeight = h - 25 - 12 - sp(13) * 1.17f - 53 - sp(11) * 1.17f;
+        int slots = slots(rowsHeight, 38, 6);
         v.removeAllViews(R.id.widget_rows);
         for (int i = 0; i < slots; i++) {
             if (i >= rows.size()) {
@@ -492,12 +506,15 @@ public final class WidgetRenderer {
             }
             Item item = rows.get(i);
             RemoteViews r = views(plan.isDone(item) ? R.layout.widget_week_row_done : R.layout.widget_week_row);
-            number(r, R.id.widget_number, when(item), "", 20, 800, -0.02f, 60);
-            r.setTextViewText(R.id.widget_name, breakable(item.title));
+            float number = number(r, R.id.widget_number, when(item), "", 20, 800, -0.02f, 60);
             boolean red = item.kind == Kind.DEADLINE;
             int label = red ? R.id.widget_label_red : R.id.widget_label_sub;
+            String word = red && item.day == plan.today ? "今日が締切" : item.kind.word;
             show(r, label, !item.kind.word.isEmpty());
-            r.setTextViewText(label, red && item.day == plan.today ? "今日が締切" : item.kind.word);
+            r.setTextViewText(label, word);
+            // 種類の言葉は削らず、残りの幅に名前を入れる
+            float nameWidth = w - 32 - Math.max(60, number + 6) - (item.kind.word.isEmpty() ? 0 : 10 + textWidth(word, 11, true));
+            name(r, R.id.widget_name, item.title, 14, true, nameWidth, rowsHeight / slots - 1 - 8, 2);
             open(r, R.id.widget_row, item);
             v.addView(R.id.widget_rows, r);
         }
@@ -562,15 +579,19 @@ public final class WidgetRenderer {
         show(v, R.id.widget_side_line, side);
         show(v, R.id.widget_side, side);
         show(v, R.id.widget_bottom, bottom);
-        if (side) rows(v, R.id.widget_side, R.layout.widget_cal_row, open, Math.min(3, slots(h - 24, rowHeight, 3)), true);
-        if (bottom) rows(v, R.id.widget_bottom, R.layout.widget_cal_row_wrap, open, bottomRows, false);
+        if (side) {
+            int slots = Math.min(3, slots(h - 24, rowHeight, 3));
+            rows(v, R.id.widget_side, R.layout.widget_cal_row, open, slots, true, (w - 47) / 2, (h - 24) / slots);
+        }
+        // 下の行は高さが中身なりで、2行にすると表が潰れるので1行
+        if (bottom) rows(v, R.id.widget_bottom, R.layout.widget_cal_row_wrap, open, bottomRows, false, w - 24 - 8, 0);
         open(v, android.R.id.background, null);
         v.setContentDescription(android.R.id.background, month.month + "月のカレンダー");
         return v;
     }
 
-    /** カレンダーの横・下の予定。日付は締切なら赤 */
-    private void rows(RemoteViews v, int container, int layout, List<Item> items, int slots, boolean fill) {
+    /** カレンダーの横・下の予定。日付は締切なら赤。width は行の幅、rowHeight は行の高さ（0 なら1行だけ） */
+    private void rows(RemoteViews v, int container, int layout, List<Item> items, int slots, boolean fill, float width, float rowHeight) {
         v.removeAllViews(container);
         if (items.isEmpty()) {
             v.addView(container, views(R.layout.widget_cal_empty));
@@ -587,8 +608,8 @@ public final class WidgetRenderer {
             boolean red = item.kind == Kind.DEADLINE;
             show(r, R.id.widget_number, !red);
             show(r, R.id.widget_number_red, red);
-            number(r, red ? R.id.widget_number_red : R.id.widget_number, when(item), "", 15, 700, -0.02f, 50);
-            r.setTextViewText(R.id.widget_name, breakable(item.title));
+            float number = number(r, red ? R.id.widget_number_red : R.id.widget_number, when(item), "", 15, 700, -0.02f, 50);
+            name(r, R.id.widget_name, item.title, 13, true, width - Math.max(46, number + 8), rowHeight - 1 - 8, 2);
             r.setContentDescription(R.id.widget_row, when(item) + " " + item.kind.word + " " + item.title);
             open(r, R.id.widget_row, item);
             v.addView(container, r);
@@ -727,24 +748,27 @@ public final class WidgetRenderer {
         int name = c.small ? R.id.widget_name_bottom : R.id.widget_name;
         show(v, R.id.widget_name, lines > 0 && !c.small);
         show(v, R.id.widget_name_bottom, lines > 0 && c.small);
-        if (lines > 0) {
-            v.setTextViewText(name, lines == 1 ? breakable(c.name) : c.name);
-            v.setInt(name, "setMaxLines", lines);
-        }
+        if (lines > 0) name(v, name, c.name, 14, true, c.width, Float.MAX_VALUE, lines);
 
         show(v, R.id.widget_foot, foot);
         if (!foot) return;
         if (c.foot != null) open(v, R.id.widget_foot, c.foot);
         text(v, R.id.widget_foot_label, c.footLabel);
-        text(v, R.id.widget_foot_name, c.footName);
-        text(v, R.id.widget_foot_name_bold, c.footNameBold);
         text(v, R.id.widget_foot_kind, c.footKind);
         show(v, R.id.widget_foot_number, c.footNumber != null);
-        if (c.footNumber != null) number(v, R.id.widget_foot_number, c.footNumber, "", 14, 700, -0.02f, 60);
+        // 名前は、見出し・日付・種類の言葉を除いた幅に入れる（種類の言葉は削らない）
+        float width = c.width;
+        if (c.footLabel != null && !c.footLabel.isEmpty()) width -= textWidth(c.footLabel, 12, true) + 7;
+        if (c.footNumber != null) width -= number(v, R.id.widget_foot_number, c.footNumber, "", 14, 700, -0.02f, 60) + 7;
+        if (c.footKind != null && !c.footKind.isEmpty()) width -= 3 + textWidth(c.footKind, 12, false);
+        show(v, R.id.widget_foot_name, c.footName != null && !c.footName.isEmpty());
+        show(v, R.id.widget_foot_name_bold, c.footNameBold != null && !c.footNameBold.isEmpty());
+        if (c.footName != null && !c.footName.isEmpty()) name(v, R.id.widget_foot_name, c.footName, 12, false, width, 0, 1);
+        if (c.footNameBold != null && !c.footNameBold.isEmpty()) name(v, R.id.widget_foot_name_bold, c.footNameBold, 12, true, width, 0, 1);
     }
 
-    /** 数字（と後ろの「日」「件」）を1枚の画像にする。白で描き、色は layout の tint が付ける */
-    private void number(RemoteViews v, int id, String text, String unit, float size, int weight, float spacing, float maxWidth) {
+    /** 数字（と後ろの「日」「件」）を1枚の画像にする。白で描き、色は layout の tint が付ける。返すのは画像の幅（dp） */
+    private float number(RemoteViews v, int id, String text, String unit, float size, int weight, float spacing, float maxWidth) {
         // 円の「¥」「,」「〜」は Outfit に無いので、端末の書体で描かれる
         boolean digits = text.charAt(0) < 0x80 || text.charAt(0) == '¥';
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -775,6 +799,7 @@ public final class WidgetRenderer {
         if (!unit.isEmpty()) canvas.drawText(unit, p.measureText(text) + gap * metrics.density, baseline, u);
         v.setImageViewBitmap(id, b);
         v.setContentDescription(id, text + unit);
+        return (float) w / metrics.density;
     }
 
     private void clock(RemoteViews v, long left, float size) {
@@ -835,6 +860,50 @@ public final class WidgetRenderer {
         boolean visible = text != null && !text.isEmpty();
         show(v, id, visible);
         if (visible) v.setTextViewText(id, breakable(text));
+    }
+
+    /** 名前を縮める下限（ふだんの大きさに掛ける） */
+    private static final float SHRINK = 0.8f;
+
+    /**
+     * 予定の名前を入れる。ふだんの大きさ（size sp）で入らなければ 0.5 ずつ 8割まで縮め、それでも入らなければ末尾が「…」になる
+     * （layout の ellipsize）。width は字に使える幅、room は字に使える高さ（dp。行の中なら、仕切りの 1 と上下の余白 4 ずつを引く）。
+     * 行は room に入る数まで、多くて lines 行。
+     * 大きい字のまま2行に入るなら、縮めて1行にするより先にそうする
+     */
+    private void name(RemoteViews v, int id, String title, float size, boolean bold, float width, float room, int lines) {
+        float min = size * SHRINK;
+        float s = size;
+        int use;
+        while (true) {
+            use = Math.max(1, Math.min(lines, (int) (room / (sp(s) * 1.17f))));
+            if (s <= min || fits(title, s, bold, width, use)) break;
+            s = Math.max(min, s - 0.5f);
+        }
+        v.setTextViewText(id, use == 1 ? breakable(title) : title);
+        v.setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, s);
+        v.setInt(id, "setMaxLines", use);
+    }
+
+    /** text が size（sp）の字で、幅 width（dp）の lines 行に入るか */
+    private boolean fits(String text, float size, boolean bold, float width, int lines) {
+        TextPaint p = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        p.setTypeface(bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        p.setTextSize(sp(size) * metrics.density);
+        // 見積もりの幅は少しずれるので、2dp 余らせる
+        int px = Math.max(1, (int) ((width - 2) * metrics.density));
+        CharSequence shown = lines == 1 ? breakable(text) : text;
+        StaticLayout layout = StaticLayout.Builder.obtain(shown, 0, shown.length(), p, px)
+            .setIncludePad(false).setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY).build();
+        return layout.getLineCount() <= lines;
+    }
+
+    /** 1行の字の幅（dp） */
+    private float textWidth(String text, float size, boolean bold) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setTypeface(bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        p.setTextSize(sp(size) * metrics.density);
+        return p.measureText(text) / metrics.density;
     }
 
     private int nameLines(String name, float width) {
