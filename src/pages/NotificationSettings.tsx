@@ -44,7 +44,7 @@ export default function NotificationSettings() {
   const [leadDays, setLeadDays] = useState(loadNotifyLeadDays());
   const [digestOn, setDigestEnabled] = useState(isDigestOn());
   const premium = usePremium();
-  const [notifyMode, setNotifyModeState] = useState<NotifyMode>(getNotifyMode());
+  const [notifyMode, setNotifyModeState] = useState<NotifyMode>(() => getNotifyMode(premium));
   const [bell, setBell] = useState<BellPrefs>(loadBellPrefs());
   const [worksOpen, setWorksOpen] = useState(false);
   // 作品ごとの通知（値下げ・再入荷と新着のまとめ）。フォロー中の作品を並べて、ここで切り替える

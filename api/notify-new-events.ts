@@ -157,10 +157,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
   // 作品ごとの届き方（2026-10-05）。無料の人は選べない（1日1回）。課金をやめた人が前に選んだ値も、ここで1日1回に戻る。
   // 作品で選んでいなければ全体の設定。「通知しない」は作品ごとのミュート（muted_work_ids）で表すので、ここには来ない
+  // プレミアムで選んでいない人は「すぐ」（2026-12-19 柴野。ストアで「新着をすぐ」と言っているのに既定が毎朝9時だった）
   const modeOf = (uid: string, wid: string): Mode => {
     if (!premium.has(uid)) return 'daily';
     const w = workModes.get(uid)?.[wid];
-    return isMode(w) ? w : (mode.get(uid) ?? 'daily');
+    return isMode(w) ? w : (mode.get(uid) ?? 'instant');
+  };
+  // その届き方で初めて送る人は、ほかの届き方で知らせた所から数える（既定が「すぐ」に変わった最初の回に、
+  // 朝9時に知らせた新着をもう一度送らないため）
+  const firstAfter = (uid: string): string => {
+    let best = since;
+    for (const m of ['daily', 'thrice', 'instant'] as Mode[]) {
+      const c = cursor.get(`${uid}|${m}`);
+      if (c && c > best) best = c;
+    }
+    return best;
   };
   const slotModes = new Set(SLOT_MODES[slot]);
   const userIds = candidates.filter((u) => !off.has(u));
@@ -222,7 +233,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (hidden.get(uid)?.has(wid) || muted.get(uid)?.has(wid)) continue;
     const m = modeOf(uid, wid);
     if (!slotModes.has(m)) continue;
-    const after = cursor.get(`${uid}|${m}`) ?? since;
+    const after = cursor.get(`${uid}|${m}`) ?? firstAfter(uid);
     const wait = held(uid, m);
     const items = (byWork.get(wid) ?? []).filter((e) => e.authorId !== uid && e.createdAt > after && (!wait || e.createdAt <= holdAt) && (e.restock || !autoAdded.has(`${uid}|${e.id}`)));
     if (!items.length) continue;

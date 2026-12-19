@@ -225,15 +225,16 @@ export async function setDigestOn(userId: string, on: boolean): Promise<void> {
 }
 
 // 届き方（課金の人だけが選べる・2026-10-04）。サーバーの api/notify-new-events.ts が読む。
-// instant … 30分ごとにまとめて ／ thrice … 9・13・19時 ／ daily … 9時（既定）
+// instant … 30分ごとにまとめて（プレミアムの既定・2026-12-19）／ thrice … 9・13・19時 ／ daily … 9時（無料はこれだけ）
 export type NotifyMode = 'instant' | 'thrice' | 'daily';
 const NOTIFY_MODE_KEY = 'fan_new_events_notify';
 
-export function getNotifyMode(): NotifyMode {
+export function getNotifyMode(premium = false): NotifyMode {
   try {
     const v = localStorage.getItem(NOTIFY_MODE_KEY);
-    return v === 'instant' || v === 'thrice' ? v : 'daily';
-  } catch { return 'daily'; }
+    if (v === 'instant' || v === 'thrice' || v === 'daily') return v;
+  } catch { /* 下の既定 */ }
+  return premium ? 'instant' : 'daily';
 }
 
 /** 止める設定と同じく、端末間同期には乗せずに直接書く（必ずサーバーに届かないと意味がない）。
