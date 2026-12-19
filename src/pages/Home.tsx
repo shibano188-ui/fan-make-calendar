@@ -404,7 +404,7 @@ export default function Home() {
         {adShown && FEATURE_PREMIUM && (
           <div className="flex justify-end -mt-1.5 -mb-1">
             <button onClick={() => { haptic.select(); navigate('/premium?from=noAds'); }}
-              className="pressable py-1 pl-3 text-[11px] text-label-tertiary">広告を消す</button>
+              className="pressable tap-44 py-1 pl-3 text-[11px] text-label-secondary">広告を消す</button>
           </div>
         )}
         <div className="flex items-center h-11">
@@ -425,7 +425,7 @@ export default function Home() {
       {!loading && unseenTotal > 0 && (
         <button onClick={() => { haptic.select(); const g = workGroups.find((x) => x.unseen > 0); if (g) openStory(g.key); }}
           className="pressable mx-4 mt-1 w-[calc(100%-32px)] flex items-end gap-3 text-left">
-          <span className="num text-[60px] font-extrabold leading-[0.82]" style={{ color: 'var(--color-destructive)' }}>{unseenTotal}</span>
+          <span className="num text-[60px] font-extrabold leading-[0.82]">{unseenTotal}</span>
           <span className="flex-1 min-w-0 pb-0.5">
             <span className="block text-[17px] font-extrabold leading-tight">件の新着</span>
             {/* 「ストーリー」は Instagram の呼び名なので出さず、何ができるかで書く（2026-10-04 柴野） */}

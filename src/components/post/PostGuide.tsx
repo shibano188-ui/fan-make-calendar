@@ -377,7 +377,7 @@ function DetailBuild({ step, typed, price, event, end, sale, done }: {
   const rise = (k: number, delay = 0) => (on(k) ? { animation: `slideUpIn 0.36s cubic-bezier(0.2,0.9,0.3,1.2) ${delay}ms both` } : { opacity: 0 });
   // まだの所は薄い灰色の型（場所を取っておく。型から中身に入れ替わる）
   const ghost = (k: number, cls: string) => !on(k) && <span className={`absolute inset-0 rounded-[8px] ${cls}`} style={{ backgroundColor: 'var(--fill-tertiary)' }} />;
-  const tabs = ['詳細', 'リンク', '在庫情報', 'Contributors'];
+  const tabs = ['詳細', 'リンク', '在庫情報', '投稿した人'];
 
   return (
     <div className="absolute inset-0 flex flex-col" style={{ backgroundColor: 'var(--bg-primary)', animation: 'fadeIn 0.2s both' }}>

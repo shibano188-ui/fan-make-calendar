@@ -5,10 +5,11 @@ import { pushAppState } from './appState';
 // 重複しない色を割り当てて永続化する。割当済みの色は変更しない。
 
 export const WORK_COLORS = [
-  '#FF6B6B', '#4FC3F7', '#81C784', '#FFB74D',
-  '#BA68C8', '#4DB6AC', '#F06292', '#A1887F',
-  '#7986CB', '#9CCC65', '#FF8A65', '#4DD0E1',
-  '#DCE775', '#BA8FD0', '#90A4AE', '#F48FB1',
+  // 先頭の方は締切の赤・今日の黄とまぎれない色にした（12/19。割り当て済みの色は変わらない）
+  '#7986CB', '#4DB6AC', '#BA68C8', '#4FC3F7',
+  '#A1887F', '#9CCC65', '#90A4AE', '#4DD0E1',
+  '#81C784', '#BA8FD0', '#F06292', '#F48FB1',
+  '#FF8A65', '#FFB74D', '#DCE775', '#FF6B6B',
 ];
 
 const STORAGE_KEY = 'fan_work_colors';

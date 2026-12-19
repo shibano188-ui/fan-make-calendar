@@ -41,11 +41,11 @@ export const PREMIUM_FEATURES = {
    *  有料側は「ストーリーにすぐ入る」と「届き方を選べる（すぐ／1日3回）」になった。キー名は互換のため据え置き） */
   newEventDigest: '新着をすぐ知る',
   /** 値下げ・再入荷アラート */
-  priceAlerts: '値下げ・再入荷アラート',
+  priceAlerts: '値下げ・再入荷の通知',
   /** AdMobバナーを出さない */
-  noAds: '広告非表示',
+  noAds: '広告なし',
   /** Google/Appleカレンダーへの自動同期（ics購読URL） */
-  calendarAutoSync: 'カレンダー自動同期',
+  calendarAutoSync: 'カレンダー連携',
   /** フォロー数の上限なし */
   unlimitedFollow: 'フォロー無制限',
   // ── 2026-12-05 柴野: 機能が多すぎて分かりにくいと言われたので、無料は「予定を見る・入れる・通知」に絞り、
@@ -90,7 +90,7 @@ export function freeFollowLimit(): number {
 
 /** 上限に当たったときの見出し */
 export function followLimitTitle(): string {
-  return `無料プランのフォローは${freeFollowLimit()}作品までです`;
+  return `フォローは無料で${freeFollowLimit()}作品まで`;
 }
 
 /** 案内画面に出す並び順。効き目の大きい順に置く（上から読まれて途中でやめられる前提）。
@@ -103,8 +103,8 @@ export const PREMIUM_FEATURE_ORDER: PremiumFeature[] = [
 /** 案内画面に出す一行説明。使う人の言葉で書く（機能名だけでは何が嬉しいか伝わらない）。
  */
 export const PREMIUM_FEATURE_NOTES: Record<PremiumFeature, string> = {
-  autoAdd: '条件に合う新しい予定が、自動でカレンダーに入ります。条件は何個でも作れます。',
-  instantAlerts: 'いいねした予定の受付開始の瞬間と、締切の直前に届きます。',
+  autoAdd: '条件に合う新しい予定が、自動でカレンダーに入ります。条件の数に上限はありません。',
+  instantAlerts: '受付開始の時刻が決まっている予定は、始まった時刻にお知らせします。',
   priceAlerts: 'いいねしたグッズが過去最安になったときと、在庫が戻ったときに届きます。',
   newEventDigest: '新着を朝9時まで待たずに見られます。通知の届き方は作品ごとに選べます。',
   noAds: '',

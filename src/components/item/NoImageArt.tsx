@@ -11,10 +11,14 @@ import { GOODS_SHAPES } from './goodsShapes';
 // data-noimage-art: ♡ を押したとき、この絵を写してカレンダーへ飛ばす（lib/likeFly.ts）
 
 /** 予定の種類（細かいほうを優先）。表示する名前と、シルエットの形 */
-export function noImageKind(category?: string | null): { label: string; kind: string } {
+export function noImageKind(category?: string | null, title?: string | null): { label: string; kind: string } {
   const cats = parseCategories(category);
-  const pick = cats.find((c) => c !== 'グッズ' && GOODS_SHAPES[c]) ?? cats.find((c) => GOODS_SHAPES[c]);
-  return pick ? { label: pick, kind: pick } : { label: 'グッズ', kind: 'グッズ' };
+  // 「グッズ」「イベント」は広い言葉なので後回し（コラボカフェが「イベント,グルメ」でペンライトになっていた）
+  const pick = cats.find((c) => c !== 'グッズ' && c !== 'イベント' && GOODS_SHAPES[c]) ?? cats.find((c) => GOODS_SHAPES[c]);
+  if (!pick) return { label: 'グッズ', kind: 'グッズ' };
+  // 雑貨のマグは、題名がマグ・カップのときだけ（タペストリーや色紙までマグに見えていた）
+  if (pick === '雑貨' && !/マグ|カップ|タンブラー/.test(title ?? '')) return { label: pick, kind: 'グッズ' };
+  return { label: pick, kind: pick };
 }
 
 const FALLBACK = '#8E8E93';
@@ -34,7 +38,7 @@ export default function NoImageArt({ category, color, size = 'md', event, action
   className?: string;
 }) {
   const c = color || FALLBACK;
-  const { label, kind } = noImageKind(category);
+  const { label, kind } = noImageKind(category, event?.title);
   // 2026-12-16 大型アップデート: 濃い色のグラデーション・点の模様・透かしのアイコンをやめ、
   // 作品の色を薄く敷いた面に、同じ色の濃いシルエットを1つだけ置く（濃い色の面が並ぶと、一覧が重く見えていた）
   const bg = `color-mix(in srgb, ${c} 20%, var(--bg-primary))`;

@@ -52,3 +52,15 @@ export function presignPut(c: R2Config, key: string, contentType: string, conten
     keyId: c.keyId, secret: c.secret, expiresSec, now: new Date(),
   });
 }
+
+/** 公開の URL のファイルを消す（アカウント削除のとき）。うちの R2 の URL でなければ何もしない。失敗しても投げない */
+export async function deleteByUrl(c: R2Config, url: string): Promise<void> {
+  if (!url.startsWith(`${c.publicBase}/`)) return;
+  const key = url.slice(c.publicBase.length + 1);
+  const host = `${c.accountId}.r2.cloudflarestorage.com`;
+  const signed = presign({
+    method: 'DELETE', host, path: `/${c.bucket}/${key.split('/').map(enc).join('/')}`, region: 'auto', service: 's3',
+    headers: { host }, keyId: c.keyId, secret: c.secret, expiresSec: 60, now: new Date(),
+  });
+  await fetch(signed, { method: 'DELETE' }).catch(() => undefined);
+}

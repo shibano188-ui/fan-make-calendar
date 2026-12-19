@@ -265,12 +265,12 @@ export function PremiumSlides({ from }: { from?: string | null }) {
     // 目玉なので先頭（2026-12-16 柴野。アンケートで「条件を決めて自動で入れてほしい」が35%）。無料の人も条件を作って、当たる予定まで見られる。
     // その画面の保存から来た人（from=autoAdd）には、戻るリンクは出さない
     { key: 'autoAdd', art: <AutoAddArt />, line: '条件に合う予定が自動で入る', to: from === 'autoAdd' ? undefined : { path: '/auto-add', label: '条件を作ってみる' } },
-    { key: 'follow', art: <FollowArt />, line: '推しを、いくつでも' },
+    { key: 'follow', art: <FollowArt />, line: 'フォローは無制限' },
     ...(BANNER_ADS ? [{ key: 'noads', art: <NoAdsArt />, line: '広告なし' }] : []),
     { key: 'alert', art: <AlertArt />, line: '受付開始の瞬間に通知' },
-    { key: 'price', art: <PriceArt />, line: '値下げ・再入荷も通知' },
+    { key: 'price', art: <PriceArt />, line: '値下げ・再入荷を通知' },
     // 分かりにくい3つだけ、短い補足を1行（2026-11-26 柴野「そもそもどういうこと？ってなりそう」）
-    { key: 'new', art: <NewArt />, line: 'グッズやイベントの新着をすぐに確認' },
+    { key: 'new', art: <NewArt />, line: '新着をすぐに見られる' },
     { key: 'sync', art: <SyncArt />, line: 'いつものカレンダーに自動で', note: 'Apple・Google・Outlook と同期' },
   ];
   const first = from ? FIRST[from] : undefined;

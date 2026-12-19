@@ -46,17 +46,50 @@ export function planOf(id: PlanId): Plan {
 }
 
 /** 初月無料の対象か。**初めて買う人は全員**（投稿数などの条件は無い）。
- *  iOS: 導入価格は Apple が「初めての人」を判定して自動で当てるので、こちらは常に true。
+ *  iOS: 導入価格は Apple が「初めての人」を判定して自動で当てる。対象でない人（解約して戻った人）に
+ *    「1か月無料」と見せると、確認画面でいきなり請求になるので、RevenueCat に聞いて対象のときだけ true。
+ *    分からないときは false（無料と書かない側に倒す。RevenueCat の勧めどおり）。
  *  Android: 「デベロッパー指定」の特典は Play が対象者を絞らないので、
  *    一度でも買ったことがある人（解約して戻ってきた人）には当てない。iOS と同じ扱いにそろえる。
  *  ブラウザ版は買えない（表示だけ）ので true。 */
 export async function trialAvailable(): Promise<boolean> {
-  if (!billingSupported() || isIOS()) return true;
+  if (!billingSupported()) return true;
+  if (isIOS()) {
+    try {
+      const { current } = await Purchases.getOfferings();
+      const ids = (current?.availablePackages ?? []).map((p) => p.product.identifier);
+      if (!ids.length) return false;
+      const r = await Purchases.checkTrialOrIntroductoryPriceEligibility({ productIdentifiers: ids });
+      // 2 = INTRO_ELIGIBILITY_STATUS_ELIGIBLE
+      return ids.some((id) => r[id]?.status === 2);
+    } catch {
+      return false;
+    }
+  }
   try {
     const { customerInfo } = await Purchases.getCustomerInfo();
     return customerInfo.allPurchasedProductIdentifiers.length === 0;
   } catch {
     return true;   // 分からないときは無料お試し付きで出す（買えないより良い。Play 側で弾かれたら通常の購入になる）
+  }
+}
+
+/** 画面を開いた直後の仮の値。iOS は聞くまで分からないので「無料」と書かずに始める */
+export function trialAssumed(): boolean {
+  return !(billingSupported() && isIOS());
+}
+
+/** 定期購入の管理（解約・支払い方法）の画面。RevenueCat が知っていればその URL、無ければストアの一覧 */
+export async function manageSubscriptionURL(): Promise<string> {
+  const fallback = isIOS()
+    ? 'https://apps.apple.com/account/subscriptions'
+    : 'https://play.google.com/store/account/subscriptions?package=jp.llp.fanhive';
+  if (!billingSupported()) return fallback;
+  try {
+    const { customerInfo } = await Purchases.getCustomerInfo();
+    return customerInfo.managementURL || fallback;
+  } catch {
+    return fallback;
   }
 }
 

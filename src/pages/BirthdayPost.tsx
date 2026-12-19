@@ -120,7 +120,7 @@ export default function BirthdayPost() {
 
         <div className="px-4 pb-10">
           <div className={labelCls}>作品名 <span style={{ color: 'var(--color-destructive)' }}>*</span></div>
-          <input value={workName} onChange={(e) => { setWorkName(e.target.value); setWork(null); }} placeholder="例: ハイキュー!!" className={inputCls} style={inputStyle} />
+          <input value={workName} onChange={(e) => { setWorkName(e.target.value); setWork(null); }} placeholder="作品名" className={inputCls} style={inputStyle} />
           {!workName.trim() && follows.length > 0 && (
             <div className="flex flex-wrap gap-1.5 mt-2">
               {follows.slice(0, 12).map((w) => (

@@ -54,7 +54,6 @@ const WidgetMonth     = lazy(() => import('./pages/WidgetMonth'));
 const ShareTarget     = lazy(() => import('./pages/ShareTarget'));
 const SharedItem      = lazy(() => import('./pages/SharedItem'));
 // web版のデモ（design/panel ブランチ限定・PhoneFrame の外で全画面に描く）
-const WebDemo         = lazy(() => import('./pages/WebDemo'));
 const NotFound        = lazy(() => import('./pages/NotFound'));
 
 function PageLoader() {
@@ -417,7 +416,8 @@ export default function App() {
               <Route path="/e/:id"                    element={<SharedItem />} />
 
               {/* web版デモ。スマホの枠を通さず、そのまま画面幅を使う */}
-              <Route path="/web"                      element={<WebDemo />} />
+              {/* 前のデモ画面。どこからもリンクしていないので閉じた（12/19 点検） */}
+              <Route path="/web"                      element={<Navigate to="/" replace />} />
 
               {/* メインアプリ（新IA: ホーム/探す/いいね/マイページ ＋ 中央＋） */}
               <Route path="/*" element={

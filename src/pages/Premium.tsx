@@ -6,13 +6,15 @@ import { useAuth } from '../contexts/AuthContext';
 import { usePremium, freeFollowLimit } from '../lib/premium';
 import { logMoment } from '../lib/screenLog';
 import { usePaywallFact } from '../lib/paywallFact';
-import { PLANS, planOf, trialAvailable, billingSupported, billingNotConfigured, startPurchase, restorePurchase, lastPurchaseError, yen, type PlanId } from '../lib/billing';
+import { PLANS, planOf, trialAvailable, trialAssumed, manageSubscriptionURL, billingSupported, billingNotConfigured, startPurchase, restorePurchase, lastPurchaseError, yen, type PlanId } from '../lib/billing';
 import { useToast } from '../components/ui/Toast';
 import { haptic } from '../lib/haptics';
 import { PAYWALL_SEEN_KEY } from '../lib/constants';
 import { BANNER_ADS } from '../lib/ads';
 import { PremiumSlides } from '../components/premium/PremiumSlides';
 import Sheet from '../components/ui/Sheet';
+import SiteLink from '../components/SiteLink';
+import { openExternal } from '../lib/openExternal';
 
 // プレミアムの案内＝購入画面。設計は [[fanhive-paywall-design]]。
 //
@@ -38,7 +40,7 @@ export default function Premium() {
   const { user } = useAuth();
   const toast = useToast();
   const premium = usePremium();
-  const fact = usePaywallFact(from, user?.id);
+  const fact = usePaywallFact(from, user?.id, useSearchParams()[0].get('event'));
 
   // 初月無料は**初めて買う人全員**（2026-09-29 柴野。前は Android だけ「5件投稿で初月無料」だった）。
   //  App Store: 導入価格は Apple が「初めての人」を判定して自動で当てる。
@@ -50,7 +52,7 @@ export default function Premium() {
   const [allPlans, setAllPlans] = useState(ios);
   const [busy, setBusy] = useState(false);
   // 初月無料が付くか。確かめ終えるまでは付く前提で出す（ほとんどの人は初めて買う）
-  const [trial, setTrial] = useState(true);
+  const [trial, setTrial] = useState(trialAssumed);
 
   // 開いたら一番上から。前の画面（マイページの下の方など）のスクロール位置を引き継ぐと、左上の × が隠れる
   useEffect(() => { window.scrollTo(0, 0); }, []);
@@ -90,7 +92,7 @@ export default function Premium() {
     try {
       const r = await startPurchase(plan, { trial });
       // 買って終わりにしない。何が使えるようになったかと、今すぐ効く設定をこの流れで済ませる
-      if (r === 'done') { navigate('/premium/welcome', { replace: true }); }
+      if (r === 'done') { navigate(`/premium/welcome${from ? `?from=${encodeURIComponent(from)}` : ''}`, { replace: true }); }
       else if (r === 'canceled') { /* 本人が閉じただけ。何も言わない */ }
       // 失敗の理由は普段は出さない（技術的な文字列を利用者に見せない）。
       // 実機で原因を追うときだけ localStorage.fan_billing_debug='1' で出す
@@ -130,14 +132,14 @@ export default function Premium() {
     : `${per}${yen(selected.price)}。${per}ごとに自動更新・いつでも解約できます。`;
 
   const table: [string, string, string][] = [
-    // 2026-10-05 に今の動きに合わせて直した（無料の人に届くのは、ベルを押した予定の当日の朝の通知だけ）
+    // 無料でも、ベルを押した予定の受付開始は前もって・当日の朝に届く。再入荷は朝のまとめに件数が入る（12/19 に今の動きに合わせた）
     // おまかせ登録（2026-12-16）。条件に合う新しい予定が自動でカレンダーに入る
-    ['おまかせ登録', '条件1つ', '何個でも・自動'],
+    ['おまかせ登録', '条件1つ', '無制限・自動'],
     ['フォローできる作品', `${limit}作品まで`, '無制限'],
     ...(BANNER_ADS ? [['広告', '表示', '非表示'] as [string, string, string]] : []),
-    ['受付開始の通知', '当日の朝', '始まった瞬間'],
+    ['受付開始の通知', '前もって・当日', '始まった瞬間'],
     ['新着の通知', '毎朝9時', 'すぐ・選べる'],
-    ['値下げ・再入荷の通知', 'なし', 'あり'],
+    ['値下げ・再入荷の通知', '再入荷を朝に', 'すぐ'],
     // 2026-12-05 柴野: 自分の好みに合わせる機能は課金者向けに（今いる人も）
     ['絞り込み', 'なし', 'あり'],
     ['行く日を選ぶ', 'なし', 'あり'],
@@ -163,9 +165,10 @@ export default function Premium() {
             <PremiumSlides from={from} />
             <div className="mt-8 border-t border-subtle pt-4">
               <p className="text-[15px] font-bold">プレミアムを利用中です</p>
-              <p className="text-[13px] text-label-secondary mt-1 leading-relaxed">
-                解約や支払い方法の変更は、Google Play・App Storeの定期購入の画面から行えます。
-              </p>
+              <button onClick={() => { haptic.select(); void manageSubscriptionURL().then(openExternal); }}
+                className="pressable text-[13px] text-label-secondary underline mt-1">
+                解約・支払い方法の変更
+              </button>
               <button onClick={() => { haptic.select(); navigate('/auto-add'); }}
                 className="pressable w-full flex items-center gap-2 mt-4 px-3 py-2.5 rounded-[12px] text-left"
                 style={{ backgroundColor: 'var(--bg-secondary)' }}>
@@ -220,7 +223,7 @@ export default function Premium() {
                 style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
                 {trial ? '1か月無料で始める' : 'プレミアムを始める'}
               </button>
-              <p className="text-[11px] text-label-tertiary mt-2 text-center leading-relaxed">
+              <p className="text-[13px] text-label-secondary mt-2 text-center leading-relaxed">
                 {billingLine}
                 {!billingSupported() && (billingNotConfigured()
                   ? ' ただいまお支払いの準備中です。'
@@ -228,8 +231,8 @@ export default function Premium() {
               </p>
               <div className="flex items-center justify-center gap-3 mt-1.5 text-[11px]">
                 <button onClick={() => { haptic.select(); setCompare(true); }} className="pressable underline text-label-secondary">無料と比べる</button>
-                <a href="/terms.html" className="underline">利用規約</a>
-                <a href="/privacy.html" className="underline">プライバシー</a>
+                <SiteLink path="/terms.html">利用規約</SiteLink>
+                <SiteLink path="/privacy.html">プライバシー</SiteLink>
                 <button onClick={onRestore} className="pressable underline">購入を復元</button>
               </div>
             </div>
@@ -248,8 +251,10 @@ export default function Premium() {
           {table.map(([label, free, paid]) => (
             <div key={label} className="flex items-center py-2.5 border-b border-subtle">
               <span className="flex-1 text-[13px]">{label}</span>
-              <span className="w-[80px] text-center text-[13px] text-label-tertiary">{free}</span>
-              {/* 狭い列で「何個でも・自/動」と語の途中で折れていたので、折れるなら「・」の後で */}
+              {/* 狭い列で「何個でも・自/動」と語の途中で折れていたので、折れるなら「・」の後で（無料の列も同じ） */}
+              <span className="w-[80px] text-center text-[13px] text-label-tertiary">
+                {free.split('・').map((w, i, a) => <span key={i} className="inline-block">{w}{i < a.length - 1 ? '・' : ''}</span>)}
+              </span>
               <span className="w-[82px] text-center text-[13px] font-bold">
                 {paid.split('・').map((w, i, a) => <span key={i} className="inline-block">{w}{i < a.length - 1 ? '・' : ''}</span>)}
               </span>

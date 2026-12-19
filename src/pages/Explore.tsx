@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useNavigate, useSearchParams, useNavigationType, useLocation } from 'react-router-dom';
-import { ArrowDownToLine, CalendarPlus, ChevronRight, EyeOff, Heart, Plus, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, CalendarPlus, ChevronRight, EyeOff, Heart, Plus, SlidersHorizontal, X } from 'lucide-react';
 import { ruleFromFilters, saveAutoAddDraft } from '../lib/autoAdd';
 import type { CalendarEvent } from '../types';
 import ItemCard from '../components/item/ItemCard';
@@ -150,6 +150,8 @@ export default function Explore() {
     });
   }, [mode, query, selectedStatuses, excludedWorks, selectedCategories, selectedPrefs, selectedRegions, neighborActive, filterOpen, onlyWork]);
   const todayRef = useRef<HTMLDivElement>(null);
+  // 今日の線が画面の外にあるか（上か下か）。中にあるときは「今日」のボタンを出さない
+  const [todayAway, setTodayAway] = useState<'up' | 'down' | null>(null);
   const headerRef = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
 
@@ -513,6 +515,15 @@ export default function Explore() {
       return true;
     });
   }, [queryItems, dismissed, selectedStatuses, excludedWorks, onlyWork, newOnly, seenSnapshot, newSince, newCutoff, selectedCategories, allowedPrefs, showEnded, isOver]);
+  useEffect(() => {
+    const el = todayRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') { setTodayAway(el ? 'down' : null); return; }
+    const io = new IntersectionObserver(([en]) => {
+      setTodayAway(en.isIntersecting ? null : en.boundingClientRect.top < 0 ? 'up' : 'down');
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [tab, visible.length]); // eslint-disable-line react-hooks/exhaustive-deps
   // 今の種類（グッズ/イベント）で隠したもの。新しく隠したものが上
   const dismissedHere = useMemo(() => {
     const byId = new Map((items ?? []).map((e) => [e.id, e]));
@@ -939,14 +950,14 @@ export default function Explore() {
       </div>
 
       {/* 今日の線は、出す予定があるときだけある（検索や絞り込みで0件だと、押しても何も起きなかった） */}
-      {tab === 'list' && visible.length > 0 && (
+      {/* 今日の線が画面の外にあるときだけ。カードの右の操作（♡・ベル）に重ならないよう、下の中央に（12/19 点検） */}
+      {tab === 'list' && visible.length > 0 && todayAway && (
         <button
           onClick={() => { haptic.select(); scrollToToday(true); }}
-          aria-label="今日へ"
-          className="pressable material-thick fixed right-[var(--fab-right)] z-30 w-11 h-11 rounded-full flex items-center justify-center shadow-float"
+          className="pressable material-thick fixed left-1/2 -translate-x-1/2 z-30 h-9 px-4 rounded-full flex items-center gap-1 text-[13px] font-bold shadow-float"
           style={{ color: 'var(--label-primary)', bottom: 'calc(var(--sab) + 92px)' }}
         >
-          <ArrowDownToLine size={20} />
+          {todayAway === 'up' ? <ArrowUp size={15} /> : <ArrowDown size={15} />}今日
         </button>
       )}
 

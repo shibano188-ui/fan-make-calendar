@@ -700,8 +700,10 @@ function Card({ page, role, cardRef, weekly, color, likedInit, promo, onClick, o
           {page.badge && (
             <span className="text-[15px] font-bold rounded-full px-3 py-1"
               style={page.badge === '新着' || page.badge === '再入荷'
-                ? { backgroundColor: 'var(--color-destructive)', color: '#fff' }
-                : { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
+                ? { backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)' }
+                : page.badge.includes('締切')
+                  ? { backgroundColor: 'var(--color-destructive)', color: '#fff' }
+                  : { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
               {page.badge}
             </span>
           )}
@@ -774,8 +776,8 @@ function Card({ page, role, cardRef, weekly, color, likedInit, promo, onClick, o
           </div>
         )}
         {/* 受付開始の即時通知の案内（無料の人・予約受付がこれから始まるグッズだけ）。押したら閉じて課金の案内へ */}
-        {promo && isPreorderSoon({ type, preorderStart: e.preorderStart }, todayStr()) && (
-          <PromoLine className="mt-2" icon={<BellRing size={15} />} text="予約受付が始まった瞬間に通知" badge="プレミアム" onClick={onPromo} />
+        {promo && !!e.preorderStartTime && isPreorderSoon({ type, preorderStart: e.preorderStart }, todayStr()) && (
+          <PromoLine className="mt-2" icon={<BellRing size={15} />} text={`${e.preorderStartTime} の受付開始に、すぐ通知`} badge="プレミアム" onClick={onPromo} />
         )}
       </div>
     </div>

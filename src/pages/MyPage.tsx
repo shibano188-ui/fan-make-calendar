@@ -393,7 +393,7 @@ export default function MyPage() {
           <span className="text-[15px] flex-1">おまかせ登録</span>
           {/* 今どうなっているか。0件の人には、まだ始めていないことが分かるように */}
           {autoAdd.rules && (autoAdd.rules.some((r) => r.enabled)
-            ? <span className="text-[13px] text-label-tertiary">{premium ? `${autoAdd.rules.filter((r) => r.enabled).length}つ動作中` : '候補あり'}</span>
+            ? <span className="text-[13px] text-label-tertiary">{premium ? `${autoAdd.rules.filter((r) => r.enabled).length}つ動作中` : '条件1つ'}</span>
             : <span className="text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>はじめる</span>)}
           <ChevronRight size={16} className="text-label-tertiary" />
         </button>
@@ -556,7 +556,7 @@ export default function MyPage() {
               <span className="text-[15px] flex-1" style={{ color: 'var(--color-destructive)' }}>アカウントを削除する</span>
             </div>
             <p className="text-[11px] text-label-secondary mt-1.5 ml-8">
-              投稿・いいね・保存した予定・自分の予定を含むすべてのデータが削除されます。この操作は取り消せません。
+              いいね・保存した予定・自分の予定・誕生日の画像が削除されます。投稿した予定は、投稿者が分からない形で残ります。この操作は取り消せません。
             </p>
             <div className="mt-2 ml-8 flex gap-2">
               <button onClick={onDeleteAccount} disabled={deleting}
