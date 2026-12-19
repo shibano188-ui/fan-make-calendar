@@ -42,8 +42,10 @@ ng()   { printf '  ✗ %s\n' "$*"; NG=$((NG+1)); }
 die()  { printf '\n\033[31m止めました: %s\033[0m\n' "$*"; exit 1; }
 keep() { echo "$1=$2" >> "$STATE/state.env"; eval "$1=\"$2\""; }
 ask()  {
-  [ -r /dev/tty ] || die "確認を読めない環境です（Terminal.app で走らせてください）"
-  printf '\n\033[33m%s [y/N] \033[0m' "$1"; read -r a < /dev/tty; [ "$a" = y ] || [ "$a" = Y ]
+  # Claude Code の `!` などは端末が無く、/dev/tty が開けない（-r では見分けられない）。開いてみて確かめる
+  local a=""
+  { : < /dev/tty; } 2>/dev/null || die "y/N を聞ける端末がありません。Terminal.app で npm run release -- --from ${CUR:-check} を走らせてください"
+  printf '\n\033[33m%s [y/N] \033[0m' "$1"; read -r a < /dev/tty || true; [ "$a" = y ] || [ "$a" = Y ]
 }
 trap 'printf "\n\033[31m%s の段で失敗しました。ログ: %s\n続きから: npm run release -- --from %s\033[0m\n" "${CUR:-?}" "$STATE/logs/${CUR:-?}.log" "${CUR:-check}"' ERR
 
