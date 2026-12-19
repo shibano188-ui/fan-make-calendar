@@ -150,7 +150,8 @@ step_ios-build() {
   npm run sync:ios
   # 同梱した画面の宛先を確かめる（値は出さない）
   local js; js=$(cat ios/App/App/public/assets/*.js)
-  [ "$(grep -o '[a-z]*\.supabase\.co' <<<"$js" | sort -u)" = jsgidtwxhueqgtvshdku.supabase.co ] && ok "Supabase は本番" || die "Supabase の宛先が本番だけではありません"
+  # プロジェクトの宛先（20文字）だけを見る。supabase-js の中の "*.supabase.co" は数えない
+  [ "$(grep -oE '[a-z0-9]{20}\.supabase\.co' <<<"$js" | sort -u)" = jsgidtwxhueqgtvshdku.supabase.co ] && ok "Supabase は本番" || die "Supabase の宛先が本番だけではありません"
   grep -q 'appl_' <<<"$js" && ok "RevenueCat の iOS の鍵がある" || die "RevenueCat の iOS の鍵が入っていません（.env.local）"
   grep -q 'https://fanhive.jp' <<<"$js" && ok "API の宛先 https://fanhive.jp がある" || die "API の宛先が入っていません（VITE_API_BASE）"
   rm -rf ios/App/build
