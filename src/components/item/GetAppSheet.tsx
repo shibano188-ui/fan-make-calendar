@@ -37,18 +37,18 @@ export default function GetAppSheet({ eventId, onClose }: { eventId: string; onC
     <Sheet onClose={onClose} showClose={false} ariaLabel="アプリで受け取る">
       <div className="px-5 pt-2 pb-[calc(var(--sab)+20px)] flex flex-col items-center text-center">
         <FanHiveMark size={56} />
-        <h2 className="mt-3 text-[18px] font-bold">FanHive アプリで受け取る</h2>
-        <div className="mt-4 w-full flex flex-col gap-3 text-left text-[14px]">
+        <h2 className="mt-3 text-[17px] font-bold">FanHive アプリで受け取る</h2>
+        <div className="mt-4 w-full flex flex-col gap-3 text-left text-[15px]">
           <div className="flex items-center gap-3">
             <Heart size={20} style={{ color: 'var(--accent-color)' }} className="flex-shrink-0" />
-            <span>♡ を押すだけで、この予定がカレンダーに入ります</span>
+            <span>♡ でカレンダーに入る</span>
           </div>
           <div className="flex items-center gap-3">
             <BellRing size={20} style={{ color: 'var(--accent-color)' }} className="flex-shrink-0" />
-            <span>予約締切・発売日の前に通知が届きます</span>
+            <span>予約締切・発売日の前に通知</span>
           </div>
         </div>
-        <a href={href} className="pressable mt-6 w-full py-3 rounded-[12px] font-semibold text-[15px]"
+        <a href={href} className="pressable mt-6 w-full py-3 rounded-[12px] font-bold text-[15px]"
           style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
           アプリで開く（無料）
         </a>

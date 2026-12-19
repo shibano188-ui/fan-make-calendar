@@ -9,17 +9,18 @@ import { priceSpan } from '../../lib/affiliate';
 /** その日に起きること。頭の1文字で見分ける */
 export type Mark = '〆' | '受' | '発' | 'イ' | '行' | '自' | '終' | '誕';
 
+// 色は「締切の赤」と「行く日の黄」だけ。ほかは地の黒（種類ごとに青・緑・紫と付けると、作品の色と混ざってにぎやかになりすぎる。2026-12-17 柴野「コテコテになりすぎず、女性男性どちらも」）
 export const MARKS: Record<Mark, { color: string; ink: string; short: string; long: string }> = {
   '〆': { color: '#e0483e', ink: '#ffffff', short: '締切', long: '予約締切' },
-  '受': { color: '#2a9d68', ink: '#ffffff', short: '受付', long: '受付開始' },
-  '発': { color: '#3a62d8', ink: '#ffffff', short: '発売', long: '発売' },
-  'イ': { color: '#9b4fd0', ink: '#ffffff', short: 'イベント', long: 'イベント' },
+  '受': { color: 'var(--label-primary)', ink: 'var(--bg-primary)', short: '受付', long: '受付開始' },
+  '発': { color: 'var(--label-primary)', ink: 'var(--bg-primary)', short: '発売', long: '発売' },
+  'イ': { color: 'var(--label-primary)', ink: 'var(--bg-primary)', short: 'イベント', long: 'イベント' },
   '行': { color: '#f5b800', ink: '#1c1d21', short: '行く日', long: '行く日' },
   '自': { color: '#8e8e93', ink: '#ffffff', short: '自分', long: '自分の予定' },
   // 期間のある予定の終わり（グッズは販売終了、イベントは最終日）。2026-11-07
   '終': { color: '#5f6368', ink: '#ffffff', short: '終了', long: '終了' },
   // キャラの誕生日（今は詳細の日付の行だけで使う。2026-12-03）
-  '誕': { color: '#d23f86', ink: '#ffffff', short: '誕生日', long: '誕生日' },
+  '誕': { color: 'var(--label-primary)', ink: 'var(--bg-primary)', short: '誕生日', long: '誕生日' },
 };
 
 /** 同じ日に並べる順。行く日・締切を先に */

@@ -26,7 +26,7 @@
 // 知らせ方: 入れた分を1人1通にまとめて「おまかせで3件入れました」（notifyAutoAdded）。候補は別の1通「新しい候補が3件」。
 //   1人あたり1時間に1回まで（それまでに入った分は、次の1通にまとめる）。
 //   ボットは GitHub Actions で回っていてプッシュの鍵を持たないので、送るのは5分おきの api/notify-preorder-starts.ts から。
-//   締切や受付開始の通知は、♡ が付いたので今までの仕組み（_alerts.ts の pushAlerts）でそのまま届く。
+//   締切や受付開始の通知は、♡ が付いたので今までの仕組み（_alerts.ts ）でそのまま届く。
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { activePremiumUsers, selectAll, writeSkippingBad, logPushRun } from './_alerts.js';
 import { sendPushes, fcmConfigured, type PushMessage } from './_fcm.js';
@@ -404,7 +404,7 @@ export async function notifyAutoAdded(db: Db): Promise<Record<string, unknown>> 
     if (!list.length) continue;
     // お知らせ履歴は1件ずつ（_alerts.ts と同じ。通知欄では1通でも、見返すときは予定ごとに辿りたい）
     for (const e of list) {
-      logs.push({ user_id: uid, kind: 'auto_add', title: `${e.workName ? `【${e.workName}】` : ''}${suggest ? '新しい候補' : 'おまかせで入れました'}`, body: `「${e.title}」`, path: `/item/${e.id}`, event_id: e.id });
+      logs.push({ user_id: uid, kind: 'auto_add', title: `${e.workName ? `【${e.workName}】` : ''}${suggest ? '新しい候補' : 'カレンダーに入れました'}`, body: `「${e.title}」`, path: `/item/${e.id}`, event_id: e.id });
     }
     if (list.length === 1) {
       const one = logs[logs.length - 1];
@@ -412,7 +412,7 @@ export async function notifyAutoAdded(db: Db): Promise<Record<string, unknown>> 
     } else {
       const works = [...new Set(list.map((e) => e.workName).filter(Boolean))];
       // 押すとお知らせの一覧（予定が1件ずつ並んでいる。古いアプリにもあるページ）
-      texts.set(key, { title: suggest ? `新しい候補が${list.length}件` : `おまかせで${list.length}件入れました`, body: works.slice(0, 3).join(' / ') || 'アプリで確認できます', data: { path: '/notices' } });
+      texts.set(key, { title: suggest ? `新しい候補が${list.length}件` : `${list.length}件をカレンダーに入れました`, body: works.slice(0, 3).join(' / ') || `「${list[0].title}」`, data: { path: '/notices' } });
     }
   }
   if (!texts.size) return { users: 0, sent: 0, failed: 0 };

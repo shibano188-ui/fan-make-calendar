@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 締切・中。行は widget_list_row を足していく -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" style="@style/WidgetRoot" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:paddingStart="16dp" android:paddingTop="14dp" android:paddingEnd="8dp" android:paddingBottom="12dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginEnd="8dp" android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView android:id="@+id/widget_title" style="@style/WidgetText" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/widget_today_title" android:textSize="13sp" />
+        <TextView android:id="@+id/widget_title_red" style="@style/WidgetText" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/widget_next_deadline" android:textColor="@color/widget_red" android:visibility="gone" android:textSize="13sp" />
+        <TextView android:id="@+id/widget_count" style="@style/WidgetText.Label" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:background="@drawable/widget_pill" android:paddingStart="9dp" android:paddingTop="3dp" android:paddingEnd="9dp" android:paddingBottom="3dp"
+            android:textColor="@color/widget_on_yellow" android:visibility="gone" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/widget_rows" android:layout_width="match_parent" android:layout_height="0dp" android:layout_marginTop="4dp" android:layout_weight="1" android:orientation="vertical" />
+</LinearLayout>

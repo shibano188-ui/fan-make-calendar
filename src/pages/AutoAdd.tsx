@@ -5,6 +5,7 @@ import { listAllParticipatedWorks, listExploreEvents, listLikedEventIds, toggleL
 import { listAutoAddRules, saveAutoAddRule, setAutoAddRuleEnabled, deleteAutoAddRule, listAutoAdded, likeMany, ruleFromText, loadAutoAddDraft, saveAutoAddDraft, EMPTY_RULE, AUTO_ADD_FREE_RULES, type SavedRule, type AutoAddMode } from '../lib/autoAdd';
 import { sendLike } from '../lib/likeQueue';
 import { matchesRule, eventCategories, ruleSummary, cleanRule, AUTO_ADD_GOODS_CATEGORIES, AUTO_ADD_EVENT_CATEGORIES, AUTO_ADD_MAX_KEYWORDS, AUTO_ADD_MAX_KEYWORD_LENGTH, AUTO_ADD_MAX_RULES, type AutoAddRule } from '../lib/autoAddMatch';
+import { suggestRules } from '../lib/autoAddSuggest';
 import { getCached, setCached, EXPLORE_EVENTS_KEY } from '../lib/swrCache';
 import { loadHiddenWorkIds, loadMutedWorkIds, FEATURE_PREMIUM } from '../lib/constants';
 import { REGIONS } from '../lib/prefectures';
@@ -78,7 +79,7 @@ function EventRow({ e, liked, onOpen, onLike }: {
       <button onClick={onOpen} className="pressable flex-1 min-w-0 flex items-center gap-3 text-left py-1.5">
         <Thumb e={e} size={52} />
         <div className="flex-1 min-w-0">
-          <div className="text-[13px] font-semibold leading-snug line-clamp-2">{e.title}</div>
+          <div className="text-[13px] font-bold leading-snug line-clamp-2">{e.title}</div>
           <div className="text-[11px] text-label-secondary truncate mt-0.5">{formatItemDate(e, deriveStatus(e))}{e.workName ? `・${e.workName}` : ''}</div>
         </div>
         {!onLike && liked && <Heart size={14} fill="currentColor" className="flex-shrink-0" style={{ color: 'var(--accent-color)' }} />}
@@ -97,7 +98,7 @@ function EventRow({ e, liked, onOpen, onLike }: {
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="mt-4">
-      <div className="text-[12px] font-semibold text-label-secondary mb-1.5 px-1">{title}</div>
+      <div className="text-[13px] font-bold text-label-secondary mb-1.5 px-1">{title}</div>
       <div className="flex flex-wrap gap-1.5">{children}</div>
     </div>
   );
@@ -114,8 +115,7 @@ function Hero({ premium, compact }: { premium: boolean; compact?: boolean }) {
   if (!premium) {
     return (
       <div className={compact ? 'px-1 pt-1 pb-3' : 'px-1 pt-2 pb-4'}>
-        <h1 className={`${compact ? 'text-[20px]' : 'text-[23px]'} font-extrabold leading-snug`}>ほしい予定だけ、<br />候補にまとめる</h1>
-        {!compact && <p className="text-[13px] text-label-secondary mt-1.5 leading-relaxed">条件を登録しておくと、合う予定がここに並びます</p>}
+        <h1 className={`${compact ? 'text-[20px]' : 'text-[24px]'} font-extrabold leading-snug`}>条件に合う予定を、<br />候補にまとめる</h1>
       </div>
     );
   }
@@ -127,8 +127,7 @@ function Hero({ premium, compact }: { premium: boolean; compact?: boolean }) {
           <Crown size={12} strokeWidth={2.5} />プレミアム
         </span>
       )}
-      <h1 className={`${compact ? 'text-[20px]' : 'text-[23px]'} font-extrabold leading-snug mt-2`}>新しい予定を、<br />自動でカレンダーに</h1>
-      {!compact && <p className="text-[13px] text-label-secondary mt-1.5 leading-relaxed">条件を登録しておくと、新しい予定が出るたびにカレンダーに入ります</p>}
+      <h1 className={`${compact ? 'text-[20px]' : 'text-[24px]'} font-extrabold leading-snug mt-2`}>条件に合う予定を、<br />自動でカレンダーに</h1>
     </div>
   );
 }
@@ -140,7 +139,7 @@ function AutoLine({ text, onClick, className = '' }: { text: string; onClick: ()
     <button onClick={onClick} className={`pressable w-full flex items-center gap-2 px-3.5 py-2.5 rounded-[12px] text-left ${className}`}
       style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 12%, transparent)' }}>
       <Crown size={15} strokeWidth={2.5} className="flex-shrink-0" style={{ color: 'var(--accent-text)' }} />
-      <span className="text-[13px] font-semibold flex-1 leading-snug">{text}</span>
+      <span className="text-[13px] font-bold flex-1 leading-snug">{text}</span>
       <ChevronRight size={16} className="text-label-tertiary flex-shrink-0" />
     </button>
   );
@@ -168,6 +167,8 @@ export default function AutoAdd() {
   const [candShown, setCandShown] = useState(CAND_PAGE);
   const [recent, setRecent] = useState<CalendarEvent[]>([]);
   const [editing, setEditing] = useState<Editing | null>(null);
+  // 条件が1つも無い人に見せる、はじめの画面（2026-12-16。前はいきなり条件を組み立てる画面が開いて、何をする所か伝わらなかった）
+  const [starting, setStarting] = useState(false);
   // 探すの絞り込みから来たとき（Explore.tsx）。その条件で作る所を開き、閉じたら探すへ戻る
   const location = useLocation();
   const [passed, setPassed] = useState<AutoAddRule | null>(() => {
@@ -185,7 +186,7 @@ export default function AutoAdd() {
       const draft = loadAutoAddDraft();
       if (draft) setEditing({ rule: draft.rule, mode: draft.mode });
       else if (passed) setEditing({ rule: passed, mode: 'add' });
-      else if (!rs.length) setEditing({ rule: EMPTY_RULE, mode: 'add' });
+      else if (!rs.length) setStarting(true);
     });
     listAllParticipatedWorks(user.id).then((ws) => { if (alive) { setWorks(ws); setCached(`follows:${user.id}`, ws); } }).catch(() => {});
     listLikedEventIds(user.id).then((ids) => { if (alive) { setLikedIds(ids); setLikedAtOpen(new Set(ids)); } }).catch(() => { if (alive) setLikedAtOpen(new Set()); });
@@ -236,10 +237,10 @@ export default function AutoAdd() {
 
   const closeEditor = () => {
     saveAutoAddDraft(null);
-    // 条件が1つも無いときは一覧に戻っても何も無いので、前の画面へ。探すから来たときも探すへ
-    if (rules?.length && !passed) setEditing(null); else navigate(-1);
+    // 探すの絞り込みから来たときは探すへ戻る
+    if (!passed) setEditing(null); else navigate(-1);
   };
-  useBackToClose(!!editing && (!!rules?.length || !!passed), closeEditor);
+  useBackToClose(!!editing, closeEditor);
 
   const onToggle = async (r: SavedRule, next: boolean) => {
     haptic.select();
@@ -271,7 +272,8 @@ export default function AutoAdd() {
     if (!(await deleteAutoAddRule(id))) { toast('消せませんでした。時間をおいてお試しください', 'error'); return; }
     const left = (rules ?? []).filter((x) => x.id !== id);
     setRules(left);
-    setEditing(left.length ? null : { rule: EMPTY_RULE, mode: 'add' });
+    setEditing(null);
+    if (!left.length) setStarting(true);
   };
 
   if (editing) {
@@ -282,12 +284,29 @@ export default function AutoAdd() {
     );
   }
 
+  if (starting && rules && !rules.length) {
+    return <Start works={works} events={events} likedIds={likedIds} premium={premium}
+      onBack={() => { haptic.select(); navigate(-1); }}
+      onCustom={() => { haptic.select(); setEditing({ rule: EMPTY_RULE, mode: 'add' }); }}
+      onStart={async (picked) => {
+        if (!user) return false;
+        const saved: SavedRule[] = [];
+        for (const r of picked) { const x = await saveAutoAddRule(user.id, r, 'add').catch(() => null); if (x) saved.push(x); }
+        if (!saved.length) { toast('登録できませんでした。時間をおいてお試しください', 'error'); return false; }
+        haptic.success();
+        setRules(saved);
+        setStarting(false);
+        window.scrollTo(0, 0);
+        return true;
+      }} />;
+  }
+
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <div className="mx-auto w-full max-w-app flex-1 flex flex-col">
         <div className="sticky top-0 z-20 flex items-center gap-1 px-2 py-2 material-bar scroll-edge" style={{ paddingTop: 'calc(var(--sat) + 8px)' }}>
           <button onClick={() => { haptic.select(); navigate(-1); }} aria-label="戻る" className="pressable tap-44 p-2"><ArrowLeft size={22} /></button>
-          <span className="text-[16px] font-bold flex-1">おまかせ登録</span>
+          <span className="text-[17px] font-bold flex-1">おまかせ登録</span>
         </div>
 
         <div className="px-3 pt-2 pb-10">
@@ -299,10 +318,10 @@ export default function AutoAdd() {
                   // 無料の人が使えるのは1つ目だけ。2つ目から（プレミアムだった頃の条件）は薄く見せて、押すと案内へ
                   const locked = free && i >= AUTO_ADD_FREE_RULES;
                   return (
-                    <div key={r.id} className="flex items-center gap-2 rounded-[12px] pl-3.5 pr-3 py-3" style={{ backgroundColor: 'var(--bg-secondary)', animation: 'slideUpIn 0.25s ease-out', opacity: locked ? 0.55 : 1 }}>
+                    <div key={r.id} className="flex items-center gap-2 rounded-[16px] pl-3.5 pr-3 py-3" style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)', animation: 'slideUpIn 0.25s ease-out', opacity: locked ? 0.55 : 1 }}>
                       <button onClick={() => { haptic.select(); if (locked) void gate('autoAdd'); else setEditing({ id: r.id, rule: r.rule, mode: r.mode }); }}
                         className="pressable flex-1 min-w-0 text-left" style={{ opacity: free || r.enabled ? 1 : 0.5 }}>
-                        <span className="text-[14px] font-semibold leading-snug line-clamp-2">{ruleSummary(r.rule, workName(r.rule.workId))}</span>
+                        <span className="text-[15px] font-bold leading-snug line-clamp-2">{ruleSummary(r.rule, workName(r.rule.workId))}</span>
                         <span className="flex items-center gap-1 text-[11px] text-label-secondary mt-0.5">
                           {locked ? <><Crown size={11} />プレミアムで再開</>
                             : free ? <><Heart size={11} />候補に出す</>
@@ -317,15 +336,15 @@ export default function AutoAdd() {
               {rules.length < AUTO_ADD_MAX_RULES && (free && rules.length >= AUTO_ADD_FREE_RULES ? (
                 // 無料の人の2つ目から。押すとプレミアムの案内へ
                 <button onClick={() => void onAddRule()}
-                  className="pressable w-full flex items-center justify-center gap-1.5 mt-3 py-3 rounded-full text-[14px] font-bold"
+                  className="pressable w-full flex items-center justify-center gap-1.5 mt-3 py-3 rounded-full text-[15px] font-bold"
                   style={{ border: '1.5px solid var(--accent-color)', color: 'var(--accent-text)' }}>
-                  {FEATURE_PREMIUM && <Crown size={15} strokeWidth={2.5} />} 条件を足す
+                  {FEATURE_PREMIUM && <Crown size={15} strokeWidth={2.5} />} 条件を追加
                 </button>
               ) : (
                 <button onClick={() => void onAddRule()}
-                  className="pressable w-full flex items-center justify-center gap-1.5 mt-3 py-3 rounded-full text-[14px] font-bold"
+                  className="pressable w-full flex items-center justify-center gap-1.5 mt-3 py-3 rounded-full text-[15px] font-bold"
                   style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
-                  <Plus size={17} /> 条件を足す
+                  <Plus size={17} /> 条件を追加
                 </button>
               ))}
 
@@ -337,14 +356,14 @@ export default function AutoAdd() {
                     <span className="text-[13px] font-bold flex-1">候補{candidates ? <span className="ml-1" style={{ color: 'var(--accent-text)' }}>{candidates.length}件</span> : null}</span>
                     {!!candidates?.some((e) => !likedIds.has(e.id)) && FEATURE_PREMIUM && (
                       <button onClick={() => { haptic.select(); void gate('autoAdd'); }}
-                        className="pressable flex items-center gap-1 px-3 py-1.5 rounded-full text-[12px] font-bold"
+                        className="pressable flex items-center gap-1 px-3 py-1.5 rounded-full text-[13px] font-bold"
                         style={{ border: '1.5px solid var(--accent-color)', color: 'var(--accent-text)' }}>
                         <Crown size={13} strokeWidth={2.5} />まとめて入れる
                       </button>
                     )}
                   </div>
                   {candidates === null ? <SkeletonList count={3} /> : candidates.length === 0 ? (
-                    <p className="text-[13px] text-label-secondary px-1 py-4">いまは候補がありません。新しい予定が出ると、ここに並びます</p>
+                    <p className="text-[13px] text-label-secondary px-1 py-4">候補はまだありません</p>
                   ) : (
                     <div className="flex flex-col">
                       {candidates.slice(0, candShown).map((e) => (
@@ -352,7 +371,7 @@ export default function AutoAdd() {
                       ))}
                       {candidates.length > candShown && (
                         <button onClick={() => { haptic.select(); setCandShown((n) => n + CAND_PAGE); }}
-                          className="pressable self-center mt-2 px-4 py-2 rounded-full text-[13px] font-semibold" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
+                          className="pressable self-center mt-2 px-4 py-2 rounded-full text-[13px] font-bold" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
                           もっと見る（残り{candidates.length - candShown}件）
                         </button>
                       )}
@@ -363,7 +382,7 @@ export default function AutoAdd() {
 
               {recent.length > 0 && (
                 <>
-                  <p className="text-[12px] font-semibold text-label-secondary px-1 mt-7 mb-1">おまかせで入った予定</p>
+                  <p className="text-[13px] font-bold text-label-secondary px-1 mt-7 mb-1">おまかせで入った予定</p>
                   <div className="flex flex-col">
                     {recent.map((e) => <EventRow key={e.id} e={e} onOpen={() => { haptic.select(); navigate(`/item/${e.id}`); }} />)}
                   </div>
@@ -372,6 +391,76 @@ export default function AutoAdd() {
             </>
           )}
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** はじめの画面。♡ から作った条件とフォロー中の作品を並べ、押して選んで始めるだけにする。
+ *  無料の人は1つだけ選べる（選び直すと入れ替わる） */
+function Start({ works, events, likedIds, premium, onBack, onCustom, onStart }: {
+  works: Work[]; events: CalendarEvent[]; likedIds: Set<string>; premium: boolean;
+  onBack: () => void; onCustom: () => void; onStart: (rules: AutoAddRule[]) => Promise<boolean>;
+}) {
+  const ideas = useMemo(() => suggestRules(events.filter((e) => likedIds.has(e.id)), { works: new Set(works.map((w) => w.id)) }).slice(0, 6), [events, likedIds, works]);
+  const [on, setOn] = useState<Map<string, AutoAddRule>>(new Map());
+  const [busy, setBusy] = useState(false);
+  const flip = (key: string, rule: AutoAddRule) => {
+    haptic.select();
+    setOn((m) => {
+      const n = new Map(premium ? m : []);
+      if (m.has(key)) n.delete(key); else n.set(key, rule);
+      return n;
+    });
+  };
+  const row = (key: string, rule: AutoAddRule, name: string, sub: string) => {
+    const sel = on.has(key);
+    return (
+      <button key={key} onClick={() => flip(key, rule)} aria-pressed={sel} className="pressable w-full flex items-center gap-3 px-1 min-h-[56px] text-left border-b border-subtle">
+        <span className="flex-1 min-w-0">
+          <span className="block text-[15px] font-bold truncate">{name}</span>
+          <span className="block text-[13px] text-label-secondary truncate">{sub}</span>
+        </span>
+        <span className="w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0"
+          style={sel ? { backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)' } : { boxShadow: 'inset 0 0 0 1.5px var(--border-default)' }}>
+          {sel && <Check size={14} strokeWidth={3} />}
+        </span>
+      </button>
+    );
+  };
+  return (
+    <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
+      <div className="mx-auto w-full max-w-app flex-1 flex flex-col">
+        <div className="sticky top-0 z-20 flex items-center gap-1 px-2 py-2 material-bar scroll-edge" style={{ paddingTop: 'calc(var(--sat) + 8px)' }}>
+          <button onClick={onBack} aria-label="戻る" className="pressable tap-44 p-2"><ArrowLeft size={22} /></button>
+          <span className="text-[17px] font-bold flex-1">おまかせ登録</span>
+        </div>
+        <div className="flex-1 px-4 pt-2 pb-40">
+          <h1 className="px-1 text-[24px] font-extrabold leading-snug">{premium ? <>選んだ予定が、<br />出たらカレンダーに入る</> : <>選んだ予定が、<br />出たらここに並ぶ</>}</h1>
+          {ideas.length > 0 && (
+            <div className="mt-6">
+              <p className="px-1 text-[13px] font-bold text-label-secondary">よく♡する組み合わせ{premium ? '（複数選択可）' : ''}</p>
+              {ideas.map((s) => row(`${s.workId}|${s.category}`, s.rule, s.category, s.workName))}
+            </div>
+          )}
+          {works.length > 0 && (
+            <div className="mt-6">
+              <p className="px-1 text-[13px] font-bold text-label-secondary">作品ごとに全部</p>
+              {works.map((w) => row(w.id, { ...EMPTY_RULE, workId: w.id }, w.name, 'グッズもイベントも'))}
+            </div>
+          )}
+          <button onClick={onCustom} className="pressable w-full flex items-center px-1 min-h-[56px] mt-4 text-left">
+            <span className="text-[15px] font-bold flex-1">自分で条件を作る</span>
+            <ChevronRight size={18} className="text-label-tertiary" />
+          </button>
+        </div>
+      </div>
+      <div className="fixed inset-x-0 bottom-0 mx-auto w-full max-w-app px-4 pt-2.5"
+        style={{ backgroundColor: 'var(--bg-primary)', borderTop: '0.5px solid var(--separator)', paddingBottom: 'calc(var(--sab) + 10px)' }}>
+        <button disabled={!on.size || busy} onClick={() => { haptic.select(); setBusy(true); void onStart([...on.values()]).then((ok) => { if (!ok) setBusy(false); }); }}
+          className="pressable w-full h-12 rounded-full text-[15px] font-bold disabled:opacity-40" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
+          {on.size > 1 ? `${on.size}つではじめる` : 'はじめる'}
+        </button>
       </div>
     </div>
   );
@@ -455,7 +544,7 @@ function Editor({ editing, works, pool, likedIds, today, premium, overFree, onCl
       else if (!r) toast('読み取れませんでした', 'error');
       else { setRule(r); setText(''); haptic.success(); }
     } catch {
-      toast('読み取れませんでした。電波のよいところでお試しください', 'error');
+      toast('読み取れませんでした。通信を確かめてください', 'error');
     } finally {
       setThinking(false);
     }
@@ -513,7 +602,7 @@ function Editor({ editing, works, pool, likedIds, today, premium, overFree, onCl
       <div className="mx-auto w-full max-w-app flex-1 flex flex-col">
         <div className="sticky top-0 z-20 flex items-center gap-1 px-2 py-2 material-bar scroll-edge" style={{ paddingTop: 'calc(var(--sat) + 8px)' }}>
           <button onClick={() => { haptic.select(); onClose(); }} aria-label="戻る" className="pressable tap-44 p-2"><ArrowLeft size={22} /></button>
-          <span className="text-[16px] font-bold flex-1">{editing.id ? '条件' : 'おまかせ登録'}</span>
+          <span className="text-[17px] font-bold flex-1">{editing.id ? '条件' : 'おまかせ登録'}</span>
           {onDelete && <button onClick={onDelete} aria-label="この条件を消す" className="pressable tap-44 p-2 text-label-secondary"><Trash2 size={19} /></button>}
         </div>
 
@@ -528,7 +617,7 @@ function Editor({ editing, works, pool, likedIds, today, premium, overFree, onCl
           {premium && <div className="mt-3 mb-5 grid grid-cols-2 gap-2">
             {([['add', CalendarDays, '自動で入れる'], ['suggest', Bell, '候補だけ知らせる']] as const).map(([m, Icon, label]) => (
               <button key={m} onClick={() => { haptic.select(); setMode(m); }} aria-pressed={mode === m}
-                className="pressable flex items-center justify-center gap-1.5 py-2.5 rounded-[12px] text-[13px] font-semibold"
+                className="pressable flex items-center justify-center gap-1.5 py-2.5 rounded-[12px] text-[13px] font-bold"
                 style={mode === m
                   ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }
                   : { backgroundColor: 'var(--bg-secondary)', color: 'var(--label-secondary)' }}>
@@ -538,7 +627,7 @@ function Editor({ editing, works, pool, likedIds, today, premium, overFree, onCl
           </div>}
 
           {/* 言葉で伝える。読み取った条件は下の選ぶ所に入るだけで、保存は人が確かめてから */}
-          <div className="flex items-center gap-2 rounded-[14px] pl-3.5 pr-1.5 py-1.5" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+          <div className="flex items-center gap-2 rounded-[16px] pl-3.5 pr-1.5 py-1.5" style={{ backgroundColor: 'var(--bg-secondary)' }}>
             <input value={text} onChange={(e) => setText(e.target.value)} maxLength={100} enterKeyHint="send" aria-label="言葉で伝える"
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) void onTell(); }}
               placeholder="アクスタだけ" disabled={thinking}
@@ -590,7 +679,7 @@ function Editor({ editing, works, pool, likedIds, today, premium, overFree, onCl
           </Section>
 
           <div className="mt-4 flex items-center gap-2 rounded-[12px] px-3.5 py-2.5" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-            <span className="text-[14px] flex-1">受注・予約のあるものだけ</span>
+            <span className="text-[15px] flex-1">受注・予約のあるものだけ</span>
             <Toggle checked={rule.preorderOnly} onChange={(v) => { haptic.select(); set({ preorderOnly: v }); }} />
           </div>
 
@@ -600,7 +689,7 @@ function Editor({ editing, works, pool, likedIds, today, premium, overFree, onCl
               {REGIONS.map((r) => <Chip key={r.name} active={regionOn(r)} onClick={() => toggleRegion(r)}>{r.name}</Chip>)}
               <div className="w-full mt-1">
                 <button onClick={() => { haptic.select(); setPrefOpen((o) => !o); }} aria-expanded={prefOpen}
-                  className="pressable flex items-center gap-1 text-[12px] font-medium px-2.5 py-1.5 rounded-full"
+                  className="pressable flex items-center gap-1 text-[13px] font-normal px-2.5 py-1.5 rounded-full"
                   style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
                   都道府県
                   {rule.prefectures.length > 0 && <span style={{ color: 'var(--accent-text)' }}>{rule.prefectures.length}</span>}
@@ -631,22 +720,22 @@ function Editor({ editing, works, pool, likedIds, today, premium, overFree, onCl
                 <span className="text-[13px] font-bold flex-1">今ある予定 <span style={{ color: 'var(--accent-text)' }}>{matches.length}件</span></span>
                 {toAdd.length > ADD_NOW_MAX ? (
                   // 広い条件で何百件もカレンダーに入らないように、まとめて入れるのは少ないときだけ
-                  premium ? <span className="text-[12px] text-label-tertiary">しぼると、まとめて入れられます</span> : null
+                  premium ? <span className="text-[13px] text-label-tertiary">{ADD_NOW_MAX}件までまとめて入れられます</span> : null
                 ) : toAdd.length > 0 ? (
                   <button onClick={() => void onAddNow()} disabled={liking}
-                    className="pressable flex items-center gap-1 px-3 py-1.5 rounded-full text-[12px] font-bold disabled:opacity-50"
+                    className="pressable flex items-center gap-1 px-3 py-1.5 rounded-full text-[13px] font-bold disabled:opacity-50"
                     style={{ border: '1.5px solid var(--accent-color)', color: 'var(--accent-text)' }}>
                     {premium ? <Heart size={13} /> : <Crown size={13} strokeWidth={2.5} />}
                     {toAdd.length === matches.length ? `${toAdd.length}件を入れる` : `残り${toAdd.length}件を入れる`}
                   </button>
                 ) : (
-                  <span className="flex items-center gap-1 text-[12px] font-semibold" style={{ color: 'var(--accent-text)' }}><Check size={14} />入っています</span>
+                  <span className="flex items-center gap-1 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}><Check size={14} />入っています</span>
                 )}
               </div>
               {matches.slice(0, 5).map((e) => (
                 <EventRow key={e.id} e={e} liked={likedIds.has(e.id)} onOpen={() => { haptic.select(); navigate(`/item/${e.id}`); }} />
               ))}
-              {matches.length > 5 && <div className="text-[12px] text-label-tertiary pt-1.5 pl-[64px]">ほか{matches.length - 5}件</div>}
+              {matches.length > 5 && <div className="text-[13px] text-label-tertiary pt-1.5 pl-[64px]">ほか{matches.length - 5}件</div>}
             </div>
           )}
         </div>
@@ -654,7 +743,7 @@ function Editor({ editing, works, pool, likedIds, today, premium, overFree, onCl
         {/* 下に貼りつく帯: 条件の登録。プレミアムの人は、今ある分を入れたあとに続けてここをすすめる。無料の人は「候補を見る」 */}
         <div className="sticky bottom-0 z-20 px-3 pt-2.5 material-bar" style={{ paddingBottom: 'max(12px, var(--sab))', borderTop: '0.5px solid var(--separator)' }}>
           {likedNow > 0 && (
-            <div className="flex items-center gap-1.5 text-[13px] font-semibold mb-2" style={{ animation: 'slideUpIn 0.3s ease-out both' }}>
+            <div className="flex items-center gap-1.5 text-[13px] font-bold mb-2" style={{ animation: 'slideUpIn 0.3s ease-out both' }}>
               <Check size={15} style={{ color: 'var(--accent-text)' }} />{likedNow}件をカレンダーに入れました
             </div>
           )}
@@ -662,7 +751,7 @@ function Editor({ editing, works, pool, likedIds, today, premium, overFree, onCl
             className="pressable w-full flex items-center justify-center gap-1.5 py-3.5 rounded-full text-[15px] font-bold disabled:opacity-50"
             style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)', animation: likedNow > 0 && !editing.id ? 'countPop 0.4s 0.2s ease-out both' : undefined }}>
             {overFree && FEATURE_PREMIUM && <Crown size={16} strokeWidth={2.5} />}
-            {editing.id ? '登録' : !premium ? (overFree ? 'この条件を足す' : 'この条件で候補を見る') : likedNow > 0
+            {editing.id ? '保存' : !premium ? (overFree ? 'この条件を追加' : 'この条件で候補を見る') : likedNow > 0
               ? (mode === 'suggest' ? 'これから出る予定も知らせる' : 'これから出る予定も自動で入れる')
               : (mode === 'suggest' ? 'これから出る予定を知らせる' : 'これから出る予定を自動で入れる')}
           </button>

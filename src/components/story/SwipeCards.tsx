@@ -6,6 +6,7 @@ import type { CalendarEvent, Offer } from '../../types';
 import { WEEK_KEY, CATCHUP_KEY, type StoryGroup, type StoryPage } from '../../lib/story';
 import { deriveStatus, deriveItemType, itemDateLines, todayStr } from '../../design/tokens';
 import { FEATURE_PREMIUM } from '../../lib/constants';
+import { isBirthdayEvent } from '../../lib/birthday';
 import { useFeature, isPreorderSoon } from '../../lib/premium';
 import { optimizedImage, displayImageUrls } from '../../lib/image';
 import { getOffers, priceSpan, isStockStale, stockBadge, offerUrl, isSearchPageUrl, isAffiliateUrl, isOfficialOffer } from '../../lib/affiliate';
@@ -570,16 +571,16 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
                 <span className="block h-full" style={{ width: `${((at + 1) / n) * 100}%`, backgroundColor: 'var(--label-primary)' }} />
               </span>
             )}
-            <span className="flex-shrink-0 px-2 py-0.5 rounded-full text-[14px] font-bold tabular-nums" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
-              {at + 1}<span className="text-label-tertiary font-semibold"> / {n}</span>
+            <span className="flex-shrink-0 px-2 py-0.5 rounded-full text-[15px] font-bold tabular-nums" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
+              {at + 1}<span className="text-label-tertiary font-bold"> / {n}</span>
             </span>
           </div>
           <div className="flex items-center gap-2 pl-4 pr-3 pt-2.5 pb-2">
             <WorkBadge title={group.title} color={group.color} image={group.image} size={32} label={group.key === WEEK_KEY ? '今週' : group.key === CATCHUP_KEY ? '♡' : undefined} />
-            <span className="text-[14px] font-semibold truncate">{group.title}</span>
-            {group.key !== CATCHUP_KEY && <span className="text-[12px] text-label-tertiary flex-shrink-0">{timeAgo(shown.event.createdAt)}</span>}
+            <span className="text-[15px] font-bold truncate">{group.title}</span>
+            {group.key !== CATCHUP_KEY && <span className="text-[13px] text-label-tertiary flex-shrink-0">{timeAgo(shown.event.createdAt)}</span>}
             {/* 閉じ方が分からないという声（2026-12-17 柴野）で、矢印だけでなく行き先を書く */}
-            <button onClick={() => onClose()} className="pressable ml-auto flex items-center gap-0.5 h-9 pl-2.5 pr-3 rounded-full text-[13px] font-semibold flex-shrink-0"
+            <button onClick={() => onClose()} className="pressable ml-auto flex items-center gap-0.5 h-9 pl-2.5 pr-3 rounded-full text-[13px] font-bold flex-shrink-0"
               style={{ backgroundColor: 'var(--fill-tertiary)' }}>
               <ChevronDown size={18} />ホームへ
             </button>
@@ -598,7 +599,7 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
           ))}
           {/* 初めてのときだけ、右と左の意味をカードに重ねて見せる。どこかに触れたら消える */}
           {hint && !ended && (
-            <div aria-hidden className="absolute inset-0 z-[4] rounded-[20px] overflow-hidden flex flex-col text-white text-[15px] font-bold pointer-events-none"
+            <div aria-hidden className="absolute inset-0 z-[4] rounded-[24px] overflow-hidden flex flex-col text-white text-[15px] font-bold pointer-events-none"
               style={{ backgroundColor: 'rgba(0,0,0,0.6)', animation: 'fadeIn .2s ease both' }}>
               <div className="flex-1 flex">
                 <div className="flex-1 flex flex-col items-center justify-center gap-2" style={{ borderRight: '1px dashed rgba(255,255,255,0.5)' }}>
@@ -608,7 +609,7 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
                   <Heart size={34} fill="var(--accent-color)" style={{ color: 'var(--accent-color)' }} />カレンダーに入れる
                 </div>
               </div>
-              <div className="flex items-center justify-center gap-1.5 py-3.5 text-[14px]" style={{ borderTop: '1px dashed rgba(255,255,255,0.5)' }}>
+              <div className="flex items-center justify-center gap-1.5 py-3.5 text-[15px]" style={{ borderTop: '1px dashed rgba(255,255,255,0.5)' }}>
                 <ChevronDown size={20} style={{ animation: 'swipeDownNudge 1.2s ease-in-out infinite' }} />下へ引くとホームへ
               </div>
             </div>
@@ -681,7 +682,7 @@ function Card({ page, role, cardRef, weekly, color, likedInit, promo, onClick, o
   const isTop = role === 'top';
   return (
     <div ref={cardRef} aria-hidden={!isTop} onClick={isTop ? onClick : undefined}
-      className="absolute inset-0 rounded-[20px] border border-subtle overflow-hidden flex flex-col shadow-card"
+      className="absolute inset-0 rounded-[24px] border border-subtle overflow-hidden flex flex-col shadow-card"
       style={{
         backgroundColor: 'var(--bg-secondary)', transformOrigin: '50% 100%', willChange: 'transform',
         zIndex: role === 'under' ? 1 : isTop ? 2 : 3, pointerEvents: isTop ? undefined : 'none',
@@ -693,14 +694,16 @@ function Card({ page, role, cardRef, weekly, color, likedInit, promo, onClick, o
           ? <OptImg src={img} w={828} alt={e.title} draggable={false} className="w-full h-full object-contain"
               style={{ opacity: loaded ? 1 : 0, transition: 'opacity 0.15s' }}
               onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />
-          : <NoImageArt category={e.category} color={color} size="lg" />}
+          : <NoImageArt category={e.category} color={color} size="lg" event={e} />}
         {/* なぜ出ているか（締切まであと2日・今週発売・人気・新着）と、♡ 済みの印 */}
         <div className="absolute left-3 top-3 flex items-center gap-1.5">
           {page.badge && (
-            <span className="text-[14px] font-bold rounded-full px-3 py-1"
+            <span className="text-[15px] font-bold rounded-full px-3 py-1"
               style={page.badge === '新着' || page.badge === '再入荷'
-                ? { backgroundColor: 'var(--color-destructive)', color: '#fff' }
-                : { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
+                ? { backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)' }
+                : page.badge.includes('締切')
+                  ? { backgroundColor: 'var(--color-destructive)', color: '#fff' }
+                  : { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
               {page.badge}
             </span>
           )}
@@ -738,13 +741,13 @@ function Card({ page, role, cardRef, weekly, color, likedInit, promo, onClick, o
       </div>
 
       <div className="flex-shrink-0 flex flex-col px-4 pt-3 pb-3.5">
-        {weekly && e.workName && <div className="mb-1 text-[12px] text-label-secondary truncate">{e.workName}</div>}
+        {weekly && e.workName && <div className="mb-1 text-[13px] text-label-secondary truncate">{e.workName}</div>}
         <div className="flex items-center gap-1.5 flex-wrap">
-          <StatusBadge status={deriveStatus(e)} type={type} />
+          {!isBirthdayEvent(e) && <StatusBadge status={deriveStatus(e)} type={type} />}
           {/* お店のリンク（広告を含む）を出すときは PR の印 */}
           {shops.shown.length > 0 && <PrBadge />}
         </div>
-        <div className="mt-1.5 text-[18px] font-bold leading-snug line-clamp-2">{e.title}</div>
+        <div className="mt-1.5 text-[17px] font-bold leading-snug line-clamp-2">{e.title}</div>
         <div className="mt-1 text-[13px] text-label-secondary">{itemDateLines(e).join(' / ')}</div>
         {price && <div className="mt-1 text-[20px] font-bold" style={{ color: 'var(--accent-text)' }}>{price}</div>}
         {/* お店はその場で開ける（2店まで）。ほかは詳細の在庫タブへ */}
@@ -755,26 +758,26 @@ function Card({ page, role, cardRef, weekly, color, likedInit, promo, onClick, o
               const tone = b && (b.tone === 'ok' ? 'var(--color-success)' : b.tone === 'out' ? 'var(--color-destructive)' : 'var(--status-info)');
               return (
                 <a key={`${i}-${o.url}`} href={offerUrl(o)} target="_blank" rel="noopener nofollow" draggable={false} onClick={() => haptic.select()}
-                  className="pressable flex items-center gap-2 rounded-[10px] px-3 py-2" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
+                  className="pressable flex items-center gap-2 rounded-[12px] px-3 py-2" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
                   <span className="flex-1 min-w-0 text-[13px] truncate" style={b && b.tone === 'out' ? { opacity: 0.55 } : undefined}>
-                    {o.label && <span className="font-semibold">{o.label}<span className="text-label-tertiary font-normal"> ・ </span></span>}
+                    {o.label && <span className="font-bold">{o.label}<span className="text-label-tertiary font-normal"> ・ </span></span>}
                     {o.retailer || 'お店'}{isSearchPageUrl(o.url) && o.label !== '検索結果' ? '（検索）' : ''}
                   </span>
-                  {b && <span className="flex-shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded" style={{ color: tone as string, background: 'var(--fill-secondary, rgba(120,120,128,0.16))' }}>{b.text}</span>}
+                  {b && <span className="flex-shrink-0 text-[11px] font-bold px-1.5 py-0.5 rounded" style={{ color: tone as string, background: 'var(--fill-secondary, rgba(120,120,128,0.16))' }}>{b.text}</span>}
                   <span className="flex-shrink-0 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>{o.price ? `¥${o.price.toLocaleString()}` : '開く ↗'}</span>
                 </a>
               );
             })}
             {shops.rest > 0 && (
-              <button onClick={onShops} className="pressable self-start flex items-center gap-0.5 text-[12px] text-label-secondary">
+              <button onClick={onShops} className="pressable self-start flex items-center gap-0.5 text-[13px] text-label-secondary">
                 ほか{shops.rest}店を見る<ChevronRight size={14} className="text-label-tertiary" />
               </button>
             )}
           </div>
         )}
         {/* 受付開始の即時通知の案内（無料の人・予約受付がこれから始まるグッズだけ）。押したら閉じて課金の案内へ */}
-        {promo && isPreorderSoon({ type, preorderStart: e.preorderStart }, todayStr()) && (
-          <PromoLine className="mt-2" icon={<BellRing size={15} />} text="予約受付が始まった瞬間に通知" badge="プレミアム" onClick={onPromo} />
+        {promo && !!e.preorderStartTime && isPreorderSoon({ type, preorderStart: e.preorderStart }, todayStr()) && (
+          <PromoLine className="mt-2" icon={<BellRing size={15} />} text={`${e.preorderStartTime} の受付開始に、すぐ通知`} badge="プレミアム" onClick={onPromo} />
         )}
       </div>
     </div>

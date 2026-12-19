@@ -167,7 +167,7 @@ export default function ExpandingSearch({ value, onChange, placeholder, title, o
             onBlur={() => { setFocused(false); if (!value.trim() && open) collapse(); }}
             placeholder={placeholder} tabIndex={open ? 0 : -1} enterKeyHint="search"
             onKeyDown={(e) => { if (e.key !== 'Enter') return; if (onSubmit && value.trim()) onSubmit(value.trim()); else inputRef.current?.blur(); }}
-            className="flex-1 min-w-0 bg-transparent text-[14px] outline-none"
+            className="flex-1 min-w-0 bg-transparent text-[15px] outline-none"
             style={{ color: 'var(--input-text)' }} />
           {value && (
             <button onPointerDown={(e) => e.preventDefault()} onClick={(e) => { e.stopPropagation(); haptic.select(); onChange(''); collapse(); }}
@@ -180,7 +180,7 @@ export default function ExpandingSearch({ value, onChange, placeholder, title, o
       {/* 打っている途中の候補。上部バー（z-20）・透明な板・場面ごとのヒント（z-240）より上に重ねる */}
       {suggest && suggestOn && open && value.trim() && createPortal(
         <div data-search-suggest className="fixed inset-x-0 mx-auto max-w-app px-3" style={{ top: suggestTop, zIndex: 250 }}>
-          <div className="rounded-[18px] overflow-y-auto overscroll-contain"
+          <div className="rounded-[16px] overflow-y-auto overscroll-contain"
             style={{ backgroundColor: 'var(--bg-primary)', boxShadow: '0 10px 30px rgba(0,0,0,0.16), 0 0 0 0.5px var(--separator)', maxHeight: Math.max(160, viewH - suggestTop - 12) }}
             // マウスで押したときに入力欄が外れないように（スマホは上の「少し待ってから消す」で受ける）
             onPointerDown={(e) => { if (e.pointerType === 'mouse') e.preventDefault(); }}>

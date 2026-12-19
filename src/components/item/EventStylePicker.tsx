@@ -32,9 +32,9 @@ function Picker({ eventId, workId, onChange }: { eventId: string; workId?: strin
     <div className="flex flex-col gap-3">
       <div>
         <div className="flex items-center justify-between mb-1.5">
-          <span className="text-[12px] text-label-secondary">色</span>
+          <span className="text-[13px] text-label-secondary">色</span>
           <button onClick={() => pickColor(null)} aria-pressed={!color}
-            className="pressable flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[12px] font-medium"
+            className="pressable flex items-center gap-1.5 h-7 px-2.5 rounded-full text-[13px] font-normal"
             style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)', boxShadow: color ? undefined : ring }}>
             <span className="w-3 h-3 rounded-full" style={{ backgroundColor: workColor ?? 'var(--accent-color)' }} />
             作品の色
@@ -50,14 +50,14 @@ function Picker({ eventId, workId, onChange }: { eventId: string; workId?: strin
         </div>
       </div>
       <div>
-        <div className="text-[12px] text-label-secondary mb-1.5">アイコン</div>
+        <div className="text-[13px] text-label-secondary mb-1.5">アイコン</div>
         <div className="grid grid-cols-8 gap-2">
           <button onClick={() => pickMark(null)} aria-pressed={!mark} className={`${cell} text-[11px]`}
             style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)', boxShadow: mark ? undefined : ring }}>
             なし
           </button>
           {EVENT_MARKS.map((m) => (
-            <button key={m} onClick={() => pickMark(m)} aria-label={`アイコン ${m}`} aria-pressed={mark === m} className={`${cell} text-[16px]`}
+            <button key={m} onClick={() => pickMark(m)} aria-label={`アイコン ${m}`} aria-pressed={mark === m} className={`${cell} text-[17px]`}
               style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)', boxShadow: mark === m ? ring : undefined }}>
               {m}
             </button>
@@ -71,7 +71,7 @@ function Picker({ eventId, workId, onChange }: { eventId: string; workId?: strin
 /** 色とアイコンを選ぶシート */
 export function EventStyleSheet({ eventId, workId, onClose, onChange }: { eventId: string; workId?: string; onClose: () => void; onChange: () => void }) {
   return (
-    <Sheet onClose={onClose} title={<span className="font-semibold">予定の色とアイコン</span>} ariaLabel="予定の色とアイコン" zIndex={320}>
+    <Sheet onClose={onClose} title={<span className="font-bold">予定の色とアイコン</span>} ariaLabel="予定の色とアイコン" zIndex={320}>
       <div className="px-4 pt-1 pb-[calc(var(--sab)+20px)]">
         <Picker eventId={eventId} workId={workId} onChange={onChange} />
       </div>
@@ -92,8 +92,8 @@ export default function EventStylePicker({ eventId, workId }: { eventId: string;
   return (
     <div className="mt-2">
       <button onClick={async () => { haptic.select(); if (await gate('eventStyle')) return; setOpen(true); }}
-        className="pressable w-full flex items-center gap-2 min-h-[44px] text-[13px] font-semibold text-label-secondary">
-        <span className="w-4 h-4 rounded-full flex items-center justify-center text-[10px] text-[#141414]" style={{ backgroundColor: color ?? workColor ?? 'var(--accent-color)' }}>{mark}</span>
+        className="pressable w-full flex items-center gap-2 min-h-[44px] text-[13px] font-bold text-label-secondary">
+        <span className="w-4 h-4 rounded-full flex items-center justify-center text-[11px] text-[#141414]" style={{ backgroundColor: color ?? workColor ?? 'var(--accent-color)' }}>{mark}</span>
         予定の色とアイコン
         <ChevronRight size={15} className="ml-auto" />
       </button>

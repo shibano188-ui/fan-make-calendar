@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import { rateLimited } from './_ratelimit.js';
+import { r2Config, deleteByUrl } from './_r2.js';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   // iOSアプリは dist を同梱していてオリジンが capacitor://localhost になるため、
@@ -53,6 +54,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .select('*', { count: 'exact', head: true })
       .eq('work_id', workId);
     await adminClient.from('works').update({ participant_count: count ?? 0 }).eq('id', workId);
+  }
+
+  // 誕生日の画像のファイル（R2）。行はアカウントと一緒に消える（on delete cascade）が、ファイルは残るので先に消す
+  const r2 = r2Config();
+  if (r2) {
+    const { data: imgs } = await adminClient.from('birthday_images').select('url').eq('user_id', user.id);
+    await Promise.all((imgs ?? []).map((r) => deleteByUrl(r2, r.url as string)));
   }
 
   // 認証アカウントを削除

@@ -137,11 +137,11 @@ export default function SwipeRow({ children, onSwipe, label, icon, color = 'var(
           {finished ? (
             <span className="flex flex-col items-center text-white" style={{ animation: 'swipePop .45s cubic-bezier(0.34,1.56,0.64,1) both' }}>
               <span className="flex items-center justify-center w-9 h-9 [&>svg]:w-7 [&>svg]:h-7">{side.icon}</span>
-              <span className="text-[12px] font-bold mt-0.5">{side.label}</span>
+              <span className="text-[13px] font-bold mt-0.5">{side.label}</span>
             </span>
           ) : (
             <span className="text-[13px] font-bold text-white flex items-center gap-1 transition-transform"
-              style={{ transform: `scale(${Math.abs(dx) > threshold() ? 1.12 : 0.92})` }}>{side.icon}{side.label}</span>
+              style={{ transform: `scale(${drag.current?.past ? 1.12 : 0.92})` }}>{side.icon}{side.label}</span>
           )}
         </div>
       )}

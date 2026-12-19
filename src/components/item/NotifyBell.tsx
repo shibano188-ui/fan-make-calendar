@@ -44,9 +44,9 @@ export default function NotifyBell({ event, liked, onSave, size = 18, variant = 
     : <Bell size={iconSize} className="text-label-secondary" />;
 
   return variant === 'labeled' ? (
-    <button onClick={onTap} aria-label="通知" aria-pressed={on} data-tour="bell" className="pressable flex flex-col items-center gap-0.5">
+    <button onClick={onTap} aria-label="通知" aria-pressed={on} data-tour="bell" className="pressable tap-44 flex flex-col items-center gap-0.5">
       {Icon}
-      <span className="text-[10px] text-label-tertiary leading-none">{on ? '通知ON' : '通知'}</span>
+      <span className="text-[11px] text-label-tertiary leading-none">{on ? '通知ON' : '通知'}</span>
     </button>
   ) : (
     <button onClick={onTap} aria-label="通知" aria-pressed={on} data-tour="bell" className="pressable tap-44 flex items-center">
@@ -92,7 +92,7 @@ export function useEventNotify(event: CalendarEvent, liked: boolean, onSave?: ()
       setBell(true);
       noteBellOn();
       if (supported) { await scheduleForEvent(event); const lead = loadNotifyLeadDays(); msg = lead > 0 ? `${lead}日前と当日の朝にお知らせします` : '当日の朝にお知らせします'; }
-      else msg = '保存しました。通知の配信はアプリ版のみです';
+      else msg = '通知はアプリで届きます';
     }
     if (instantAlerts) {
       const what = isGoods && priceAlerts ? '受付開始・締切・値下げ・再入荷' : '受付開始・締切';
@@ -102,8 +102,8 @@ export function useEventNotify(event: CalendarEvent, liked: boolean, onSave?: ()
     // オンボーディングの案内中は出さない（すぐ後に「これで通知が届きます！」で同じことを説明する）
     if (document.body.dataset.tourStep) return;
     // 受付前のグッズなら「受付開始の瞬間」を優先して添える（その場で一番ほしくなるもの）。どちらも週1回まで
-    if (!instantAlerts && isPreorderSoon({ type: event.type, preorderStart: event.preorderStart }, todayStr()) && takeInstantHint()) msg += '（受付開始の瞬間の通知はプレミアムで受け取れます）';
-    else if (isGoods && !priceAlerts && takePriceHint()) msg += '（値下げ・再入荷の通知はプレミアムで受け取れます）';
+    if (!instantAlerts && isPreorderSoon({ type: event.type, preorderStart: event.preorderStart }, todayStr()) && takeInstantHint()) msg += '（受付開始の瞬間の通知はプレミアム）';
+    else if (isGoods && !priceAlerts && takePriceHint()) msg += '（値下げ・再入荷の通知はプレミアム）';
     toast(msg);
   };
 

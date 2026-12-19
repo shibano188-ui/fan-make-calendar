@@ -121,6 +121,8 @@ export function dashboardPage(dataJson: string): string {
       <div class="meta" id="meta"></div>
       <!-- 手直しのページは住所を直に打たないと開けなかった（2026-12-06 柴野） -->
       <div class="meta"><a href="/api/metrics?enrich=1" style="color:inherit">投稿済みグッズの手直し →</a></div>
+      <!-- 値下げ・再入荷の見張り（_pricewatch.ts）。止まっていたらここで気づけるように -->
+      <div class="meta" id="pw"></div>
     </div>
     <div class="range">
       <button data-d="30">30日</button>
@@ -461,7 +463,22 @@ function sum(a){ var t = 0; for(var i=0;i<a.length;i++){ if(a[i]!=null) t += a[i
 function last(a){ for(var i=a.length-1;i>=0;i--){ if(a[i]!=null) return a[i]; } return null; }
 function mmdd(d){ return d.slice(5).replace('-','/'); }
 
+function priceWatch(){
+  var P = DATA.priceWatch, el = document.getElementById('pw');
+  if(!P || !el) return;
+  var w = P.watch, a = P.alerts, t = function(s){ if(!s) return '—'; var d = new Date(s); return (d.getMonth()+1) + '/' + d.getDate() + ' ' + d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2); };
+  var parts = [];
+  if(w){
+    var shops = Object.keys(w.shops || {}).map(function(h){ var x = w.shops[h]; return h.replace(/^www\\./, '') + ' ' + x.ok + '/' + (x.ok + x.fail); }).join('・');
+    parts.push('値段の見張り: プレミアムの♡ ' + (w.premium || 0) + '件（一番前に見たもの ' + (w.premiumOldestMin == null ? '—' : w.premiumOldestMin + '分前') + (w.premiumNever ? '・未確認 ' + w.premiumNever : '') + '）・ほか ' + (w.others || 0) + '件');
+    parts.push('今日 ' + (w.events || 0) + '件見た・変化 ' + (w.changes || 0) + (shops ? '・取れた/見た ' + shops : '') + '・最後に取れた ' + t(w.lastSuccessAt) + (w.error ? '・エラー ' + w.error : ''));
+  }
+  if(a) parts.push('通知: 今日 ' + (a.alerts || 0) + '件・送った ' + (a.sent || 0) + '・失敗 ' + (a.failed || 0) + '・送り直し待ち ' + (P.pendingRetry || 0) + '・最後に送った ' + t(a.lastSentAt));
+  el.textContent = parts.join('　');
+}
+
 function render(){
+  priceWatch();
   var days = slice(DATA.days, RANGE);
   var S = {};
   for(var k in DATA.series){ S[k] = slice(DATA.series[k], RANGE); }

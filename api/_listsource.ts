@@ -18,7 +18,8 @@ export interface ListProduct {
   image: string; images: string[];
   release?: { date: string; dateLabel: string | null };
 }
-export interface ProductList { title: string; shop: string; retailer: string; products: ListProduct[]; nextPage: number | null }
+// complete: 店の全商品を最後まで読めた（_crawl.ts の syncShopStock が「一覧に無い＝売り切れ」とみなしてよいか）
+export interface ProductList { title: string; shop: string; retailer: string; products: ListProduct[]; nextPage: number | null; complete?: boolean }
 
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36';
 

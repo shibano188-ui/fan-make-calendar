@@ -22,6 +22,17 @@ export function eventIdFromUrl(raw: string): string | null {
   } catch { return null; }
 }
 
+/** ウィジェットから開くとき（fanhive://open?path=/item/<id>）の行き先。決めた画面以外は受け付けない。
+ *  同じ fanhive:// でも、共有の受け取り（?url=・?title=）は App.tsx の NativeShareHandler が見る */
+export function widgetPathFromUrl(raw: string): string | null {
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== 'fanhive:' || u.host !== 'open') return null;
+    const p = u.searchParams.get('path') ?? '';
+    return /^\/item\/[0-9a-f-]{36}$/i.test(p) || p === '/saved' || p === '/widgets' || p === '/stickers' ? p : null;
+  } catch { return null; }
+}
+
 export function setPendingEvent(id: string): void {
   try { localStorage.setItem(PENDING_KEY, id); } catch { /* 覚えられなければ開かないだけ */ }
 }

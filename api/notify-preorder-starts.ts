@@ -1,10 +1,11 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
-import { loadEventPatches } from './_edits.js';
-import { pushAlerts, type Alert } from './_alerts.js';
+import { endedEarly, loadRowsByDate } from './_deadlines.js';
+import { deliverPush, preparePush, type Alert } from './_alerts.js';
 import { refreshAroundBoundaries } from './_boundary.js';
 import { runBotPaced } from './_pace.js';
 import { notifyAutoAdded } from './_autoadd.js';
+import { flushPriceAlerts } from './_pricewatch.js';
 
 // 受付開始・予約締切の即時通知（プレミアムの instantAlerts）。数分おきに叩かれる前提の軽い処理。
 //
@@ -56,6 +57,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   // ① 受付開始・予約締切の通知（時刻が命なので先に）
   const alerts = await sendStartAlerts(db).catch((e: unknown) => ({ error: String(e) }));
   const ends = await sendEndAlerts(db).catch((e: unknown) => ({ error: String(e) }));
+  // ①' ためた値下げ・再入荷を送る（2026-12-17。_pricewatch.ts）。見つけるのはボット（GitHub Actions）・毎日の更新・節目の取り直しで、
+  //     ボットはプッシュの鍵を持たないので、5分おきのここから送る。夜中はためて朝に、値下げは12時・19時にまとめる
+  const priceAlerts = await flushPriceAlerts(db).catch((e: unknown) => ({ error: String(e) }));
   // ② 節目（予約開始・終了・発売）の前後だけ、購入リンクの値段・在庫を取り直す（_boundary.ts）。
   //    5分おきに呼ばれるので、1回あたり45秒までにして次の回と重ならないようにする
   //    店への機械的なアクセスの間隔を守る（アニメイトは約20分に1回。_pace.ts）
@@ -64,37 +68,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   //    そちらはプッシュの鍵を持たないので、5分おきのここから送る。表が無い環境では空振りするだけ
   const autoAdded = await notifyAutoAdded(db).catch((e: unknown) => ({ error: String(e) }));
   const status = 'error' in alerts || 'error' in ends ? 500 : 200;
-  return res.status(status).json({ ...alerts, ends, refresh, autoAdded });
-}
-
-/** column の日付が days のどれかに当たる予定を、共同編集の直し（パッチ）を当てた実効値で返す。
- *  受付開始と予約締切で同じ読み方をする。 */
-async function loadRowsByDate(
-  db: Db, column: 'preorder_start_date' | 'preorder_end_date', days: string[],
-): Promise<Record<string, unknown>[]> {
-  const cols = 'id, title, work_id, offers, preorder_start_date, preorder_start_time, preorder_end_date, preorder_end_time, works(name)';
-  const { data: baseRows, error } = await db
-    .from('events').select(cols).eq('pool', 0).in(column, days);
-  if (error) throw new Error(error.message);
-
-  // 共同編集で日付が直された予定も拾う（直した日で通知が飛ぶようにする）。
-  // 逆に、元の日付が今日でもパッチで先に動いたものは、呼び出し側の実効値の判定で外れる。
-  // 前は event_edits を5分おきに全部読んでいて、Supabase の転送量の大半になっていた（2026-11-22）。
-  // 今は「その日付に直したパッチがある予定」と「元の日付が当たった予定」のパッチだけ読む
-  const key = column === 'preorder_start_date' ? 'preorderStart' : 'preorderEnd';
-  const { data: moved } = await db.from('event_edits').select('event_id').in(`patch->>${key}`, days);
-  const known = new Set((baseRows ?? []).map((r) => r.id as string));
-  const movedIds = [...new Set((moved ?? []).map((r) => r.event_id as string))];
-  const patches = await loadEventPatches(db, [...new Set([...known, ...movedIds])]);
-  const patchedIds = movedIds.filter((id) => days.includes(patches.get(id)?.[column] as string));
-  const missing = patchedIds.filter((id) => !known.has(id));
-  const extra = missing.length
-    ? (await db.from('events').select(cols).eq('pool', 0).in('id', missing)).data ?? []
-    : [];
-  return [...(baseRows ?? []), ...extra].map((r) => {
-    const p = patches.get(r.id as string);
-    return (p ? { ...r, ...p } : r) as Record<string, unknown>;
-  });
+  return res.status(status).json({ ...alerts, ends, priceAlerts, refresh, autoAdded });
 }
 
 /** 送信済みの目印を先に取る。**入れられた行だけ**が今回送る対象（同時に2回叩かれても片方しか通らない）。 */
@@ -104,6 +78,20 @@ async function claim(db: Db, ids: string[], kind: 'preorder_start' | 'preorder_e
     .upsert(ids.map((id) => ({ event_id: id, kind })), { onConflict: 'event_id,kind', ignoreDuplicates: true })
     .select('event_id');
   return new Set((inserted ?? []).map((r) => r.event_id as string));
+}
+
+/** 印を取った予定を送る。送る相手や宛先の読み取りに失敗したとき（まだ1通も送っていない）は、印を戻してから投げる。
+ *  戻さないと次の回が「送信済み」と見て、その予定の通知が誰にも届かないままになる（2026-12-17）。
+ *  次の回（5分後）が送り直す（CATCH_UP_MS まで）。送り始めたあとは戻さない＝同じ人に2回は送らない */
+export async function sendClaimed(db: Db, alerts: Alert[], kind: 'preorder_start' | 'preorder_end'): Promise<{ sent: number; failed: number }> {
+  let plan: Awaited<ReturnType<typeof preparePush>>;
+  try { plan = await preparePush(db, alerts); } catch (e) {
+    const { error } = await db.from('event_alerts_sent').delete().eq('kind', kind).in('event_id', alerts.map((a) => a.eventId));
+    throw new Error(`${String(e)}${error ? `（印を戻せなかった: ${error.message}）` : '（次の回で送り直す）'}`);
+  }
+  if (!plan) return { sent: 0, failed: 0 };
+  const { sent, failed } = await deliverPush(db, plan);
+  return { sent, failed };
 }
 
 function toAlert(r: Record<string, unknown>, kind: 'preorder_start' | 'preorder_end'): Alert {
@@ -139,20 +127,8 @@ async function sendStartAlerts(db: Db): Promise<Record<string, unknown>> {
   const alerts = due.filter((r) => fresh.has(r.id as string)).map((r) => toAlert(r, 'preorder_start'));
 
   // 送り先の取得に失敗したら応答に出す（pg_cron の net._http_response / Vercelのログで気づけるように）
-  const push = await pushAlerts(db, alerts).catch((e: unknown) => ({ sent: 0, failed: 0, error: String(e) }));
+  const push = await sendClaimed(db, alerts, 'preorder_start').catch((e: unknown) => ({ sent: 0, failed: 0, error: String(e) }));
   return { due: due.length, fresh: fresh.size, push };
-}
-
-/** 店の表記で、予約がもう終わっているか（_enrich.ts の締切の書き直しと同じ言葉）。 */
-const ENDED_LABEL = /予約受付終了|受付終了|販売終了/;
-
-/** 締切の前に早期終了しているか。購入リンクに終了の表記がある、または在庫の分かるリンクが全部「在庫なし」。
- *  リンクが無い・在庫が分からないだけなら終わっていない扱い（受注生産は店のリンクが無いことが多い）。 */
-export function endedEarly(offers: unknown): boolean {
-  const list = Array.isArray(offers) ? (offers as { inStock?: boolean; stockLabel?: string }[]) : [];
-  if (list.some((o) => o.stockLabel && ENDED_LABEL.test(o.stockLabel))) return true;
-  const known = list.filter((o) => typeof o.inStock === 'boolean');
-  return known.length > 0 && known.every((o) => o.inStock === false);
 }
 
 /** 予約締切の通知（直前に1回）。応答に載せる結果を返す */
@@ -184,6 +160,6 @@ async function sendEndAlerts(db: Db): Promise<Record<string, unknown>> {
     ...toAlert(r, 'preorder_end'),
     endTime: (r.preorder_end_time as string | null)?.slice(0, 5) ?? null,
   }));
-  const push = await pushAlerts(db, alerts).catch((e: unknown) => ({ sent: 0, failed: 0, error: String(e) }));
+  const push = await sendClaimed(db, alerts, 'preorder_end').catch((e: unknown) => ({ sent: 0, failed: 0, error: String(e) }));
   return { due: due.length, endedEarly: ended, fresh: fresh.size, push };
 }

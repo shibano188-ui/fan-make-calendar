@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { Outlet } from 'react-router-dom';
 import BottomNav from './nav/BottomNav';
-import DraftBar from './theme/DraftBar';
 import SupportNoticeSheet from './SupportNoticeSheet';
 import SurveySheet from './SurveySheet';
 import { useNotificationScheduler } from '../hooks/useNotificationScheduler';
@@ -32,8 +31,6 @@ export default function AppShell() {
         <main className="flex-1 pb-24">
           <Outlet />
         </main>
-        {/* 作りかけのテーマがあるときだけ出る。他の画面で見た目を確かめて戻ってこられる */}
-        <DraftBar />
         <BottomNav />
         {/* 運営からのお知らせ（問い合わせへの返事など）を、開いたときに1回だけカードで出す */}
         <SupportNoticeSheet />

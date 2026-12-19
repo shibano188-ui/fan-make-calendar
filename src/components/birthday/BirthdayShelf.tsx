@@ -27,7 +27,7 @@ export default function BirthdayShelf({ workIds, excludedWorks, colors, onOpen }
   if (items === null) return <SkeletonList count={4} />;
   const shown = items.filter((e) => !e.workId || !excludedWorks.has(e.workId));
   if (!shown.length) {
-    return <p className="text-center py-16 text-label-secondary text-[13px]">フォロー中の作品に、これからの誕生日はまだありません。<br />下の「＋」から誕生日を投稿できます</p>;
+    return <p className="text-center py-16 text-label-secondary text-[13px]">これからの誕生日はまだありません<br />下の「＋」から投稿</p>;
   }
   const months = new Map<string, CalendarEvent[]>();
   for (const e of shown) {
@@ -38,7 +38,7 @@ export default function BirthdayShelf({ workIds, excludedWorks, colors, onOpen }
     <div className="pt-3">
       {[...months].map(([m, list]) => (
         <section key={m} className="mb-5">
-          <h2 className="text-[17px] font-extrabold mb-2">{+m.slice(5)}月<span className="text-[12px] font-bold text-label-tertiary ml-1.5">{list.length}人</span></h2>
+          <h2 className="text-[17px] font-extrabold mb-2">{+m.slice(5)}月<span className="text-[13px] font-bold text-label-tertiary ml-1.5">{list.length}人</span></h2>
           <div className="grid grid-cols-2 gap-2.5">
             {list.map((e) => (
               <ItemCard key={e.id} event={e} layout="grid"

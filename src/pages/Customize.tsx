@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect } from 'react';
-import { Upload, ChevronDown, GripVertical, ImagePlus, X, Check, Plus } from 'lucide-react';
+import { Upload, ChevronDown, GripVertical, ImagePlus, X, Check } from 'lucide-react';
 import { getContrastText } from '../lib/color';
 import Layout from '../components/Layout';
 import SubPageHeader from '../components/SubPageHeader';
@@ -15,9 +15,8 @@ import { haptic } from '../lib/haptics';
 import { hasNativePhotoPicker, pickPhoto } from '../lib/pickPhoto';
 import { SKINS, SKIN_IDS, type SkinDef } from '../design/skins';
 import ThemeList from '../components/theme/ThemeList';
-import { useNavigate, useNavigationType } from 'react-router-dom';
+import { useNavigationType } from 'react-router-dom';
 import { usePremium } from '../lib/premium';
-import { canMakeTheme } from '../lib/userThemes';
 import { usePremiumGate } from '../hooks/usePremiumGate';
 import { useBackToClose } from '../lib/backStack';
 
@@ -27,7 +26,7 @@ function LookTab({ active, onClick, children, dot }: {
 }) {
   return (
     <button onClick={onClick} aria-pressed={active}
-      className="pressable flex-shrink-0 h-8 px-3 rounded-full text-[13px] font-semibold relative"
+      className="pressable flex-shrink-0 h-8 px-3 rounded-full text-[13px] font-bold relative"
       style={active
         ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }
         : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }}>
@@ -41,7 +40,7 @@ function LookTab({ active, onClick, children, dot }: {
 
 /** 課金者向けの設定の見出しに添える札（2026-12-05）。無料の人にだけ出す */
 function PremiumTag() {
-  return <span className="ml-1.5 text-[10px] font-bold" style={{ color: 'var(--accent-text)' }}>プレミアム</span>;
+  return <span className="ml-1.5 text-[11px] font-bold" style={{ color: 'var(--accent-text)' }}>プレミアム</span>;
 }
 
 const CAL_COLOR_FIELDS: { key: keyof UserSettings; label: string; cssVar: string }[] = [
@@ -121,7 +120,7 @@ function BgImageCropModal({
     <div className="fixed inset-0 z-[400] flex flex-col items-center justify-center" style={{ backgroundColor: 'rgba(0,0,0,0.88)' }}>
       <div className="flex flex-col items-center gap-5 px-5 w-full max-w-sm">
         <div className="text-center">
-          <p className="text-white text-sm font-semibold">カレンダー背景の範囲を設定</p>
+          <p className="text-white text-sm font-bold">カレンダー背景の範囲を設定</p>
           <p className="text-white/50 text-xs mt-1">ドラッグして位置を調整してください</p>
         </div>
 
@@ -146,7 +145,7 @@ function BgImageCropModal({
           <div className="w-full h-full p-3" style={{ backgroundColor: 'rgba(0,0,0,0.25)' }}>
             <div className="grid grid-cols-7 mb-1.5">
               {DAY_LABELS_CROP.map((d, i) => (
-                <div key={d} className="text-center text-[10px] font-medium py-0.5"
+                <div key={d} className="text-center text-[11px] font-normal py-0.5"
                   style={{ color: i === 0 ? 'rgba(248,113,113,0.9)' : i === 6 ? 'rgba(96,165,250,0.9)' : 'rgba(255,255,255,0.7)' }}>
                   {d}
                 </div>
@@ -169,7 +168,7 @@ function BgImageCropModal({
             キャンセル
           </button>
           <button onClick={() => onConfirm(offsetX, offsetY)}
-            className="flex-1 py-3 rounded-xl text-sm font-semibold bg-white text-black">
+            className="flex-1 py-3 rounded-xl text-sm font-bold bg-white text-black">
             この範囲で設定
           </button>
         </div>
@@ -245,9 +244,8 @@ function SkinPreview({ def, dark }: { def: SkinDef; dark: boolean }) {
 const ACCENTS = ['#FBBF00', '#D85A30', '#1D9E75', '#378ADD', '#D4537E'] as const;
 
 export default function Customize() {
-  const { settings, updateSettings, currentWorkId, skin, setSkin, userThemeId, userThemes, appliedAccent, activeSpec,
-    lookWorkId, setLookWorkId, workLooks, setLookActive } = useTheme();
-  const navigate = useNavigate();
+  const { settings, updateSettings, currentWorkId, skin, setSkin, userThemeId, appliedAccent, activeSpec,
+    lookWorkId, setLookWorkId, workLooks, setLookActive, userThemes } = useTheme();
 
   // ── 作品の並び替え（つまんで動かす） ──
   // 指が今どの行の上にあるかで入れ替える。指を離したところで並びを保存する。
@@ -295,8 +293,6 @@ export default function Customize() {
     return () => setLookActive(false);
   }, [setLookActive]);
   const premiumForThemes = usePremium();
-  // 無料プランのAIテーマは最初の1回だけ。作ったことがあれば、作りに行かせる前に案内を出す（2026-12-05）
-  const themeCapped = !canMakeTheme(premiumForThemes, userThemes.length);
   // 並び替え・背景画像・文字色はプレミアム（2026-12-05 柴野）
   const gate = usePremiumGate();
   const lookLocked = !premiumForThemes;
@@ -629,8 +625,8 @@ export default function Customize() {
         )}
 
         {/* テーマ（外皮）＝ 形・書体・質感・色をひとまとめにした層。アプリ全体に効く。
-            AIで作ったテーマも、いずれこの一覧に並ぶ。 */}
-        <section>
+            選べるのが「デフォルト」1枚だけのときは欄ごと出さない（AIテーマを作る機能は 2026-12-19 に外した） */}
+        {(SKIN_IDS.length > 1 || userThemes.length > 0 || isCommunityActive) && <section>
           <p className="text-label-tertiary text-xs mb-3">テーマ</p>
           <div className="grid grid-cols-3 gap-2">
             {SKIN_IDS.map(id => {
@@ -646,24 +642,17 @@ export default function Customize() {
                 </button>
               );
             })}
-            {/* 作ったテーマも同じ並びに出す（別の見出しを立てない） */}
+            {/* 前に作ったAIテーマも同じ並びに出す（作る機能は 2026-12-19 に外した。作ってある人の分だけ残す） */}
             <ThemeList />
-            {/* 作る入口はここ（テーマの並びの中）。無料の枠が埋まっていたら先に案内へ送る */}
-            <button onClick={async () => { if (themeCapped && await gate('themes')) return; navigate('/customize/theme'); }}
-              className="rounded-xl border-2 border-dashed border-subtle flex flex-col items-center justify-center gap-1 py-4">
-              <Plus size={18} className="text-label-secondary" />
-              <span className="text-[11px] text-label-secondary text-center leading-tight px-1">AIテーマ生成</span>
-            </button>
           </div>
           {/* 以前の「みんなのテーマ」を選んだままの人への逃げ道。選択中は色がそちら優先のままなので、
               下の明るさを押せば解除される（communityThemeId を空にする）ことを明示する */}
           {isCommunityActive && (
             <p className="text-label-tertiary text-xs mt-1.5 px-1 leading-relaxed">
-              以前の配色「{COMMUNITY_THEMES.find(t => t.id === settings.communityThemeId)?.name}」を使用中です。
-              下の明るさを選ぶと解除され、テーマの配色に戻ります。
+              以前の配色「{COMMUNITY_THEMES.find(t => t.id === settings.communityThemeId)?.name}」を使用中。カラーモードを選ぶと解除されます
             </p>
           )}
-        </section>
+        </section>}
 
         {/* カラーモード（旧「明るさ」。マイページから移した）。テーマは明暗2組の色を持つので、この選択とは独立して効く */}
         <section>
@@ -762,7 +751,7 @@ export default function Customize() {
                   }}
                 />
                 <div className="absolute inset-0 flex items-center justify-center" style={{ backgroundColor: 'rgba(0,0,0,0.3)' }}>
-                  <span className="text-white text-[9px] font-medium">位置を調整</span>
+                  <span className="text-white text-[9px] font-normal">位置を調整</span>
                 </div>
               </button>
               <div className="flex-1 flex flex-col gap-2 pt-1">

@@ -26,7 +26,7 @@ function widgetBgStyle(bg: WidgetBg): React.CSSProperties {
 }
 
 const APP_ICONS = [
-  { label: 'ファンカレ', Icon: Calendar, bg: '#1c2a4a' },
+  { label: 'FanHive', Icon: Calendar, bg: '#1c2a4a' },
   { label: 'ミュージック', Icon: Music,    bg: '#2d1b3d' },
   { label: 'カメラ',       Icon: Camera,   bg: '#2a2a2a' },
   { label: 'メール',       Icon: Mail,     bg: '#1a2a4a' },

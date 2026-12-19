@@ -12,6 +12,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { lookupByUrl, unwrapProductUrl, searchCandidatesWithMeta, searchByJan, highConfidence, searchKeyword, matchBaseTitle, searchableTitle, isSetTitle, labelVariants, type Candidate, type UrlLookup } from './_product-search.js';
 import { isSearchPage, isAff, representativePrice, type OfferRow } from './_offers.js';
 import { isPlaceholderImage, firstImage } from './_image.js';
+import { snapshot, recordChanges } from './_pricewatch.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = SupabaseClient<any>;
@@ -94,8 +95,8 @@ async function planOne(row: any, removed: Set<string>, dateEdited: boolean): Pro
     if (hit.shop) o.shop = hit.shop;
     o.official = hit.official;
     if (hit.title) o.isSet = isSetTitle(hit.title);
-    o.inStock = hit.inStock;
-    o.stockLabel = hit.stockLabel;
+    // 在庫が読めなかった（undefined）ときは前の在庫を残す（分かっていた「在庫なし」を消すと再入荷が分からなくなる）
+    if (hit.inStock !== undefined) { o.inStock = hit.inStock; o.stockLabel = hit.stockLabel; }
     o.fetchedAt = now;
     o.pinned = true; // 以後は毎日の更新でもこのURLの値段を取る（商品名検索で別の商品に付け替えない）
     // JANコード。巡回ボットが店をまたいで同じ商品を見分けるのに使う（二重登録を防ぐ）
@@ -294,6 +295,17 @@ export async function applyEnrich(db: Db, changes: { id: string; hash: string; s
   return { applied, skipped, backup };
 }
 
+/** 手直しで書いた値段・在庫の変化を、値下げ・再入荷として記録する（_pricewatch.ts）。
+ *  前は書き換えるだけで記録しなかったので、毎日の更新が見たときには前の値がもう無く、変化が黙って消えていた。
+ *  比べる前は下見のときに読んだ予定（applyEnrich が、書く直前にそれと変わっていないことを確かめている） */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function recordEnrich(db: Db, row: any, set: EnrichSet, removed: Set<string>): Promise<void> {
+  if (!Array.isArray(set.offers)) return;
+  const live = (list: OfferRow[]) => list.filter((o) => !removed.has(o.url));
+  const before = live(Array.isArray(row.offers) ? (row.offers as OfferRow[]) : []);
+  await recordChanges(db, row.id as string, snapshot(before), live(set.offers as OfferRow[])).catch(() => []);
+}
+
 /** 1件だけ、今すぐ手直しする（2026-12-16: 投稿された予定の空いているところ＝購入リンク・値段・画像・発売日を、
  *  一日一周の順番を待たずに埋める。_submissions.ts の checkPending が公開したときに呼ぶ）。グッズだけ。書いたら true */
 export async function enrichNow(db: Db, id: string): Promise<boolean> {
@@ -306,6 +318,7 @@ export async function enrichNow(db: Db, id: string): Promise<boolean> {
   if (!p) return false;
   const r = await applyEnrich(db, [{ id: p.id, hash: p.hash, set: p.set }]);
   if (!r.applied) return false;
+  await recordEnrich(db, row, p.set, removed.get(id) ?? new Set());
   await db.from('enrich_log').insert({ event_id: p.id, before: r.backup[0]?.before ?? null, after: p.set, notes: p.notes });
   return true;
 }
@@ -347,6 +360,7 @@ export async function autoEnrich(db: Db, budgetMs: number): Promise<{ checked: n
         const r = await applyEnrich(db, [{ id: p.id, hash: p.hash, set: p.set }]);
         if (r.applied) {
           applied++;
+          await recordEnrich(db, row, p.set, removed.get(row.id as string) ?? new Set());
           await db.from('enrich_log').insert({ event_id: p.id, before: r.backup[0]?.before ?? null, after: p.set, notes: p.notes });
         }
       }

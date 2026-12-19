@@ -18,9 +18,9 @@ export default class ErrorBoundary extends Component<{ children: ReactNode }, { 
     return (
       <div className="fixed inset-0 flex flex-col items-center justify-center gap-5 px-8 text-center"
         style={{ backgroundColor: 'var(--bg-primary, #fff)', color: 'var(--label-primary, #111)' }}>
-        <p className="text-[18px] font-extrabold">表示できませんでした</p>
+        <p className="text-[17px] font-extrabold">表示できませんでした</p>
         <button onClick={() => { window.location.href = '/'; }}
-          className="px-8 py-3 rounded-full text-[16px] font-bold"
+          className="px-8 py-3 rounded-full text-[17px] font-bold"
           style={{ backgroundColor: 'var(--accent-color, #FBC000)', color: 'var(--accent-on, #111)' }}>
           開き直す
         </button>

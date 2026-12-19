@@ -11,16 +11,17 @@ import OnboardingTour, { useTourStep, tourBusy, TOUR_FINISHED_EVENT } from './co
 import HintLayer from './components/Hints';
 import LaunchSplash, { markPageLoading } from './components/LaunchSplash';
 import { Capacitor } from '@capacitor/core';
-import { initAdMob, showBanner, hideBanner } from './lib/admob';
+import { initAdMob, showBanner, hideBanner, removeLeftoverBanner } from './lib/admob';
 import { installExternalLinkHandler } from './lib/openExternal';
 import { useFeature } from './lib/premium';
 import { useAdsSuppressed } from './lib/adSuppress';
 import { SHOW_ONBOARDING, ONBOARDING_KEY } from './lib/constants';
+import { BANNER_ADS } from './lib/ads';
 import { requestTracking } from './lib/att';
 import { closeTopOverlay } from './lib/backStack';
 import { entryReferrer, logScreen, screenName } from './lib/screenLog';
 import { recordAcquisition } from './lib/acquisition';
-import { eventIdFromUrl, setPendingEvent, takePendingEvent, hasPendingEvent, readInstallReferrer } from './lib/deepLink';
+import { eventIdFromUrl, widgetPathFromUrl, setPendingEvent, takePendingEvent, hasPendingEvent, readInstallReferrer } from './lib/deepLink';
 import { ScrollMemory } from './lib/scrollMemory';
 
 // ピボット後IA（feat/pivot-rebuild）。旧 Calendar 中心の画面は順次置換。
@@ -38,12 +39,13 @@ const Matome          = lazy(() => import('./pages/Matome'));
 const Survey          = lazy(() => import('./pages/Survey'));
 const ItemDetail      = lazy(() => import('./pages/ItemDetail'));
 const Customize       = lazy(() => import('./pages/Customize'));
-const ThemeCreate     = lazy(() => import('./pages/ThemeCreate'));
 const PriceDrops      = lazy(() => import('./pages/PriceDrops'));
 const Follows         = lazy(() => import('./pages/Follows'));
 const NotificationSettings = lazy(() => import('./pages/NotificationSettings'));
 const Notices         = lazy(() => import('./pages/Notices'));
 const AutoAdd         = lazy(() => import('./pages/AutoAdd'));
+const Widgets         = lazy(() => import('./pages/Widgets'));
+const Stickers        = lazy(() => import('./pages/Stickers'));
 const Premium         = lazy(() => import('./pages/Premium'));
 const PremiumWelcome  = lazy(() => import('./pages/PremiumWelcome'));
 const WidgetCountdown = lazy(() => import('./pages/WidgetCountdown'));
@@ -52,7 +54,6 @@ const WidgetMonth     = lazy(() => import('./pages/WidgetMonth'));
 const ShareTarget     = lazy(() => import('./pages/ShareTarget'));
 const SharedItem      = lazy(() => import('./pages/SharedItem'));
 // web版のデモ（design/panel ブランチ限定・PhoneFrame の外で全画面に描く）
-const WebDemo         = lazy(() => import('./pages/WebDemo'));
 const NotFound        = lazy(() => import('./pages/NotFound'));
 
 function PageLoader() {
@@ -217,9 +218,15 @@ function DeepLinkHandler() {
     let remove: (() => void) | undefined;
     (async () => {
       const { App: CapApp } = await import('@capacitor/app');
-      const sub = await CapApp.addListener('appUrlOpen', (e) => { const id = eventIdFromUrl(e.url); if (id) open(id); });
+      const sub = await CapApp.addListener('appUrlOpen', (e) => {
+        const path = widgetPathFromUrl(e.url);
+        if (path) { if (onboardingDone()) navigate(path); return; }
+        const id = eventIdFromUrl(e.url); if (id) open(id);
+      });
       remove = () => { sub.remove(); };
       const launch = await CapApp.getLaunchUrl();
+      const path = launch?.url ? widgetPathFromUrl(launch.url) : null;
+      if (path && onboardingDone() && firstUseOfLaunchUrl(launch!.url, 'widget')) navigate(path);
       const id = launch?.url ? eventIdFromUrl(launch.url) : null;
       if (id && firstUseOfLaunchUrl(launch!.url, 'event')) open(id);
       const ref = await readInstallReferrer();
@@ -238,6 +245,8 @@ function DeepLinkHandler() {
 
 function AdMobController() {
   useEffect(() => {
+    // 広告をやめた版でも、前の版（広告あり）から読み込み直して替わった Android には、バナーが残っていることがある。最初に1回だけ外す
+    if (!BANNER_ADS) { removeLeftoverBanner(); return; }
     // トラッキングの許可(ATT)は、オンボーディングを見終えた人にだけ起動時に聞く（答え済みなら何も出ない）。
     // 見ている途中の人には、Onboarding が終わったときに聞く。広告SDKは回答が出るまで起動しない
     let done = !SHOW_ONBOARDING;
@@ -278,7 +287,7 @@ const AD_PATHS = ['/', '/explore'];
  */
 function useHideBannerOnLeave(): void {
   useEffect(() => {
-    if (!Capacitor.isNativePlatform()) return;
+    if (!BANNER_ADS || !Capacitor.isNativePlatform()) return;
     const hideIfLeaving = (path: string) => { if (!AD_PATHS.includes(path)) hideBanner(); };
     const pathOf = (url: string | URL | null | undefined): string => {
       if (url == null) return window.location.pathname;
@@ -315,6 +324,7 @@ function AdBannerController() {
   // useEffect（描画後・後回しにされうる）ではなく useLayoutEffect。
   // 消すのが1フレームでも遅れると、次の画面の上にバナーが乗って見える。
   useLayoutEffect(() => {
+    if (!BANNER_ADS) return;   // 一度も出さないので、消すための呼び出し（広告SDKの起動）もしない
     // nudge 0 = ステータスバー直下にフル表示（ステータスバーへ食い込ませない）
     if (show) showBanner(0); else hideBanner();
   }, [show]);
@@ -406,7 +416,8 @@ export default function App() {
               <Route path="/e/:id"                    element={<SharedItem />} />
 
               {/* web版デモ。スマホの枠を通さず、そのまま画面幅を使う */}
-              <Route path="/web"                      element={<WebDemo />} />
+              {/* 前のデモ画面。どこからもリンクしていないので閉じた（12/19 点検） */}
+              <Route path="/web"                      element={<Navigate to="/" replace />} />
 
               {/* メインアプリ（新IA: ホーム/探す/いいね/マイページ ＋ 中央＋） */}
               <Route path="/*" element={
@@ -432,7 +443,8 @@ export default function App() {
                     <Route path="/item/:id" element={<ItemDetail />} />
                     <Route path="/matome" element={<Matome />} />
                     <Route path="/customize" element={<Customize />} />
-                    <Route path="/customize/theme" element={<ThemeCreate />} />
+                    {/* AIテーマを作る画面は 2026-12-19 に外した（メンバーと相談）。古いリンクから来たらカスタマイズへ */}
+                    <Route path="/customize/theme" element={<Navigate to="/customize" replace />} />
                     <Route path="/price-drops" element={<PriceDrops />} />
                     <Route path="/follows" element={<Follows />} />
                     {/* ランキングの画面は 2026-11-07 になくした（柴野）。ヌシの通知（api/metrics.ts）が /ranking?work= を開くので、マイページへ送る */}
@@ -440,6 +452,8 @@ export default function App() {
                     <Route path="/notifications" element={<NotificationSettings />} />
                     <Route path="/notices" element={<Notices />} />
                     <Route path="/auto-add" element={<AutoAdd />} />
+                    <Route path="/widgets" element={<Widgets />} />
+                    <Route path="/stickers" element={<Stickers />} />
                     <Route path="/premium" element={<Premium />} />
                     <Route path="/premium/welcome" element={<PremiumWelcome />} />
                     <Route path="*"         element={<NotFound />} />

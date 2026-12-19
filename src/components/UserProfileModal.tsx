@@ -92,12 +92,12 @@ export default function UserProfileModal({
       setWorking(true);
       const ok = await unblock(userId).then(() => true).catch(() => false);
       setWorking(false);
-      toast(ok ? `${name}さんのブロックを解除しました` : '解除できませんでした。通信状況を確認してください');
+      toast(ok ? `${name}さんのブロックを解除しました` : '解除できませんでした。通信を確かめてください');
       return;
     }
     const ok = await confirm({
       title: `${name}さんをブロックしますか？`,
-      message: 'この人の投稿があなたの画面に出てこなくなります。相手には知らされません。マイページからいつでも解除できます',
+      message: 'この人の投稿が表示されなくなります。相手には通知されません',
       confirmLabel: 'ブロックする',
       destructive: true,
     });
@@ -107,7 +107,7 @@ export default function UserProfileModal({
     setWorking(false);
     if (!done) {
       // 成功したように見せてはいけない（相手の投稿は消えていない）
-      toast('ブロックできませんでした。通信状況を確認してください');
+      toast('ブロックできませんでした。通信を確かめてください');
       return;
     }
     toast(`${name}さんをブロックしました`);
@@ -156,15 +156,15 @@ export default function UserProfileModal({
                 </div>
                 {/* 一言コメント: アイコンから生える吹き出し */}
                 {extras?.bio && (
-                  <div className="relative min-w-0 rounded-[14px] px-3 py-2"
+                  <div className="relative min-w-0 rounded-[16px] px-3 py-2"
                     style={{ backgroundColor: 'var(--fill-tertiary)' }}>
                     <span className="absolute top-1/2 -left-[5px] -translate-y-1/2 w-2.5 h-2.5 rotate-45"
                       style={{ backgroundColor: 'var(--fill-tertiary)' }} />
-                    <p className="relative text-[12px] leading-snug text-label-primary break-words">{extras.bio}</p>
+                    <p className="relative text-[13px] leading-snug text-label-primary break-words">{extras.bio}</p>
                   </div>
                 )}
               </div>
-              <p className="text-label-primary font-semibold text-lg leading-tight flex items-center gap-1">{name}{isOfficialUser(userId) && <OfficialBadge size={17} />}</p>
+              <p className="text-label-primary font-bold text-lg leading-tight flex items-center gap-1">{name}{isOfficialUser(userId) && <OfficialBadge size={17} />}</p>
 
               {/* 称号バッジ＋グレード */}
               {title && (
@@ -173,13 +173,13 @@ export default function UserProfileModal({
                     style={{ background: 'linear-gradient(135deg, var(--accent-color), color-mix(in srgb, var(--accent-color) 55%, #ff8a00))', color: 'var(--accent-on)', boxShadow: '0 1px 6px color-mix(in srgb, var(--accent-color) 45%, transparent)' }}>
                     <Crown size={13} strokeWidth={2.5} /> {title}
                   </span>
-                  {grade !== null && <span className="text-[12px] text-label-tertiary">Gr.{grade}</span>}
+                  {grade !== null && <span className="text-[13px] text-label-tertiary">Gr.{grade}</span>}
                 </div>
               )}
               {/* ヌシは既存の称号と行を分ける。狭いので、いま見ている作品のぶんだけ */}
               {isNushi && workName && (
                 <div className="mt-1">
-                  <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] font-semibold"
+                  <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] font-bold"
                     style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 16%, transparent)', color: 'var(--accent-text)' }}>
                     <Crown size={10} strokeWidth={2.5} />{shortWorkName(workName)}のヌシ
                   </span>
@@ -209,7 +209,7 @@ export default function UserProfileModal({
 
             {/* ファンスター */}
             {radar && (
-              <div className="rounded-[14px] mb-3 px-1 mx-auto w-full" style={{ backgroundColor: 'var(--bg-secondary)', maxWidth: 220 }}>
+              <div className="rounded-[16px] mb-3 px-1 mx-auto w-full" style={{ backgroundColor: 'var(--bg-secondary)', maxWidth: 220 }}>
                 <FanStarChart data={radar} size={190} />
               </div>
             )}
@@ -217,7 +217,7 @@ export default function UserProfileModal({
             {/* 統計 */}
             <div className="grid grid-cols-2 gap-3">
               <div
-                className="rounded-[14px] px-4 py-4 flex flex-col gap-1"
+                className="rounded-[16px] px-4 py-4 flex flex-col gap-1"
                 style={{ backgroundColor: 'var(--bg-secondary)' }}
               >
                 <span className="text-label-tertiary text-[11px]">投稿した予定</span>
@@ -227,7 +227,7 @@ export default function UserProfileModal({
                 </span>
               </div>
               <div
-                className="rounded-[14px] px-4 py-4 flex flex-col gap-1"
+                className="rounded-[16px] px-4 py-4 flex flex-col gap-1"
                 style={{ backgroundColor: 'var(--bg-secondary)' }}
               >
                 <span className="text-label-tertiary text-[11px]">もらったいいね</span>
@@ -243,7 +243,7 @@ export default function UserProfileModal({
                 <button
                   onClick={onToggleBlock}
                   disabled={working}
-                  className="pressable inline-flex items-center gap-1.5 text-[12px] disabled:opacity-50"
+                  className="pressable inline-flex items-center gap-1.5 text-[13px] disabled:opacity-50"
                   style={{ color: blocked ? 'var(--label-secondary)' : 'var(--color-destructive)' }}
                 >
                   <Ban size={13} />

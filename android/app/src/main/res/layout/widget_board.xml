@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ステッカーのボード。アプリが焼いた絵（無ければ薄い灰色の地）の上に、枠の端から 8dp の所へ札を1枚貼る -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" style="@style/WidgetBoardRoot"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/widget_board_picture" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:importantForAccessibility="no" android:scaleType="fitXY" android:visibility="gone" />
+    <FrameLayout android:id="@+id/widget_board_plate" android:layout_width="match_parent" android:layout_height="match_parent" android:padding="8dp" />
+</FrameLayout>

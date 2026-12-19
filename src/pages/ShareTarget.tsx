@@ -131,21 +131,21 @@ export default function ShareTarget() {
       {status === 'parsing' && (
         <>
           <Loader2 size={36} className="animate-spin" style={{ color: 'var(--accent-color)' }} />
-          <p className="text-label-primary font-medium text-sm">AIが解析中…</p>
+          <p className="text-label-primary font-normal text-sm">AIが解析中…</p>
           <p className="text-label-tertiary text-xs text-center break-all line-clamp-2">{sharedUrl}</p>
         </>
       )}
       {status === 'stocked' && (
         <>
           <Inbox size={36} style={{ color: 'var(--accent-color)' }} />
-          <p className="text-label-primary font-medium text-sm">ストックしました</p>
+          <p className="text-label-primary font-normal text-sm">ストックしました</p>
           <p className="text-label-tertiary text-xs text-center">
             続けてXを見るか、カレンダーで確認できます
           </p>
           <div className="flex flex-col gap-2 w-full mt-2">
             <button
               onClick={() => navigate('/calendar?openQueue=1', { replace: true })}
-              className="w-full py-3 rounded-xl text-sm font-semibold active:opacity-70"
+              className="w-full py-3 rounded-xl text-sm font-bold active:opacity-70"
               style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}
             >
               カレンダーでまとめて確認する
@@ -157,14 +157,14 @@ export default function ShareTarget() {
       {status === 'done' && (
         <>
           <CheckCircle size={36} style={{ color: '#34D399' }} />
-          <p className="text-label-primary font-medium text-sm">解析完了！</p>
+          <p className="text-label-primary font-normal text-sm">解析完了！</p>
           <p className="text-label-tertiary text-xs text-center">
             続けてXを見るか、カレンダーでフォームを開けます
           </p>
           <div className="flex flex-col gap-2 w-full mt-2">
             <button
               onClick={() => navigate('/calendar', { replace: true, state: { pendingParsedEvent: pendingRef.current } })}
-              className="w-full py-3 rounded-xl text-sm font-semibold active:opacity-70"
+              className="w-full py-3 rounded-xl text-sm font-bold active:opacity-70"
               style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}
             >
               カレンダーでフォームを開く
@@ -182,7 +182,7 @@ export default function ShareTarget() {
           <div className="flex flex-col gap-2 w-full mt-2">
             <button
               onClick={() => navigate('/calendar', { replace: true, state: { pendingParsedEvent: pendingRef.current } })}
-              className="w-full py-3 rounded-xl text-sm font-semibold active:opacity-70"
+              className="w-full py-3 rounded-xl text-sm font-bold active:opacity-70"
               style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}
             >
               カレンダーでフォームを開く

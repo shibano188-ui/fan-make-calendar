@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
+import { ticketFaces } from '../components/item/TicketArt';
 import { useNavigate, useSearchParams, useNavigationType, useLocation } from 'react-router-dom';
-import { ArrowDownToLine, CalendarPlus, ChevronRight, EyeOff, Heart, Plus, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, CalendarPlus, ChevronRight, EyeOff, Heart, Plus, SlidersHorizontal, X } from 'lucide-react';
 import { ruleFromFilters, saveAutoAddDraft } from '../lib/autoAdd';
 import type { CalendarEvent } from '../types';
 import ItemCard from '../components/item/ItemCard';
@@ -23,6 +24,7 @@ import { REGIONS, ADJACENT } from '../lib/prefectures';
 import { useAuth } from '../contexts/AuthContext';
 import { useHiddenContent } from '../hooks/useHiddenContent';
 import { haptic } from '../lib/haptics';
+import AutoAddNudge from '../components/autoadd/AutoAddNudge';
 import { usePremium, isPremiumCached } from '../lib/premium';
 import { usePremiumGate } from '../hooks/usePremiumGate';
 import { useFollowGate } from '../hooks/useFollowGate';
@@ -56,6 +58,9 @@ function shiftMonths(base: string, n: number): string {
 function loadExploreSession() {
   try { return JSON.parse(sessionStorage.getItem('explore_filters') ?? '{}'); } catch { return {}; }
 }
+
+/** 探すの一覧で、おまかせ登録のはじめかたを出す位置（これからの予定の何件目のあと） */
+const NUDGE_AT = 5;
 
 export default function Explore() {
   const navigate = useNavigate();
@@ -146,6 +151,8 @@ export default function Explore() {
     });
   }, [mode, query, selectedStatuses, excludedWorks, selectedCategories, selectedPrefs, selectedRegions, neighborActive, filterOpen, onlyWork]);
   const todayRef = useRef<HTMLDivElement>(null);
+  // 今日の線が画面の外にあるか（上か下か）。中にあるときは「今日」のボタンを出さない
+  const [todayAway, setTodayAway] = useState<'up' | 'down' | null>(null);
   const headerRef = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
 
@@ -228,7 +235,9 @@ export default function Explore() {
   const [seenSnapshot, setSeenSnapshot] = useState<Set<string>>(loadSeenEventIds);
   // 見た予定が増えるたびに進める（未読の円を、スクロールに合わせて減らすため）
   const [seenTick, setSeenTick] = useState(0);
-  const seenIdsRef = useRef(loadSeenEventIds());
+  // 描くたびに localStorage を読み直さないよう、最初の1回だけ読む（12/19 軽量化）
+  const [seenInit] = useState(loadSeenEventIds);
+  const seenIdsRef = useRef(seenInit);
   const seenObserverRef = useRef<IntersectionObserver | null>(null);
   if (!seenObserverRef.current && typeof window !== 'undefined' && 'IntersectionObserver' in window) {
     seenObserverRef.current = new IntersectionObserver((entries) => {
@@ -509,6 +518,15 @@ export default function Explore() {
       return true;
     });
   }, [queryItems, dismissed, selectedStatuses, excludedWorks, onlyWork, newOnly, seenSnapshot, newSince, newCutoff, selectedCategories, allowedPrefs, showEnded, isOver]);
+  useEffect(() => {
+    const el = todayRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') { setTodayAway(el ? 'down' : null); return; }
+    const io = new IntersectionObserver(([en]) => {
+      setTodayAway(en.isIntersecting ? null : en.boundingClientRect.top < 0 ? 'up' : 'down');
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [tab, visible.length]); // eslint-disable-line react-hooks/exhaustive-deps
   // 今の種類（グッズ/イベント）で隠したもの。新しく隠したものが上
   const dismissedHere = useMemo(() => {
     const byId = new Map((items ?? []).map((e) => [e.id, e]));
@@ -521,7 +539,7 @@ export default function Explore() {
     return { n, total: visible.length };
   }, [visible, seenTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 今日起点: 過去（上）／これから（下）に分割（並びは取得順=日付昇順のまま）。
+  // 今日起点: 過去（上）／これから（下）に分割（過去は取得順=日付昇順のまま。これからは下で並べ替える）。
   // 「未読のみ」ON のときは閲覧済み（スナップショット）を除外する。
   const { past, upcoming } = useMemo(() => {
     const p: CalendarEvent[] = [];
@@ -531,6 +549,12 @@ export default function Explore() {
       const ref = e.endDate || e.date || '';
       // 新着だけのときは上下に分けない（終わった新着が「今日」より上に隠れて見落とされる）
       (!newOnly && ref && ref < today ? p : u).push(e);
+    }
+    // これからの側は、カードに出しているいちばん近い日（締切・受付開始・発売・開催）の順に（2026-12-19 柴野。
+    // 発売日順だと、今日が締切の予定が下に埋もれていた）。同じ日なら今までの順。新着だけのときは今までどおり
+    if (!newOnly) {
+      const key = new Map(u.map((e) => [e.id, ticketFaces(e, today).near?.day ?? e.date ?? '9999']));
+      u.sort((a, b) => key.get(a.id)!.localeCompare(key.get(b.id)!));
     }
     return { past: p, upcoming: u };
   }, [visible, today, showUnseenOnly, seenSnapshot, newOnly]);
@@ -555,6 +579,7 @@ export default function Explore() {
     setWin({ past: 20, up: WINDOW_STEP });
   }, [windowKey]);
   const shownPast = useMemo(() => past.slice(Math.max(0, past.length - win.past)), [past, win.past]);
+  const likedItems = useMemo(() => (items ?? []).filter((e) => likedIds.has(e.id)), [items, likedIds]);
   const shownUpcoming = useMemo(() => upcoming.slice(0, win.up), [upcoming, win.up]);
   // 上に足すと中身が下へずれるので、見ていた予定が動いた分だけスクロールを戻す。
   // 足した高さで戻すと、自分で位置を保つブラウザ（スクロールアンカーのある Safari）では二重に戻って大きく跳ねた（-8,090px）。
@@ -761,7 +786,7 @@ export default function Explore() {
               : { color: 'var(--label-primary)', backgroundColor: filterOpen ? 'var(--fill-tertiary)' : undefined }}>
             <SlidersHorizontal size={20} aria-hidden />
             {activeCount > 0 && (
-              <span className="num absolute top-0.5 right-0.5 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold leading-4 text-center"
+              <span className="num absolute top-0.5 right-0.5 min-w-[16px] h-4 px-1 rounded-full text-[11px] font-bold leading-4 text-center"
                 style={{ backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)' }}>{activeCount}</span>
             )}
           </button>
@@ -805,14 +830,14 @@ export default function Explore() {
           onToggle={(id) => toggleIn(setExcludedWorks, id)} onShowAll={() => setExcludedWorks(new Set())}
           trailing={
             <button data-hint="ex-follow" onClick={() => { haptic.select(); setFollowSheetOpen(true); }}
-              className="pressable flex-shrink-0 flex items-center gap-0.5 h-7 px-2.5 rounded-full text-[12px] font-medium whitespace-nowrap border border-dashed"
-              style={{ borderColor: 'var(--accent-color)', color: 'var(--accent-text)' }}>
-              <Plus size={13} /> 作品
+              className="pressable flex-shrink-0 flex items-center gap-1 h-[34px] px-3 rounded-full text-[13px] font-bold whitespace-nowrap"
+              style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>
+              <Plus size={14} strokeWidth={2.6} aria-hidden />作品
             </button>
           } />
         {onlyWork && (
           <button onClick={() => { haptic.select(); setOnlyWork(null); setNewOnly(false); navigate('/explore', { replace: true }); }}
-            className="pressable mt-2 self-start inline-flex items-center gap-1 h-7 px-3 rounded-full text-[12px] font-semibold"
+            className="pressable mt-2 self-start inline-flex items-center gap-1 h-7 px-3 rounded-full text-[13px] font-bold"
             style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 18%, transparent)', color: 'var(--accent-text)' }}>
             {followedWorks.find((w) => w.id === onlyWork)?.name ?? '1作品'}{newOnly ? 'の新着だけ表示中' : 'だけ表示中'} <X size={13} />
           </button>
@@ -822,9 +847,9 @@ export default function Explore() {
         {workMatches.some((w) => !followed.has(w.id)) && (
           <div className="mt-2 flex flex-col gap-1.5">
             {workMatches.filter((w) => !followed.has(w.id)).map((w) => (
-              <div key={w.id} className="flex items-center justify-between gap-2 rounded-[10px] border border-subtle px-3 py-2" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                <span className="text-[13px] font-semibold truncate">{w.name}<span className="text-[11px] text-label-tertiary"> ・未フォロー</span></span>
-                <button onClick={() => toggleFollowWork(w)} className="pressable text-[12px] px-3 py-1 rounded-full font-medium flex-shrink-0"
+              <div key={w.id} className="flex items-center justify-between gap-2 rounded-[12px] border border-subtle px-3 py-2" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                <span className="text-[13px] font-bold truncate">{w.name}<span className="text-[11px] text-label-tertiary"> ・未フォロー</span></span>
+                <button onClick={() => toggleFollowWork(w)} className="pressable text-[13px] px-3 py-1 rounded-full font-normal flex-shrink-0"
                   style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>＋フォロー</button>
               </div>
             ))}
@@ -847,7 +872,7 @@ export default function Explore() {
               <button onClick={() => { haptic.select(); saveAutoAddDraft(null); navigate('/auto-add', { state: { rule: autoAddRule } }); }}
                 className="pressable w-full flex items-center gap-2 px-3 py-2.5 text-left border-t border-subtle">
                 <CalendarPlus size={16} className="flex-shrink-0" style={{ color: 'var(--accent-text)' }} />
-                <span className="text-[13px] font-semibold flex-1">この条件の新しい予定を自動で入れる</span>
+                <span className="text-[13px] font-bold flex-1">この条件の新しい予定を自動で入れる</span>
                 <ChevronRight size={16} className="flex-shrink-0 text-label-tertiary" />
               </button>
             )}
@@ -856,8 +881,8 @@ export default function Explore() {
       </div>
 
       {tourFallbackWorkId && (
-        <p className="px-4 pt-2 text-[12px] text-label-secondary leading-relaxed">
-          選んだ作品の予定はまだありません。予定の多い作品で試してみましょう。
+        <p className="px-4 pt-2 text-[13px] text-label-secondary leading-relaxed">
+          選んだ作品の予定はまだありません。予定の多い作品を表示しています
         </p>
       )}
 
@@ -884,9 +909,9 @@ export default function Explore() {
         ) : visible.length === 0 ? (
           followed.size === 0 ? (
             <div className="text-center py-16">
-              <p className="text-label-secondary text-[13px]">まずは好きな作品をフォローすると、<br />みんなの投稿した予定がここに表示されます</p>
+              <p className="text-label-secondary text-[13px]">フォロー中の作品はありません</p>
               <button onClick={() => { haptic.select(); setFollowSheetOpen(true); }}
-                className="pressable mt-4 inline-flex items-center gap-1 px-4 py-2 rounded-full text-[14px] font-semibold"
+                className="pressable mt-4 inline-flex items-center gap-1 px-4 py-2 rounded-full text-[15px] font-bold"
                 style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
                 <Plus size={16} /> 作品をフォロー
               </button>
@@ -897,7 +922,7 @@ export default function Explore() {
               {/* 案内の途中で、いいねできる予定がどこにも無いときの逃げ道（スキップの無い案内で閉じ込めないため） */}
               {touring && !tourFallbackWorkId && (
                 <button onClick={() => { haptic.select(); finishTourNow(); }}
-                  className="pressable mt-4 px-5 py-2 rounded-full text-[14px] font-semibold"
+                  className="pressable mt-4 px-5 py-2 rounded-full text-[15px] font-bold"
                   style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
                   はじめる
                 </button>
@@ -910,30 +935,38 @@ export default function Explore() {
             {shownPast.length > 0 && <div className={gridClass}>{shownPast.map(renderCard)}</div>}
             <div ref={todayRef} className="flex items-center gap-2 py-3">
               <div className="flex-1 h-px" style={{ backgroundColor: 'var(--separator)' }} />
-              <span className="text-[12px] font-semibold" style={{ color: 'var(--accent-text)' }}>今日 {today.slice(5).replace('-', '/')}</span>
+              <span className="text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>今日 {today.slice(5).replace('-', '/')}</span>
               <div className="flex-1 h-px" style={{ backgroundColor: 'var(--separator)' }} />
             </div>
             {upcoming.length > 0
-              ? <><div className={gridClass}>{shownUpcoming.map(renderCard)}</div><div ref={bottomSentinel} /></>
-              : <p className="text-center text-label-tertiary text-[12px] py-6">これからの{mode === 'goods' ? 'グッズ' : 'イベント'}はありません</p>}
+              ? <><div className={gridClass}>
+                  {shownUpcoming.slice(0, NUDGE_AT).map(renderCard)}
+                  {/* おまかせ登録のはじめかた（2026-12-17）。何件か見て、探すのが手間だと感じるあたりに1つだけ */}
+                  {user && !touring && shownUpcoming.length > NUDGE_AT && (
+                    <div className="pb-3"><AutoAddNudge place="explore" events={likedItems} fallback={upcoming} workIds={followed} userId={user.id} premium={premium} /></div>
+                  )}
+                  {shownUpcoming.slice(NUDGE_AT).map(renderCard)}
+                </div><div ref={bottomSentinel} /></>
+              : <p className="text-center text-label-tertiary text-[13px] py-6">これからの{mode === 'goods' ? 'グッズ' : 'イベント'}はありません</p>}
           </>
         )}
         {tab === 'list' && dismissedHere.length > 0 && (
           <button onClick={() => { haptic.select(); setDismissedOpen(true); }}
-            className="pressable block mx-auto mt-4 mb-2 px-3 py-1.5 text-[12px] text-label-secondary">
+            className="pressable block mx-auto mt-4 mb-2 px-3 py-1.5 text-[13px] text-label-secondary">
             非表示にした予定 {dismissedHere.length}件 ›
           </button>
         )}
       </div>
 
-      {tab === 'list' && items && items.length > 0 && (
+      {/* 今日の線は、出す予定があるときだけある（検索や絞り込みで0件だと、押しても何も起きなかった） */}
+      {/* 今日の線が画面の外にあるときだけ。カードの右の操作（♡・ベル）に重ならないよう、下の中央に（12/19 点検） */}
+      {tab === 'list' && visible.length > 0 && todayAway && (
         <button
           onClick={() => { haptic.select(); scrollToToday(true); }}
-          aria-label="今日へ"
-          className="pressable material-thick fixed right-[var(--fab-right)] z-30 w-11 h-11 rounded-full flex items-center justify-center shadow-float"
+          className="pressable material-thick fixed left-1/2 -translate-x-1/2 z-30 h-9 px-4 rounded-full flex items-center gap-1 text-[13px] font-bold shadow-float"
           style={{ color: 'var(--label-primary)', bottom: 'calc(var(--sab) + 92px)' }}
         >
-          <ArrowDownToLine size={20} />
+          {todayAway === 'up' ? <ArrowUp size={15} /> : <ArrowDown size={15} />}今日
         </button>
       )}
 
@@ -941,16 +974,16 @@ export default function Explore() {
 
       {/* 隠した予定。「戻す」で探すにまた出す */}
       <Sheet open={dismissedOpen && dismissedHere.length > 0} onClose={() => setDismissedOpen(false)}
-        title={<b className="text-[16px]">非表示にした予定 {dismissedHere.length}件</b>}>
+        title={<b className="text-[17px]">非表示にした予定 {dismissedHere.length}件</b>}>
         <div className="flex flex-col pb-6">
           {dismissedHere.map((e) => (
             <div key={e.id} className="flex items-center gap-3 py-2.5" style={{ borderBottom: '0.5px solid var(--separator)' }}>
               <button className="pressable flex-1 min-w-0 text-left" onClick={() => { setDismissedOpen(false); navigate(`/item/${e.id}`); }}>
                 {e.workName && <div className="text-[11px] text-label-secondary truncate">{e.workName}</div>}
-                <div className="text-[14px] font-semibold leading-snug line-clamp-2">{e.title}</div>
+                <div className="text-[15px] font-bold leading-snug line-clamp-2">{e.title}</div>
               </button>
               <button onClick={() => { haptic.select(); restoreEvent(e.id); }}
-                className="pressable flex-shrink-0 px-3 py-1.5 rounded-full text-[13px] font-semibold"
+                className="pressable flex-shrink-0 px-3 py-1.5 rounded-full text-[13px] font-bold"
                 style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>戻す</button>
             </div>
           ))}
@@ -964,7 +997,7 @@ export default function Explore() {
 function TextToggle({ active, label, count, onClick }: { active: boolean; label: string; count?: number; onClick: () => void }) {
   return (
     <button onClick={onClick} aria-pressed={active}
-      className="pressable h-7 px-2.5 rounded-full flex items-center gap-1 text-[12px] font-bold"
+      className="pressable h-7 px-2.5 rounded-full flex items-center gap-1 text-[13px] font-bold"
       style={active ? { backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }}>
       {label}{!!count && <span className="num">{count}</span>}
     </button>

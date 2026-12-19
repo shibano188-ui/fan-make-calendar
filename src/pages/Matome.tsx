@@ -184,7 +184,7 @@ export default function Matome() {
   // 保存・共有できたあとは、評価をお願いする良い場面（lib/review.ts。やめたときは頼まない）
   const save = async () => { const b = await blob(); if (b && await saveImage(b, name) !== 'cancel') askReviewLater(); };
   const share = async () => { const b = await blob(); if (b && await shareImage(b, name, `${month}月の${mode === 'plan' ? '予定' : 'まとめ'} #FanHive`) !== 'cancel') askReviewLater(); };
-  const pill = (on: boolean) => `rounded-full px-3 py-1.5 text-[13px] font-semibold ${on ? 'bg-label-primary text-bg-primary' : 'bg-bg-secondary text-label-primary'}`;
+  const pill = (on: boolean) => `rounded-full px-3 py-1.5 text-[13px] font-bold ${on ? 'bg-label-primary text-bg-primary' : 'bg-bg-secondary text-label-primary'}`;
 
   const empty = useMemo(() => items !== null && items.length === 0, [items]);
   const shareRow = (mine: boolean) => !mine ? null : !canShareImage()
@@ -204,21 +204,21 @@ export default function Matome() {
           <button className={pill(mode === 'got')} onClick={() => setPicked('got')}>買った・行った</button>
         </div>
       )}
-      {mode === null && <p className="px-4 pt-10 text-center text-[14px] text-label-tertiary">作っています…</p>}
+      {mode === null && <p className="px-4 pt-10 text-center text-[15px] text-label-tertiary">作っています…</p>}
       {mode === 'plan' && (rows?.length ? (
         <>
           <div className="px-4"><canvas ref={planRef} className="w-full rounded-xl" style={{ aspectRatio: '4 / 5', boxShadow: '0 8px 24px rgba(0,0,0,.12)' }} /></div>
           {shareRow(true)}
         </>
-      ) : <p className="px-4 pt-10 text-center text-[14px] text-label-secondary">この月に♡した予定はまだない</p>)}
-      {mode === 'got' && items === null && <p className="px-4 pt-10 text-center text-[14px] text-label-tertiary">作っています…</p>}
-      {mode === 'got' && empty && <p className="px-4 pt-10 text-center text-[14px] text-label-secondary">今月はまだ「買った」「行った」を押した予定がない</p>}
+      ) : <p className="px-4 pt-10 text-center text-[15px] text-label-secondary">♡した予定はまだありません</p>)}
+      {mode === 'got' && items === null && <p className="px-4 pt-10 text-center text-[15px] text-label-tertiary">作っています…</p>}
+      {mode === 'got' && empty && <p className="px-4 pt-10 text-center text-[15px] text-label-secondary">「買った」「行った」を押した予定はまだありません</p>}
       {mode === 'got' && !!items?.length && (
         <>
           <div className="flex gap-2 px-4 pb-3">
             <button className={pill(showTotal)} onClick={() => setShowTotal((v) => !v)}>合計金額</button>
           </div>
-          {sample && <p className="px-4 pb-2 text-[12px] text-label-tertiary">見本（「買った」「行った」を押すと自分の1枚になる）</p>}
+          {sample && <p className="px-4 pb-2 text-[13px] text-label-tertiary">見本。「買った」「行った」を押した予定が並びます</p>}
           <div className="px-4"><canvas ref={cvRef} className="w-full rounded-xl" style={{ aspectRatio: '4 / 5', boxShadow: '0 8px 24px rgba(0,0,0,.12)' }} /></div>
           {shareRow(!sample)}
         </>

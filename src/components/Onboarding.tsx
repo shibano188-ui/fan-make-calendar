@@ -75,7 +75,7 @@ export default function Onboarding() {
           key={nudge}
           onClick={next}
           disabled={!canNext}
-          className="w-full py-3.5 rounded-full text-[15px] font-semibold pressable"
+          className="w-full py-3.5 rounded-full text-[15px] font-bold pressable"
           style={{
             ...(canNext
               ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }

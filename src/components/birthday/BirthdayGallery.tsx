@@ -7,6 +7,8 @@ import { haptic } from '../../lib/haptics';
 import { useToast } from '../ui/Toast';
 import { useConfirm } from '../ui/ConfirmDialog';
 import { getBlockedUserIds } from '../../lib/api';
+import { hasNativePhotoPicker, pickPhotoFile } from '../../lib/pickPhoto';
+import SiteLink from '../SiteLink';
 import {
   BIRTHDAY_STAMPS, listBirthdayImages, setBirthdayStamp, uploadBirthdayImage, deleteBirthdayImage, reportBirthdayImage,
   listOfficialStamps, setOfficialStamp, type BirthdayImage, type BirthdayStamp, type StampTally,
@@ -70,7 +72,12 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
   const pick = () => {
     if (!userId) { toast('画像を追加するにはログインが必要です'); return; }
     haptic.select();
-    fileRef.current?.click();
+    // iOS ではファイル入力を押すと「写真を撮る」が出て、カメラの利用目的が無いので落ちる（lib/pickPhoto.ts）。ネイティブは写真ライブラリだけを開く
+    if (!hasNativePhotoPicker()) { fileRef.current?.click(); return; }
+    void pickPhotoFile().then((res) => {
+      if (res.status === 'picked') void onFile(res.file);
+      else if (res.status === 'denied') toast('写真へのアクセスが必要です。設定アプリ ＞ FanHive ＞ 写真 で許可してください');
+    });
   };
   const onFile = async (file: File | undefined) => {
     if (!file || !userId) return;
@@ -131,7 +138,7 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
 
   return (
     <div>
-      <div className="relative rounded-[18px] overflow-hidden aspect-square" style={{ backgroundColor: 'var(--fill-quaternary)' }}>
+      <div className="relative rounded-[16px] overflow-hidden aspect-square" style={{ backgroundColor: 'var(--fill-quaternary)' }}>
         {slides.length === 0 ? (
           <BirthdayArt name={name} color={color} className="w-full h-full" />
         ) : (
@@ -162,7 +169,7 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
         )}
         {burst && <StampBurst key={burst.key} label={burst.label} image={burst.image} color={color} />}
         {cur?.kind === 'official' && (
-          <span className="absolute top-2 left-2 text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: 'rgba(0,0,0,.5)', color: '#fff' }}>公式</span>
+          <span className="absolute top-2 left-2 text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: 'rgba(0,0,0,.5)', color: '#fff' }}>公式</span>
         )}
       </div>
 
@@ -180,7 +187,7 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
                   ? { backgroundColor: 'color-mix(in srgb, var(--accent-color) 22%, transparent)', boxShadow: 'inset 0 0 0 2px var(--accent-color)' }
                   : { backgroundColor: 'var(--fill-tertiary)' }}>
                 <img src={st.image} alt="" className="stamp w-6 h-6" />
-                {n > 0 && <span className="num text-[12px] font-bold leading-none" style={{ color: on ? 'var(--accent-text)' : 'var(--label-secondary)' }}>{n}</span>}
+                {n > 0 && <span className="num text-[13px] font-bold leading-none" style={{ color: on ? 'var(--accent-text)' : 'var(--label-secondary)' }}>{n}</span>}
               </button>
             );
           })}
@@ -194,7 +201,7 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
           style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
           <ImagePlus size={16} /> {busy ? '追加しています…' : mine ? '画像を差し替え' : '画像を追加'}
         </button>
-        <p className="text-[11px] leading-snug text-label-tertiary">自分で描いたファンアートや、グッズの写真を投稿して盛り上げよう！</p>
+        <p className="text-[11px] leading-snug text-label-tertiary">自分で描いた絵やグッズの写真を。追加すると<SiteLink path="/terms.html">利用規約</SiteLink>に同意したものとみなされます。</p>
       </div>
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => onFile(e.target.files?.[0])} />
     </div>

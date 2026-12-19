@@ -11,7 +11,7 @@ import { todayStr, deriveItemType } from '../../design/tokens';
 import { daysBetween } from '../../lib/relativeDay';
 import { haptic } from '../../lib/haptics';
 
-import { priceSpan } from '../../lib/affiliate';
+import { priceSpan, resolveBuy } from '../../lib/affiliate';
 import { stripWorkName } from '../../lib/stripWorkName';
 import { buildWorkColorMap, eventStyleOf, eventColorFrom } from '../../lib/workColors';
 import { usePremium } from '../../lib/premium';
@@ -76,11 +76,13 @@ type Props = {
   tourId?: string | null;
   /** 詳細から戻ってきたとき（POP）。見ていた位置・カレンダーのたたみ具合を戻す */
   restore?: boolean;
+  /** 「これから7日」の下に置くもの（おまかせ登録のはじめかた） */
+  nudge?: React.ReactNode;
 };
 
 type SheetState = { kind: 'day'; day: string } | { kind: 'undated' } | { kind: 'icons' } | { kind: 'visit'; id: string } | { kind: 'money' } | null;
 
-export default function SavedBoard({ events, anchor, setAnchor, workImages, stickyTop, onOpen: openDetail, onRemove, userId, onVisits, todayTick = 0, onAddPersonal, autoFold = true, foldTick = 0, lockFold = false, tourId = null, restore = false }: Props) {
+export default function SavedBoard({ events, anchor, setAnchor, workImages, stickyTop, onOpen: openDetail, onRemove, userId, onVisits, todayTick = 0, onAddPersonal, autoFold = true, foldTick = 0, lockFold = false, tourId = null, restore = false, nudge }: Props) {
   const today = todayStr();
   const toast = useToast();
   const navigate = useNavigate();
@@ -177,10 +179,16 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
   anchorRef.current = anchor;
   // 帯で前後の週を見ているときのずれ（スクロールで今見ている日が変わると0に戻る）
   const [weekShift, setWeekShift] = useState(0);
+  // 月の高さ。前は描くたびに offsetHeight を読んでいて、カレンダーを描くたびにレイアウトをやり直させていた（12/19 軽量化）。
+  // 高さが変わったときだけ ResizeObserver で知らされる形にした
   useLayoutEffect(() => {
-    const h = monthRef.current?.offsetHeight ?? 0;
-    if (h !== monthH) setMonthH(h);
-  });
+    const el = monthRef.current;
+    if (!el) return;
+    setMonthH(el.offsetHeight);
+    const ro = new ResizeObserver(() => setMonthH(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // ─ 一番下の余白。最後の日の行が、たたんだカレンダーの帯のすぐ下まで上がれるぶんだけ足す ─
   // 2026-11-08 柴野「やたら下までスクロールできてしまう」: 前は 100dvh から決め打ちで引いていて、
@@ -205,7 +213,8 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
     const h = Math.max(0, Math.round(window.innerHeight - monthRef.current!.offsetHeight - stickyTop - BAR - 6 - lastH - below));
     setPadH((p) => (Math.abs(p - h) > 1 ? h : p));
   };
-  useLayoutEffect(measurePad);
+  // 月の高さ・上の帯の位置が変わったときだけ。一覧の行の増減は下の ResizeObserver が拾う
+  useLayoutEffect(measurePad, [monthH, stickyTop]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const ro = new ResizeObserver(() => measurePad());
     if (listRef.current) ro.observe(listRef.current);
@@ -541,6 +550,40 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
     </button>
   );
 
+  // ── 日付未定（ふだんは1行。開くと画像が並び、長押しで好きな日へ運んで仮に置ける） ──
+  const undatedBox = (undated.length > 0 || (!onlyMarks.size && placed.length > 0)) && (
+    // 仮置きした予定をここへ運ぶと、仮置きをやめて日付未定に戻る
+    <section data-undated-drop className="mt-3 rounded-[16px] overflow-hidden transition-colors"
+      style={{ backgroundColor: hot?.kind === 'back' ? 'color-mix(in srgb, var(--accent-color) 22%, var(--bg-primary))' : undefined, boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>
+      <button className="pressable w-full flex items-center gap-2 px-3 py-2 text-left" aria-expanded={undatedOpen} onClick={toggleUndated}>
+        <span className="text-[13px] font-bold whitespace-nowrap">日付未定</span>
+        <span className="text-[13px] text-label-secondary tabular-nums">{undated.length}件</span>
+        {!undatedOpen && (
+          <span className="flex ml-1 min-w-0 overflow-hidden">
+            {undated.slice(0, 6).map((m, k) => <span key={m.e.id} className="rounded-[8px] overflow-hidden flex-shrink-0" style={{ marginLeft: k ? -6 : 0, boxShadow: '0 0 0 1.5px var(--bg-primary)' }}><Pic e={m.e} size={26} /></span>)}
+          </span>
+        )}
+        <ChevronDown size={16} className="ml-auto flex-shrink-0 text-label-secondary" style={{ transform: undatedOpen ? 'rotate(180deg)' : undefined, transition: 'transform .25s' }} />
+      </button>
+      {undatedOpen && (
+        <>
+          {tourUndated && <div style={{ borderTop: '0.5px solid var(--separator)', borderBottom: '0.5px solid var(--separator)' }}><ItemRow m={tourUndated} hideMark today={today} dot={dot} onOpen={onOpen} onRemove={onRemove} /></div>}
+          <p className="px-3 pt-1 text-[11px] text-label-secondary">長押しして、好きな場所へ仮置きできます</p>
+          <div className="flex gap-2 overflow-x-auto no-scrollbar px-3 pt-2 pb-2">
+            {undated.map((m) => (
+              <LongPress key={m.e.id} onLong={(x, y, pid) => startDrag(m, x, y, pid)} onTap={() => onOpen(m.e)}
+                className="flex-shrink-0 w-[64px] text-left" style={{ opacity: drag?.m.e.id === m.e.id ? 0.3 : 1 }} label={m.e.title}>
+                <span className="relative block"><Pic e={m.e} size={64} /><span className="absolute right-[2px] bottom-[2px]">{dot(m.e.workId, 13, m.e.id)}</span></span>
+                <span className="block mt-1 text-[11px] font-bold leading-tight truncate">{m.label?.replace(/^(発売|開催) /, '')}</span>
+              </LongPress>
+            ))}
+          </div>
+          <FootButton onClick={() => setSheet({ kind: 'undated' })}>すべて見る</FootButton>
+        </>
+      )}
+    </section>
+  );
+
   return (
     <PicColor.Provider value={colors}>
     <div ref={rootRef} className="pb-6">
@@ -557,7 +600,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
           }}>
           <div className="grid grid-cols-7 pt-1">
             {WEEKDAYS.map((w, i) => (
-              <div key={w} className="text-center text-[11px] font-semibold pb-1" style={{ color: dayColor(i) ?? 'var(--label-secondary)' }}>{w}</div>
+              <div key={w} className="text-center text-[11px] font-bold pb-1" style={{ color: dayColor(i) ?? 'var(--label-secondary)' }}>{w}</div>
             ))}
           </div>
           {weeks.map((w) => (
@@ -570,14 +613,14 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
           <div className="absolute inset-y-0 inset-x-4 flex flex-col justify-end" style={{ opacity: folded ? 0 : 1, pointerEvents: folded ? 'none' : 'auto', transition: 'opacity .2s ease' }}>
             <div className="flex-1 flex items-center gap-x-3 gap-y-1 flex-wrap content-center text-[11px] text-label-secondary">
               <span className="flex items-center gap-1"><b style={{ color: MARKS['〆'].color }}>〆</b>締切</span>
-              <span className="flex items-center gap-1"><i className="w-[10px] h-[10px] rounded-full" style={{ boxShadow: `inset 0 0 0 2px ${MARKS['イ'].color}` }} />イベント</span>
+              <span className="flex items-center gap-1"><i className="w-[10px] h-[10px] rounded-full" style={{ boxShadow: `inset 0 0 0 1.5px ${MARKS['イ'].color}` }} />イベント</span>
               {works.length > 0 && (
-                <button data-hint="cal-icons" className="pressable ml-auto font-semibold text-label-primary" onClick={() => { haptic.select(); setSheet({ kind: 'icons' }); }}>アイコン</button>
+                <button data-hint="cal-icons" className="pressable ml-auto font-bold text-label-primary" onClick={() => { haptic.select(); setSheet({ kind: 'icons' }); }}>アイコン</button>
               )}
               {/* 自分用の予定を足す。2026-11-07 デザインの一新: 右下に浮かせず、凡例の行の右端に置く */}
               {onAddPersonal && (
                 <button aria-label="自分の予定を追加" data-tour="personal"
-                  className={`pressable ${works.length > 0 ? '' : 'ml-auto'} flex items-center gap-1 h-7 pl-2 pr-2.5 rounded-full text-[12px] font-bold`}
+                  className={`pressable ${works.length > 0 ? '' : 'ml-auto'} flex items-center gap-1 h-7 pl-2 pr-2.5 rounded-full text-[13px] font-bold`}
                   style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}
                   onClick={() => { haptic.select(); onAddPersonal(); }}>
                   <CalendarPlus size={14} aria-hidden />自分の予定
@@ -602,10 +645,10 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
       <div className="flex items-baseline gap-1.5 pt-4 pb-1 text-[13px] font-extrabold whitespace-nowrap">
         {/* 幅が足りないときは、日付が途中で切れないように丸ごと隠す（折り返した2行目を見せない） */}
         <span className="min-w-0 flex flex-wrap items-baseline gap-x-1.5 h-5 leading-5 overflow-hidden">
-          <span>これから7日</span><span className="num text-[12px] font-bold text-label-tertiary">{md(today)}–{md(addDays(today, 6))}</span>
+          <span>これから7日</span><span className="num text-[13px] font-bold text-label-tertiary">{md(today)}–{md(addDays(today, 6))}</span>
         </span>
         {money && (
-          <button data-month-money className="pressable tap-44 ml-auto flex items-baseline gap-1 flex-shrink-0 text-[12px] font-bold text-label-secondary"
+          <button data-month-money className="pressable tap-44 ml-auto flex items-baseline gap-1 flex-shrink-0 text-[13px] font-bold text-label-secondary"
             onClick={() => { haptic.select(); logMoment('/money/open'); setSheet({ kind: 'money' }); }}>
             {moneyMonth}月の目安<b className="num text-[15px] font-extrabold text-label-primary tabular-nums">{yenOf(money.total)}</b>
             <ChevronRight size={14} aria-hidden className="self-center -ml-0.5 text-label-tertiary" />
@@ -618,7 +661,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
           const n = week7[k] ?? 0;
           return (
             <button key={k} onClick={() => toggleMark(k)} aria-pressed={on}
-              className="pressable mx-1 rounded-[14px] pt-1.5 pb-2 flex flex-col items-start pl-2.5 transition-opacity"
+              className="pressable mx-1 rounded-[16px] pt-1.5 pb-2 flex flex-col items-start pl-2.5 transition-opacity"
               style={{ backgroundColor: on ? 'var(--fill-tertiary)' : undefined, opacity: onlyMarks.size && !on ? 0.4 : 1 }}>
               <b className="num text-[34px] font-extrabold leading-none" style={{ color: n ? (k === '行' ? '#c89400' : MARKS[k].color) : 'var(--label-tertiary)' }}><RollNumber value={n} rollKey={`week7:${k}`} from="up" /></b>
               <span className="mt-1 text-[11px] font-bold text-label-secondary">{MARKS[k].long}</span>
@@ -627,51 +670,19 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
         })}
       </div>
 
-      {/* ── 日付未定（ふだんは1行。開くと画像が並び、長押しで好きな日へ運んで仮に置ける） ── */}
-      {(undated.length > 0 || (!onlyMarks.size && placed.length > 0)) && (
-        // 仮置きした予定をここへ運ぶと、仮置きをやめて日付未定に戻る
-        <section data-undated-drop className="mt-3 rounded-[14px] overflow-hidden transition-colors"
-          style={{ backgroundColor: hot?.kind === 'back' ? 'color-mix(in srgb, var(--accent-color) 22%, var(--bg-secondary))' : 'var(--bg-secondary)', boxShadow: 'inset 0 0 0 0.5px var(--separator)' }}>
-          <button className="pressable w-full flex items-center gap-2 px-3 py-2 text-left" aria-expanded={undatedOpen} onClick={toggleUndated}>
-            <span className="text-[13px] font-bold whitespace-nowrap">日付未定</span>
-            <span className="text-[12px] text-label-secondary tabular-nums">{undated.length}件</span>
-            {!undatedOpen && (
-              <span className="flex ml-1 min-w-0 overflow-hidden">
-                {undated.slice(0, 6).map((m, k) => <span key={m.e.id} className="rounded-[7px] overflow-hidden flex-shrink-0" style={{ marginLeft: k ? -6 : 0, boxShadow: '0 0 0 1.5px var(--bg-secondary)' }}><Pic e={m.e} size={26} /></span>)}
-              </span>
-            )}
-            <ChevronDown size={16} className="ml-auto flex-shrink-0 text-label-secondary" style={{ transform: undatedOpen ? 'rotate(180deg)' : undefined, transition: 'transform .25s' }} />
-          </button>
-          {undatedOpen && (
-            <>
-              {tourUndated && <div style={{ borderTop: '0.5px solid var(--separator)', borderBottom: '0.5px solid var(--separator)' }}><ItemRow m={tourUndated} hideMark today={today} dot={dot} onOpen={onOpen} onRemove={onRemove} /></div>}
-              <p className="px-3 pt-1 text-[11px] text-label-secondary">長押しして、好きな場所へ仮置きできます</p>
-              <div className="flex gap-2 overflow-x-auto no-scrollbar px-3 pt-2 pb-2">
-                {undated.map((m) => (
-                  <LongPress key={m.e.id} onLong={(x, y, pid) => startDrag(m, x, y, pid)} onTap={() => onOpen(m.e)}
-                    className="flex-shrink-0 w-[64px] text-left" style={{ opacity: drag?.m.e.id === m.e.id ? 0.3 : 1 }} label={m.e.title}>
-                    <span className="relative block"><Pic e={m.e} size={64} /><span className="absolute right-[2px] bottom-[2px]">{dot(m.e.workId, 13, m.e.id)}</span></span>
-                    <span className="block mt-1 text-[10px] font-bold leading-tight truncate">{m.label?.replace(/^(発売|開催) /, '')}</span>
-                  </LongPress>
-                ))}
-              </div>
-              <FootButton onClick={() => setSheet({ kind: 'undated' })}>すべて見る</FootButton>
-            </>
-          )}
-        </section>
-      )}
+      {tourUndated && undatedBox}
 
       {/* ── 今日 ── */}
       <DayRow day={today} today={today} hot={hot?.kind === 'on' && hot.day === today}>
         {ganttList.length > 0 && (
-          <section className="rounded-[14px] overflow-hidden" style={{ backgroundColor: 'var(--bg-secondary)', boxShadow: 'inset 0 0 0 0.5px var(--separator)' }}>
+          <section className="rounded-[16px] overflow-hidden" style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>
             <button className={`pressable w-full flex items-center gap-2 px-3 text-left ${evFolded ? 'py-2' : 'pt-2.5 pb-1.5'}`} aria-expanded={!evFolded}
               onClick={toggleEvents}>
               <span className="text-[13px] font-bold whitespace-nowrap">イベント</span>
               <span className="text-[11px] text-label-secondary whitespace-nowrap">{ganttList.length}件{canVisit && `・行く日 ${goingEvents.reduce((n, e) => n + (e.visits ?? []).filter((v) => v.end >= today).length, 0)}日`}</span>
               {evFolded && (
                 <span className="flex ml-1 min-w-0 overflow-hidden">
-                  {ganttList.slice(0, 6).map((e, k) => <span key={e.id} className="rounded-[7px] overflow-hidden flex-shrink-0" style={{ marginLeft: k ? -6 : 0, boxShadow: '0 0 0 1.5px var(--bg-secondary)' }}><Pic e={e} size={26} /></span>)}
+                  {ganttList.slice(0, 6).map((e, k) => <span key={e.id} className="rounded-[8px] overflow-hidden flex-shrink-0" style={{ marginLeft: k ? -6 : 0, boxShadow: '0 0 0 1.5px var(--bg-primary)' }}><Pic e={e} size={26} /></span>)}
                 </span>
               )}
               <ChevronDown size={16} className="ml-auto flex-shrink-0 text-label-secondary" style={{ transform: evFolded ? undefined : 'rotate(180deg)', transition: 'transform .25s' }} />
@@ -695,7 +706,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
 
       {/* ── これからの日 ── */}
       {future.map((d, i) => (
-        <DayRow key={d} day={d} today={today} hot={hot?.kind === 'on' && hot.day === d} last={i === future.length - 1}
+        <DayRow key={d} day={d} today={today} hot={hot?.kind === 'on' && hot.day === d} last={i === future.length - 1} due={days.get(d)!.some((m) => m.mark === '〆' && !m.tentative)}
           guess={days.get(d)!.every((m) => m.tentative)}>
           <Group list={days.get(d)!} today={today} dot={dot} onOpen={onOpen} onRemove={onRemove} onDrag={startDrag} onAll={() => setSheet({ kind: 'day', day: d })} />
         </DayRow>
@@ -706,10 +717,10 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
           {onlyMarks.size ? <p className="text-label-secondary text-[13px]">この種類の予定はありません</p> : (
             <>
               <p className="text-[17px] font-extrabold">まだ予定がありません</p>
-              <p className="mt-1.5 text-[13px] text-label-secondary">探すで気になる予定に ♡ を押すと、ここに並びます</p>
+              <p className="mt-1.5 text-[13px] text-label-secondary">♡した予定がここに並びます</p>
               {/* 何も無いカレンダーで行き止まりにしない（2026-12-17）。♡ を押せる所へ、ここから1回で行ける */}
               <button onClick={() => { haptic.select(); navigate('/explore'); }}
-                className="pressable mt-4 inline-flex items-center gap-1.5 h-10 pl-3.5 pr-4 rounded-full text-[14px] font-bold"
+                className="pressable mt-4 inline-flex items-center gap-1.5 h-10 pl-3.5 pr-4 rounded-full text-[15px] font-bold"
                 style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
                 <Search size={16} strokeWidth={2.6} aria-hidden />予定を探す
               </button>
@@ -717,6 +728,10 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
           )}
         </div>
       )}
+      {/* 2026-12-17 柴野: 予定の行がすぐ見えるように、日付未定とおまかせ登録のはじめかたは、並びの下へ移した
+          （最初の案内で見せている予定が日付未定のときだけは、上に出す） */}
+      {!tourUndated && undatedBox}
+      {nudge}
       {/* 最後の日まで、帯のすぐ下へ飛べるように下に余白を足す（高さは上で測る） */}
       <div ref={padRef} aria-hidden style={{ height: padH }} />
       </div>
@@ -744,8 +759,8 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
       {/* その日の全部・日付未定の一覧（外をタップするか下へ引くと閉じる） */}
       <Sheet open={sheet?.kind === 'day' || sheet?.kind === 'undated'} onClose={() => setSheet(null)}
         title={sheet?.kind === 'day'
-          ? <span className="flex items-baseline gap-2"><b className="text-[16px]" style={{ color: dayColor(dowOf(sheet.day)) }}>{md(sheet.day)}（{WEEKDAYS[dowOf(sheet.day)]}）</b><span className="text-[12px] text-label-secondary">{relLabel(sheet.day, today)}・{sheetList.length}件</span></span>
-          : <b className="text-[16px]">日付未定 {undatedAll.length}件</b>}>
+          ? <span className="flex items-baseline gap-2"><b className="text-[17px]" style={{ color: dayColor(dowOf(sheet.day)) }}>{md(sheet.day)}（{WEEKDAYS[dowOf(sheet.day)]}）</b><span className="text-[13px] text-label-secondary">{relLabel(sheet.day, today)}・{sheetList.length}件</span></span>
+          : <b className="text-[17px]">日付未定 {undatedAll.length}件</b>}>
         <div className="pb-6">
           {sheet?.kind === 'day' && sheetList.map((m) => <ItemRow key={`${m.e.id}-${m.mark}-${m.label ?? ''}`} m={m} today={today} dot={dot} onOpen={onOpen} onRemove={onRemove} />)}
           {sheet?.kind === 'undated' && undatedAll.map((m) => {
@@ -756,11 +771,11 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
                   <Pic e={m.e} size={48} />
                   <span className="min-w-0">
                     <span className="block text-[11px] font-bold">{m.label}{at && <span className="ml-1.5 text-label-secondary">仮置き {md(at)}</span>}</span>
-                    <span className="block text-[13px] font-semibold leading-snug line-clamp-2">{stripWorkName(m.e.title, m.e.workName)}</span>
+                    <span className="text-[13px] font-bold leading-snug line-clamp-2">{stripWorkName(m.e.title, m.e.workName)}</span>
                   </span>
                 </button>
                 {at && (
-                  <button className="pressable flex-shrink-0 px-2.5 py-1.5 rounded-full text-[12px] font-semibold" style={{ backgroundColor: 'var(--fill-tertiary)' }}
+                  <button className="pressable flex-shrink-0 px-2.5 py-1.5 rounded-full text-[13px] font-bold" style={{ backgroundColor: 'var(--fill-tertiary)' }}
                     onClick={() => { haptic.select(); setTentative(m.e.id, null); }}>仮置きをやめる</button>
                 )}
               </div>
@@ -770,12 +785,12 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
       </Sheet>
       {/* その月の内訳。日付の順に並べ、押すと詳細へ。値段の出ていないグッズは下に分けて、＋α の値段の欄へつなぐ */}
       <Sheet open={sheet?.kind === 'money' && !!money} onClose={() => setSheet(null)}
-        title={money && <span className="flex items-baseline gap-2"><b className="text-[16px]">{moneyMonth}月の目安</b><b className="num text-[16px] font-extrabold">{yenOf(money.total)}</b></span>}>
+        title={money && <span className="flex items-baseline gap-2"><b className="text-[17px]">{moneyMonth}月の目安</b><b className="num text-[17px] font-extrabold">{yenOf(money.total)}</b></span>}>
         {money && (
           <div className="px-4 pb-6">
             <div className="flex flex-wrap gap-x-4 gap-y-1 pb-2">
               {(['〆', '発', 'イ'] as MoneyMark[]).filter((k) => money.sum[k].n > 0).map((k) => (
-                <span key={k} className="flex items-baseline gap-1 whitespace-nowrap text-[12px] text-label-secondary">
+                <span key={k} className="flex items-baseline gap-1 whitespace-nowrap text-[13px] text-label-secondary">
                   <b style={{ color: MARKS[k].color }}>{MARKS[k].short}</b>
                   <b className="num text-[15px] font-extrabold text-label-primary tabular-nums">{yenOf(money.sum[k])}</b>
                   <span className="num">{money.sum[k].n}件</span>
@@ -787,10 +802,10 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
                 <b className="num flex-shrink-0 text-[15px] font-extrabold">¥{it.min!.toLocaleString('ja-JP')}{it.open ? '〜' : ''}</b>
               </MoneyRow>
             ))}
-            {money.unpriced > 0 && <div className="pt-5 pb-0.5 text-[13px] font-extrabold">値段未定<span className="num ml-1.5 text-[12px] font-bold text-label-tertiary">{money.unpriced}件</span></div>}
+            {money.unpriced > 0 && <div className="pt-5 pb-0.5 text-[13px] font-extrabold">値段未定<span className="num ml-1.5 text-[13px] font-bold text-label-tertiary">{money.unpriced}件</span></div>}
             {money.items.filter((it) => it.min == null).map((it) => (
               <MoneyRow key={it.e.id} it={it} onOpen={() => { haptic.select(); setSheet(null); onOpen(it.e); }}>
-                <button className="pressable tap-44 flex-shrink-0 h-8 px-3 rounded-full text-[12px] font-bold" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}
+                <button className="pressable tap-44 flex-shrink-0 h-8 px-3 rounded-full text-[13px] font-bold" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}
                   onClick={() => { haptic.select(); logMoment('/money/price'); setSheet(null); onOpen(it.e, '?add=price'); }}>値段を追加</button>
               </MoneyRow>
             ))}
@@ -817,10 +832,10 @@ function MoneyRow({ it, onOpen, children }: { it: MoneyItem; onOpen: () => void;
         <Pic e={it.e} size={48} />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-1.5 text-[11px] text-label-secondary">
-            <MarkChip mark={it.mark} small /><span className="num font-semibold text-label-primary">{md(it.day)}</span>
+            <MarkChip mark={it.mark} small /><span className="num font-bold text-label-primary">{md(it.day)}</span>
             <span className="truncate">{it.e.workName}</span>
           </span>
-          <span className="block mt-0.5 text-[13px] font-semibold leading-snug line-clamp-2">{stripWorkName(it.e.title, it.e.workName)}</span>
+          <span className="mt-0.5 text-[13px] font-bold leading-snug line-clamp-2">{stripWorkName(it.e.title, it.e.workName)}</span>
         </span>
       </button>
       {children}
@@ -925,10 +940,10 @@ function DayCell({ d, dow, today, list: all, active, event, outside, compact, do
     const isToday = d === today;
     return (
       <button type="button" data-cal-day={d} onClick={() => onRecords(d)} aria-label={`${md(d)}・記録`}
-        className={`pressable relative flex items-center justify-center rounded-[10px] ${compact ? 'h-[56px] pt-[8px]' : 'h-[54px] pt-[2px]'}`}
+        className={`pressable relative flex items-center justify-center rounded-[12px] ${compact ? 'h-[56px] pt-[8px]' : 'h-[54px] pt-[2px]'}`}
         style={{ backgroundColor: active && !isToday ? 'var(--fill-tertiary)' : undefined }}>
         <RecordStack recs={recs} delay={+d.slice(8) * 28} h={compact ? 44 : 48} />
-        <span className="num absolute left-[2px] top-[1px] z-[2] min-w-[18px] h-[15px] px-[3px] rounded-[4px] text-[10.5px] font-extrabold leading-[15px] text-center"
+        <span className="num absolute left-[2px] top-[1px] z-[2] min-w-[18px] h-[15px] px-[3px] rounded-[4px] text-[11px] font-extrabold leading-[15px] text-center"
           style={isToday ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--bg-primary)', color: dayColor(dow) ?? 'var(--label-primary)', boxShadow: '0 0 0 .5px var(--separator)' }}>
           {parse(d).getDate()}
         </span>
@@ -953,19 +968,19 @@ function DayCell({ d, dow, today, list: all, active, event, outside, compact, do
   const isToday = d === today, past = d < today;
   return (
     <button type="button" data-cal-day={d} onClick={() => onPick(d)} aria-label={`${md(d)}${list.length ? `・予定${list.length}件` : ''}${deadline ? '・締切あり' : ''}`}
-      className={`pressable relative flex flex-col items-center gap-[3px] rounded-[10px] ${compact ? 'h-[56px] pt-[2px] gap-[2px]' : 'h-[54px] pt-[3px]'}`}
+      className={`pressable relative flex flex-col items-center gap-[3px] rounded-[12px] ${compact ? 'h-[56px] pt-[2px] gap-[2px]' : 'h-[54px] pt-[3px]'}`}
       style={{ backgroundColor: active && !isToday ? 'var(--fill-tertiary)' : undefined }}>
-      {compact && <span className="text-[10px] font-semibold leading-none" style={{ color: dayColor(dow) ?? 'var(--label-secondary)' }}>{WEEKDAYS[dow]}</span>}
-      <span className={`num ${compact ? 'w-7 h-7 text-[14px]' : 'w-8 h-8 text-[16px]'} rounded-full flex items-center justify-center font-bold ${arrive ? 'cal-arrive-num' : ''}`}
+      {compact && <span className="text-[11px] font-bold leading-none" style={{ color: dayColor(dow) ?? 'var(--label-secondary)' }}>{WEEKDAYS[dow]}</span>}
+      <span className={`num ${compact ? 'w-7 h-7 text-[15px]' : 'w-8 h-8 text-[17px]'} rounded-full flex items-center justify-center font-bold ${arrive ? 'cal-arrive-num' : ''}`}
         style={isToday ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)', fontWeight: 700, ...landed }
-          : { color: past ? 'var(--label-tertiary)' : dayColor(dow) ?? 'var(--label-primary)', boxShadow: event ? `inset 0 0 0 2px ${MARKS['イ'].color}` : undefined, ...landed }}>
+          : { color: past ? 'var(--label-tertiary)' : dayColor(dow) ?? 'var(--label-primary)', boxShadow: event ? `inset 0 0 0 1.5px ${MARKS['イ'].color}` : undefined, ...landed }}>
         {parse(d).getDate()}
       </span>
       {/* 点が着いた瞬間に、日付のまわりに輪が1回ひろがる */}
       {arrive && <span aria-hidden className={`cal-arrive-ring absolute left-1/2 rounded-full pointer-events-none ${compact ? 'top-[14px] w-7 h-7 -ml-3.5' : 'top-[3px] w-8 h-8 -ml-4'}`} style={landed} />}
       <span className="flex items-center justify-center h-5" style={{ opacity: past ? 0.35 : 1 }}>
         {ws.slice(0, 3).map((w, k) => <span key={w.key || k} className={fresh.has(w.key) ? 'cal-arrive-dot' : undefined} style={{ marginLeft: k ? -3 : 0, ...(fresh.has(w.key) ? drop : undefined) }}>{dot(w.workId || undefined, list.length >= 6 ? 20 : 18, w.eventId)}</span>)}
-        {ws.length > 3 && <span className="text-[10px] font-bold text-label-secondary ml-px">+</span>}
+        {ws.length > 3 && <span className="text-[11px] font-bold text-label-secondary ml-px">+</span>}
       </span>
       {deadline && (
         <span className="absolute text-[11px] font-extrabold leading-none px-[2px] rounded-[4px]"
@@ -983,10 +998,10 @@ function relLabel(day: string, today: string): string {
 // ─ 日ごとの行 ─
 
 /** 左に「あと○日」（大きな数字）と日付、縦の線でつなぎ、右に中身。2026-11-07 デザインの一新: 数字を主役にした */
-function DayRow({ day, today, last, hot, guess, children }: { day: string | null; today: string; last?: boolean; hot?: boolean; guess?: boolean; children: ReactNode }) {
+function DayRow({ day, today, last, hot, guess, due, children }: { day: string | null; today: string; last?: boolean; /** 締切のある日か（赤は締切だけ） */ due?: boolean; hot?: boolean; guess?: boolean; children: ReactNode }) {
   const isToday = day === today;
   const n = day ? daysBetween(today, day) : 0;
-  const soon = day && !isToday && n <= 3;
+  const soon = day && !isToday && n <= 3 && due;
   const dow = day ? dowOf(day) : 0;
   const ink = soon ? MARKS['〆'].color : 'var(--label-primary)';
   return (
@@ -994,22 +1009,22 @@ function DayRow({ day, today, last, hot, guess, children }: { day: string | null
     <div data-board-day={day ?? undefined} className="grid rounded-[16px] transition-colors" style={{ gridTemplateColumns: '66px 14px minmax(0,1fr)', backgroundColor: hot ? 'color-mix(in srgb, var(--accent-color) 22%, transparent)' : undefined }}>
       <div className="flex flex-col items-center pt-3 text-center">
         {day === null ? (
-          <span className="text-[11px] font-semibold text-label-secondary pt-2 leading-tight">日付<br />未定</span>
+          <span className="text-[11px] font-bold text-label-secondary pt-2 leading-tight">日付<br />未定</span>
         ) : guess && !isToday ? (
           // 仮置きだけの日。日付は自分の見立てなので、日付も「あと○日」も出さない
           null
         ) : isToday ? (
           <>
-            <span className="text-[22px] font-black leading-none">今日</span>
-            <span className="num mt-1.5 text-[12px] font-bold text-label-secondary whitespace-nowrap">{md(day)}<span style={{ color: dayColor(dow) }}>（{WEEKDAYS[dow]}）</span></span>
+            <span className="text-[24px] font-black leading-none">今日</span>
+            <span className="num mt-1.5 text-[13px] font-bold text-label-secondary whitespace-nowrap">{md(day)}<span style={{ color: dayColor(dow) }}>（{WEEKDAYS[dow]}）</span></span>
           </>
         ) : (
           <>
-            <span className="text-[10px] font-extrabold leading-none" style={{ color: soon ? ink : 'var(--label-secondary)' }}>あと</span>
+            <span className="text-[11px] font-extrabold leading-none" style={{ color: soon ? ink : 'var(--label-secondary)' }}>あと</span>
             <span className="num text-[38px] font-extrabold leading-[0.95] whitespace-nowrap" style={{ color: ink }}>
               {n}<small className="text-[13px] font-extrabold ml-px">日</small>
             </span>
-            <span className="num mt-1 text-[12px] font-bold text-label-secondary whitespace-nowrap">
+            <span className="num mt-1 text-[13px] font-bold text-label-secondary whitespace-nowrap">
               {md(day)}<span style={{ color: dayColor(dow) }}>（{WEEKDAYS[dow]}）</span>
             </span>
           </>
@@ -1074,7 +1089,7 @@ function Group({ list, today, dot, onOpen, onRemove, onAll, onDrag }: {
 
 function FootButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
   return (
-    <button className="pressable w-full py-2.5 text-[12px] font-semibold" style={{ borderTop: '0.5px solid var(--separator)' }}
+    <button className="pressable w-full py-2.5 text-[13px] font-bold" style={{ borderTop: '0.5px solid var(--separator)' }}
       onClick={() => { haptic.select(); onClick(); }}>
       {children}
     </button>
@@ -1102,7 +1117,7 @@ function MarkChip({ mark, label = true, small }: { mark: Mark; label?: boolean; 
   const k = MARKS[mark];
   return (
     <span className="inline-flex items-center gap-1 flex-shrink-0 text-[11px] font-bold whitespace-nowrap">
-      <b className="inline-flex items-center justify-center rounded-[5px]"
+      <b className="inline-flex items-center justify-center rounded-[8px]"
         style={{ width: small ? 16 : 18, height: small ? 16 : 18, fontSize: small ? 10 : 11, backgroundColor: k.color, color: k.ink }}>{mark}</b>
       {label && <span style={{ color: mark === '行' ? '#a07800' : k.color }}>{k.short}</span>}
     </span>
@@ -1122,7 +1137,7 @@ function Thumbs({ list, dot, onOpen, more }: { list: { e: CalendarEvent; mark?: 
         </button>
       ))}
       {list.length > cut && (
-        <button className="pressable rounded-[9px] flex items-center justify-center text-[13px] font-bold" style={{ backgroundColor: 'var(--fill-tertiary)', aspectRatio: '1' }}
+        <button className="pressable rounded-[8px] flex items-center justify-center text-[13px] font-bold" style={{ backgroundColor: 'var(--fill-tertiary)', aspectRatio: '1' }}
           onClick={() => { haptic.select(); more(); }}>+{list.length - cut}</button>
       )}
     </div>
@@ -1131,7 +1146,7 @@ function Thumbs({ list, dot, onOpen, more }: { list: { e: CalendarEvent; mark?: 
 
 /** 予定1件の行。押すと詳細、左へスワイプでカレンダーから外す */
 function ItemRow({ m, today, dot, onOpen, onRemove, hideMark, onDrag }: {
-  m: Moment; today: string; dot: DotFn; onOpen: (e: CalendarEvent) => void; onRemove: (e: CalendarEvent) => void; hideMark?: boolean;
+  m: Moment; today: string; dot: DotFn; onOpen: (e: CalendarEvent, query?: string) => void; onRemove: (e: CalendarEvent) => void; hideMark?: boolean;
   onDrag?: (m: Moment, x: number, y: number, pid: number) => void;
 }) {
   const e = m.e;
@@ -1143,16 +1158,16 @@ function ItemRow({ m, today, dot, onOpen, onRemove, hideMark, onDrag }: {
         <LongPress onLong={(x, y, pid) => onDrag?.(m, x, y, pid)} onTap={() => onOpen(e)} label={e.title}
           className="relative w-full flex items-center gap-3 px-1 py-2.5 text-left"
           style={{ backgroundColor: 'var(--bg-primary)' }}>
-          <span aria-hidden className="absolute inset-1 rounded-[10px] pointer-events-none" style={{ border: '1.5px dashed var(--label-tertiary)' }} />
+          <span aria-hidden className="absolute inset-1 rounded-[12px] pointer-events-none" style={{ border: '1.5px dashed var(--label-tertiary)' }} />
           <Pic e={e} size={64} />
           <span className="min-w-0 flex-1 flex flex-col gap-[3px]">
             <span className="flex items-center gap-1.5 min-w-0 text-[11px] text-label-secondary">
-              <b className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-[5px] text-[11px]" style={{ border: '1.5px dashed var(--label-secondary)', color: 'var(--label-primary)' }}>仮</b>
+              <b className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-[8px] text-[11px]" style={{ border: '1.5px dashed var(--label-secondary)', color: 'var(--label-primary)' }}>仮</b>
               <MarkChip mark={m.mark} label={false} />
-              <span className="font-semibold text-label-primary truncate flex-shrink-0 max-w-[40%]">{m.label?.replace(/^(発売|開催) /, '')}</span>
+              <span className="font-bold text-label-primary truncate flex-shrink-0 max-w-[40%]">{m.label?.replace(/^(発売|開催) /, '')}</span>
               <span className="flex items-center gap-1 min-w-0">{dot(e.workId, 15, e.id)}<span className="truncate">{e.workName}</span></span>
             </span>
-            <span className="text-[13px] font-semibold leading-snug line-clamp-2">
+            <span className="text-[13px] font-bold leading-snug line-clamp-2">
               {notify && <BellRing aria-label="通知ON" size={13} className="inline -mt-0.5 mr-1" style={{ color: 'var(--accent-color)' }} />}{stripWorkName(e.title, e.workName)}
             </span>
           </span>
@@ -1162,6 +1177,7 @@ function ItemRow({ m, today, dot, onOpen, onRemove, hideMark, onDrag }: {
   }
   // ＋αで直した値段（幅も）・種類違いのリンクの幅を出す（「¥330〜」）
   const span = priceSpan(e);
+  const toShop = m.mark === '〆' && m.day >= today && m.day <= addDays(today, 3) && resolveBuy(e).mode !== 'none';
   const sub = m.mark === '行' || (m.mark === 'イ' && m.end)
     ? `${m.mark === '行' ? (m.end ? `${md(m.day)}〜${md(m.end)}・` : '') : ''}会期 ${e.date ? mdy(e.date, today) : ''}${e.endDate ? `〜${mdy(e.endDate, today)}` : ''}`
     : null;
@@ -1174,16 +1190,21 @@ function ItemRow({ m, today, dot, onOpen, onRemove, hideMark, onDrag }: {
         <span className="min-w-0 flex-1 flex flex-col gap-1">
           <span className="flex items-center gap-1.5 min-w-0 text-[11px] text-label-secondary">
             {!hideMark && <MarkChip mark={m.mark} label={!m.label} />}
-            {m.label && <span className="font-semibold text-label-primary truncate flex-shrink-0 max-w-[40%]">{m.label}</span>}
+            {m.label && <span className="font-bold text-label-primary truncate flex-shrink-0 max-w-[40%]">{m.label}</span>}
             <span className="flex items-center gap-1 min-w-0">{dot(e.workId, 15, e.id)}<span className="truncate">{e.workName}</span></span>
           </span>
-          <span className="text-[14px] font-semibold leading-snug line-clamp-2">
+          <span className="text-[15px] font-bold leading-snug line-clamp-2">
             {notify && <BellRing aria-label="通知ON" size={13} className="inline -mt-0.5 mr-1" style={{ color: 'var(--accent-color)' }} />}{stripWorkName(e.title, e.workName)}
           </span>
-          <span className="text-[12px] tabular-nums">
+          <span className="flex items-center gap-2 text-[13px] tabular-nums">
             {sub ? <span className="text-label-secondary">{sub}</span>
               : span ? <b className="num text-[15px] font-extrabold">¥{span.min.toLocaleString('ja-JP')}{span.max > span.min ? '〜' : ''}</b>
               : deriveIsGoods(e) ? <span className="text-label-tertiary text-[11px]">価格未定</span> : null}
+            {/* 締切が3日以内で、買えるページが分かっているもの。押すと詳細のリンクのタブへ（2026-12-16） */}
+            {toShop && (
+              <span role="button" className="pressable tap-44 flex-shrink-0 ml-auto h-7 px-2.5 whitespace-nowrap rounded-full flex items-center text-[11px] font-bold" style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}
+                onClick={(ev) => { ev.stopPropagation(); haptic.select(); logMoment('/board/shop'); onOpen(e, '?tab=links'); }}>お店を見る</span>
+            )}
           </span>
         </span>
       </button>
@@ -1206,7 +1227,7 @@ function Gantt({ list, today, colors, dot, canVisit, onDetail, onVisit, onRemove
   for (let m = addMonths(g0, 1); m <= g1; m = addMonths(m, 1)) months.push(m);
   return (
     <div className="px-3 pb-2">
-      <div className="relative h-4 text-[10px] text-label-tertiary" style={{ marginLeft: 52 }}>
+      <div className="relative h-4 text-[11px] text-label-tertiary" style={{ marginLeft: 52 }}>
         {months.map((m) => <span key={m} className="absolute top-0" style={{ left: `${x(m)}%` }}>{Number(m.slice(5, 7))}月</span>)}
       </div>
       {list.map((e) => {
@@ -1218,14 +1239,14 @@ function Gantt({ list, today, colors, dot, canVisit, onDetail, onVisit, onRemove
           // 左へ払うと外す・右へ払うと通知（ほかの行と同じ）
           <div key={e.id} style={{ borderTop: '0.5px solid var(--separator)' }}>
           <CalendarSwipeRow event={e} onRemove={onRemove}>
-          <div data-card-id={e.id} className="flex gap-2 py-2" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+          <div data-card-id={e.id} className="flex gap-2 py-2" style={{ backgroundColor: 'var(--bg-primary)' }}>
             <button className="pressable flex-shrink-0 self-start" aria-label={`${e.title}の詳細`} onClick={() => { haptic.select(); onDetail(e); }}>
               <Pic e={e} size={44} />
             </button>
             <div className="flex-1 min-w-0">
               <button className="pressable w-full flex items-center gap-1.5 text-left" onClick={() => { haptic.select(); onDetail(e); }}>
                 {dot(e.workId, 15, e.id)}
-                <span className="flex-1 min-w-0 truncate text-[12px] font-semibold">{stripWorkName(e.title, e.workName)}</span>
+                <span className="flex-1 min-w-0 truncate text-[13px] font-bold">{stripWorkName(e.title, e.workName)}</span>
                 <span className="text-[11px] text-label-secondary whitespace-nowrap tabular-nums">{rest}</span>
               </button>
               <button data-hint={canVisit ? 'cal-visit' : undefined} className="pressable block w-full text-left" onClick={() => { haptic.select(); onVisit(e); }}>
@@ -1236,7 +1257,7 @@ function Gantt({ list, today, colors, dot, canVisit, onDetail, onVisit, onRemove
                   <span className="absolute -top-0.5 -bottom-0.5 w-[2px] -ml-px" style={{ left: `${x(today)}%`, backgroundColor: 'var(--label-primary)' }} />
                   {visits.map((v) => (
                     <span key={v.id} className="absolute top-px w-3 h-3 -ml-1.5 rounded-full"
-                      style={{ left: `${x(v.start)}%`, backgroundColor: MARKS['行'].color, border: '2px solid var(--bg-secondary)' }} />
+                      style={{ left: `${x(v.start)}%`, backgroundColor: MARKS['行'].color, border: '2px solid var(--bg-primary)' }} />
                   ))}
                 </span>
                 <span className="block mt-1 text-[11px]" style={{ color: visits.length ? '#a07800' : 'var(--label-secondary)', fontWeight: visits.length ? 600 : 400 }}>

@@ -104,8 +104,8 @@ export function startTour(noWork = false): void {
 // 2026-11-07 柴野「文章が長くてAIくさい」→ 見出しだけで分かるように短く。本文は無くてよいものは無し
 const COPY: Record<TourStep, { icon: typeof Heart; title: string; body?: string }> = {
   like: { icon: Heart, title: '気になる予定に ♡', body: 'カレンダーに入ります' },
-  calview: { icon: CalendarDays, title: 'いつ何があるか、ここで見られます', body: '日付を押すと、その日の予定へ' },
-  calendar: { icon: CalendarCheck, title: '♡した予定が入りました', body: 'あと何日かで並びます' },
+  calview: { icon: CalendarDays, title: '予定はここに並びます' },
+  calendar: { icon: CalendarCheck, title: '♡した予定が入りました' },
   bell: { icon: Bell, title: '右へ払って、通知をON' },
   // 本文は通知の設定（何日前か）に合わせて Bubble で組み立てる
   done: { icon: BellRing, title: '通知がONになりました' },
@@ -401,7 +401,7 @@ function SourceQuestion({ onAnswer }: { onAnswer: (value: string) => void }) {
         <div className="grid grid-cols-2 gap-2 mt-3.5">
           {SOURCES.map((s) => (
             <button key={s.value} onClick={() => pick(s.value)} disabled={done}
-              className="pressable min-h-[44px] px-2 py-2 rounded-[12px] text-[13px] font-semibold leading-snug"
+              className="pressable min-h-[44px] px-2 py-2 rounded-[12px] text-[13px] font-bold leading-snug"
               style={{ backgroundColor: 'color-mix(in srgb, var(--bg-primary) 14%, transparent)', color: 'var(--bg-primary)' }}>
               {s.label}
             </button>
@@ -409,7 +409,7 @@ function SourceQuestion({ onAnswer }: { onAnswer: (value: string) => void }) {
         </div>
         <div className="flex justify-center mt-2">
           <button onClick={() => pick('skipped')} disabled={done}
-            className="pressable tap-44 px-4 py-2 text-[13px] font-semibold" style={{ opacity: 0.7 }}>
+            className="pressable tap-44 px-4 py-2 text-[13px] font-bold" style={{ opacity: 0.7 }}>
             スキップ
           </button>
         </div>
@@ -424,7 +424,7 @@ function Bubble({ step, arrow, arrowX, onNext }: { step: TourStep; arrow?: 'up' 
   const { icon: Icon, title } = denied ? { icon: BellOff, title: '通知はあとからONにできます' } : COPY[step];
   const body = denied ? '端末の設定で通知を許可すると届きます'
     : step === 'done' ? doneBody()
-    : step === 'like' && noWorkPicked ? '依頼した作品が入るまで、予定の多い作品で試してみましょう。'
+    : step === 'like' && noWorkPicked ? '予定の多い作品を表示しています'
     // 日付未定（下旬・春頃など）の予定は「日付未定」の欄に入る
     : step === 'calendar' && likedEvent && (!likedEvent.date || likedEvent.dateLabel) ? '日付が決まると、その日に並びます'
     : COPY[step].body;
@@ -456,7 +456,7 @@ function Bubble({ step, arrow, arrowX, onNext }: { step: TourStep; arrow?: 'up' 
       </div>
       <div className="flex-1 min-w-0">
         <p className="text-[15px] font-bold leading-snug">{title}</p>
-        {body && <p className="text-[12px] leading-snug mt-0.5" style={{ opacity: 0.75 }}>{body}</p>}
+        {body && <p className="text-[13px] leading-snug mt-0.5" style={{ opacity: 0.75 }}>{body}</p>}
       </div>
       </div>
       {/* 「次へ」は文の下に置く（横に並べると文が細切れに折り返す） */}

@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import type { PluginListenerHandle } from '@capacitor/core';
 import { onBannerSize, onBannerReserveTop, onBannerFailed } from './admob';
 import { useFeature } from './premium';
+import { BANNER_ADS } from './ads';
 import { useAdsSuppressed } from './adSuppress';
 
 // アダプティブ・アンカーバナーの最大高さ(dp)= 90。ネイティブ実測(reserveTop)が届くまでの
@@ -70,7 +71,7 @@ export function useAdBannerState(): { pad: string; shown: boolean } {
   // 上に画面を重ねても隠れない＝ネイティブ側に消してもらう必要がある。
   // ⚠️ `||` の右に置くと短絡でフックが呼ばれない回があり、フックの順序が崩れる
   const suppressed = useAdsSuppressed();
-  const noAds = premiumNoAds || suppressed;
+  const noAds = !BANNER_ADS || premiumNoAds || suppressed;
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform() || noAds) return;

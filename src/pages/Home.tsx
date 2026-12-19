@@ -9,6 +9,7 @@ import { Capacitor } from '@capacitor/core';
 import { useTourStep } from '../components/OnboardingTour';
 import { hasPendingEvent } from '../lib/deepLink';
 import { listExploreEvents, listAllParticipatedWorks, listFollowDates, toggleLike, listLikedEventIds, listMyPriceChanges, type Work } from '../lib/api';
+import AutoAddNudge from '../components/autoadd/AutoAddNudge';
 import { useFeature, usePremium, isPremiumCached, freeFollowLimit } from '../lib/premium';
 import { unseenChanges } from '../lib/priceAlerts';
 import { getCached, setCached, loadCachedLarge, setCachedLarge, EXPLORE_EVENTS_KEY } from '../lib/swrCache';
@@ -205,6 +206,7 @@ export default function Home() {
   }, [items, passed, isHidden, today]);
   const [passedOpen, setPassedOpen] = useState(false);
   // 検索の候補（打っている途中から出す）。探すと同じく、フォロー中の作品の予定から
+  const likedItems = useMemo(() => (items ?? []).filter((e) => likedIds.has(e.id)), [items, likedIds]);
   const followedItems = useMemo(() => (items ?? []).filter((e) => e.workId && followIds.has(e.workId) && !isHidden(e)), [items, followIds, isHidden]);
   const suggest = useSearchSuggest(query, followedItems);
   const allGroups = useMemo(() => [weekGroup, ...workGroups], [weekGroup, workGroups]);
@@ -268,18 +270,22 @@ export default function Home() {
     setStreak(currentStreak(markStreakToday()));
   };
 
-  // 詳細から戻ってきた・通知から ?story=<作品> で開いた
+  // 通知から ?story=<作品> で開いた。ホームを開いたまま通知を押したときもここで開く（前は開いた直後の1回しか見ていなかった）
+  const storyParam = searchParams.get('story');
+  // 詳細から戻ってきた
   const resumed = useRef(false);
   useEffect(() => {
-    if (resumed.current || !items || !followsReady) return;
+    if (!items || !followsReady) return;
+    if (resumed.current && !storyParam) return;
+    const first = !resumed.current;
     resumed.current = true;
     // 覚えた束は「戻る」で帰ってきたときにだけ使う（ほかの道で来たら捨てる。残すと、後の「戻る」で急に開く）
     const r = storyResume;
     storyResume = null;
-    const param = searchParams.get('story');
-    if (param) { navigate('/', { replace: true }); openStory(param); return; }
-    if (navType === 'POP' && r) setStory(r);
-  }, [items, followsReady]); // eslint-disable-line react-hooks/exhaustive-deps
+    // 今週のまとめは、続きからではなく先頭（締切の近いもの）から（毎朝の「今日・明日が予約締切」の行き先）
+    if (storyParam) { navigate('/', { replace: true }); openStory(storyParam, storyParam === WEEK_KEY ? weekGroup.pages[0]?.event.id : undefined); return; }
+    if (first && navType === 'POP' && r) setStory(r);
+  }, [items, followsReady, storyParam]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 新着が1件も無い日は、ホームを開くだけで連続記録を伸ばす
   useEffect(() => {
@@ -366,7 +372,11 @@ export default function Home() {
     };
     measure();
     window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
+    // 上の知らせなどが後から消えると、測ったときの位置のままカードが短く残り、下が空いていた（2026-12-16）
+    const ro = new ResizeObserver(measure);
+    const root = cardsRef.current?.parentElement;
+    if (root) ro.observe(root);
+    return () => { window.removeEventListener('resize', measure); ro.disconnect(); };
   }, [followsReady, items === null, unseenTotal > 0, alertTotal > 0]);
 
   // 値下がり・再入荷があればその件数（中身は専用ページ）。2026-11-07 デザインの一新: 見出しの下に1行で出す。
@@ -376,7 +386,7 @@ export default function Home() {
       className="pressable mx-4 mt-3 w-[calc(100%-32px)] flex items-center gap-2 py-2.5 text-left"
       style={{ borderTop: '0.5px solid var(--separator)', borderBottom: '0.5px solid var(--separator)' }}>
       <TrendingDown size={18} aria-hidden style={{ color: 'var(--color-success)' }} className="flex-shrink-0" />
-      <span className="flex-1 min-w-0 truncate text-[14px] font-semibold">{alertLabel}</span>
+      <span className="flex-1 min-w-0 truncate text-[15px] font-bold">{alertLabel}</span>
       <span className="num text-[15px] font-extrabold" style={{ color: 'var(--color-success)' }}>{alertTotal}</span>
       <ChevronRight size={16} aria-hidden className="text-label-tertiary flex-shrink-0" />
     </button>
@@ -394,7 +404,7 @@ export default function Home() {
         {adShown && FEATURE_PREMIUM && (
           <div className="flex justify-end -mt-1.5 -mb-1">
             <button onClick={() => { haptic.select(); navigate('/premium?from=noAds'); }}
-              className="pressable py-1 pl-3 text-[10px] text-label-tertiary">広告を消す</button>
+              className="pressable tap-44 py-1 pl-3 text-[11px] text-label-secondary">広告を消す</button>
           </div>
         )}
         <div className="flex items-center h-11">
@@ -415,11 +425,11 @@ export default function Home() {
       {!loading && unseenTotal > 0 && (
         <button onClick={() => { haptic.select(); const g = workGroups.find((x) => x.unseen > 0); if (g) openStory(g.key); }}
           className="pressable mx-4 mt-1 w-[calc(100%-32px)] flex items-end gap-3 text-left">
-          <span className="num text-[60px] font-extrabold leading-[0.82]" style={{ color: 'var(--color-destructive)' }}>{unseenTotal}</span>
+          <span className="num text-[60px] font-extrabold leading-[0.82]">{unseenTotal}</span>
           <span className="flex-1 min-w-0 pb-0.5">
             <span className="block text-[17px] font-extrabold leading-tight">件の新着</span>
             {/* 「ストーリー」は Instagram の呼び名なので出さず、何ができるかで書く（2026-10-04 柴野） */}
-            <span className="block text-[12px] text-label-secondary">作品を押してチェック</span>
+            <span className="block text-[13px] text-label-secondary">作品を押してチェック</span>
           </span>
           <ChevronRight size={20} aria-hidden className="text-label-tertiary flex-shrink-0 mb-1" />
         </button>
@@ -427,7 +437,7 @@ export default function Home() {
       {/* 無料の人の、9時の締めより後に入った新着。数だけ見せて、すぐ見たい人を案内へ */}
       {!loading && FEATURE_PREMIUM && lateNew && lateNew.n > 0 && (
         <button onClick={() => { haptic.select(); logMoment('/late-new/go'); navigate('/premium?from=newEventDigest'); }}
-          className="pressable mx-4 mt-2 flex items-center gap-1.5 text-[12px] text-label-secondary text-left">
+          className="pressable mx-4 mt-2 flex items-center gap-1.5 text-[13px] text-label-secondary text-left">
           <Clock size={13} aria-hidden className="flex-shrink-0" />
           <span>あと<span className="num font-bold text-label-primary">{lateNew.n}</span>件は、{lateNew.when}9時に表示されます</span>
           <span className="inline-flex items-center gap-0.5 font-bold flex-shrink-0" style={{ color: 'var(--accent-text)' }}>
@@ -444,12 +454,16 @@ export default function Home() {
           </span>
           <span className="flex-1 min-w-0">
             <span className="block text-[15px] font-extrabold leading-tight">これからの予定 <span className="num">{catchUp.pages.length}</span>件</span>
-            <span className="block text-[12px] text-label-secondary mt-0.5">♡ するとカレンダーに入ります</span>
+            <span className="block text-[13px] text-label-secondary mt-0.5">♡ するとカレンダーに入ります</span>
           </span>
           <ChevronRight size={20} aria-hidden className="text-label-tertiary flex-shrink-0" />
         </button>
       )}
       {alertRow}
+      {/* 新着を見終えた所で、おまかせ登録をすすめる（2026-12-17 柴野「入口が埋もれている」）。新着があるうちは新着が先 */}
+      {!loading && user && unseenTotal === 0 && !showCatchUp && (
+        <div className="px-4"><AutoAddNudge place="home" events={likedItems} fallback={followedItems} workIds={followIds} userId={user.id} premium={premium} /></div>
+      )}
       {/* 作品のアイコンに推しの画像を入れられることの案内は、場面ごとのヒント（Hints.tsx の home-icon）にした（2026-11-07 柴野） */}
       {loading ? (
         <div className="px-3 pt-3"><SkeletonList count={2} /></div>
@@ -475,12 +489,9 @@ export default function Home() {
             note={!premium && follows.length >= 1 && follows.length < freeFollowLimit() ? `あと${freeFollowLimit() - follows.length}作品フォローできます` : null} />
         </div>
       )}
-      {!loading && follows.length === 0 && (
-        <p className="px-4 pt-1 text-[13px] text-label-tertiary">作品をフォローすると、ここに作品ごとの新着と次の予定が出ます</p>
-      )}
 
       {story && (
-        <SwipeCards group={story.group} initial={story.page} initialChoices={story.choices} likedIds={likedIds} colors={workColorMap} passed={passedEvents}
+        <SwipeCards key={story.group.key} group={story.group} initial={story.page} initialChoices={story.choices} likedIds={likedIds} colors={workColorMap} passed={passedEvents}
           onClose={closeStory} onSeen={onSeen} onLike={onLike}
           onCalendar={() => { closeStory(); navigate('/saved'); }}
           onAutoAdd={(rule) => { saveAutoAddDraft(rule); closeStory(); navigate('/auto-add'); }}

@@ -17,12 +17,12 @@ export default function EmptyState({ icon, title, description, actionLabel, onAc
   return (
     <div className="flex flex-col items-center gap-3 py-16 px-6 text-center">
       <div className="text-label-tertiary" style={{ fontSize: 48, lineHeight: 1 }}>{icon}</div>
-      <p className="text-[15px] font-semibold text-label-primary mt-1">{title}</p>
+      <p className="text-[15px] font-bold text-label-primary mt-1">{title}</p>
       {description && <p className="text-[13px] text-label-secondary leading-relaxed">{description}</p>}
       {actionLabel && onAction && (
         <button
           onClick={onAction}
-          className="mt-2 px-6 py-2.5 rounded-full text-sm font-semibold pressable"
+          className="mt-2 px-6 py-2.5 rounded-full text-sm font-bold pressable"
           style={actionVariant === 'filled'
             ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }
             : { backgroundColor: 'color-mix(in srgb, var(--accent-color) 15%, transparent)', color: 'var(--accent-text)' }}

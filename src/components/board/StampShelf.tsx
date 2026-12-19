@@ -81,7 +81,7 @@ export default function StampShelf({ userId, likedIds, excludedWorks, onOpen, on
     return (
       <div className="text-center py-14 px-6">
         <div className="flex justify-center gap-1 mb-3 opacity-80">{REACTIONS.map((r) => <img key={r.type} src={r.image} alt="" className="stamp w-9 h-9" />)}</div>
-        <p className="text-[14px] font-semibold">スタンプを押した予定がここにたまります</p>
+        <p className="text-[15px] font-bold">スタンプを押した予定はまだありません</p>
       </div>
     );
   }
@@ -98,10 +98,10 @@ export default function StampShelf({ userId, likedIds, excludedWorks, onOpen, on
           const on = only === c.key;
           return (
             <button key={c.key ?? 'all'} aria-pressed={on} onClick={() => { haptic.select(); setOnly(c.key); }}
-              className="pressable flex-shrink-0 h-9 pl-2.5 pr-3 rounded-full flex items-center gap-1 text-[13px] font-semibold"
+              className="pressable flex-shrink-0 h-9 pl-2.5 pr-3 rounded-full flex items-center gap-1 text-[13px] font-bold"
               style={on ? { backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
               {c.image ? <img src={c.image} alt={c.label} className="stamp w-6 h-6" /> : <span className="pl-0.5">{c.label}</span>}
-              <span className="tabular-nums text-[12px]" style={{ opacity: 0.7 }}>{c.n}</span>
+              <span className="tabular-nums text-[13px]" style={{ opacity: 0.7 }}>{c.n}</span>
             </button>
           );
         })}
@@ -112,7 +112,7 @@ export default function StampShelf({ userId, likedIds, excludedWorks, onOpen, on
       </div>
       {filtered.rest.length > 0 && (
         <>
-          <div className="text-[12px] font-semibold text-label-secondary pt-5 pb-2">過ぎた予定・日付未定</div>
+          <div className="text-[13px] font-bold text-label-secondary pt-5 pb-2">過ぎた予定・日付未定</div>
           <div className="grid grid-cols-3 gap-x-2 gap-y-3 opacity-60">
             {filtered.rest.map((s) => <StampCard key={s.event.id} s={s} next={null} today={today} liked={likedIds.has(s.event.id)} onOpen={onOpen} onLike={onLike} />)}
           </div>
@@ -146,17 +146,17 @@ function StampCard({ s, next, today, liked, onOpen, onLike }: {
         </span>
         {next ? (
           <span className="flex items-center gap-1 mt-1.5 text-[11px] font-bold whitespace-nowrap" style={{ color: soon ? MARKS['〆'].color : 'var(--label-secondary)' }}>
-            <b className="inline-flex items-center justify-center w-4 h-4 rounded-[4px] text-[10px]" style={{ backgroundColor: MARKS[next.mark].color, color: MARKS[next.mark].ink }}>{next.mark}</b>
+            <b className="inline-flex items-center justify-center w-4 h-4 rounded-[4px] text-[11px]" style={{ backgroundColor: MARKS[next.mark].color, color: MARKS[next.mark].ink }}>{next.mark}</b>
             {/* 何日か続くイベントの途中なら「開催中」と最終日 */}
-            {next.label ? <span className="font-semibold">{next.label.replace(/^(発売|開催) /, '')}</span>
-              : n < 0 ? <>開催中<span className="font-semibold text-label-tertiary">〜{md(next.end ?? next.day)}</span></>
-              : <>{n === 0 ? '今日' : `あと${n}日`}<span className="font-semibold text-label-tertiary">{md(next.day)}</span></>}
+            {next.label ? <span className="font-bold">{next.label.replace(/^(発売|開催) /, '')}</span>
+              : n < 0 ? <>開催中<span className="font-bold text-label-tertiary">〜{md(next.end ?? next.day)}</span></>
+              : <>{n === 0 ? '今日' : `あと${n}日`}<span className="font-bold text-label-tertiary">{md(next.day)}</span></>}
           </span>
         ) : (
           <span className="block mt-1.5 text-[11px] text-label-tertiary">{e.date ? md(e.date) : '日付未定'}</span>
         )}
-        <span className="block text-[12px] font-semibold leading-snug line-clamp-2 mt-0.5">{stripWorkName(e.title, e.workName)}</span>
-        <span className="block text-[10px] text-label-secondary truncate mt-0.5">{e.workName}</span>
+        <span className="text-[13px] font-bold leading-snug line-clamp-2 mt-0.5">{stripWorkName(e.title, e.workName)}</span>
+        <span className="block text-[11px] text-label-secondary truncate mt-0.5">{e.workName}</span>
       </button>
       {/* ♡ ＝カレンダーに入れる（ボードに並ぶ）。とっておいた予定を本気で追いかけるとき */}
       {!e.personal && (

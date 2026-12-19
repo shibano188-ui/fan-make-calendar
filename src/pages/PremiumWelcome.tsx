@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Check, Crown } from 'lucide-react';
+import { Check, ChevronRight, Crown } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { listSavedEvents } from '../lib/api';
-import { PREMIUM_FEATURES, PREMIUM_FEATURE_ORDER, PREMIUM_FEATURE_NOTES } from '../lib/premium';
+import { BANNER_ADS } from '../lib/ads';
 import { ensurePermission, notificationPermission, rescheduleAll } from '../lib/notifications';
 import CalendarSubscribe from '../components/CalendarSubscribe';
+import Sheet from '../components/ui/Sheet';
 import AccountSheet from '../components/AccountSheet';
 import WorkFollowSheet from '../components/WorkFollowSheet';
 import { accountEmail, accountState } from '../lib/account';
@@ -34,6 +35,13 @@ export default function PremiumWelcome() {
   const [linkOpen, setLinkOpen] = useState(false);
   // 作品を足すシート
   const [followOpen, setFollowOpen] = useState(false);
+  // カレンダー連携（購読URL）は、行を押したら下から出す（URL と作り直しを最初から見せない・12/19 点検）
+  const [calOpen, setCalOpen] = useState(false);
+  // 買う前にしていたこと（おまかせ登録・絞り込み）に戻す。ほかはホームへ
+  const from = params.get('from');
+  const back = from === 'autoAdd' ? { label: '続ける', path: '/auto-add' }
+    : from === 'filters' ? { label: '続ける', path: '/explore' }
+    : { label: 'はじめる', path: '/' };
 
   // 引き継ぎのメール登録は**購入の前ではなくここで**案内する。
   // 購入の条件にすると iOS 5.1.1(v) で落ちる（2026-08-17 却下）。
@@ -53,15 +61,24 @@ export default function PremiumWelcome() {
     }
   };
 
-  const done = (label: string) => (
-    <div className="flex items-center gap-1.5 mt-2.5">
-      <Check size={15} style={{ color: 'var(--color-success)' }} />
-      <span className="text-[13px]">{label}</span>
-    </div>
+  // 設定の1行。済んだものは右に結果だけ（押せるのに何も起きないボタンを残さない）
+  const row = (label: string, opts: { onClick?: () => void; state?: string; first?: boolean }) => (
+    <button onClick={opts.onClick} disabled={!opts.onClick}
+      className={`pressable w-full flex items-center gap-2 min-h-[52px] text-left ${opts.first ? '' : 'border-t border-subtle'}`}>
+      <span className="text-[15px] flex-1">{label}</span>
+      {opts.state && <span className="flex items-center gap-1 text-[13px] text-label-secondary">
+        {opts.state === '済み' ? <Check size={15} /> : null}{opts.state}</span>}
+      {opts.onClick && <ChevronRight size={16} className="text-label-tertiary" />}
+    </button>
   );
 
-  const actionBtn = 'pressable mt-2.5 text-[13px] font-semibold px-4 py-2 rounded-full';
   const accent = { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' };
+  // 1枚目は、買ってすぐ体で分かる3つだけ（11項目の一覧で「次へ」が画面の外に出ていた・12/19 点検）
+  const gains = [
+    ...(BANNER_ADS ? ['広告が消えました'] : []),
+    'おまかせ登録で、予定が自動で入ります',
+    'フォローは無制限です',
+  ];
 
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
@@ -70,23 +87,17 @@ export default function PremiumWelcome() {
 
         {step === 0 ? (
           <>
-            <div className="flex-1">
-              <div className="flex items-center gap-2 mb-1">
-                <Crown size={22} style={{ color: 'var(--accent-color)' }} />
-                <h1 className="text-[22px] font-bold">プレミアムプランに加入しました</h1>
-              </div>
-              <p className="text-[13px] text-label-secondary mb-5">次の機能が使えます。</p>
-              <div className="rounded-[12px] overflow-hidden" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                {PREMIUM_FEATURE_ORDER.map((f, i) => (
-                  <div key={f} className={`px-3 py-2.5 ${i > 0 ? 'border-t border-subtle' : ''}`}>
-                    <div className="flex items-center gap-2">
-                      <Check size={16} style={{ color: 'var(--accent-color)' }} className="flex-shrink-0" />
-                      <span className="text-[14px] font-medium">{PREMIUM_FEATURES[f]}</span>
-                    </div>
-                    <p className="text-[11px] text-label-secondary mt-1 ml-6">{PREMIUM_FEATURE_NOTES[f]}</p>
-                  </div>
+            <div className="flex-1 flex flex-col justify-center">
+              <Crown size={32} style={{ color: 'var(--accent-color)' }} />
+              {/* 「加入しま/した」と語の途中で折れていたので、句の切れ目で折る */}
+              <h1 className="mt-3 text-[28px] font-bold leading-tight"><span className="inline-block">プレミアムに</span><span className="inline-block">なりました</span></h1>
+              <ul className="mt-6 space-y-3">
+                {gains.map((g) => (
+                  <li key={g} className="flex items-center gap-2.5 text-[17px]">
+                    <Check size={18} className="flex-shrink-0" />{g}
+                  </li>
                 ))}
-              </div>
+              </ul>
             </div>
             <button onClick={() => { haptic.select(); setStep(1); }}
               className="pressable w-full py-3.5 rounded-full text-[15px] font-bold mt-5" style={accent}>
@@ -96,67 +107,34 @@ export default function PremiumWelcome() {
         ) : (
           <>
             <div className="flex-1">
-              <h1 className="text-[22px] font-bold mb-1">次の設定をしてください。</h1>
-              <p className="text-[13px] text-label-secondary mb-5">
-                あとからマイページのプレミアムでも設定できます。
-              </p>
-
-              {/* 一番上は、買ってすぐ体で分かるもの（2026-12-17）。無料は2作品までだったのが、ここからいくつでも足せる */}
-              <div className="rounded-[12px] p-3.5 mb-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                <p className="text-[14px] font-semibold">作品をいくつでもフォローできます</p>
-                <button onClick={() => { haptic.select(); setFollowOpen(true); }}
-                  className={actionBtn} style={accent}>作品を足す</button>
-              </div>
-
-              {/* 引き継ぎ（任意）。**購入画面には登録の入口を置かない**（5.1.1(v)）ので、
-                  加入した人にはここが入口になる。3つのうち「今やらないと後で困る」のは
-                  これだけなので一番上に置く。
-                  登録しなくても「購入を復元」で購読は戻せるが、投稿やフォローは戻らない */}
-              <div className="rounded-[12px] p-3.5" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                <p className="text-[14px] font-semibold">メールアドレスを登録する（任意）</p>
-                {linked ? done(accountEmail(user) ?? '登録済み') : (
-                  <>
-                    <p className="text-[12px] text-label-secondary mt-2.5">
-                      機種変更やアプリを入れ直したあとも、そのまま使えます。
-                    </p>
-                    <button onClick={() => { haptic.select(); setLinkOpen(true); }}
-                      className={actionBtn} style={accent}>登録する</button>
-                  </>
-                )}
-              </div>
-
-              {/* 通知 */}
-              <div className="rounded-[12px] p-3.5 mt-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                <p className="text-[14px] font-semibold">通知を許可する</p>
-                {perm === 'granted' ? done('許可済み')
-                  : perm === 'denied' ? (
-                    <p className="text-[12px] text-label-secondary mt-2.5">
-                      一度断ると、アプリからは聞き直せません。端末の「設定」→「アプリ」→「FanHive」→「通知」からONにしてください。
-                    </p>
-                  ) : perm === 'unsupported' ? (
-                    <p className="text-[12px] text-label-secondary mt-2.5">
-                      ブラウザ版では通知を出せません。アプリ版で許可してください。
-                    </p>
-                  ) : (
-                    <button onClick={askNotify} className={actionBtn} style={accent}>許可する</button>
-                  )}
-              </div>
-
-              {/* カレンダー連携。購読URLで Apple / Google / Outlook に入れる */}
-              <div className="rounded-[12px] p-3.5 mt-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                <p className="text-[14px] font-semibold mb-2.5">カレンダーに連携する</p>
-                {user ? <CalendarSubscribe userId={user.id} /> : null}
-              </div>
-
+              <h1 className="text-[24px] font-bold mb-4">設定</h1>
+              {/* 一番上は、買ってすぐ体で分かるもの（2026-12-17）。無料は5作品までだったのが、ここから上限なく足せる。
+                  引き継ぎのメールは**購入画面には入口を置かない**（5.1.1(v)）ので、加入した人にはここが入口 */}
+              {row('作品を足す', { first: true, onClick: () => { haptic.select(); setFollowOpen(true); } })}
+              {row('おまかせ登録', { onClick: () => { haptic.select(); navigate('/auto-add'); } })}
+              {row('メールアドレスを登録', linked
+                ? { state: accountEmail(user) ?? '済み' }
+                : { onClick: () => { haptic.select(); setLinkOpen(true); } })}
+              {row('通知を許可', perm === 'granted' ? { state: '済み' }
+                : perm === 'denied' ? { state: '端末の設定でON' }
+                : perm === 'unsupported' ? { state: 'アプリで届きます' }
+                : { onClick: askNotify })}
+              {user && row('いつものカレンダーに入れる', { onClick: () => { haptic.select(); setCalOpen(true); } })}
             </div>
 
-            <button onClick={() => { haptic.select(); navigate('/', { replace: true }); }}
+            <button onClick={() => { haptic.select(); navigate(back.path, { replace: true }); }}
               className="pressable w-full py-3.5 rounded-full text-[15px] font-bold mt-5" style={accent}>
-              はじめる
+              {back.label}
             </button>
           </>
         )}
       </div>
+
+      {user && (
+        <Sheet open={calOpen} onClose={() => setCalOpen(false)} title="いつものカレンダーに入れる">
+          <div className="px-5 pb-6"><CalendarSubscribe userId={user.id} /></div>
+        </Sheet>
+      )}
 
       <WorkFollowSheet open={followOpen} onClose={() => setFollowOpen(false)} />
 

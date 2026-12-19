@@ -9,13 +9,13 @@ export default function PromoLine({ icon, text, badge, onClick, onDismiss, class
   icon?: ReactNode; text: string; badge?: string; onClick: () => void; onDismiss?: () => void; className?: string;
 }) {
   return (
-    <div className={`flex items-center gap-2 pl-3 ${onDismiss ? 'pr-1' : 'pr-2'} py-1 rounded-[10px] border ${className}`}
+    <div className={`flex items-center gap-2 pl-3 ${onDismiss ? 'pr-1' : 'pr-2'} py-1 rounded-[12px] border ${className}`}
       style={{ borderColor: 'color-mix(in srgb, var(--accent-color) 45%, transparent)' }}>
       <button onClick={() => { haptic.select(); onClick(); }} className="pressable flex-1 min-w-0 flex items-center gap-2 py-1 text-left">
         {icon && <span className="flex-shrink-0" style={{ color: 'var(--accent-text)' }}>{icon}</span>}
-        <span className="flex-1 min-w-0 truncate text-[12px] font-semibold">{text}</span>
+        <span className="flex-1 min-w-0 truncate text-[13px] font-bold">{text}</span>
         {badge && (
-          <span className="flex-shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded-full"
+          <span className="flex-shrink-0 text-[11px] font-bold px-1.5 py-0.5 rounded-full"
             style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 20%, transparent)', color: 'var(--accent-text)' }}>{badge}</span>
         )}
         {!onDismiss && <ChevronRight size={15} className="flex-shrink-0 text-label-tertiary" />}

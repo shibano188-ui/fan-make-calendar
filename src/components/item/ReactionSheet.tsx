@@ -68,7 +68,7 @@ export default function ReactionSheet({ eventId, onClose, onPicked }: { eventId:
           </div>
           <div className="px-4 pt-1 pb-3 flex items-baseline gap-2">
             <span className="text-[15px] font-bold">スタンプ</span>
-            <span className="text-[12px] text-label-secondary">押した予定は探すの「スタンプ」にたまります</span>
+            <span className="text-[13px] text-label-secondary">探すの「スタンプ」で見返す</span>
           </div>
         </div>
         {/* 4つを横いっぱいに並べる（押しやすいように大きめ） */}
@@ -79,7 +79,7 @@ export default function ReactionSheet({ eventId, onClose, onPicked }: { eventId:
             return (
               <button key={r.type} aria-pressed={on} aria-label={r.label}
                 onClick={() => { haptic.select(); toggleStamp(eventId, r.type); close(); if (onPicked) setTimeout(() => onPicked(r.type, !on), 240); }}
-                className="pressable rounded-[14px] h-[68px] flex flex-col items-center justify-center gap-0.5"
+                className="pressable rounded-[16px] h-[68px] flex flex-col items-center justify-center gap-0.5"
                 style={{ backgroundColor: on ? STAMP_ON_BG : 'var(--fill-tertiary)' }}>
                 {/* スタンプの絵に文字が入っているので、名前は出さず数だけ */}
                 <img src={r.image} alt="" className="stamp w-10 h-10" />

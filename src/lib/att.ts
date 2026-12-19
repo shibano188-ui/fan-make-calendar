@@ -1,4 +1,5 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { BANNER_ADS } from './ads';
 
 // iOSのトラッキング許可(ATT)。
 //
@@ -17,7 +18,8 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 //  - waitForTrackingDialog(): 通知の許可を聞く前に、ATTのダイアログが出ていれば閉じるのを待つ
 //    （システムのダイアログを重ねると片方が消える）
 
-const isIOS = (): boolean => Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios';
+// バナー広告を出さない間は、トラッキングをしないので何も聞かない（どの関数も iOS 以外と同じ＝すぐ返る）
+const isIOS = (): boolean => BANNER_ADS && Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios';
 
 const Tracking = registerPlugin<{ request(): Promise<{ status: string }> }>('Tracking');
 

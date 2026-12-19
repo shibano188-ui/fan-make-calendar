@@ -13,7 +13,7 @@ export default function SourceBadge({ sourceUrl }: Props) {
       target="_blank"
       rel="noopener noreferrer"
       onClick={e => e.stopPropagation()}
-      className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border active:opacity-60 flex-shrink-0"
+      className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full border active:opacity-60 flex-shrink-0"
       style={{ borderColor: 'var(--separator)', color: 'var(--label-secondary)' }}
     >
       <svg viewBox="0 0 24 24" width="9" height="9" fill="currentColor" aria-hidden="true">

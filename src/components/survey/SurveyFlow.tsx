@@ -43,7 +43,7 @@ const idleStyle = { backgroundColor: 'var(--fill-tertiary)' };
 function OptionButton({ label, on, multi, onClick }: { label: string; on: boolean; multi: boolean; onClick: () => void }) {
   return (
     <button onClick={onClick} aria-pressed={on}
-      className="pressable w-full min-h-[52px] px-4 py-3 rounded-[14px] flex items-center gap-3 text-left text-[15px] leading-snug"
+      className="pressable w-full min-h-[52px] px-4 py-3 rounded-[16px] flex items-center gap-3 text-left text-[15px] leading-snug"
       style={on ? selectedStyle : idleStyle}>
       <span className="flex-1">{label}</span>
       {multi && (
@@ -64,7 +64,7 @@ function Scale({ value, onPick }: { value: number | undefined; onPick: (n: numbe
       <div className="grid gap-1" style={{ gridTemplateColumns: 'repeat(11, minmax(0, 1fr))' }}>
         {Array.from({ length: 11 }, (_, n) => (
           <button key={n} onClick={() => onPick(n)} aria-pressed={value === n} aria-label={`${n}`}
-            className="pressable h-12 rounded-[10px] text-[15px] font-semibold"
+            className="pressable h-12 rounded-[12px] text-[15px] font-bold"
             style={value === n
               ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }
               : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
@@ -72,7 +72,7 @@ function Scale({ value, onPick }: { value: number | undefined; onPick: (n: numbe
           </button>
         ))}
       </div>
-      <div className="flex justify-between mt-2 text-[12px] text-label-tertiary">
+      <div className="flex justify-between mt-2 text-[13px] text-label-tertiary">
         <span>すすめない</span><span>ぜひすすめたい</span>
       </div>
     </div>
@@ -177,7 +177,7 @@ export default function SurveyFlow({ forced, onFinish }: { forced: boolean; onFi
 
   const primaryBtn = (label: string, onClick: () => void, enabled = true) => (
     <button onClick={onClick} disabled={!enabled}
-      className="pressable w-full py-3.5 rounded-full text-[15px] font-semibold"
+      className="pressable w-full py-3.5 rounded-full text-[15px] font-bold"
       style={enabled
         ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }
         : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-tertiary)' }}>
@@ -190,7 +190,7 @@ export default function SurveyFlow({ forced, onFinish }: { forced: boolean; onFi
       <div className="min-h-full px-6 flex flex-col items-center text-center" style={{ paddingTop: 'calc(var(--sat) + 88px)', paddingBottom: 'calc(var(--sab) + 24px)' }}>
         <FanHiveMark size={76} animate />
         <p className="text-[20px] font-bold mt-6">ご協力ありがとうございました！</p>
-        <p className="mt-2 text-[14px] text-label-secondary leading-relaxed">
+        <p className="mt-2 text-[15px] text-label-secondary leading-relaxed">
           いただいた声をもとに、改善していきます。<br />今後とも FanHive をよろしくお願いします。
         </p>
         <div className="w-full mt-10">{primaryBtn('閉じる', () => { haptic.select(); onFinish(); })}</div>
@@ -222,11 +222,12 @@ export default function SurveyFlow({ forced, onFinish }: { forced: boolean; onFi
       {!q ? (
         // 最初の案内
         <div className="px-6 pt-14 flex flex-col">
-          <div className="flex items-center gap-1.5 text-[12px] font-bold" style={{ color: 'var(--accent-text)' }}>
+          <div className="flex items-center gap-1.5 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>
             <MessageCircle size={14} />
             運営から
           </div>
-          <h1 className="mt-2 text-[22px] font-bold leading-snug">アプリの改善にご協力ください！</h1>
+          {/* 「ご協力くださ/い！」と語の途中で折れていたので、句の切れ目で折る */}
+          <h1 className="mt-2 text-[24px] font-bold leading-snug"><span className="inline-block">アプリの改善に</span><span className="inline-block">ご協力ください！</span></h1>
           <p className="mt-3 text-[15px] text-label-secondary leading-relaxed">
             1分ほどで終わる簡単アンケートです。
           </p>
@@ -235,7 +236,7 @@ export default function SurveyFlow({ forced, onFinish }: { forced: boolean; onFi
       ) : (
         <>
           <div className="px-5 pt-6 pb-6 flex-1">
-            {q.lead && <p className="mb-1.5 text-[14px] text-label-secondary leading-snug">{q.lead}</p>}
+            {q.lead && <p className="mb-1.5 text-[15px] text-label-secondary leading-snug">{q.lead}</p>}
             <h2 className="text-[20px] font-bold leading-snug">{q.title}</h2>
             {q.kind === 'multi' && <p className="mt-1.5 text-[13px] text-label-tertiary">複数選択可</p>}
 

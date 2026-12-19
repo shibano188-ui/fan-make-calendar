@@ -22,11 +22,11 @@ export function accountEmail(user: User | null): string | null {
 
 const friendly = (msg: string): string => {
   const m = msg.toLowerCase();
-  if (m.includes('already') && m.includes('registered')) return 'このメールアドレスは既に登録済みです。「別の端末で登録済み」からログインしてください。';
+  if (m.includes('already') && m.includes('registered')) return 'このメールアドレスは登録済みです。マイページの「ログイン」から入ってください。';
   if (m.includes('invalid') && m.includes('email')) return 'メールアドレスの形式が正しくありません。';
   if (m.includes('token') || m.includes('otp') || m.includes('expired')) return '確認コードが正しくないか、有効期限が切れています。';
   if (m.includes('rate') || m.includes('limit') || m.includes('after')) return '試行が多すぎます。しばらく待ってからお試しください。';
-  if (m.includes('not found') || m.includes('signups not allowed')) return 'このメールアドレスは登録されていません。先に「メールで引き継ぎを設定」してください。';
+  if (m.includes('not found') || m.includes('signups not allowed')) return 'このメールアドレスは登録されていません。元の端末のマイページで「メールで登録」をしてください。';
   return msg;
 };
 
@@ -100,6 +100,6 @@ export async function deleteAccount(): Promise<Result> {
     window.location.href = '/';
     return { ok: true };
   } catch {
-    return { ok: false, error: '削除に失敗しました。しばらくして再試行してください' };
+    return { ok: false, error: '削除できませんでした。時間をおいてお試しください' };
   }
 }

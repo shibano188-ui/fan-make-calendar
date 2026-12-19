@@ -57,3 +57,15 @@ export async function pickPhoto(): Promise<PickPhotoResult> {
     return { status: /denied/i.test(message) ? 'denied' : 'cancelled' };
   }
 }
+
+/** pickPhoto の結果を File で受け取る（アップロードする画面向け。中身は pickPhoto と同じで、幅1600・JPEG に縮めたもの） */
+export async function pickPhotoFile(): Promise<{ status: 'picked'; file: File } | { status: 'cancelled' } | { status: 'denied' }> {
+  const res = await pickPhoto();
+  if (res.status !== 'picked') return res;
+  try {
+    const blob = await (await fetch(res.dataUrl)).blob();
+    return { status: 'picked', file: new File([blob], 'photo.jpg', { type: blob.type || 'image/jpeg' }) };
+  } catch {
+    return { status: 'cancelled' };
+  }
+}

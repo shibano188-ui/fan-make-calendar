@@ -145,7 +145,7 @@ export function nextDateOf(e: CalendarEvent, today = todayStr()): NextDate | nul
   const cands: { label: string; date: string }[] = [];
   if (e.preorderStart && e.preorderStart >= today) cands.push({ label: '予約開始', date: e.preorderStart });
   if (e.preorderEnd && e.preorderEnd >= today) cands.push({ label: '予約締切', date: e.preorderEnd });
-  if (e.date && !e.dateLabel && e.date >= today) cands.push({ label: goods ? '発売' : '開催', date: e.date });
+  if (e.date && !e.dateLabel && e.date >= today) cands.push({ label: goods ? '発売' : isBirthdayEvent(e) ? '誕生日' : '開催', date: e.date });
   if (!goods && e.date && e.endDate && e.date < today && e.endDate >= today) cands.push({ label: '終了', date: e.endDate });
   if (!cands.length) return null;
   const c = cands.sort((a, b) => a.date.localeCompare(b.date))[0];

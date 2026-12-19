@@ -192,10 +192,10 @@ function EventCard({
     ? (() => { const fmt = (d: string) => { const [, m, day] = d.split('-'); return `${parseInt(m)}月${parseInt(day)}日`; }; return `${fmt(event.date)}〜${fmt(event.endDate)}`; })()
     : null;
   return (
-    <div className="bg-bg-secondary rounded-[14px] px-4 py-4 flex flex-col gap-3">
+    <div className="bg-bg-secondary rounded-[16px] px-4 py-4 flex flex-col gap-3">
       {/* 予約バッジ */}
       {event.isOrderMade && (
-        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full w-fit" style={{ background: 'var(--color-destructive)', color: '#fff' }}>予約</span>
+        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full w-fit" style={{ background: 'var(--color-destructive)', color: '#fff' }}>予約</span>
       )}
       {/* タイトル + 時間 */}
       <div className="flex items-start justify-between gap-2">
@@ -416,7 +416,7 @@ export default function DateDetail() {
 
         {loading ? (
           <div className="flex flex-col gap-3">
-            {[1, 2].map(i => <div key={i} className="h-32 bg-bg-secondary rounded-[14px] animate-pulse" />)}
+            {[1, 2].map(i => <div key={i} className="h-32 bg-bg-secondary rounded-[16px] animate-pulse" />)}
           </div>
         ) : visibleEvents.length === 0 ? (
           <p className="text-center text-label-tertiary text-sm py-16">
@@ -447,12 +447,12 @@ export default function DateDetail() {
         <>
           <div className="fixed inset-0 z-[310]" onClick={() => setOpenReactionPickerId(null)} />
           <div className="fixed inset-x-0 max-w-app mx-auto z-[320]" style={{ bottom: 80 }}>
-            <div className="mx-4 bg-bg-primary rounded-[18px] shadow-xl p-3 grid grid-cols-3 gap-1" style={{ animation: 'slideUpIn 0.25s cubic-bezier(0.32, 0.72, 0, 1) both' }}>
+            <div className="mx-4 bg-bg-primary rounded-[16px] shadow-xl p-3 grid grid-cols-3 gap-1" style={{ animation: 'slideUpIn 0.25s cubic-bezier(0.32, 0.72, 0, 1) both' }}>
               {REACTIONS.map(r => (
                 <button
                   key={r.type}
                   onClick={() => handleReaction(openReactionPickerId, r.type)}
-                  className="flex flex-col items-center gap-1 px-2 py-2 rounded-[14px] active:opacity-60"
+                  className="flex flex-col items-center gap-1 px-2 py-2 rounded-[16px] active:opacity-60"
                   style={{
                     background: eventReactions[openReactionPickerId]?.myReaction === r.type
                       ? 'var(--bg-secondary)'

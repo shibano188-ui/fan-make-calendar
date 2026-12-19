@@ -57,7 +57,7 @@ function Big({ r }: { r: MyRecord }) {
   }, [r]);
   return p
     ? <img src={p.url} alt={r.event?.title ?? ''} className="block w-[176px]" style={{ filter: 'drop-shadow(0 1px 2px rgba(0,0,0,.2))' }} />
-    : <span className="block w-[176px] h-[240px] rounded-[6px]" style={{ backgroundColor: 'var(--fill-tertiary)' }} />;
+    : <span className="block w-[176px] h-[240px] rounded-[8px]" style={{ backgroundColor: 'var(--fill-tertiary)' }} />;
 }
 
 /** その月の記録を左右にめくる（押した日から） */
@@ -79,7 +79,7 @@ export function RecordMonthSheet({ day, recs, onClose, onOpenEvent }: { day: str
         <div className="px-4 pb-1 flex items-baseline gap-2">
           <span className="text-[17px] font-extrabold">{+day.slice(5, 7)}月</span>
           <span className="print-mono text-[9px] tracking-[.12em] text-label-tertiary">左右にめくる</span>
-          <button onClick={() => { haptic.select(); onClose(); }} className="pressable ml-auto text-[13px] font-semibold text-label-secondary">閉じる</button>
+          <button onClick={() => { haptic.select(); onClose(); }} className="pressable ml-auto text-[13px] font-bold text-label-secondary">閉じる</button>
         </div>
         <div ref={scRef} className="flex gap-4 overflow-x-auto snap-x snap-mandatory scroll-px-4 px-4 pt-2 pb-3" style={{ scrollbarWidth: 'none' }}>
           {list.map((r) => (

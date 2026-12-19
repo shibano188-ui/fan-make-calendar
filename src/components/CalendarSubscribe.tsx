@@ -107,9 +107,9 @@ export default function CalendarSubscribe({ userId }: { userId: string }) {
     else toast('解除できませんでした', 'error');
   };
 
-  if (failed) return <p className="text-[12px] text-label-secondary">URLを作れませんでした。時間をおいて開き直してください。</p>;
+  if (failed) return <p className="text-[13px] text-label-secondary">URLを作れませんでした。時間をおいて開き直してください。</p>;
 
-  const btn = 'pressable w-full flex items-center justify-center px-3 py-2.5 rounded-[10px] text-[13px] font-semibold';
+  const btn = 'pressable w-full flex items-center justify-center px-3 py-2.5 rounded-[12px] text-[13px] font-bold';
   const accent = { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' };
   const gLinked = !!gLink && gLink.lastError !== 'revoked';
   const linked = fetched
@@ -118,13 +118,13 @@ export default function CalendarSubscribe({ userId }: { userId: string }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-[12px] text-label-secondary">
-        いいねした予定と自分の投稿が、使っているカレンダーに自動で入ります。登録は1回だけです。
+      <p className="text-[13px] text-label-secondary">
+        いいねした予定と自分の投稿が入ります
       </p>
 
       {/* 連携の状態。列が無い環境（fetched=null）では出さない */}
       {fetched && (
-        <div className="rounded-[10px] px-3 py-2 text-[12px]" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
+        <div className="rounded-[12px] px-3 py-2 text-[13px]" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
           {gLinked && (
             <div className="flex items-center gap-1.5">
               <Check size={13} style={{ color: 'var(--accent-text)' }} />
@@ -136,7 +136,7 @@ export default function CalendarSubscribe({ userId }: { userId: string }) {
             <div className="text-label-secondary">Googleカレンダーとの連携が切れました。もう一度連携してください</div>
           )}
           {linked.length === 0 && !gLink ? (
-            <span className="text-label-secondary">まだどのカレンダーとも連携していません</span>
+            <span className="text-label-secondary">未連携</span>
           ) : linked.map(([k, at]) => (
             <div key={k} className="flex items-center gap-1.5">
               <Check size={13} style={{ color: 'var(--accent-text)' }} />
@@ -169,8 +169,8 @@ export default function CalendarSubscribe({ userId }: { userId: string }) {
           </button>
         )
       ) : isAndroid ? (
-        <div className="rounded-[10px] px-3 py-2 text-[12px] text-label-secondary" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
-          <span className="font-semibold text-label-primary">Googleカレンダーに追加するには</span><br />
+        <div className="rounded-[12px] px-3 py-2 text-[13px] text-label-secondary" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
+          <span className="font-bold text-label-primary">Googleカレンダーに追加するには</span><br />
           下の「URLをコピー」で URL を控え、パソコンで calendar.google.com を開いて「他のカレンダー ＋」→「URLで追加」に貼ってください。
         </div>
       ) : (
@@ -188,10 +188,10 @@ export default function CalendarSubscribe({ userId }: { userId: string }) {
       {/* ほかのカレンダーアプリ用 */}
       <div className="flex gap-2 mt-1">
         <input readOnly value={https ?? '準備中…'} onFocus={(e) => e.currentTarget.select()}
-          className="flex-1 min-w-0 rounded-[10px] px-3 py-2 text-[11px] outline-none"
+          className="flex-1 min-w-0 rounded-[12px] px-3 py-2 text-[11px] outline-none"
           style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--input-text)' }} />
         <button onClick={onCopy} disabled={!https}
-          className="pressable px-3 rounded-[10px] text-[12px] font-semibold flex-shrink-0"
+          className="pressable px-3 rounded-[12px] text-[13px] font-bold flex-shrink-0"
           style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>URLをコピー</button>
       </div>
       <button onClick={onRegen} className="pressable text-[11px] text-label-tertiary text-left">

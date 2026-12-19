@@ -1,14 +1,18 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { searchCandidates, highConfidence, scoreTitle, isSetTitle, searchKeyword, variantMismatch, verMismatch, matchBaseTitle, searchableTitle, lookupByUrl, type Candidate } from './_product-search.js';
-import { pushAlerts, type Alert } from './_alerts.js';
+import { selectAll } from './_alerts.js';
 import { isSearchPage, isAff, representativePrice, type OfferRow } from './_offers.js';
 import { runBotPaced } from './_pace.js';
+import { snapshot, recordChanges, offersUnchanged, flushPriceAlerts, upcomingCutoff, isNear, applyLookup } from './_pricewatch.js';
 
 // 毎日Cron: グッズの販路を最新化する。
 // (0) ユーザーが追加した購入リンク(event_offer_contribs)を events.offers に昇格
 // (1) 既存のアフィ販路の価格を再取得して更新（鮮度維持）。人が貼ったリンク(pinned)はそのURLの価格だけ取り直す
 // (2) アフィ販路が1つも無いグッズに高信頼候補を自動バックフィル（過去投稿の取りこぼし回収）
+// 見るのはこれからのグッズ（発売から30日以内まで・日付なしも含む）。全部は回らないので、♡されているもの・締切や発売が
+// 近いものを先に、その中では前に値段を見た時刻の古い順に回す（2026-12-17。前は作成順の古い1,000件しか見ていなかった）。
+// 値下げ・再入荷の判定と送り方は _pricewatch.ts（見つけたら積むだけ。送るのは flushPriceAlerts）
 // Vercel Cron は CRON_SECRET 設定時に `Authorization: Bearer <secret>` を付けて呼ぶ。
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -25,11 +29,13 @@ type Db = SupabaseClient<any>;
  *  取り消せる共同編集の対象になる）。移し終えた行は消す＝詳細ページでの二重表示を防ぐ。
  *  反映は最大1日遅れ。 */
 async function promoteContribs(db: Db, removedByEvent: Map<string, Set<string>>): Promise<{ moved: number; eventIds: Set<string> }> {
-  const { data: contribs } = await db
+  // 1,000件で切れないように全部読む（並びが一意になるよう id も足す）
+  const contribs = await selectAll<{ id: string; event_id: string; offer: unknown }>(() => db
     .from('event_offer_contribs')
     .select('id, event_id, offer')
-    .order('created_at', { ascending: true });
-  if (!contribs?.length) return { moved: 0, eventIds: new Set() };
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true }));
+  if (!contribs.length) return { moved: 0, eventIds: new Set() };
 
   const byEvent = new Map<string, { id: string; offer: OfferRow }[]>();
   for (const c of contribs) {
@@ -77,81 +83,28 @@ async function promoteContribs(db: Db, removedByEvent: Map<string, Set<string>>)
   return { moved, eventIds };
 }
 
-/** 「今そのグッズを買える一番安い値段」。値下げの基準はこれ ＝ **最安値の更新だけを値下げと呼ぶ**。
- *  高いほうの販路が少し下がっても買う人には関係がないので数えない（本人指摘・2026-07-26）。
- *  除外するもの: 在庫なし（買えない）／セット（単品と値段の桁が違う）／検索・一覧ページ（商品が特定できない）。 */
-function cheapestAvailable(list: Pick<OfferRow, 'url' | 'price' | 'inStock' | 'isSet'>[]): number | null {
-  const prices = list
-    .filter((o) => o.inStock !== false && !o.isSet && !isSearchPage(o.url) && typeof o.price === 'number' && o.price > 0)
-    .map((o) => o.price as number);
-  return prices.length ? Math.min(...prices) : null;
-}
-
-/** 値下げ・再入荷を検知して price_changes に積む（プレミアムの「値下げ・再入荷アラート」の素）。
- *
- *  検知はサーバー側だけで完結する＝Androidの再ビルド無しで今日から動く。プッシュ(FCM)を
- *  入れるまでは、アプリを開いたときにここを読んで「値下がりしたものがあります」を出す。
- *  値下げと呼ぶ条件:
- *   - 見るのは**最安値**だけ（代表価格は在庫・単品・公式店を優先して選ぶので、店が入れ替わるだけで動く）
- *   - 前日より下がっていて、かつ **これまでの最安値以下**（＝過去最安の更新かタイ）。
- *     金額のしきい値は置かない（1円でも過去最安なら知らせる価値がある・本人判断 2026-07-26）。
- *     前日比だけで判定すると 2000→1800→2000→1800 の揺れで毎日「値下がり」になってしまうので、
- *     過去最安を `event_price_lows` に持って、そこを更新したときだけにする。
- *   - 更新前に最安値が無い（初めて価格が取れた）ものは値下げにしない */
-/** 「値下がり」と呼ぶか。前日より下がっていて、かつ過去最安の更新（またはタイ）のときだけ。
- *  金額のしきい値は置かない。純関数にしてあるのは、この判定が通知の信頼そのものだから
- *  （Cronを回さずに条件だけ確かめられるようにしておく）。 */
-export function isDrop(beforeMin: number | null, afterMin: number | null, recordLow: number | null): boolean {
-  if (!beforeMin || !afterMin) return false;      // 初めて価格が取れた場合は値下げにしない
-  if (afterMin >= beforeMin) return false;         // 前日より下がっていない
-  return recordLow === null || afterMin <= recordLow; // 過去最安を更新（かタイ）
-}
-
-/** 積んだ変化を返す（プッシュの材料にする）。DBに入らなかったものは返さない＝
- *  「通知は出たのに履歴に無い」というズレを作らない。 */
-async function recordChanges(
-  db: Db, eventId: string,
-  before: Pick<OfferRow, 'url' | 'price' | 'inStock' | 'isSet'>[],
-  after: OfferRow[], liveAfter: OfferRow[],
-  recordLow: number | null,
-): Promise<{ kind: 'price_drop' | 'restock'; oldPrice: number | null; newPrice: number | null }[]> {
-  const rows: { event_id: string; kind: 'price_drop' | 'restock'; old_price: number | null; new_price: number | null }[] = [];
-  const beforeMin = cheapestAvailable(before);
-  const afterMin = cheapestAvailable(liveAfter);
-  if (afterMin && (recordLow === null || afterMin < recordLow)) {
-    await db.from('event_price_lows').upsert({ event_id: eventId, low_price: afterMin, updated_at: new Date().toISOString() }, { onConflict: 'event_id' });
-  }
-  if (isDrop(beforeMin, afterMin, recordLow)) {
-    rows.push({ event_id: eventId, kind: 'price_drop', old_price: beforeMin, new_price: afterMin });
-  }
-  // 在庫なしと**分かっていた**販路が在庫ありに戻ったときだけ再入荷とする。
-  // undefined（未取得・掲載が消えていた）からの復帰は「初めて在庫が取れた」だけなので数えない。
-  const restocked = after.some((o, i) => before[i]?.inStock === false && o.inStock === true);
-  if (restocked) rows.push({ event_id: eventId, kind: 'restock', old_price: null, new_price: afterMin });
-  if (!rows.length) return [];
-  const { error } = await db.from('price_changes').insert(rows);
-  if (error) return [];
-  return rows.map((r) => ({ kind: r.kind, oldPrice: r.old_price, newPrice: r.new_price }));
-}
-
-async function run(req: VercelRequest, res: VercelResponse) {
+/** 本体。DB は呼び出し側（handler）が作って渡す（偽のDBで流れを確かめられるように export している） */
+export async function run(req: VercelRequest, res: VercelResponse, db: Db | null) {
   const secret = process.env.CRON_SECRET;
   const auth = req.headers.authorization ?? '';
   if (!secret || auth !== `Bearer ${secret}`) return res.status(401).json({ error: 'Unauthorized' });
-
-  const supabaseUrl = process.env.VITE_SUPABASE_URL!;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
-  if (!supabaseUrl || !serviceKey) return res.status(500).json({ error: 'Server config error' });
-  const db = createClient(supabaseUrl, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
+  if (!db) return res.status(500).json({ error: 'Server config error' });
 
   // 共同編集で取り消された購入リンク（src/lib/api.ts の applyEdits と同じ実効値の考え方）。
   // events.offers は書き換えない設計なので、Cronもこれを読まないと取り消したリンクの価格を
   // 更新し続け、代表価格(events.price)にも選んでしまう。
   const removedByEvent = new Map<string, Set<string>>();
   {
-    // 取り消しを含むパッチだけ引く（日付編集が増えても既定の行数上限に押し出されないように）
-    const { data: edits } = await db.from('event_edits').select('event_id, patch').not('patch->removedOfferUrls', 'is', null);
-    for (const e of edits ?? []) {
+    // 取り消しを含むパッチだけ引く。1,000件で切れないように全部読む（並びが一意になるよう id で並べる）。
+    // 読めないまま進むと、取り消したリンクの値段を取り直して代表価格に選んでしまうので止める
+    let edits: { event_id: string; patch: unknown }[];
+    try {
+      edits = await selectAll(() => db.from('event_edits').select('event_id, patch')
+        .not('patch->removedOfferUrls', 'is', null).order('id', { ascending: true }));
+    } catch (e) {
+      return res.status(500).json({ error: `event_edits: ${String(e)}` });
+    }
+    for (const e of edits) {
       const urls = (e.patch as { removedOfferUrls?: string[] } | null)?.removedOfferUrls;
       if (!urls?.length) continue;
       const set = removedByEvent.get(e.event_id as string) ?? new Set<string>();
@@ -163,27 +116,41 @@ async function run(req: VercelRequest, res: VercelResponse) {
 
   // (0) ユーザーが追加した購入リンクを「一級市民」にする。下の価格更新より先にやるので、
   //     昇格したリンクは同じ実行の中で価格・在庫が入り、代表価格にも選ばれる。
-  const promoted = await promoteContribs(db, removedByEvent);
+  const promoted = await promoteContribs(db, removedByEvent).catch(() => ({ moved: 0, eventIds: new Set<string>() }));
 
-  // これまでの最安値（値下げ判定の基準）。1回で引いてメモリに置く。
-  const lows = new Map<string, number>();
-  {
-    const { data } = await db.from('event_price_lows').select('event_id, low_price');
-    for (const r of data ?? []) lows.set(r.event_id as string, r.low_price as number);
+  // これまでの最安値（値下げ判定の基準）は、変化を記録するときに予定ごとに読む（_pricewatch.ts の recordChanges）。
+  // 前はここで1回で全部読んでいて、1,000件で切れると「過去最安」の判定が誤っていた。
+
+  // これからのグッズを全部読む（Supabase の1回1,000件で切れないように selectAll。並びが一意になるよう id も足す）
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let rows: Record<string, any>[];
+  const cutoff = upcomingCutoff();
+  try {
+    rows = await selectAll(() => db
+      .from('events')
+      .select('id, title, price, offers, work_id, event_date, preorder_end_date, works(name)')
+      .eq('type', 'goods')
+      .or(`event_date.is.null,event_date.gte.${cutoff}`)
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true }));
+  } catch (e) {
+    return res.status(500).json({ error: String(e) });
   }
-
-  const { data: rows, error } = await db
-    .from('events')
-    .select('id, title, price, offers, work_id, works(name)')
-    .eq('type', 'goods')
-    .order('created_at', { ascending: true });
-  if (error) return res.status(500).json({ error: error.message });
 
   // リンクの取り消し・追加があった予定は、下の検索の成否や曜日に関係なく代表価格を毎回合わせる。
   // 下のループは「検索で何か変わったとき」しか events.price を書かないので、検索に出ない店の
   // グッズだと、取り消したリンクの値段が代表価格に残り続けていた。DBの読み書きだけなので軽い。
+  // 発売から30日より前の古い予定も対象（上の rows に入っていない分は、ここで別に読む）
+  const inRows = new Set(rows.map((r) => r.id as string));
+  const extraIds = [...new Set([...removedByEvent.keys(), ...promoted.eventIds])].filter((id) => !inRows.has(id));
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const extra: Record<string, any>[] = [];
+  for (let i = 0; i < extraIds.length; i += 100) {
+    const { data } = await db.from('events').select('id, price, offers').eq('type', 'goods').in('id', extraIds.slice(i, i + 100));
+    extra.push(...(data ?? []));
+  }
   let repriced = 0;
-  for (const row of rows ?? []) {
+  for (const row of [...rows, ...extra]) {
     const id = row.id as string;
     const removed = removedByEvent.get(id) ?? EMPTY;
     if (!removed.size && !promoted.eventIds.has(id)) continue;
@@ -196,20 +163,46 @@ async function run(req: VercelRequest, res: VercelResponse) {
     if (!upErr) { row.price = next; repriced++; }
   }
 
+  // 回す順: ♡されているもの・締切や発売が近い（14日以内）ものを先に、その中では前に値段を見た時刻の古い順。
+  // 前に見た時刻は、取り消していない・検索ページでない販路の fetchedAt の一番新しいもの（無ければ一番先）
+  const liked = new Set<string>();
+  {
+    const ids = [...inRows];
+    for (let i = 0; i < ids.length; i += 100) {
+      const chunk = ids.slice(i, i + 100);
+      try {
+        for (const l of await selectAll<{ event_id: string }>(() => db.from('likes').select('event_id').in('event_id', chunk).order('id'))) liked.add(l.event_id);
+      } catch { /* ♡が読めなくても回す（順番が変わるだけ） */ }
+    }
+  }
+  const nowMs = Date.now();
+  const lastSeen = (row: Record<string, unknown>) => {
+    const removed = removedByEvent.get(row.id as string) ?? EMPTY;
+    const ts = (Array.isArray(row.offers) ? (row.offers as OfferRow[]) : [])
+      .filter((o) => !removed.has(o.url) && !isSearchPage(o.url) && o.fetchedAt)
+      .map((o) => Date.parse(o.fetchedAt as string)).filter((t) => !Number.isNaN(t));
+    return ts.length ? Math.max(...ts) : 0;
+  };
+  const rank = (row: Record<string, unknown>) =>
+    (liked.has(row.id as string) ? 2 : 0) + (isNear([row.event_date as string | null, row.preorder_end_date as string | null], nowMs, 14) ? 1 : 0);
+  const order = rows.map((row) => ({ row, rank: rank(row), seen: lastSeen(row) }))
+    .sort((a, b) => b.rank - a.rank || a.seen - b.seen)
+    .map((x) => x.row);
+
   const started = Date.now();
   const BUDGET_MS = 240_000; // 300s制限に対する安全余裕
   // アフィ販路が無いグッズ(=アニメイト限定/イベント/プライズ品で楽天・Yahoo!に無いことが多い)を
   // 毎日叩くのは無駄。既存アフィ販路の価格更新は毎日、未取得グッズのバックフィル再挑戦は週1(月曜UTC)だけ。
   // 手動で全件バックフィルしたいときは ?backfill=1 を付ける。
   const doBackfill = req.query.backfill === '1' || new Date().getUTCDay() === 1;
-  let scanned = 0, backfilled = 0, updated = 0, detected = 0;
-  // 検知した変化はここに溜めて、全部走り終えてからまとめて送る（1人に何通も出さないため）
-  const changes: Alert[] = [];
+  let scanned = 0, backfilled = 0, updated = 0, detected = 0, raced = 0;
 
-  for (const row of rows ?? []) {
+  for (const row of order) {
     if (Date.now() - started > BUDGET_MS) break;
     const title = ((row.title as string) || '').trim();
     if (!title) continue;
+    // 読んだときの販路（書く直前に、ほかの経路が書き換えていないか比べる。下で中身を直接書き換えるので先に写す）
+    const original = JSON.stringify(row.offers ?? null);
     const offers: OfferRow[] = Array.isArray(row.offers) ? [...(row.offers as OfferRow[])] : [];
     // 取り消された販路は配列に残したまま（編集履歴から「戻す」ため）、更新・代表選び・アフィ有無の
     // 判定からは外す。ここで除外しないと o.url が最新候補に張り替わり、URL基準の取り消しが外れる。
@@ -245,8 +238,9 @@ async function run(req: VercelRequest, res: VercelResponse) {
     const now = new Date().toISOString();
     let changed = false;
     // 値下げ・再入荷の検知用に「更新前」を控える。active の要素は下のループで直接書き換わるので、
-    // 値と添字をここで写しておかないと、更新後との比較ができない。
-    const before = active.map((o) => ({ url: o.url, price: o.price, inStock: o.inStock, isSet: o.isSet }));
+    // ここで写しておかないと、更新後との比較ができない。前後の対応は URL で取り、張り替えた分は renamed で辿る
+    const before = snapshot(active);
+    const renamed = new Map<string, string>();
 
     // (1) 既存アフィ販路(楽天/Yahoo!)を最新化。同じ販路(できれば同じ店)で最もタイトル一致する候補に
     //     URL・店・価格・フラグを合わせる。候補は中古除外済みなので、過去に付いた中古URLの付け替え・
@@ -255,16 +249,11 @@ async function run(req: VercelRequest, res: VercelResponse) {
       // 人が貼った・差し替えたリンクは、商品名検索で別の商品に付け替えない（間違いを直したのに
       // 翌日また似た別商品へ戻されるのを防ぐ）。そのURLの商品の価格・在庫だけ取り直す。
       // 取れなかった日は前の値段を残す（「M/D時点」で古さは分かる）。
+      // 在庫が読めなかったとき（undefined）は前の在庫を残す（分かっていた「在庫なし」を消すと再入荷が分からなくなる）
       if (o.pinned) {
         const hit = await lookupByUrl(o.url);
         if (hit) {
-          o.price = hit.price;
-          if (hit.shop) o.shop = hit.shop;
-          o.official = hit.official;
-          if (hit.title) o.isSet = isSetTitle(hit.title);
-          o.inStock = hit.inStock;
-          o.stockLabel = hit.stockLabel;
-          o.fetchedAt = now;
+          applyLookup(o, hit, now);
           changed = true;
         }
         continue;
@@ -281,6 +270,7 @@ async function run(req: VercelRequest, res: VercelResponse) {
       // 種類違い(vol.2↔vol.3・①↔②)へURLを張り替えてしまわないよう投稿時と同じ照合をかける
       const match = loose.find((x) => !variantMismatch(base, x.c.title) && !verMismatch(base, x.c.title))?.c;
       if (match) {
+        if (match.url !== o.url) renamed.set(match.url, o.url);
         o.url = match.url;
         o.affiliateUrl = match.url;
         if (match.shop) o.shop = match.shop;
@@ -291,7 +281,11 @@ async function run(req: VercelRequest, res: VercelResponse) {
         o.stockLabel = match.stockLabel;
         o.fetchedAt = now;
         changed = true;
-      } else if (sameRetailer.length > 0 && loose.length === 0 && o.inStock !== undefined) {
+      } else if (!isSearchPage(o.url) && await lookupFallback(o, now)) {
+        // 検索に出なかった商品は、URLで引き直す（楽天の検索は売り切れを返さないので、売り切れはここで「在庫なし」と分かる。
+        // 検索の上位から外れただけの商品も、ここで値段が取れる）
+        changed = true;
+      } else if (sameRetailer.length > 0 && loose.length === 0 && o.inStock === true) {
         // その販路の検索結果から消えた＝売切れ・掲載終了の可能性。古い「在庫あり」を
         // 出し続けると嘘になるので不明(undefined)に戻す。翌日また見つかれば復活する。
         // 消してよい条件を厳しく2つ課している:
@@ -299,6 +293,7 @@ async function run(req: VercelRequest, res: VercelResponse) {
         //     区別が付かず、APIが詰まっただけで在庫表示が毎回削れていく（実際に45→38まで減った）
         //  ② loose = 0 … 商品自体が見当たらない。loose があるのに match が無い場合は
         //     種類マーカーの表記揺れ（②と2）で確定できないだけなので触らない
+        // 消すのは「在庫あり」だけ。「在庫なし」は残す（URLで引けなかっただけで在庫なしの印を消すと、再入荷が分からなくなる）
         delete o.inStock;
         delete o.stockLabel;
         changed = true;
@@ -317,22 +312,16 @@ async function run(req: VercelRequest, res: VercelResponse) {
     }
 
     if (changed) {
+      // 読んでから今までに、ほかの経路（10分おきのボット・節目の取り直し）が書き換えていたら書かない。
+      // その経路がもう変化を記録しているので、ここで書くと同じ変化を2回記録してしまう（次の回にまた見る）
+      if (!(await offersUnchanged(db, row.id as string, original))) { raced++; await delay(needSearch ? 900 : 200); continue; }
       // バックフィルで push した分も含めるため、取り消し分を除いた実効値をここで取り直す。
       const live = removed.size ? offers.filter((o) => !removed.has(o.url)) : offers;
       const newPrice = representativePrice(live, (row.price as number | null) ?? null, removed.size > 0);
       const { error: upErr } = await db.from('events').update({ offers, price: newPrice }).eq('id', row.id);
       if (!upErr) {
         updated++;
-        const found = await recordChanges(db, row.id as string, before, active, live, lows.get(row.id as string) ?? null);
-        detected += found.length;
-        for (const f of found) {
-          changes.push({
-            eventId: row.id as string,
-            workId: (row.work_id as string | null) ?? null,
-            title, workName,
-            kind: f.kind, oldPrice: f.oldPrice, newPrice: f.newPrice,
-          });
-        }
+        detected += (await recordChanges(db, row.id as string, before, live, { renamed }).catch(() => [])).length;
       }
     }
     // 楽天は1件あたり5リクエスト（全体＋公式店4）投げるので、間隔を詰めると429で0件が返る。
@@ -340,12 +329,21 @@ async function run(req: VercelRequest, res: VercelResponse) {
     await delay(needSearch ? 900 : 200);
   }
 
-  // 検知したものを、いいねしているプレミアム会員（ミュートしていない人）へプッシュ。
-  // FCM未設定なら 0 が返るだけで、検知そのものは今までどおり price_changes に残る。
-  // 送り先の取得に失敗したら応答に出す（pg_cron の net._http_response / Vercelのログで気づけるように）
-  const push = await pushAlerts(db, changes).catch((e: unknown) => ({ sent: 0, failed: 0, error: String(e) }));
+  // ためた値下げ・再入荷を送る（朝8時の回。再入荷は送り、値下げは12時・19時の枠まで待つ。_pricewatch.ts）。
+  // 送り先の取得に失敗したら応答に出す（Vercelのログで気づけるように）
+  const push = await flushPriceAlerts(db).catch((e: unknown) => ({ error: String(e) }));
 
-  return res.status(200).json({ doBackfill, promoted: promoted.moved, repriced, scanned, backfilled, updated, detected, push, total: (rows ?? []).length, tookMs: Date.now() - started });
+  return res.status(200).json({ doBackfill, promoted: promoted.moved, repriced, scanned, backfilled, updated, detected, raced, push, total: rows.length, tookMs: Date.now() - started });
+}
+
+/** 検索に出なかった販路を URL で引き直す。取れたら値段・在庫を入れて true。取れなかったら（429・タイムアウトなど）何もしない */
+async function lookupFallback(o: OfferRow, now: string): Promise<boolean> {
+  const hit = await lookupByUrl(o.url).catch(() => null);
+  // 楽天は約1秒に1回（直前の検索と続けて叩かない）
+  await delay(/rakuten/.test(o.url) ? 1100 : 300);
+  if (!hit) return false;
+  applyLookup(o, hit, now);
+  return true;
 }
 
 // 店への機械的なアクセスの間隔を守る（アニメイトは約20分に1回。_pace.ts）。
@@ -353,7 +351,7 @@ async function run(req: VercelRequest, res: VercelResponse) {
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const supabaseUrl = process.env.VITE_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!supabaseUrl || !serviceKey) return run(req, res);
+  if (!supabaseUrl || !serviceKey) return run(req, res, null);
   const db = createClient(supabaseUrl, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
-  return runBotPaced(db, () => run(req, res));
+  return runBotPaced(db, () => run(req, res, db));
 }

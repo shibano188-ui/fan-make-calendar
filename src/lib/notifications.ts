@@ -64,16 +64,16 @@ function scheduleTriggers(e: CalendarEvent, tag: string, lead: number): Trigger[
     const key = `${e.id}:${s.id}`;
     const out: Trigger[] = [];
     if (s.kind === 'preorder') {
-      out.push({ key, kind: 'pstart0', at: morningOf(s.start), title: `${tag}本日から${s.label}`, body: `「${e.title}」の${s.label}が本日始まります` });
+      out.push({ key, kind: 'pstart0', at: morningOf(s.start), title: `${tag}本日から${s.label}`, body: `「${e.title}」` });
       if (s.end) {
-        if (lead > 0) out.push({ key, kind: 'pend1', at: morningOf(s.end, -lead), title: `${tag}${s.label}の締切まであと${lead}日`, body: `「${e.title}」の${s.label}の締切が近づいています` });
-        out.push({ key, kind: 'pend0', at: morningOf(s.end), title: `${tag}本日が${s.label}の締切`, body: `「${e.title}」の${s.label}は本日までです` });
+        if (lead > 0) out.push({ key, kind: 'pend1', at: morningOf(s.end, -lead), title: `${tag}${s.label}の締切まであと${lead}日`, body: `「${e.title}」` });
+        out.push({ key, kind: 'pend0', at: morningOf(s.end), title: `${tag}本日が${s.label}の締切`, body: `「${e.title}」` });
       }
       return out;
     }
-    if (lead > 0) out.push({ key, kind: 'd1', at: morningOf(s.start, -lead), title: `${tag}${s.label}まであと${lead}日`, body: `「${e.title}」の${s.label}が近づいています` });
-    out.push({ key, kind: 'd0', at: morningOf(s.start), title: `${tag}本日 ${s.label}${s.time ? `（${s.time}〜）` : ''}`, body: `「${e.title}」の${s.label}は本日です` });
-    if (s.time) out.push({ key, kind: 'd0T', at: beforeTime(s.start, s.time, BEFORE_MIN), title: `${tag}まもなく ${s.label}（${s.time}〜）`, body: `「${e.title}」の${s.label}がまもなく始まります` });
+    if (lead > 0) out.push({ key, kind: 'd1', at: morningOf(s.start, -lead), title: `${tag}${s.label}まであと${lead}日`, body: `「${e.title}」` });
+    out.push({ key, kind: 'd0', at: morningOf(s.start), title: `${tag}本日 ${s.label}${s.time ? `（${s.time}〜）` : ''}`, body: `「${e.title}」` });
+    if (s.time) out.push({ key, kind: 'd0T', at: beforeTime(s.start, s.time, BEFORE_MIN), title: `${tag}まもなく ${s.label}（${s.time}〜）`, body: `「${e.title}」` });
     return out;
   });
 }
@@ -91,17 +91,17 @@ function triggersFor(e: CalendarEvent): Trigger[] {
   // lead=0（当日のみ）のときは前もっての通知は出さない。当日の朝は締切・発売と同じく必ず出す
   // （前は ◯日前 を選ぶと受付開始の当日朝が出ず、時刻の無い予定は当日に何も届かなかった。2026-10-05 柴野）
   if (e.preorderStart && !hasPreorder) {
-    if (lead > 0) out.push({ kind: 'pstart', at: morningOf(e.preorderStart, -lead), title: `${tag}受付開始まであと${lead}日`, body: `「${e.title}」の予約受付がもうすぐ始まります` });
+    if (lead > 0) out.push({ kind: 'pstart', at: morningOf(e.preorderStart, -lead), title: `${tag}受付開始まであと${lead}日`, body: `「${e.title}」` });
     // プレミアムで時刻の無い予定は、サーバーが同じ朝9時に「受付が始まりました」を送るので、端末からは出さない
-    if (e.preorderStartTime || !serverSends()) out.push({ kind: 'pstart0', at: morningOf(e.preorderStart), title: `${tag}本日受付開始${e.preorderStartTime ? `（${hm(e.preorderStartTime)}〜）` : ''}`, body: `「${e.title}」の予約受付が本日始まります` });
+    if (e.preorderStartTime || !serverSends()) out.push({ kind: 'pstart0', at: morningOf(e.preorderStart), title: `${tag}本日受付開始${e.preorderStartTime ? `（${hm(e.preorderStartTime)}〜）` : ''}`, body: `「${e.title}」` });
     // 時刻が分かっていれば1時間前にも（人気のグッズは開始から数分で売り切れる）
-    if (e.preorderStartTime) out.push({ kind: 'pstartT', at: beforeTime(e.preorderStart, e.preorderStartTime, BEFORE_MIN), title: `${tag}まもなく受付開始（${hm(e.preorderStartTime)}〜）`, body: `「${e.title}」の予約受付がまもなく始まります` });
+    if (e.preorderStartTime) out.push({ kind: 'pstartT', at: beforeTime(e.preorderStart, e.preorderStartTime, BEFORE_MIN), title: `${tag}まもなく受付開始（${hm(e.preorderStartTime)}〜）`, body: `「${e.title}」` });
   }
   if (e.preorderEnd && !hasPreorder) {
-    if (lead > 0) out.push({ kind: 'pend1', at: morningOf(e.preorderEnd, -lead), title: `${tag}予約締切まであと${lead}日`, body: `「${e.title}」の予約締切が近づいています` });
-    out.push({ kind: 'pend0', at: morningOf(e.preorderEnd), title: `${tag}本日が予約締切${e.preorderEndTime ? `（${hm(e.preorderEndTime)}まで）` : ''}`, body: `「${e.title}」の予約は本日までです` });
+    if (lead > 0) out.push({ kind: 'pend1', at: morningOf(e.preorderEnd, -lead), title: `${tag}予約締切まであと${lead}日`, body: `「${e.title}」` });
+    out.push({ kind: 'pend0', at: morningOf(e.preorderEnd), title: `${tag}本日が予約締切${e.preorderEndTime ? `（${hm(e.preorderEndTime)}まで）` : ''}`, body: `「${e.title}」` });
     // 締切は買う時間が要るので1時間前。プレミアムはサーバーが同じ時刻に送る（早期終了なら送らない）ので、端末からは出さない
-    if (e.preorderEndTime && !serverSends()) out.push({ kind: 'pendT', at: beforeTime(e.preorderEnd, e.preorderEndTime, BEFORE_MIN), title: `${tag}まもなく予約締切（${hm(e.preorderEndTime)}まで）`, body: `「${e.title}」の予約は${hm(e.preorderEndTime)}までです` });
+    if (e.preorderEndTime && !serverSends()) out.push({ kind: 'pendT', at: beforeTime(e.preorderEnd, e.preorderEndTime, BEFORE_MIN), title: `${tag}まもなく予約締切（${hm(e.preorderEndTime)}まで）`, body: `「${e.title}」` });
   }
   // 開催の回が登録されていれば、本体の日付の通知は回の通知と重なるので出さない
   if (hasSession) return out;
@@ -112,16 +112,16 @@ function triggersFor(e: CalendarEvent): Trigger[] {
   // 確定していない発売日（上旬・月のみ・季節など）の date は並び替え用の仮の日。「本日発売」「あと◯日」は出さず、
   // その時期に入った日の朝に1回だけ知らせる（「10月中」の予定に10/31の朝「本日発売」が届いていた。2026-09-28）
   if (!nextVisit && e.date && e.dateLabel) {
-    out.push({ kind: 'd0', at: morningOf(datePeriod(e.date, e.dateLabel).start), title: `${tag}${onsaleWord}の時期になりました`, body: `「${e.title}」の${onsaleWord}予定の時期です（日付は未定）` });
+    out.push({ kind: 'd0', at: morningOf(datePeriod(e.date, e.dateLabel).start), title: `${tag}${onsaleWord}の時期になりました`, body: `「${e.title}」（日付は未定）` });
     return out;
   }
   const baseDate = nextVisit ?? e.date;
   if (baseDate) {
-    const word = nextVisit ? 'ピンした日' : onsaleWord;
-    if (lead > 0) out.push({ kind: 'd1', at: morningOf(baseDate, -lead), title: `${tag}${word}まであと${lead}日`, body: `「${e.title}」の${word}が近づいています` });
-    out.push({ kind: 'd0', at: morningOf(baseDate), title: nextVisit ? `${tag}本日はピンした日です` : `${tag}本日${word}${e.time ? `（${hm(e.time)}〜）` : ''}`, body: `「${e.title}」は本日です` });
+    const word = nextVisit ? '行く日' : onsaleWord;
+    if (lead > 0) out.push({ kind: 'd1', at: morningOf(baseDate, -lead), title: `${tag}${word}まであと${lead}日`, body: `「${e.title}」` });
+    out.push({ kind: 'd0', at: morningOf(baseDate), title: nextVisit ? `${tag}本日は行く日です` : `${tag}本日${word}${e.time ? `（${hm(e.time)}〜）` : ''}`, body: `「${e.title}」` });
     // 発売・開催の時刻が分かっていれば1時間前にも（「11時発売」を11時に逃さないように）
-    if (!nextVisit && e.time) out.push({ kind: 'd0T', at: beforeTime(e.date!, e.time, BEFORE_MIN), title: `${tag}まもなく${word}（${hm(e.time)}〜）`, body: `「${e.title}」がまもなく${word}です` });
+    if (!nextVisit && e.time) out.push({ kind: 'd0T', at: beforeTime(e.date!, e.time, BEFORE_MIN), title: `${tag}まもなく${word}（${hm(e.time)}〜）`, body: `「${e.title}」` });
   }
   return out;
 }

@@ -43,9 +43,10 @@ export function ActionSheetProvider({ children }: { children: ReactNode }) {
       {opts && createPortal(
         <div
           className="fixed inset-0 z-[500]"
-          style={{ backgroundColor: 'rgba(0,0,0,0.4)', animation: 'fadeIn 0.2s ease both' }}
           onClick={() => close(null)}
         >
+          {/* 暗い幕は別の層で薄く出す（幕ごと opacity で出すと、Chrome では磨りガラスが下をぼかせず透けていた。ConfirmDialog と同じ） */}
+          <div aria-hidden className="absolute inset-0" style={{ backgroundColor: 'rgba(0,0,0,0.4)', animation: 'fadeIn 0.2s ease both' }} />
           <div
             className="absolute inset-x-0 bottom-0 max-w-app mx-auto px-3"
             style={{ paddingBottom: 'max(12px, var(--sab))' }}
@@ -57,8 +58,8 @@ export function ActionSheetProvider({ children }: { children: ReactNode }) {
             >
               {(opts.title || opts.message) && (
                 <div className="px-4 pt-3 pb-3 text-center border-b" style={{ borderColor: 'var(--separator)' }}>
-                  {opts.title && <p className="text-[13px] font-semibold text-label-secondary">{opts.title}</p>}
-                  {opts.message && <p className="text-[12px] text-label-tertiary mt-0.5 leading-relaxed whitespace-pre-line">{opts.message}</p>}
+                  {opts.title && <p className="text-[13px] font-bold text-label-secondary">{opts.title}</p>}
+                  {opts.message && <p className="text-[13px] text-label-tertiary mt-0.5 leading-relaxed whitespace-pre-line">{opts.message}</p>}
                 </div>
               )}
               {opts.options.map((o, i) => (
@@ -74,7 +75,7 @@ export function ActionSheetProvider({ children }: { children: ReactNode }) {
             </div>
             <button
               onClick={() => close(null)}
-              className="material-thick w-full py-3.5 rounded-[16px] text-[17px] font-semibold pressable"
+              className="material-thick w-full py-3.5 rounded-[16px] text-[17px] font-bold pressable"
               style={{ color: 'var(--accent-text)', animation: 'slideUpIn 0.3s cubic-bezier(0.34,1.2,0.64,1) both' }}
             >
               キャンセル

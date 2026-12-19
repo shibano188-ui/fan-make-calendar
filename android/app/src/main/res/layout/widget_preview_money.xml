@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ウィジェットの選択画面の見本（Android 12 以降）。数は架空 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" style="@style/WidgetRoot" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:paddingStart="16dp" android:paddingTop="15dp" android:paddingEnd="16dp" android:paddingBottom="14dp">
+    <TextView style="@style/WidgetText.Label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/widget_preview_money_label" android:textColor="@color/widget_sub" />
+    <TextView style="@style/WidgetClock" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="@string/widget_preview_money_yen" android:textSize="26sp" />
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
+    <TextView style="@style/WidgetText.Name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/widget_preview_money_count" />
+    <TextView style="@style/WidgetText.Label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="@string/widget_preview_money_unpriced" android:textColor="@color/widget_sub" android:textStyle="normal" />
+</LinearLayout>

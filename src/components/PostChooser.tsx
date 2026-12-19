@@ -1,7 +1,8 @@
 import { useNavigate } from 'react-router-dom';
-import { Sparkles, Cake, ChevronRight, type LucideIcon } from 'lucide-react';
+import { Sparkles, Cake, ChevronRight, Share, type LucideIcon } from 'lucide-react';
 import Sheet from './ui/Sheet';
 import { haptic } from '../lib/haptics';
+import { canShareToApp } from '../lib/appShare';
 
 // 下の「＋」から開く、みんなに公開する情報の入口（2026-09-29 投稿の方法の作り直し）。
 //   予定を投稿 … リンクを貼ると AI が読んで予定のカードを作る。確かめて投稿するだけ
@@ -12,29 +13,37 @@ import { haptic } from '../lib/haptics';
 
 const CHOICES: { path: string; icon: LucideIcon; title: string; body: string }[] = [
   { path: '/post', icon: Sparkles, title: '予定を投稿', body: 'Xのリンクを貼るだけ' },
-  { path: '/birthday', icon: Cake, title: '誕生日を投稿', body: 'ファンアートやグッズの写真でお祝い' },
+  { path: '/birthday', icon: Cake, title: '誕生日を投稿', body: 'ファンアートやグッズの写真も' },
 ];
 
-export default function PostChooser({ open, onClose }: { open: boolean; onClose: () => void }) {
+export default function PostChooser({ open, onClose, onGuide }: { open: boolean; onClose: () => void; /** X の共有から送る流れを見る（PostGuide） */ onGuide: () => void }) {
   const navigate = useNavigate();
   return (
-    <Sheet open={open} onClose={onClose} title="情報を追加" ariaLabel="情報を追加" maxHeight="50dvh">
+    <Sheet open={open} onClose={onClose} title="投稿" ariaLabel="投稿" maxHeight="50dvh">
       <div className="px-4 pb-4 flex flex-col gap-2">
         {CHOICES.map(({ path, icon: Icon, title, body }) => (
           <button key={path} onClick={() => { haptic.select(); onClose(); navigate(path); }}
-            className="pressable w-full flex items-center gap-3 rounded-[14px] px-3.5 py-3.5 text-left"
+            className="pressable w-full flex items-center gap-3 rounded-[16px] px-3.5 py-3.5 text-left"
             style={{ backgroundColor: 'var(--bg-secondary)' }}>
             <span className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
               style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 16%, transparent)', color: 'var(--accent-text)' }}>
               <Icon size={19} />
             </span>
             <span className="flex-1 min-w-0">
-              <span className="block text-[15px] font-semibold">{title}</span>
-              <span className="block text-[12px] text-label-secondary leading-snug mt-0.5">{body}</span>
+              <span className="block text-[15px] font-bold">{title}</span>
+              <span className="block text-[13px] text-label-secondary leading-snug mt-0.5">{body}</span>
             </span>
             <ChevronRight size={16} className="text-label-tertiary flex-shrink-0" />
           </button>
         ))}
+        {/* X の共有から送るのがいちばん早いのに、案内は初めて＋を押したときの1回だけで、あとから見る所が無かった（2026-12-17 柴野）。
+            ブラウザの人にも、アプリでできることとして見せる */}
+        <button onClick={() => { haptic.select(); onClose(); onGuide(); }}
+          className="pressable w-full flex items-center gap-2.5 px-3.5 py-3 text-left">
+          <Share size={18} aria-hidden className="flex-shrink-0 text-label-secondary" />
+          <span className="flex-1 min-w-0 text-[15px] font-bold">Xの共有からも送れます{!canShareToApp() && <span className="ml-1.5 text-[13px] font-normal text-label-secondary">アプリ版</span>}</span>
+          <span className="flex-shrink-0 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>やり方</span>
+        </button>
       </div>
     </Sheet>
   );

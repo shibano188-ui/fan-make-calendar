@@ -1,5 +1,6 @@
 import type { CalendarEvent } from '../types';
 import { stripWorkName } from './stripWorkName';
+import { isBirthdayEvent } from './birthday';
 
 // 月の予定表の画像（2026-12-16 柴野「画像が少ないのを逆手にとって、楽しませたり人を集める仕組みが欲しい」）。
 // ♡した予定の、その月の締切・発売・開催を、時刻表のように日付順に並べた1枚。**予定の画像は使わない**ので、
@@ -14,7 +15,7 @@ export function roundRectPath(g: CanvasRenderingContext2D, x: number, y: number,
 
 export type Row = {
   ymd: string;
-  kind: '締切' | '発売' | '開催' | '受付開始';
+  kind: '締切' | '発売' | '開催' | '誕生日' | '受付開始';
   title: string;
   work: string;
   color: string;
@@ -22,7 +23,7 @@ export type Row = {
   until?: string;
 };
 
-const ORDER: Record<Row['kind'], number> = { 締切: 0, 受付開始: 1, 発売: 2, 開催: 3 };
+const ORDER: Record<Row['kind'], number> = { 締切: 0, 受付開始: 1, 発売: 2, 開催: 3, 誕生日: 4 };
 const md = (ymd: string) => `${Number(ymd.slice(5, 7))}.${ymd.slice(8, 10)}`;
 
 /** その月に当たる日付を、予定から拾って日付順に並べる。month0 は 0 始まり */
@@ -37,7 +38,8 @@ export function monthRows(events: CalendarEvent[], year: number, month0: number,
     if (e.preorderStart?.startsWith(head) && e.preorderStart !== e.preorderEnd) rows.push({ ...base, ymd: e.preorderStart, kind: '受付開始' });
     // 「上旬」などの日付（dateLabel）は、何日か決まっていないので載せない
     if (e.date?.startsWith(head) && !e.dateLabel) {
-      rows.push({ ...base, ymd: e.date, kind: goods ? '発売' : '開催', until: !goods && e.endDate && e.endDate !== e.date ? md(e.endDate) : undefined });
+      // キャラの誕生日は「開催」ではなく「誕生日」の札
+      rows.push({ ...base, ymd: e.date, kind: goods ? '発売' : isBirthdayEvent(e) ? '誕生日' : '開催', until: !goods && e.endDate && e.endDate !== e.date ? md(e.endDate) : undefined });
     }
   }
   return rows.sort((a, b) => a.ymd.localeCompare(b.ymd) || ORDER[a.kind] - ORDER[b.kind] || a.title.localeCompare(b.title, 'ja'));

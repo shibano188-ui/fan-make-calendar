@@ -1,12 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { MapPin, Sparkles } from 'lucide-react';
+import { Bell, BellRing, CalendarCheck, Heart, MapPin, Share2, SmilePlus, Sparkles } from 'lucide-react';
 import type { CalendarEvent } from '../../types';
 import type { PartialEvent } from '../../lib/partialEvents';
 import { MARKS, type Mark } from '../board/boardModel';
+import Burst from './Burst';
 import StageStepper from '../item/StageStepper';
+import { haptic } from '../../lib/haptics';
 import { spring, prefersReducedMotion } from '../../lib/fluid';
 import { deriveItemType, isDateUncertain, itemDateLines, stageFlow, todayStr } from '../../design/tokens';
 import { countdownLabel } from '../../lib/relativeDay';
+import { isBirthdayEvent } from '../../lib/birthday';
 
 // 投稿画面で、AI がポストを読んでいる間に見せる「予定の詳細ページ」（2026-12-17 柴野）。
 // 投稿の案内（PostGuide）で見せている組み上がり方と同じものを、本物のポストで見せる
@@ -60,10 +63,51 @@ const Ghost = ({ w, h = 14, className = '' }: { w: string; h?: number; className
 
 type Row = { mark: Mark; label: string; value: string; time?: string; num: boolean; main?: boolean };
 
-export default function PostBuildDetail({ image, event, phase, goods }: {
+/** 投稿できた後の締めくくり。案内（PostGuide）と同じ: 下のボタンが並び、♡ が付いて「カレンダーに入りました」（2026-12-17 柴野
+ *  「実際共有するとこのアニメーションにならない」）。本当に保存できてから出す。calendar = カレンダーに入れたか */
+function Posted({ calendar }: { calendar: boolean }) {
+  const [on, setOn] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    const id = window.setTimeout(() => { setOn(true); haptic.success(); }, 420);
+    return () => window.clearTimeout(id);
+  }, []);
+  const like = on && calendar;
+  const c = { color: 'var(--accent-color)' };
+  return (
+    <>
+      <div ref={ref} aria-hidden className="mt-4 flex items-center justify-around py-2.5 scroll-mb-28" style={{ borderTop: '0.5px solid var(--separator)' }}>
+        {[
+          { icon: <Heart size={22} className="text-label-secondary" fill={like ? 'var(--accent-color)' : 'none'} style={like ? c : undefined} />, label: like ? '1' : 'いいね', heart: true },
+          { icon: <SmilePlus size={22} className="text-label-secondary" />, label: 'スタンプ' },
+          { icon: like ? <BellRing size={22} style={c} /> : <Bell size={22} className="text-label-secondary" />, label: like ? '通知ON' : '通知' },
+          { icon: <Share2 size={22} className="text-label-secondary" />, label: '共有' },
+        ].map((a, i) => (
+          <span key={i} className="relative flex flex-col items-center gap-0.5" style={{ animation: pop(i * 60) }}>
+            <span className="relative flex" style={a.heart && like ? { animation: 'countPop 0.4s ease' } : undefined}>{a.icon}{a.heart && like && <Burst />}</span>
+            <span className="text-[11px] text-label-tertiary leading-none">{a.label}</span>
+          </span>
+        ))}
+      </div>
+      {on && (
+        <div role="status" className="fixed inset-x-0 z-30 flex justify-center pointer-events-none" style={{ bottom: 'calc(var(--sab) + 28px)' }}>
+          <span className="flex items-center gap-1.5 px-4 h-10 rounded-full text-[15px] font-bold shadow-float"
+            style={{ backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)', animation: 'toastIn 0.42s cubic-bezier(0.34,1.4,0.64,1) both' }}>
+            <CalendarCheck size={17} />{calendar ? 'カレンダーに入りました' : '投稿しました'}
+          </span>
+        </div>
+      )}
+    </>
+  );
+}
+
+export default function PostBuildDetail({ image, event, phase, goods, posted }: {
   image: string | null; event: PartialEvent; phase: 'post' | 'ai' | 'done';
   /** グッズか。読んでいる途中は渡さなくてよい（カテゴリから決める） */
   goods?: boolean;
+  /** 投稿できた（締めくくりを出す） */
+  posted?: { calendar: boolean } | null;
 }) {
   const working = phase !== 'done';
   // できあがりから開いたとき（読み込み直し・「内容を直す」から戻った）と「動きを減らす」は、動かさない
@@ -113,7 +157,8 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
   const hasDate = !!(date || preStart || preEnd);
 
   // あと◯日（詳細・カレンダーと同じ考え方）。「発売まで」「あと12日」に分ける
-  const countText = hasDate ? countdownLabel(ev, isGoods, today) : null;
+  // グッズは締切まで読めてから出す（発売日が先に届くと「発売まであと72日」→「締切まであと12日」と入れ替わって見える）
+  const countText = hasDate && (!working || !isGoods || preEnd) ? countdownLabel(ev, isGoods, today) : null;
   const cm = countText?.match(/^(.+?まで)(あと.+)$/);
   const count = countText ? (cm ? { label: cm[1], value: cm[2] } : { label: '', value: countText }) : null;
   const vm = count?.value.match(/^あと(約)?(\d+)(.*)$/);
@@ -123,7 +168,8 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
   const rows: Row[] = [];
   if (preStart) rows.push({ mark: '受', label: isGoods ? '予約開始' : '受付開始', value: mdw(preStart, today), num: true });
   if (preEnd) rows.push({ mark: '〆', label: isGoods ? '予約締切' : '受付締切', value: mdw(preEnd, today), num: true });
-  const mainLabel = isGoods ? '発売' : '開催';
+  // キャラの誕生日は「誕生日」（詳細の dateRows・itemDateLines と同じ）。「開催 」で探すと、日付が「上旬」などの誕生日が「未定」になる
+  const mainLabel = isGoods ? '発売' : isBirthdayEvent(ev) ? '誕生日' : '開催';
   if (event.dateLabel && date) {
     const l = itemDateLines(ev).find((x) => x.startsWith(`${mainLabel} `));
     rows.push({ mark: isGoods ? '発' : 'イ', label: mainLabel, value: l ? l.slice(mainLabel.length + 1) : '未定', num: false, main: true });
@@ -150,7 +196,7 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
         {/* 作品とカテゴリ */}
         <div className="flex items-center gap-1.5 min-h-[18px]">
           {event.work
-            ? <span className="flex items-center gap-1.5 text-[12px] font-semibold text-label-secondary min-w-0" style={{ animation: pop(), transformOrigin: 'left center' }}>
+            ? <span className="flex items-center gap-1.5 text-[13px] font-bold text-label-secondary min-w-0" style={{ animation: pop(), transformOrigin: 'left center' }}>
                 <span className="truncate">{event.work}</span>
                 {event.category && <><span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: 'var(--accent-color)' }} /><span className="flex-shrink-0">{event.category}</span></>}
               </span>
@@ -159,7 +205,7 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
         {/* 名前。書いている間は、うしろに点滅する棒を出す */}
         <div className="mt-1.5 min-h-[30px]">
           {event.title
-            ? <h3 className="text-[21px] font-extrabold leading-[1.4]">
+            ? <h3 className="text-[20px] font-extrabold leading-[1.4]">
                 {title}
                 {(working || typing) && <span className="inline-block w-[2px] h-[1em] align-[-0.12em] ml-0.5" style={{ backgroundColor: 'var(--accent-color)', animation: 'introDot 0.7s infinite' }} />}
               </h3>
@@ -170,7 +216,7 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
       {/* 画像。ポストを取ってきて、読み込めたら落ちてくる（投稿した本人にだけ見える）。読み込めなかったら場所ごと出さない */}
       {((src && failed !== src) || phase === 'post') && (
         <div className="px-4">
-          <div className="relative rounded-[18px] overflow-hidden" style={{ aspectRatio: '16 / 9', backgroundColor: 'var(--fill-tertiary)' }}>
+          <div className="relative rounded-[16px] overflow-hidden" style={{ aspectRatio: '16 / 9', backgroundColor: 'var(--fill-tertiary)' }}>
             {!ready && <span className="absolute inset-0 animate-pulse" style={{ backgroundColor: 'var(--fill-tertiary)' }} />}
             {src && (
               <div ref={imgRef} className="absolute inset-0" style={{ opacity: 0, transformOrigin: '50% 0%' }}>
@@ -187,14 +233,14 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
           <div className="flex items-end justify-between gap-3 min-h-[58px]">
             {count
               ? <div className="min-w-0" style={{ animation: pop(160), transformOrigin: 'left bottom', color: soon ? MARKS['〆'].color : undefined }}>
-                  {count.label && <div className="text-[12px] font-bold" style={{ color: soon ? undefined : 'var(--label-secondary)' }}>{count.label}</div>}
+                  {count.label && <div className="text-[13px] font-bold" style={{ color: soon ? undefined : 'var(--label-secondary)' }}>{count.label}</div>}
                   {vm
                     ? <div className="flex items-baseline mt-0.5">
                         <span className="text-[13px] font-extrabold mr-0.5">あと{vm[1] ?? ''}</span>
                         <span className="num text-[46px] font-extrabold leading-[0.9]">{vm[2]}</span>
                         <span className="text-[15px] font-extrabold ml-0.5">{vm[3]}</span>
                       </div>
-                    : <div className="text-[26px] font-extrabold leading-tight">{count.value}</div>}
+                    : <div className="text-[28px] font-extrabold leading-tight">{count.value}</div>}
                 </div>
               : working ? <Ghost w="96px" h={44} /> : <span />}
             {event.price
@@ -213,22 +259,22 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
           <div className="mt-5" style={{ borderTop: line, borderBottom: line }}>
             {rows.map((r, i) => (
               <div key={r.mark} className="flex items-center gap-2.5 min-h-[46px] py-1.5" style={{ borderTop: i ? line : undefined }}>
-                <b className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-[5px] text-[11px] flex-shrink-0"
+                <b className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-[8px] text-[11px] flex-shrink-0"
                   style={{ backgroundColor: MARKS[r.mark].color, color: MARKS[r.mark].ink, animation: stamp(rowDelay[r.mark]) }}>{r.mark}</b>
-                <span className="w-[60px] flex-shrink-0 text-[12px] font-bold text-label-secondary" style={{ animation: rise(rowDelay[r.mark]) }}>{r.label}</span>
+                <span className="w-[60px] flex-shrink-0 text-[13px] font-bold text-label-secondary" style={{ animation: rise(rowDelay[r.mark]) }}>{r.label}</span>
                 <span className="flex-1 min-w-0 flex items-baseline flex-wrap gap-x-1.5" style={{ animation: rise(rowDelay[r.mark] + 40) }}>
                   <span className={r.num ? 'num text-[17px] font-extrabold' : 'text-[15px] font-extrabold'}>{r.value}</span>
-                  {r.time && <span className="num text-[14px] font-bold text-label-secondary">{r.time}</span>}
+                  {r.time && <span className="num text-[15px] font-bold text-label-secondary">{r.time}</span>}
                 </span>
                 {r.main && uncertain && (
-                  <span className="flex-shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded"
-                    style={{ color: 'var(--status-info)', backgroundColor: 'color-mix(in srgb, var(--status-info) 14%, transparent)', animation: rise(rowDelay[r.mark] + 80) }}>未確定</span>
+                  <span className="flex-shrink-0 text-[11px] font-bold px-1.5 py-0.5 rounded"
+                    style={{ color: 'var(--label-secondary)', backgroundColor: 'var(--fill-tertiary)', animation: rise(rowDelay[r.mark] + 80) }}>未確定</span>
                 )}
               </div>
             ))}
             {working && rows.length < 2 && Array.from({ length: 2 - rows.length }, (_, i) => (
               <div key={`g${i}`} className="flex items-center gap-2.5 min-h-[46px] py-1.5" style={{ borderTop: rows.length + i ? line : undefined }}>
-                <Ghost w="18px" h={18} className="!rounded-[5px] flex-shrink-0" />
+                <Ghost w="18px" h={18} className="!rounded-[8px] flex-shrink-0" />
                 <Ghost w={i ? '38%' : '52%'} h={14} />
               </div>
             ))}
@@ -236,15 +282,17 @@ export default function PostBuildDetail({ image, event, phase, goods }: {
         )}
 
         {place && (
-          <div className="flex items-center gap-2 mt-3 text-[14px] font-semibold" style={{ animation: rise(660) }}>
+          <div className="flex items-center gap-2 mt-3 text-[15px] font-bold" style={{ animation: rise(660) }}>
             <MapPin size={16} className="text-label-secondary flex-shrink-0" /><span className="min-w-0 truncate">{place}</span>
           </div>
         )}
         {event.memo && !working && <p className="text-[13px] text-label-secondary leading-relaxed mt-3 line-clamp-3 whitespace-pre-line" style={{ animation: 'fadeIn 0.4s both' }}>{event.memo}</p>}
 
+        {posted && <Posted calendar={posted.calendar} />}
+
         {/* 今していること（読み終えたら何も出さない。2026-12-16 柴野） */}
         {working && (
-          <div className="flex items-center gap-1.5 mt-4 text-[12px] font-semibold" style={{ color: 'var(--accent-text)' }}>
+          <div className="flex items-center gap-1.5 mt-4 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>
             <Sparkles size={14} className="animate-pulse" />{phase === 'post' ? 'ポストを読んでいます…' : '予定を作っています…'}
           </div>
         )}

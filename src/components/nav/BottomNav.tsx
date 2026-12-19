@@ -87,7 +87,7 @@ export default function BottomNav() {
       </div>
       {/* しばらく使ったら「予定を投稿してみませんか？」（2026-12-17。＋を知らない人にも届くように） */}
       {!guide && !chooser && <PostNudge onTry={openPost} />}
-      <PostChooser open={chooser} onClose={() => setChooser(false)} />
+      <PostChooser open={chooser} onClose={() => setChooser(false)} onGuide={() => setGuide(true)} />
       {guide && <PostGuide onStart={() => { setGuide(false); setChooser(true); }} onClose={() => setGuide(false)} />}
     </nav>
   );
@@ -122,7 +122,7 @@ function TabButton({ label, icon: Icon, active, onClick, path, idx }: {
     >
       <Icon ref={iconRef} size={22} aria-hidden strokeWidth={active ? 2.4 : 1.7}
         style={{ color: active ? 'var(--label-primary)' : 'var(--label-tertiary)' }} />
-      <span className="text-[10px] leading-none whitespace-nowrap"
+      <span className="text-[11px] leading-none whitespace-nowrap"
         style={{ color: active ? 'var(--label-primary)' : 'var(--label-tertiary)', fontWeight: active ? 700 : 500 }}>
         {label}
       </span>

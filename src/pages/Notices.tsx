@@ -52,7 +52,7 @@ export default function Notices() {
       <div className="mx-auto w-full max-w-app flex-1 flex flex-col">
         <div className="sticky top-0 z-20 flex items-center gap-1 px-2 py-2 material-bar scroll-edge" style={{ paddingTop: 'calc(var(--sat) + 8px)' }}>
           <button onClick={() => { haptic.select(); navigate(-1); }} aria-label="戻る" className="pressable tap-44 p-2"><ArrowLeft size={22} /></button>
-          <span className="text-[16px] font-bold flex-1">お知らせ</span>
+          <span className="text-[17px] font-bold flex-1">お知らせ</span>
         </div>
 
         <div className="px-3 pt-2 pb-8 flex flex-col gap-2">
@@ -60,8 +60,7 @@ export default function Notices() {
             <SkeletonList count={5} />
           ) : notices.length === 0 ? (
             <p className="px-1 py-10 text-center text-[13px] text-label-tertiary">
-              まだお知らせはありません。<br />
-              届いた通知が、ここに残ります。
+              お知らせはまだありません
             </p>
           ) : notices.map((n) => {
             const { icon: Icon, label, color } = META[n.kind] ?? META.new_events;
@@ -83,8 +82,8 @@ export default function Notices() {
                       {new Date(n.createdAt).toTimeString().slice(0, 5)}
                     </span>
                   </div>
-                  <div className="text-[14px] font-semibold leading-snug mt-0.5">{n.title}</div>
-                  {n.body && <div className="text-[12px] text-label-secondary leading-snug mt-0.5">{n.body}</div>}
+                  <div className="text-[15px] font-bold leading-snug mt-0.5">{n.title}</div>
+                  {n.body && <div className="text-[13px] text-label-secondary leading-snug mt-0.5">{n.body}</div>}
                 </button>
               </div>
             );

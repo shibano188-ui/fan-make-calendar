@@ -9,6 +9,8 @@ import { usePremium, PREMIUM_FEATURES } from '../lib/premium';
 import { loadHintsSeen, markHintsSeen, hintShownToday, markHintShownToday, tourDoneToday } from '../lib/hintsSeen';
 import { loadMoments, noteAppDay, noteExploreDeep, recent, type Moments } from '../lib/moments';
 import { todayStr } from '../design/tokens';
+import { hasAutoAddRules } from '../lib/autoAdd';
+import { widgetSupported } from '../lib/widget';
 import { logMoment } from '../lib/screenLog';
 import { useAuth } from '../contexts/AuthContext';
 import { accountState } from '../lib/account';
@@ -48,6 +50,8 @@ type Hint = {
   also?: string[];
   /** メールを登録済みの人には出さない */
   guestOnly?: boolean;
+  /** プレミアムの人にだけ出す（使えるのに気づかれていない機能。2026-12-16） */
+  memberOnly?: boolean;
 };
 
 /** 画面に実際に見えている（真ん中がほかの物に隠れていない・下のナビより上にある）最初の要素 */
@@ -77,12 +81,17 @@ const FREE: Hint[] = [
   { id: 'ex-birthday', path: '/explore', find: visible('[data-hint="ex-birthday"]'), day: 4, text: () => '推しの誕生日はここに' },
   { id: 'cal-matome', path: '/saved', find: visible('[data-hint="cal-matome"]'), day: 5,
     when: (m) => (m.byMonth[thisMonth()] ?? 0) >= 3, text: () => 'その月の予定を1枚の画像にできます' },
+  // おまかせ登録。上の p-autoadd は無料の人にだけ出るので、すでにプレミアムの人には一度も知らせていなかった（2026-12-16 柴野）。
+  // カレンダーに「はじめる」の行が出ている間は、そちらに任せる
+  { id: 'm-autoadd', path: ['/', '/saved', '/explore'], memberOnly: true, go: '/auto-add', action: '選ぶ',
+    when: () => !hasAutoAddRules() && !document.querySelector('[data-autoadd-nudge]'), text: () => '新しい予定を、自動でカレンダーに入れられます' },
+  { id: 'widget', path: ['/', '/saved'], go: '/widgets', action: '見る', when: (m) => widgetSupported() && m.likes >= 3, text: () => 'ホーム画面に締切を置けます' },
   // カレンダー連携の行はプレミアムの人にだけある（無料の人には下の p-sync）
   { id: 'my-sync', path: '/mypage', find: visible('[data-hint="my-sync"]'), day: 6,
     when: (m) => m.likes >= 5, text: () => 'いつものカレンダーに予定を入れられます' },
   // マイページにしか無い2つは、マイページを開かない人には届かなかった（2026-12-17）。きっかけの場所でも1回言う
   { id: 'my-notify-now', path: LIKE_PLACES, when: (m) => recent(m, 'bellOn'), go: '/notifications', action: '変える', also: ['my-notify'],
-    text: () => '何日前に知らせるか、変えられます' },
+    text: () => '何日前に知らせるか' },
   { id: 'my-account-now', path: '/', when: (m) => m.likes >= 10, go: '/mypage', action: '登録する', also: ['my-account'], guestOnly: true,
     text: () => 'メールを登録すると、機種変更しても引き継げます' },
   { id: 'my-notify', path: '/mypage', find: visible('[data-hint="my-notify"]'), day: 7, also: ['my-notify-now'],
@@ -94,23 +103,22 @@ const FREE: Hint[] = [
 // プレミアムの機能。無料だと不便を感じる瞬間に
 const PREMIUM: Hint[] = [
   { id: 'p-filters', premium: 'filters', path: '/explore', find: visible('button[aria-label="絞り込み"]'),
-    when: (m) => !!m.flags.exploreDeep || m.searches.length >= 2, text: () => '受付中・カテゴリ・地域で絞り込めます' },
+    when: (m) => !!m.flags.exploreDeep || m.searches.length >= 2, text: () => '受付中・カテゴリ・地域で絞り込み' },
   { id: 'p-autoadd', premium: 'autoAdd', path: LIKE_PLACES,
     // おまかせ登録（PR #130）が入るまでは出さない（機能が無いのにすすめない）
-    when: (m) => 'autoAdd' in PREMIUM_FEATURES && recent(m, 'sameKind'), text: () => '同じ種類の新しい予定を、自動でカレンダーに入れられます' },
+    when: (m) => 'autoAdd' in PREMIUM_FEATURES && recent(m, 'sameKind'), text: () => '同じ種類の新しい予定を、自動でカレンダーに' },
   { id: 'p-instant', premium: 'instantAlerts', path: LIKE_PLACES,
-    when: (m) => recent(m, 'preorderSoon'), text: () => '受付開始の瞬間に通知を受け取れます' },
-  { id: 'p-restock', premium: 'priceAlerts', path: LIKE_PLACES,
-    when: (m) => recent(m, 'soldout'), text: () => '再入荷したら通知を受け取れます' },
-  { id: 'p-new', premium: 'newEventDigest', path: '/', action: 'すぐ見る',
-    when: (m) => !!m.lateNew && m.lateNew.day === todayStr() && m.lateNew.n > 0,
-    text: (m) => `新着${m.lateNew?.n ?? 0}件は${m.lateNew?.when ?? '明日'}9時に表示されます` },
+    when: (m) => recent(m, 'preorderSoon'), text: () => '受付開始の瞬間に通知' },
+  // 売り切れの詳細には同じ案内の行が出ているので、詳細では重ねない
+  { id: 'p-restock', premium: 'priceAlerts', path: ['/', '/explore', '/saved'],
+    when: (m) => recent(m, 'soldout'), text: () => '再入荷したら通知' },
+  // 新着が9時まで待つことは、ホームの上に「あと◯件は、明日9時に表示されます」がいつも出ているので、ヒントでは言わない
   { id: 'p-sync', premium: 'calendarAutoSync', path: '/saved',
-    when: (m) => m.likes >= 5, text: () => '♡ した予定を、いつものカレンダーにも自動で入れられます' },
+    when: (m) => m.likes >= 5, text: () => '♡ した予定を、いつものカレンダーにも自動で' },
   { id: 'p-style', premium: 'eventStyle', path: '/saved',
-    when: (m) => maxOf(m.byMonth) >= 10, text: () => '予定ごとに色とアイコンを付けて見分けられます' },
+    when: (m) => maxOf(m.byMonth) >= 10, text: () => '予定ごとに色とアイコンを付ける' },
   { id: 'p-visit', premium: 'visits', path: '/saved',
-    when: (m) => recent(m, 'span', 7), text: () => '行く日を選ぶと、その日だけカレンダーに入ります' },
+    when: (m) => recent(m, 'span', 7), text: () => '行く日だけカレンダーに' },
 ];
 
 const PREMIUM_GAP = 3 * 86400000;
@@ -175,7 +183,7 @@ export default function HintLayer() {
       const onPath = (h: Hint) => (Array.isArray(h.path) ? h.path : [h.path])
         .some((p) => (p.length > 1 && p.endsWith('/') ? pathname.startsWith(p) : p === pathname));
       const ready = (h: Hint): Shown | null => {
-        if (seen.has(h.id) || !onPath(h) || (h.guestOnly && !guest)) return null;
+        if (seen.has(h.id) || !onPath(h) || (h.guestOnly && !guest) || (h.memberOnly && !premiumUser)) return null;
         if (!h.find) return { h, el: null };
         const el = h.find();
         return el ? { h, el } : null;
@@ -211,7 +219,7 @@ export default function HintLayer() {
 /** プレミアムの印（王冠と「プレミアム」） */
 function PremiumTag() {
   return (
-    <span className="inline-flex items-center gap-0.5 px-1.5 h-[18px] rounded-full text-[10px] font-bold flex-shrink-0"
+    <span className="inline-flex items-center gap-0.5 px-1.5 h-[18px] rounded-full text-[11px] font-bold flex-shrink-0"
       style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
       <Crown size={11} aria-hidden />プレミアム
     </span>
@@ -240,7 +248,7 @@ function Body({ hint, text }: { hint: Hint; text: string }) {
   return (
     <div className="flex-1 min-w-0">
       {hint.premium && <div className="mb-1"><PremiumTag /></div>}
-      <p className="text-[13px] font-semibold leading-snug">{text}</p>
+      <p className="text-[13px] font-bold leading-snug">{text}</p>
     </div>
   );
 }
@@ -301,7 +309,7 @@ function HintBubble({ hint, text, el, onClose, onOpen }: { hint: Hint; text: str
       {/* 指している部品の縁取り（押すのは邪魔しない） */}
       <div className="fixed pointer-events-none rounded-[12px]"
         style={{ zIndex: 240, top: rect.top - 3, left: rect.left - 3, width: rect.width + 6, height: rect.height + 6, boxShadow: '0 0 0 2px var(--accent-color)', animation: 'tourPulse 1.4s ease-out infinite' }} />
-      <div ref={ref} data-hint-bubble onClick={onOpen ? undefined : onClose} className="fixed left-4 right-4 max-w-[360px] mx-auto rounded-[14px] pl-3.5 pr-2 py-2.5 shadow-float flex items-center gap-2"
+      <div ref={ref} data-hint-bubble onClick={onOpen ? undefined : onClose} className="fixed left-4 right-4 max-w-[360px] mx-auto rounded-[16px] pl-3.5 pr-2 py-2.5 shadow-float flex items-center gap-2"
         style={{ zIndex: 241, top, backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)', animation: 'tourBubbleIn 0.3s cubic-bezier(0.32,0.72,0,1) both' }}>
         <span className="absolute w-3 h-3 rotate-45"
           style={{ backgroundColor: 'var(--label-primary)', left: `calc(${arrowX}px - 6px - ${ref.current?.getBoundingClientRect().left ?? 16}px)`, ...(above ? { bottom: -5 } : { top: -5 }) }} />
