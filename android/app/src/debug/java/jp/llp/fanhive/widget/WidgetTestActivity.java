@@ -30,7 +30,7 @@ import org.json.JSONObject;
  *     --es photo photo.jpg       背景の写真を入れる（アプリの setPhoto と同じ）
  *     --es board board_silver    ステッカーのボードの絵を入れる（files/ の中のフォルダーの S.jpg・M.jpg・L.jpg。アプリの setBoard と同じ）
  *     --es sheet sheet.json      [{label,kind,w,h,now,data,done,photo,board}] を並べて描く（photo は files/ の画像の名前。data の photo に kind を入れる。
- *                                board は files/ の中のフォルダーの名前）
+ *                                board は files/ の中のフォルダーの名前。stickers は conf.json と <id>.png のフォルダーの名前＝setStickers と同じ）
  *     --es cutout photo.jpg [--es xy 0.5,0.4] [--ez fake true]
  *                                写真を切り抜いて（FanCutout と同じ処理）、市松模様の上に出す。結果は files/cutout.png とログ（FanCutout）。
  *                                fake は部品の代わりに中央の楕円で切る（部品を入れられない端末で、向き・切り方・縮め方だけ見る）
@@ -191,7 +191,8 @@ public class WidgetTestActivity extends Activity {
         FrameLayout host = new FrameLayout(this);
         File photo = c.has("photo") ? new File(getFilesDir(), c.getString("photo")) : null;
         File board = c.has("board") ? new File(getFilesDir(), c.getString("board")) : null;
-        host.addView(new WidgetRenderer(this, plan, photo, board).render(WidgetKind.of(c.getString("kind")), c.getInt("w"), c.getInt("h")).apply(getApplicationContext(), host));
+        File stickers = c.has("stickers") ? new File(getFilesDir(), c.getString("stickers")) : null;
+        host.addView(new WidgetRenderer(this, plan, photo, board, stickers).render(WidgetKind.of(c.getString("kind")), c.getInt("w"), c.getInt("h")).apply(getApplicationContext(), host));
         return host;
     }
 

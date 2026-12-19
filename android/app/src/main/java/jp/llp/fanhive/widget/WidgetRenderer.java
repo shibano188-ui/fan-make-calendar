@@ -61,23 +61,30 @@ public final class WidgetRenderer {
     private final Context context;
     private final WidgetPlan plan;
     private final DisplayMetrics metrics;
-    /** 背景の写真のファイル（無ければ null） */
-    private final File photoFile;
-    private Bitmap photoSource;
-    private boolean photoRead;
+    /** 種類ごとの背景の写真のファイル（無い種類は null） */
+    private final java.util.Map<String, File> photoFiles = new java.util.HashMap<>();
+    private final java.util.Map<File, Bitmap> photoSources = new java.util.HashMap<>();
     /** 写真の上に描いている間は、layout を widget_photo_* に替える */
     private boolean onPhoto;
-    /** ステッカーのボードの絵の置き場（S.jpg・M.jpg・L.jpg。無ければ null） */
+    /** ステッカーのボードの絵の置き場（S.jpg・M.jpg・L.jpg。無ければ null）。ステッカーそのものが無い前の版の物 */
     private final File boardDir;
+    /** ステッカーそのものの置き場（無ければ null）。あればこちらで、置かれた大きさに合わせて並べる */
+    private final File stickersDir;
+    private StickerBoard stickerBoard;
+    private boolean stickersRead;
 
     public WidgetRenderer(Context context, WidgetPlan plan, File photo) { this(context, plan, photo, null); }
 
-    public WidgetRenderer(Context context, WidgetPlan plan, File photo, File board) {
+    /** 写真はどの種類も同じ1枚（試す画面から） */
+    public WidgetRenderer(Context context, WidgetPlan plan, File photo, File board) { this(context, plan, photo, board, null); }
+
+    public WidgetRenderer(Context context, WidgetPlan plan, File photo, File board, File stickers) {
         this.context = context;
         this.plan = plan;
         this.metrics = context.getResources().getDisplayMetrics();
-        this.photoFile = photo;
         this.boardDir = board;
+        this.stickersDir = stickers;
+        for (WidgetKind k : WidgetKind.values()) photoFiles.put(k.id, photo);
     }
 
     static WidgetRenderer now(Context context) { return at(context, System.currentTimeMillis()); }
@@ -85,8 +92,10 @@ public final class WidgetRenderer {
     /** now の時刻に見たときの中身（試すときは、ここで日付を変えられる） */
     public static WidgetRenderer at(Context context, long now) {
         WidgetStore store = new WidgetStore(context);
-        return new WidgetRenderer(context, WidgetPlan.parse(store.readData(), store.readDone(), now, TimeZone.getDefault()), store.photo(),
-            store.board());
+        WidgetRenderer r = new WidgetRenderer(context, WidgetPlan.parse(store.readData(), store.readDone(), now, TimeZone.getDefault()), null, store.board(),
+            store.stickers());
+        for (WidgetKind k : WidgetKind.values()) r.photoFiles.put(k.id, store.photo(k.id));
+        return r;
     }
 
     long nextChange() { return plan.nextChange(); }
@@ -130,7 +139,7 @@ public final class WidgetRenderer {
      * 端末の中で何度も受け渡される重さを考えて、写真は大きさの数で分けて、合計で画面の 1/4 の画素までに縮める
      */
     private Bitmap photo(WidgetKind kind, float w, float h, int shares) {
-        Bitmap src = photoSource();
+        Bitmap src = photoSource(photoFiles.get(kind.id));
         if (src == null) return null;
         float scale = imageScale(w, h, shares);
         Bitmap out = cover(src, w, h, scale);
@@ -181,16 +190,18 @@ public final class WidgetRenderer {
         return out;
     }
 
-    private Bitmap photoSource() {
-        if (!photoRead) {
-            photoRead = true;
+    private Bitmap photoSource(File file) {
+        if (file == null) return null;
+        if (!photoSources.containsKey(file)) {
+            Bitmap b = null;
             try {
-                if (photoFile != null && photoFile.isFile()) photoSource = BitmapFactory.decodeFile(photoFile.getPath());
+                if (file.isFile()) b = BitmapFactory.decodeFile(file.getPath());
             } catch (RuntimeException | OutOfMemoryError e) {
-                photoSource = null;
+                b = null;
             }
+            photoSources.put(file, b);
         }
-        return photoSource;
+        return photoSources.get(file);
     }
 
     /** 写真の明るい所の明るさ（0〜1）。16×16 に縮めて、明るいほうから3%の所（夜空の月のような小さな明るい物も拾う） */
@@ -226,7 +237,8 @@ public final class WidgetRenderer {
      */
     private RemoteViews board(float w, float h, int shares) {
         Board size = Board.fit(w, h, WIDE);
-        Bitmap picture = boardPicture(size, w, h, shares);
+        Bitmap picture = stickerPicture(size, w, h, shares);
+        if (picture == null) picture = boardPicture(size, w, h, shares);
         RemoteViews v = new RemoteViews(context.getPackageName(), R.layout.widget_board);
         show(v, R.id.widget_board_picture, picture != null);
         if (picture != null) v.setImageViewBitmap(R.id.widget_board_picture, picture);
@@ -250,6 +262,45 @@ public final class WidgetRenderer {
         openPath(v, android.R.id.background, picture == null ? "/stickers" : "/saved");
         v.setContentDescription(android.R.id.background, context.getString(R.string.widget_board_name) + " " + say);
         return v;
+    }
+
+    /**
+     * ステッカーそのものを持っていれば、w×h の枠に札をよけて並べて描く（角を丸めた画像）。無い・描けなければ null。
+     * 札の場所は layout の寸法（widget_board_*）と同じ見積もり
+     */
+    private Bitmap stickerPicture(Board size, float w, float h, int shares) {
+        if (!stickersRead) {
+            stickersRead = true;
+            stickerBoard = StickerBoard.read(stickersDir);
+        }
+        if (stickerBoard == null) return null;
+        try {
+            RectF plate = plateRect(size, w, h);
+            boolean planMode = !plan.open().isEmpty() && !plan.boardStickers;
+            List<StickerBoard.Placed> placed = stickerBoard.layout(w, h, plate, size, planMode);
+            float scale = imageScale(w, h, shares);
+            Bitmap flat = stickerBoard.draw(placed, w, h, scale);
+            Bitmap out = cover(flat, w, h, scale);
+            flat.recycle();
+            return out;
+        } catch (RuntimeException | OutOfMemoryError e) {
+            return null;
+        }
+    }
+
+    /** 札の場所（dp）。札を出さないときは null */
+    private RectF plateRect(Board size, float w, float h) {
+        if (plan.open().isEmpty()) {
+            if (plan.boardStickers && size == Board.S) return null;
+            return new RectF(8, h - 8 - 34, Math.min(w - 8, 8 + 140), h - 8);
+        }
+        if (plan.boardStickers) {
+            float pw = size == Board.S ? 74 : size == Board.M ? 120 : 132, ph = size == Board.S ? 38 : 60;
+            return new RectF(8, h - 8 - ph, Math.min(w - 8, 8 + pw), h - 8);
+        }
+        if (size == Board.S) return new RectF(8, h - 8 - 74, w - 8, h - 8);
+        if (size == Board.M) return new RectF(8, 8, 8 + (w - 16) * 0.66f, h - 8);
+        return new RectF(8, 8 + (h - 16) * 0.43f, w - 8, h - 8);
     }
 
     /** 絵を枠に合わせて切った画像。読めなければ null。画素は写真と同じ上限まで、絵より細かくはしない */

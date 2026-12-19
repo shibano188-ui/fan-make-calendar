@@ -41,7 +41,10 @@ public class FanWidgetPlugin extends Plugin {
         call.resolve();
     }
 
-    /** 背景の写真。アプリが縦横比を保って長辺1200px までの JPEG に縮めて、base64 で渡す（iOS と同じ口） */
+    /**
+     * 背景の写真。アプリが縦横比を保って長辺1200px までの JPEG に縮めて、base64 で渡す（iOS と同じ口）。
+     * kind があればその種類だけの写真（2026-12-20 から。getState の photos がある版だけ）
+     */
     @PluginMethod
     public void setPhoto(PluginCall call) {
         String base64 = call.getString("base64");
@@ -50,7 +53,7 @@ public class FanWidgetPlugin extends Plugin {
             return;
         }
         try {
-            new WidgetStore(getContext()).writePhoto(decode(base64));
+            new WidgetStore(getContext()).writePhoto(decode(base64), kindOf(call));
         } catch (IllegalArgumentException | IOException | OutOfMemoryError e) {
             // 壊れた画像は入れない（前の写真のまま）
             call.reject("bad image");
@@ -62,7 +65,9 @@ public class FanWidgetPlugin extends Plugin {
 
     @PluginMethod
     public void clearPhoto(PluginCall call) {
-        new WidgetStore(getContext()).clearPhoto();
+        String kind = kindOf(call);
+        if (kind == null) new WidgetStore(getContext()).clearPhoto();
+        else new WidgetStore(getContext()).clearPhoto(kind);
         WidgetUpdater.updateAll(getContext());
         call.resolve();
     }
@@ -97,6 +102,43 @@ public class FanWidgetPlugin extends Plugin {
         call.resolve();
     }
 
+    /**
+     * ステッカーそのもの（2026-12-20 から。getState の stickers がある版だけ）。ウィジェットが置かれた大きさに合わせて自分で並べる。
+     * { ids: 貼る順, seed, top, bottom（地の色）, add: [{ id, base64（PNG） }] }。add は getState の stickers に無い物だけでよい
+     */
+    @PluginMethod
+    public void setStickers(PluginCall call) {
+        JSArray ids = call.getArray("ids");
+        if (ids == null) {
+            call.reject("ids is required");
+            return;
+        }
+        try {
+            org.json.JSONObject conf = new org.json.JSONObject();
+            conf.put("ids", ids);
+            conf.put("seed", call.getInt("seed", 1));
+            conf.put("top", call.getString("top", "#d9dbe0"));
+            conf.put("bottom", call.getString("bottom", "#bfc3ca"));
+            java.util.Map<String, byte[]> add = new java.util.HashMap<>();
+            JSArray list = call.getArray("add", new JSArray());
+            for (int i = 0; i < list.length(); i++) {
+                org.json.JSONObject o = list.getJSONObject(i);
+                add.put(o.getString("id"), decode(o.getString("base64")));
+            }
+            new WidgetStore(getContext()).writeStickers(conf, add);
+        } catch (IllegalArgumentException | IOException | JSONException | OutOfMemoryError e) {
+            call.reject("bad stickers");
+            return;
+        }
+        WidgetUpdater.updateAll(getContext());
+        call.resolve();
+    }
+
+    private static String kindOf(PluginCall call) {
+        WidgetKind kind = WidgetKind.of(call.getString("kind", ""));
+        return kind == null ? null : kind.id;
+    }
+
     /** data:image/jpeg;base64, が付いていても読む */
     private static byte[] decode(String base64) {
         int comma = base64.startsWith("data:") ? base64.indexOf(',') : -1;
@@ -118,6 +160,9 @@ public class FanWidgetPlugin extends Plugin {
         ret.put("done", new JSArray(store.readDone()));
         ret.put("hasPhoto", store.hasPhoto());
         ret.put("hasBoard", store.hasBoard());
+        // 2026-12-20 から: 自分だけの写真がある種類・持っているステッカー（あることで、新しい口が使える版だと分かる）
+        ret.put("photos", new JSArray(store.photoKinds()));
+        ret.put("stickers", new JSArray(store.stickerIds()));
         call.resolve(ret);
     }
 

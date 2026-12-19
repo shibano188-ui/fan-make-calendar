@@ -14,8 +14,10 @@ import { clearWidgetPhoto, loadPhotoKinds, loadWidgetPreview, monthsFrom, pinWid
 import type { CalendarEvent } from '../types';
 
 // ホーム画面のウィジェットの設定（2026-12-16 大型アップデート）。
-// 4つの見た目を自分の予定でそのまま見せ、背景の写真（1枚）をどれに敷くかを選ぶ。置き方は Android ならボタン1つ、iPhone は手順
+// 4つの見た目を自分の予定でそのまま見せ、背景の写真をどれに敷くかを選ぶ。置き方は Android ならボタン1つ、iPhone は手順。
+// 写真は、新しいアプリ（getState が photos を返す）ではウィジェットごとに1枚（2026-12-20 柴野）。古いアプリでは全部に同じ1枚
 
+const PHOTO_KINDS: WidgetKind[] = ['next', 'deadline', 'calendar', 'money'];
 const KIND_WORD: Record<WidgetItem['kind'], string> = { deadline: '締切', start: '受付開始', release: '発売', event: '開催', birthday: '' };
 const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
 const daysTo = (d: string, today: string) => Math.round((Date.parse(d) - Date.parse(today)) / 86400000);
@@ -76,11 +78,14 @@ export default function Widgets() {
   const ios = Capacitor.getPlatform() === 'ios';
   const [events, setEvents] = useState<CalendarEvent[]>(() => (user && peekSaved(user.id)) || []);
   const [state, setState] = useState<WidgetState | null>(null);
-  const [photo, setPhoto] = useState<string | null>(loadWidgetPreview);
+  const [photo, setPhoto] = useState<string | null>(() => loadWidgetPreview());
+  /** 種類ごとの写真の控え（新しいアプリだけ） */
+  const [own, setOwn] = useState<Partial<Record<WidgetKind, string | null>>>(() => Object.fromEntries(PHOTO_KINDS.map((k) => [k, loadWidgetPreview(k)])));
   const [kinds, setKinds] = useState<WidgetKind[]>(loadPhotoKinds);
   const [busy, setBusy] = useState(false);
-  /** 範囲を選んでいる写真（選び終えたら take へ） */
-  const [framing, setFraming] = useState<string | null>(null);
+  /** 範囲を選んでいる写真と、敷く種類（選び終えたら take へ。種類が無ければ全部に同じ1枚） */
+  const [framing, setFraming] = useState<{ src: string; kind?: WidgetKind } | null>(null);
+  const perKind = state?.photos !== undefined;
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { if (user) loadSaved(user.id).then(setEvents).catch(() => {}); }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -97,35 +102,51 @@ export default function Widgets() {
   const marks = useMemo(() => widgetMarks(events, today), [events, today]);
   const money = useMemo(() => widgetMoney(events, today), [events, today]).find((m) => m.ym === today.slice(0, 7)) ?? null;
   const apply = (next: WidgetKind[]) => { setKinds(next); savePhotoKinds(next); syncWidget(events); };
-  const take = async (dataUrl: string) => {
+  const take = async (dataUrl: string, kind?: WidgetKind) => {
     setBusy(true);
     try {
-      setPhoto(await setWidgetPhoto(dataUrl));
-      if (!kinds.length) apply(['next', 'deadline', 'calendar', 'money']);   // 初めての写真は、まず全部に敷いて見せる
+      const small = await setWidgetPhoto(dataUrl, kind);
+      if (kind) { setOwn((o) => ({ ...o, [kind]: small })); if (!kinds.includes(kind)) apply([...kinds, kind]); }
+      else { setPhoto(small); if (!kinds.length) apply([...PHOTO_KINDS]); }   // 初めての写真は、まず全部に敷いて見せる
       haptic.success(); logMoment('/widget/photo');
     } catch { toast('この写真は使えませんでした。別の写真でお試しください', 'error'); }
     finally { setBusy(false); }
   };
-  const choose = async () => {
+  const target = useRef<WidgetKind | undefined>(undefined);
+  const choose = async (kind?: WidgetKind) => {
     haptic.select();
+    target.current = kind;
     if (!hasNativePhotoPicker()) { fileRef.current?.click(); return; }
     const r = await pickPhoto();
-    if (r.status === 'picked') setFraming(r.dataUrl);
+    if (r.status === 'picked') setFraming({ src: r.dataUrl, kind });
     else if (r.status === 'denied') toast('写真が許可されていません。端末の設定から許可してください', 'error');
   };
-  const removePhoto = async () => {
+  const removePhoto = async (kind?: WidgetKind) => {
     haptic.select();
-    try { await clearWidgetPhoto(); setPhoto(null); apply([]); }
-    catch { toast('写真を外せませんでした。もう一度お試しください', 'error'); }
+    try {
+      if (kind) {
+        if (own[kind]) { await clearWidgetPhoto(kind); setOwn((o) => ({ ...o, [kind]: null })); }
+        apply(kinds.filter((k) => k !== kind));
+      } else { await clearWidgetPhoto(); setPhoto(null); setOwn({}); apply([]); }
+    } catch { toast('写真を外せませんでした。もう一度お試しください', 'error'); }
   };
+  /** その種類に敷いている写真（自分だけの写真か、前からの共通の1枚） */
+  const photoOf = (kind: WidgetKind): string | null => (kinds.includes(kind) ? own[kind] ?? photo : null);
   /** 写真を敷いた面。字の多いものは全体を、少ないものは下を濃く */
   const face = (kind: WidgetKind): { on: boolean; style: CSSProperties; className: string } => {
-    const on = !!photo && kinds.includes(kind);
+    const src = photoOf(kind), on = !!src;
     if (!on) return { on, className: '', style: { boxShadow: line } };
     const shade = kind === 'deadline' || kind === 'calendar' ? 'linear-gradient(rgba(0,0,0,.5), rgba(0,0,0,.5))' : 'linear-gradient(rgba(0,0,0,.28), rgba(0,0,0,.6))';
-    return { on, className: 'overflow-hidden', style: { '--label-secondary': 'rgba(255,255,255,.85)', '--label-tertiary': 'rgba(255,255,255,.65)', '--border-subtle': 'rgba(255,255,255,.25)', '--border-default': 'rgba(255,255,255,.6)', backgroundImage: `${shade}, url("${photo}")`, backgroundSize: 'cover', backgroundPosition: 'center', color: '#fff' } as CSSProperties };
+    return { on, className: 'overflow-hidden', style: { '--label-secondary': 'rgba(255,255,255,.85)', '--label-tertiary': 'rgba(255,255,255,.65)', '--border-subtle': 'rgba(255,255,255,.25)', '--border-default': 'rgba(255,255,255,.6)', backgroundImage: `${shade}, url("${src}")`, backgroundSize: 'cover', backgroundPosition: 'center', color: '#fff' } as CSSProperties };
   };
-  const withPhoto = (kind: WidgetKind) => photo && (
+  const withPhoto = (kind: WidgetKind) => perKind ? (
+    <div className="mt-3 flex items-center gap-1">
+      <button onClick={() => void choose(kind)} disabled={busy} className="pressable tap-44 flex items-center gap-1.5 text-[13px] font-bold text-label-secondary disabled:opacity-50">
+        {photoOf(kind) ? <img src={photoOf(kind)!} alt="" className="w-6 h-6 rounded-full object-cover" /> : <ImagePlus size={17} aria-hidden />}{photoOf(kind) ? '写真を変える' : '写真を敷く'}
+      </button>
+      {photoOf(kind) && <button onClick={() => void removePhoto(kind)} className="pressable tap-44 px-3 text-[13px] text-label-secondary">外す</button>}
+    </div>
+  ) : photo && (
     <button role="switch" aria-checked={kinds.includes(kind)} className="pressable tap-44 mt-3 flex items-center gap-2 text-[13px] font-bold text-label-secondary"
       onClick={() => { haptic.select(); apply(kinds.includes(kind) ? kinds.filter((k) => k !== kind) : [...kinds, kind]); }}>
       <span className="w-[20px] h-[20px] rounded-full flex items-center justify-center" style={kinds.includes(kind) ? { backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)' } : { boxShadow: 'inset 0 0 0 2px var(--border-default)' }}>
@@ -164,12 +185,12 @@ export default function Widgets() {
               <ChevronRight size={16} className="text-label-tertiary" aria-hidden />
             </button>
           )}
-          <section className="pt-4 pb-5 border-b border-subtle flex items-center gap-3">
+          {!perKind && <section className="pt-4 pb-5 border-b border-subtle flex items-center gap-3">
             <button onClick={() => void choose()} disabled={busy} className="pressable h-11 px-5 rounded-full flex items-center gap-1.5 text-[15px] font-bold disabled:opacity-50" style={{ boxShadow: line }}>
               {photo ? <img src={photo} alt="" className="w-7 h-7 -ml-2 rounded-full object-cover" /> : <ImagePlus size={18} aria-hidden />}{photo ? '写真を変える' : '背景の写真を選ぶ'}
             </button>
             {photo && <button onClick={() => void removePhoto()} className="pressable tap-44 px-2 text-[13px] text-label-secondary">外す</button>}
-          </section>
+          </section>}
 
           <Block title="次の予定" action={place('next')}>
             <div className={`${tile} ${face('next').className}`} style={face('next').style}>
@@ -228,10 +249,10 @@ export default function Widgets() {
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => {
           const f = e.target.files?.[0]; e.target.value = '';
           if (!f) return;
-          const r = new FileReader(); r.onload = () => setFraming(r.result as string); r.readAsDataURL(f);
+          const r = new FileReader(); r.onload = () => setFraming({ src: r.result as string, kind: target.current }); r.readAsDataURL(f);
         }} />
       )}
-      {framing && <PhotoFrame src={framing} onClose={() => setFraming(null)} onDone={(url) => { setFraming(null); void take(url); }} />}
+      {framing && <PhotoFrame src={framing.src} onClose={() => setFraming(null)} onDone={(url) => { const kind = framing.kind; setFraming(null); void take(url, kind); }} />}
     </div>
   );
 }

@@ -26,6 +26,7 @@ public final class WidgetStore {
     private static final String BOARD = "board";
     private static final String BOARD_NEW = "board.new";
     private static final String BOARD_OLD = "board.old";
+    private static final String STICKERS = "stickers";
 
     private final File dir;
 
@@ -64,21 +65,53 @@ public final class WidgetStore {
     // ── 背景の写真 ──
 
     /** アプリが縮めて渡す JPEG（長辺1200px まで）。読めない画像は入れない（前の写真のまま） */
-    public void writePhoto(byte[] jpeg) throws IOException {
+    public void writePhoto(byte[] jpeg) throws IOException { writePhoto(jpeg, null); }
+
+    /** kind があれば、その種類だけの写真（photo-<kind>.jpg）。無ければ、種類ごとの写真が無い物に敷く1枚（photo.jpg） */
+    public void writePhoto(byte[] jpeg, String kind) throws IOException {
         check(jpeg);
-        write(PHOTO, jpeg);
+        write(photoName(kind), jpeg);
     }
 
+    /** kind が無ければ全部外す（前からの口） */
     public void clearPhoto() {
-        synchronized (LOCK) { new AtomicFile(new File(dir, PHOTO)).delete(); }
+        synchronized (LOCK) {
+            new AtomicFile(new File(dir, PHOTO)).delete();
+            for (WidgetKind k : WidgetKind.values()) new AtomicFile(new File(dir, photoName(k.id))).delete();
+        }
     }
 
-    public boolean hasPhoto() { return photo().isFile(); }
+    public void clearPhoto(String kind) {
+        synchronized (LOCK) { new AtomicFile(new File(dir, photoName(kind))).delete(); }
+    }
 
+    public boolean hasPhoto() {
+        if (new File(dir, PHOTO).isFile()) return true;
+        return !photoKinds().isEmpty();
+    }
+
+    /** 自分だけの写真がある種類 */
+    public List<String> photoKinds() {
+        List<String> out = new ArrayList<>();
+        for (WidgetKind k : WidgetKind.values()) if (new File(dir, photoName(k.id)).isFile()) out.add(k.id);
+        return out;
+    }
+
+    /** 共通の1枚 */
     File photo() { return new File(dir, PHOTO); }
 
+    /** その種類に敷く写真。自分だけの写真が無ければ共通の1枚 */
+    File photo(String kind) {
+        File own = new File(dir, photoName(kind));
+        return own.isFile() ? own : photo();
+    }
+
+    private static String photoName(String kind) {
+        return kind == null || kind.isEmpty() ? PHOTO : "photo-" + kind.replaceAll("[^a-z]", "") + ".jpg";
+    }
+
     /** 読める画像か（長い辺 4096px まで）。読めなければ IOException */
-    private static void check(byte[] image) throws IOException {
+    static void check(byte[] image) throws IOException {
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(image, 0, image.length, bounds);
@@ -126,8 +159,59 @@ public final class WidgetStore {
             delete(new File(dir, BOARD));
             delete(new File(dir, BOARD_OLD));
             delete(new File(dir, BOARD_NEW));
+            delete(new File(dir, STICKERS));
         }
     }
+
+    // ── ステッカーそのもの（2026-12-20 から。ウィジェットが置かれた大きさに合わせて自分で並べる） ──
+
+    /**
+     * conf は { ids: 貼る順, seed, top, bottom（地の色 #rrggbb） }。add は新しく渡すステッカー（id → PNG）。
+     * ids に無いファイルは消す。1枚でも読めなければ何も変えない
+     */
+    public void writeStickers(JSONObject conf, java.util.Map<String, byte[]> add) throws IOException, JSONException {
+        JSONArray ids = conf.getJSONArray("ids");
+        for (byte[] png : add.values()) check(png);
+        synchronized (LOCK) {
+            File d = new File(dir, STICKERS);
+            if (!d.isDirectory() && !d.mkdirs()) throw new IOException("mkdirs");
+            for (java.util.Map.Entry<String, byte[]> e : add.entrySet()) {
+                try (FileOutputStream out = new FileOutputStream(new File(d, safe(e.getKey()) + ".png"))) {
+                    out.write(e.getValue());
+                    out.getFD().sync();
+                }
+            }
+            java.util.Set<String> keep = new java.util.HashSet<>();
+            for (int i = 0; i < ids.length(); i++) keep.add(safe(ids.getString(i)) + ".png");
+            File[] files = d.listFiles();
+            if (files != null) for (File f : files) if (f.getName().endsWith(".png") && !keep.contains(f.getName())) f.delete();
+            AtomicFile file = new AtomicFile(new File(d, "conf.json"));
+            FileOutputStream out = file.startWrite();
+            try {
+                out.write(conf.toString().getBytes(StandardCharsets.UTF_8));
+                file.finishWrite(out);
+            } catch (IOException e) {
+                file.failWrite(out);
+                throw e;
+            }
+        }
+    }
+
+    /** 持っているステッカーの id（アプリは無い物だけを渡す） */
+    public List<String> stickerIds() {
+        List<String> out = new ArrayList<>();
+        File[] files = new File(dir, STICKERS).listFiles();
+        if (files != null) for (File f : files) if (f.getName().endsWith(".png")) out.add(f.getName().substring(0, f.getName().length() - 4));
+        return out;
+    }
+
+    /** ステッカーの置き場（conf.json があれば。無ければ null） */
+    File stickers() {
+        File d = new File(dir, STICKERS);
+        return new File(d, "conf.json").isFile() ? d : null;
+    }
+
+    private static String safe(String id) { return id.replaceAll("[^A-Za-z0-9_-]", ""); }
 
     public boolean hasBoard() { return board() != null; }
 

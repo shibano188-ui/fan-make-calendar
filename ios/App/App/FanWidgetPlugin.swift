@@ -25,16 +25,19 @@ public class FanWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
         write(call) { try $0.writeData(data) }
     }
 
-    /// 背景の写真（JPEG の base64。縦横比はそのまま、長辺 1200px まで）を保存する。どの種類に敷くかは update のデータの photo
+    /// 背景の写真（JPEG の base64。縦横比はそのまま、長辺 1200px まで）を保存する。どの種類に敷くかは update のデータの photo。
+    /// kind があれば、その種類だけの写真（2026-12-20 から。getState の photos がある版だけ）
     @objc func setPhoto(_ call: CAPPluginCall) {
         guard let data = call.getString("base64").flatMap(FanWidgetPhoto.decodeBase64) else {
             call.reject("画像を読めません", "BAD_PHOTO"); return
         }
-        write(call) { try $0.writePhoto(data) }
+        let kind = call.getString("kind").flatMap(FanWidgetKind.init(rawValue:))
+        write(call) { try $0.writePhoto(data, kind: kind) }
     }
 
     @objc func clearPhoto(_ call: CAPPluginCall) {
-        write(call) { $0.clearPhoto() }
+        let kind = call.getString("kind").flatMap(FanWidgetKind.init(rawValue:))
+        write(call) { $0.clearPhoto(kind: kind) }
     }
 
     /// ステッカーのボードの絵。大きさごとの JPEG の base64（S 480×480・M 1014×474・L 1014×1062）を3枚そろえて渡す。
@@ -62,6 +65,8 @@ public class FanWidgetPlugin: CAPPlugin, CAPBridgedPlugin {
             call.resolve([
                 "installed": FanWidgetKind.allCases.map(\.rawValue).filter(placed.contains),
                 "hasPhoto": store?.hasPhoto ?? false,
+                // 2026-12-20 から: 自分だけの写真がある種類（あることで、種類ごとの写真を受け付ける版だと分かる）
+                "photos": store?.photoKinds.map(\.rawValue) ?? [],
                 "hasBoard": store?.hasBoard ?? false,
                 "canPin": false,
                 "done": store?.readDone() ?? []
