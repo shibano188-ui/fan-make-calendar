@@ -1,335 +1,552 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>使い方ガイド - FanHive</title>
-  <meta name="description" content="FanHive の使い方。作品をフォローして、気になる予定に♡、ベルをONにするだけ。推しの予定を「知らない・埋もれる・忘れる」で見逃さないためのガイドです。" />
-  <meta property="og:title" content="使い方ガイド - FanHive" />
-  <meta property="og:description" content="作品をフォローして、気になる予定に♡、ベルをONにするだけ。推しの予定を見逃さないための使い方。" />
-  <meta property="og:type" content="article" />
-  <meta property="og:url" content="https://fanhive.jp/guide.html" />
-  <meta property="og:site_name" content="FanHive" />
-  <meta property="og:image" content="https://fanhive.jp/og-image.png" />
-  <meta property="og:image:width" content="1200" />
-  <meta property="og:image:height" content="630" />
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="使い方ガイド - FanHive" />
-  <meta name="twitter:description" content="作品をフォローして、気になる予定に♡、ベルをONにするだけ。推しの予定を見逃さないための使い方。" />
-  <meta name="twitter:image" content="https://fanhive.jp/og-image.png" />
-  <link rel="canonical" href="https://fanhive.jp/guide.html" />
-  <!-- 書体は LP と同じ Noto Sans JP。LP のフォントは LP で使う字だけのサブセットなので流用せず、Google Fonts から読む
-       （privacy.html の外部サービスの一覧に書いてある） -->
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&display=swap" />
-  <style>
-    /* 使い方ガイド（2026-11-22 第1段階: 本文と骨組み）。
-       アプリからはアプリ内ブラウザ（SFSafariViewController / Custom Tabs）で開く前提。
-       閉じるボタンはブラウザ側にあるので、ページに「戻る」は置かない（terms.html と同じ）。
-       色・角・余白・カードは LP（public/lp.html のテンプレート）にそろえてある。LP を変えたらここも見る。
-       書いてある操作・料金は src/lib/premium.ts と各画面のコードに合わせてある。画面を変えたらここも直す。
-       画像は public/guide/ に入れて、.shot の枠を <img> に差し替える（枠のコメントにファイル名を書いてある）。 */
-    :root {
-      --bg: #FFFBF3; --card: #ffffff; --text: #2A1C22; --body: #4A353B; --sub: #6B555C;
-      --line: #F5E8D2; --accent: #E7BB5E; --accent-ink: #2A1C22; --gold: #7F5D0C; --soft: #FDF3DF;
-      --ph: #FBF7EF; --ph-line: #E6D9C4; --warn: #e0483e;
-      --glow: 0 18px 40px -24px rgba(200,155,60,.45);
-    }
-    * { box-sizing: border-box; }
-    html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
-    body {
-      margin: 0; background: var(--bg); color: var(--text);
-      font-family: "Noto Sans JP", system-ui, sans-serif; line-height: 1.75; overflow-x: clip;
-    }
-    .wrap {
-      max-width: 520px; margin: 0 auto; padding: 0 20px;
-      padding-top: env(safe-area-inset-top); padding-bottom: calc(32px + env(safe-area-inset-bottom));
-    }
-    @media (min-width: 768px) { .wrap { max-width: 720px; } }
-    a { color: var(--gold); text-decoration: none; }
-    a:hover { text-decoration: underline; }
-    :focus-visible { outline: 3px solid #B9862A; outline-offset: 3px; border-radius: 6px; }
-
-    /* ヘッダー（LP と同じ） */
-    header { display: flex; align-items: center; justify-content: space-between; padding: 18px 0 6px; }
-    .brand { display: flex; align-items: center; gap: 8px; color: var(--text); }
-    .brand img { display: block; width: 22px; height: 22px; border-radius: 7px; }
-    .brand span { font-weight: 700; font-size: 19px; letter-spacing: .02em; }
-    .tagline { font-size: 13px; color: var(--sub); letter-spacing: .06em; }
-
-    h1 { font-weight: 700; font-size: clamp(28px, 8vw, 38px); line-height: 1.42; letter-spacing: -.01em; margin: 32px 0 6px; }
-    .lead { font-size: 15px; color: var(--sub); margin: 0 0 28px; }
-    h2 { font-weight: 700; font-size: clamp(22px, 6vw, 28px); line-height: 1.42; letter-spacing: -.01em; margin: 0 0 6px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-    h2 .no { flex: none; width: 34px; height: 34px; border-radius: 999px; background: var(--soft); color: var(--gold); font-size: 17px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
-    h2 .tag { font-size: 13px; font-weight: 700; color: var(--gold); background: var(--soft); border-radius: 999px; padding: 3px 10px; letter-spacing: .04em; }
-    .sec-lead { font-size: 15px; color: var(--sub); margin: 0 0 8px; }
-    h3 { font-size: 17px; font-weight: 700; margin: 24px 0 4px; letter-spacing: -.01em; }
-    p, li { font-size: 15px; line-height: 1.9; color: var(--body); }
-    p { margin: 0 0 6px; }
-    ol { padding-left: 22px; margin: 4px 0 6px; }
-    li { margin: 2px 0; }
-    .where { font-size: 14px; color: var(--sub); }
-    b.ui { font-weight: 700; color: var(--text); }
-
-    section { scroll-margin-top: 16px; }
-    .sec { padding: 56px 0 0; }
-    .back { text-align: right; margin: 16px 0 0; font-size: 13px; }
-    .back a { font-weight: 700; }
-
-    /* 目次 */
-    #toc { scroll-margin-top: 16px; }
-    .toc-title { font-size: 13px; font-weight: 700; color: var(--sub); letter-spacing: .06em; margin: 0 0 8px; }
-    .toc { list-style: none; margin: 0; padding: 0; border-radius: 18px; background: var(--card); border: 1px solid var(--line); overflow: hidden; }
-    .toc li { margin: 0; }
-    .toc li + li { border-top: 1px solid var(--line); }
-    .toc a { display: flex; align-items: center; gap: 12px; padding: 13px 16px; color: var(--text); font-size: 16px; }
-    .toc a:hover { background: #FFFBF2; text-decoration: none; }
-    .toc .no { flex: none; width: 26px; height: 26px; border-radius: 999px; background: var(--soft); color: var(--gold); font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
-    .toc .name { flex: 1; }
-    .toc .arrow { color: var(--sub); font-size: 18px; line-height: 1; }
-
-    /* まずはこれだけ（ページで一番目立たせる。LP の料金のプレミアムのカードと同じ金の線と影） */
-    .first { margin: 40px 0 0; padding: 22px 18px 20px; border-radius: 18px; background: var(--soft); border: 1.5px solid var(--accent); box-shadow: var(--glow); }
-    .first h2 .no { background: var(--card); }  /* 枠の地（--soft）と同じ色だと丸が見えない */
-    .steps { list-style: none; padding: 0; margin: 16px 0 0; display: grid; gap: 12px; }
-    .step { display: flex; gap: 14px; align-items: flex-start; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px 16px; margin: 0; }
-    .step .num { flex: none; width: 48px; height: 48px; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 24px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
-    .step h3 { margin: 4px 0 4px; font-size: 19px; }
-    .step p { margin: 0; }
-    .after { text-align: center; font-weight: 700; color: var(--text); margin: 16px 0 0; }
-    .note { margin: 14px 0 0; padding: 12px 14px; border-radius: 14px; border-left: 4px solid var(--warn); background: var(--card); }
-    .note p { margin: 0; }
-    .note strong { color: var(--warn); }
-
-    /* 画像の枠（あとで public/guide/ の画像に差し替える） */
-    .shot { margin: 12px 0 4px; }
-    .shot .ph { aspect-ratio: 9 / 16; max-width: 220px; border: 2px dashed var(--ph-line); border-radius: 18px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 12px; font-size: 13px; color: var(--sub); background: var(--ph); }
-    .shot img { display: block; max-width: 220px; width: 100%; height: auto; border-radius: 18px; }
-
-    /* 料金の表（LP のカードと同じ箱に入れる） */
-    .table-card { border-radius: 18px; background: var(--card); border: 1px solid var(--line); padding: 8px 14px; margin: 12px 0 0; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { padding: 10px 6px; text-align: left; vertical-align: top; color: var(--body); line-height: 1.7; }
-    tbody td { border-top: 1px solid var(--line); }
-    th { font-weight: 700; color: var(--sub); font-size: 13px; letter-spacing: .06em; }
-    thead th:nth-child(3) { color: var(--gold); }
-    td:first-child { font-weight: 700; color: var(--text); width: 32%; }
-    .price { font-size: 14px; color: var(--sub); margin: 12px 0 0; }
-
-    footer { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 14px; }
-    footer a { margin-right: 16px; }
-
-    /* ダークの上書きはここ（最後）に置くこと。前に置くと後の指定に負ける（同詳細度は後勝ち）。
-       LP には暗いテーマが無いので、LP の色味（暖かい地・金のアクセント）を暗くした値にしてある */
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #17120f; --card: #221b17; --text: #f5ede4; --body: #e3d7cc; --sub: #b8a99d;
-        --line: #3a2f27; --soft: #2e2416; --gold: #E7BB5E; --ph: #1d1713; --ph-line: #4a3d33; --warn: #ff6b5e;
-        --glow: none;
-      }
-      .toc a:hover { background: #2a221c; }
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>締切、拾えるかな？ - FanHive</title>
+<meta name="description" content="流れてくる投稿から「締切」だけをタップする10秒ゲーム。推しの締切、いくつ拾える？">
+<meta property="og:title" content="締切、拾えるかな？ - FanHive">
+<meta property="og:description" content="流れてくる投稿から「締切」だけをタップする10秒ゲーム。推しの締切、いくつ拾える？">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://fanhive.jp/guide.html">
+<meta property="og:site_name" content="FanHive">
+<meta property="og:image" content="https://fanhive.jp/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="締切、拾えるかな？ - FanHive">
+<meta name="twitter:description" content="流れてくる投稿から「締切」だけをタップする10秒ゲーム。推しの締切、いくつ拾える？">
+<meta name="twitter:image" content="https://fanhive.jp/og-image.png">
+<link rel="canonical" href="https://fanhive.jp/guide.html">
+<!-- 体験ゲーム（2026-12-23）。元の試作は docs/design/guide-game.html。直し方は docs/WORKFLOW.md の「体験ゲーム」 -->
+<style>
+/* 書体はこのページで使う字だけのサブセット。文言を変えたら scripts/lp-fonts-zen.py を流して ?v= を直す（700 も 900 のファイルを使うのは LP と同じ） */
+@font-face{font-family:"Zen Maru Gothic";font-weight:500;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-500.woff2?v=0ee26d0a") format("woff2")}
+@font-face{font-family:"Zen Maru Gothic";font-weight:700;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-900.woff2?v=18a6963d") format("woff2")}
+@font-face{font-family:"Zen Maru Gothic";font-weight:900;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-900.woff2?v=18a6963d") format("woff2")}
+:root{--bg:#ececec;--honey:#ef8f00;--ink:#5a1f3d;--soft:#dcd7d9;--out:#5a1f3d}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--out);color:var(--ink);font:500 16px/1.6 "Zen Maru Gothic",system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid var(--honey);outline-offset:3px}
+#app{position:relative;margin:0 auto;width:100%;max-width:430px;height:100dvh;background:var(--bg);overflow:hidden}
+@media(min-width:600px){#app{height:min(880px,calc(100dvh - 40px));margin-top:20px;border-radius:40px;border:3px solid var(--ink)}}
+.scr{position:absolute;inset:0;display:none;flex-direction:column;padding:calc(env(safe-area-inset-top) + 0px) 0 env(safe-area-inset-bottom)}
+.scr.on{display:flex}
+h1,h2{font-weight:900;margin:0;line-height:1.2}
+.cta{display:block;width:100%;min-height:58px;border-radius:999px;background:var(--honey);color:var(--ink);border:3px solid var(--ink);font-weight:900;font-size:18px;text-align:center;text-decoration:none;line-height:52px;box-shadow:0 5px 0 var(--ink);transition:transform .08s,box-shadow .08s}
+.cta:active{transform:translateY(4px);box-shadow:0 1px 0 var(--ink)}
+.cta.sub{background:var(--bg)}
+.note{font-size:13px;color:var(--ink);opacity:.7}
+.drip{display:block;width:100%;height:auto;margin-top:-1px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <div class="brand"><img src="/icon-64.png" alt="" width="22" height="22" /><span>FanHive</span></div>
-    <span class="tagline">見逃さない推し活</span>
-  </header>
+<div id="app">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="bee" viewBox="0 0 64 52">
+      <ellipse cx="24" cy="14" rx="12" ry="10" fill="#ececec" stroke="#5a1f3d" stroke-width="3"/>
+      <ellipse cx="40" cy="12" rx="10" ry="9" fill="#ececec" stroke="#5a1f3d" stroke-width="3"/>
+      <ellipse cx="32" cy="32" rx="22" ry="16" fill="#ef8f00" stroke="#5a1f3d" stroke-width="3"/>
+      <path d="M26 17v30M38 17v30" stroke="#5a1f3d" stroke-width="5"/>
+      <circle cx="49" cy="29" r="2.6" fill="#5a1f3d"/>
+    </symbol>
+    <symbol id="flower" viewBox="0 0 60 60">
+      <g fill="#ececec" stroke="#5a1f3d" stroke-width="3">
+        <circle cx="30" cy="12" r="10"/><circle cx="47" cy="24" r="10"/><circle cx="41" cy="44" r="10"/><circle cx="19" cy="44" r="10"/><circle cx="13" cy="24" r="10"/>
+      </g>
+      <circle cx="30" cy="30" r="10" fill="#ef8f00" stroke="#5a1f3d" stroke-width="3"/>
+    </symbol>
+  </defs>
+</svg>
 
-  <h1>使い方ガイド</h1>
-  <p class="lead">推しの予定を見逃さないための使い方をまとめました。</p>
-
-  <nav id="toc" aria-labelledby="toc-title">
-    <p class="toc-title" id="toc-title">目次</p>
-    <ol class="toc">
-      <li><a href="#first"><span class="no">1</span><span class="name">まずはこれだけ</span><span class="arrow" aria-hidden="true">›</span></a></li>
-      <li><a href="#know"><span class="no">2</span><span class="name">知らなかった、をなくす</span><span class="arrow" aria-hidden="true">›</span></a></li>
-      <li><a href="#bury"><span class="no">3</span><span class="name">埋もれない</span><span class="arrow" aria-hidden="true">›</span></a></li>
-      <li><a href="#forget"><span class="no">4</span><span class="name">忘れない</span><span class="arrow" aria-hidden="true">›</span></a></li>
-      <li><a href="#more"><span class="no">5</span><span class="name">もっと楽しむ</span><span class="arrow" aria-hidden="true">›</span></a></li>
-      <li><a href="#plan"><span class="no">6</span><span class="name">無料とプレミアムの違い</span><span class="arrow" aria-hidden="true">›</span></a></li>
-    </ol>
-  </nav>
-
-  <!-- ═══ 1. まずはこれだけ ═══ -->
-  <section class="first" id="first">
-    <h2><span class="no">1</span>まずはこれだけ</h2>
-    <p class="sec-lead">3つやれば、あとは通知を待つだけです。</p>
-    <ol class="steps">
-      <li class="step">
-        <span class="num">1</span>
-        <div>
-          <h3>作品をフォロー</h3>
-          <p>推しの作品を選ぶと、その作品の予定が集まります。ホームの右端の<b class="ui">「作品を追加」</b>から選べます。</p>
-        </div>
-      </li>
-      <li class="step">
-        <span class="num">2</span>
-        <div>
-          <h3>気になる予定に ♡</h3>
-          <p><b class="ui">探す</b>で予定の ♡ を押します。カードを右へ払っても、カレンダーに追加できます。</p>
-        </div>
-      </li>
-      <li class="step">
-        <span class="num">3</span>
-        <div>
-          <h3>ベルをON</h3>
-          <p><b class="ui">カレンダー</b>で予定の行を右へ払います。予定の詳細ではベルを押します。</p>
-        </div>
-      </li>
-    </ol>
-    <div class="note">
-      <p>♡ はカレンダーに入れる印、ベルは通知の印です。通知の設定で「♡でベルもON」にすると、♡ だけで両方入ります。</p>
+<!-- はじめ -->
+<style>
+#intro{justify-content:space-between}
+#intro .top{background:var(--honey);padding:calc(env(safe-area-inset-top) + 26px) 24px 0;position:relative}
+#intro .top h1{font-size:clamp(36px,11vw,46px);color:var(--ink)}
+#intro .top .bee{position:absolute;right:22px;top:calc(env(safe-area-inset-top) + 22px);width:64px;height:52px;animation:hover 2.4s ease-in-out infinite}
+@keyframes hover{50%{transform:translateY(-8px) rotate(-6deg)}}
+#intro .how{padding:0 24px;display:grid;gap:12px}
+#intro .how div{display:flex;gap:12px;align-items:center;font-weight:700;font-size:15px}
+#intro .how i{flex:none;width:44px;height:44px;border-radius:50%;border:3px solid var(--ink);display:grid;place-items:center;font-style:normal;font-weight:900;background:var(--bg)}
+#intro .how i.h{background:var(--honey)}
+#intro .foot{padding:0 24px 26px}
+</style>
+<section id="intro" class="scr on">
+  <div>
+    <div class="top">
+      <svg class="bee" aria-hidden="true"><use href="#bee"/></svg>
+      <p style="margin:0 0 6px;font-weight:700">10秒ゲーム</p>
+      <h1>締切、<br>拾えるかな？</h1>
     </div>
-    <p class="after">あとは、通知が届くのを待つだけ。</p>
-    <p class="back"><a href="#toc">↑ 目次へ</a></p>
-  </section>
+    <svg class="drip" viewBox="0 0 400 46" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0h400v10c-10 0-12 8-14 18s-14 10-14 0-4-18-18-18H300c-12 0-14 6-15 22s-16 16-17 0-4-22-18-22H160c-14 0-14 10-15 26s-17 16-18 0-2-26-16-26H60c-12 0-13 8-14 16s-14 8-14 0S28 10 16 10H0z" fill="#ef8f00"/></svg>
+  </div>
+  <div class="how">
+    <div><i class="h">+</i>流れてくる投稿から「締切」だけをタップ</div>
+    <div><i>×2</i>続けて拾うとコンボで点が増える</div>
+    <div><i>−</i>ちがう投稿を押すと減点。見逃すとコンボが切れる</div>
+  </div>
+  <div class="foot">
+    <button class="cta" id="go">スタート</button>
+    <p class="note" style="text-align:center;margin:12px 0 0">作品・商品・日付はすべて架空です</p>
+  </div>
+</section>
 
-  <!-- ═══ 2. 知らなかった、をなくす ═══ -->
-  <section class="sec" id="know">
-    <h2><span class="no">2</span>知らなかった、をなくす<span class="tag">知らない</span></h2>
-    <p class="sec-lead">推しの新しい予定が、向こうから届きます。</p>
+<!-- カウントダウン -->
+<style>
+#count{align-items:center;justify-content:center;background:var(--honey)}
+#count span{font-weight:900;font-size:140px;line-height:1;animation:pop .55s ease-out}
+@keyframes pop{from{transform:scale(1.7);opacity:0}to{transform:scale(1);opacity:1}}
+</style>
+<section id="count" class="scr"><span id="cn">3</span></section>
 
-    <h3>新着と締切が毎朝届く</h3>
-    <p>フォロー中の作品の新着と、今日・明日が締切の予定を、毎朝9時に1通でお知らせします。通知を押すと、新着を1件ずつ見られます。</p>
-    <p class="where">プレミアムなら、朝を待たずに届きます。</p>
+<!-- あそぶ -->
+<style>
+#play .bar{background:var(--honey);padding:calc(env(safe-area-inset-top) + 12px) 18px 12px;border-bottom:3px solid var(--ink);position:relative;z-index:2}
+#play .row{display:flex;justify-content:space-between;align-items:center}
+#play .sc{font-weight:900;font-size:34px;line-height:1;font-variant-numeric:tabular-nums}
+#play .sc small{font-size:14px;margin-left:2px}
+#cb{font-weight:900;font-size:15px;background:var(--ink);color:var(--bg);border-radius:999px;padding:2px 12px;visibility:hidden}
+#cb.on{visibility:visible;animation:pop .25s}
+#play .tm{font-weight:900;font-size:18px;font-variant-numeric:tabular-nums}
+#play .meter{height:10px;border-radius:5px;border:2px solid var(--ink);margin-top:10px;overflow:hidden;background:var(--bg)}
+#play .meter i{display:block;height:100%;background:var(--ink);transform-origin:left}
+#flash{position:absolute;left:50%;top:100%;transform:translate(-50%,8px);background:var(--ink);color:var(--bg);font-weight:900;font-size:14px;padding:3px 14px;border-radius:999px;opacity:0;pointer-events:none}
+#flash.on{animation:fl .8s ease-out}
+@keyframes fl{0%{opacity:0;transform:translate(-50%,0)}20%{opacity:1;transform:translate(-50%,8px)}80%{opacity:1}100%{opacity:0}}
+#tl{flex:1;position:relative;overflow:hidden}
+#col{position:absolute;left:0;right:0;top:0;will-change:transform;padding:0 12px;display:grid;gap:10px}
+.post{display:flex;gap:10px;padding:12px 14px;border:2px solid var(--ink);border-radius:18px;background:var(--bg);position:relative}
+.post .av{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:15px;border:2px solid var(--ink)}
+.post .nm{font-size:13px;font-weight:900}.post .nm small{font-weight:500;opacity:.6;margin-left:4px}
+.post .tx{font-size:15px;line-height:1.5}
+.post .im{margin-top:8px;height:84px;border-radius:12px;border:2px solid var(--ink);display:grid;place-items:center}
+.post .im svg{width:44px;height:44px}
+.post.hit{background:var(--honey)}
+.post.hit::after{content:"拾った";position:absolute;right:12px;top:-12px;background:var(--ink);color:var(--bg);font-size:12px;font-weight:900;padding:1px 12px;border-radius:999px;animation:pop .25s}
+.post.no{animation:shake .3s}
+@keyframes shake{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+.plus{position:absolute;font-weight:900;font-size:24px;pointer-events:none;animation:up .75s ease-out forwards;z-index:3;white-space:nowrap;-webkit-text-stroke:5px var(--bg);paint-order:stroke}
+@keyframes up{to{transform:translateY(-56px);opacity:0}}
+</style>
+<section id="play" class="scr">
+  <div class="bar">
+    <div class="row"><span class="sc"><span id="sc">0</span><small>点</small></span><span id="cb"></span><span class="tm"><span id="left">10.0</span>秒</span></div>
+    <div class="meter"><i id="mt"></i></div>
+    <div id="flash"></div>
+  </div>
+  <div id="tl"><div id="col"></div></div>
+</section>
 
-    <h3>Xの告知を共有して追加</h3>
-    <ol>
-      <li>Xで告知のポストの共有ボタンを押す</li>
-      <li>共有先から <b class="ui">FanHive</b> を選ぶ</li>
-      <li>読み取った内容を確かめて投稿する</li>
-    </ol>
-    <p class="where">リンクを貼る場合は、下の <b class="ui">＋</b> →<b class="ui">「予定を投稿」</b>。</p>
-
-    <h3>推しの作品が見つからないとき</h3>
-    <p>作品を追加する画面で作品名を検索し、<b class="ui">「『作品名』を作成してフォロー」</b>を押します。略称・正式名でも検索してみてください。</p>
-
-    <h3>フォローを見直す</h3>
-    <p><b class="ui">マイページ</b> →<b class="ui">「フォロー中の作品」</b>で、増やしたり外したりできます。</p>
-    <p class="back"><a href="#toc">↑ 目次へ</a></p>
-  </section>
-
-  <!-- ═══ 3. 埋もれない ═══ -->
-  <section class="sec" id="bury">
-    <h2><span class="no">3</span>埋もれない<span class="tag">埋もれる</span></h2>
-    <p class="sec-lead">届いた予定は、推しの作品ごとに整理されています。</p>
-
-    <h3>新着を1件ずつ見る</h3>
-    <p><b class="ui">ホーム</b>の上の「◯件の新着」か、作品カードの丸い画像を押します。右へ払うとカレンダーに入り、左へ払うとスキップ。下へ引くとホームに戻ります。</p>
-    <p class="where">見た新着は数から減ります。</p>
-
-    <h3>作品カードの2つのボタン</h3>
-    <p><b class="ui">「新着を見る」</b>はその作品の新着だけ、<b class="ui">「この作品を探す」</b>はその作品の予定すべてを一覧で出します。</p>
-
-    <h3>探すで絞り込む</h3>
-    <ol>
-      <li>上で<b class="ui">グッズ</b>・<b class="ui">イベント</b>を切り替える</li>
-      <li><b class="ui">「未読」</b>でまだ見ていないものだけ、<b class="ui">「過去」</b>で終わった予定も出す</li>
-      <li>右上の絞り込みボタンで、状態・カテゴリ・地域を選ぶ（プレミアム）</li>
-    </ol>
-
-    <!-- 探すのカードを払う（src/pages/Explore.tsx の SwipeRow）。カレンダーの行の払い方（4章）とは違う -->
-    <h3>探すのカードを払う</h3>
-    <ol>
-      <li>右へ払う：カレンダーに追加（♡ と同じ）</li>
-      <li>左へ払う：非表示。すぐ出る<b class="ui">「元に戻す」</b>で戻せます</li>
-    </ol>
-
-    <h3>作品の並びで表示を切り替える</h3>
-    <p><b class="ui">探す</b>と<b class="ui">カレンダー</b>の上にある作品の並びで、作品を押すとその作品が隠れます。もう一度押すと戻ります。</p>
-    <p class="where">全部戻すときは、右端の︾で広げて<b class="ui">「すべて表示」</b>。</p>
-    <p class="back"><a href="#toc">↑ 目次へ</a></p>
-  </section>
-
-  <!-- ═══ 4. 忘れない ═══ -->
-  <section class="sec" id="forget">
-    <h2><span class="no">4</span>忘れない<span class="tag">忘れる</span></h2>
-    <p class="sec-lead">ベルをONにした予定は、前もって知らせます。</p>
-
-    <h3>通知の設定</h3>
-    <p><b class="ui">マイページ</b> →<b class="ui">「通知」</b>で、何日前に知らせるか（当日のみ〜7日前。最初は3日前）を選べます。当日の朝にもお知らせします。</p>
-    <p class="where">通知が届かないときは、このページの一番上で許可の状態を確かめてください。作品ごとに新着のお知らせを止めることもできます。</p>
-
-    <h3>「あと◯日」で並ぶ</h3>
-    <p><b class="ui">カレンダー</b>では、予定が日ごとに「あと◯日」の大きな数字で並びます。</p>
-    <p class="where">上の<b class="ui">「これから7日」</b>の数字（予約締切・発売・受付開始。プレミアムなら行く日も）を押すと、その種類だけに絞れます。</p>
-
-    <h3>日付未定の予定を仮置きする</h3>
-    <ol>
-      <li><b class="ui">カレンダー</b>の<b class="ui">「日付未定」</b>の欄を開く</li>
-      <li>予定の画像を長押しする</li>
-      <li>置きたい日まで運んで離す</li>
-    </ol>
-    <p class="where">やめるときは「日付未定」の欄へ運んで戻すか、一覧の<b class="ui">「仮置きをやめる」</b>を押します。</p>
-
-    <h3>行く日を選ぶ（プレミアム）</h3>
-    <p><b class="ui">カレンダー</b>でイベントの行を押し、会期の中から行く日を押します。何日でも選べて、もう一度押すと外れます。</p>
-
-    <!-- カレンダーの行を払う（src/components/item/CalendarSwipeRow.tsx）。探すのカードの払い方（3章）とは違う -->
-    <h3>カレンダーの行を払う</h3>
-    <ol>
-      <li>右へ払う：通知のON／OFF（ベルと同じ）</li>
-      <li>左へ払う：カレンダーから外す。すぐ出る<b class="ui">「元に戻す」</b>で戻せます</li>
-    </ol>
-
-    <h3>いつものカレンダーに入れる（プレミアム）</h3>
-    <ol>
-      <li><b class="ui">マイページ</b> →<b class="ui">「カレンダー連携」</b>を開く</li>
-      <li><b class="ui">「Appleのカレンダーに追加」</b>か<b class="ui">「Googleカレンダーと連携」</b>を押す</li>
-    </ol>
-    <p class="where">♡ した予定と自分の投稿が、自動で入ります。Outlook にも入れられます。</p>
-    <p class="back"><a href="#toc">↑ 目次へ</a></p>
-  </section>
-
-  <!-- ═══ 5. もっと楽しむ ═══ -->
-  <section class="sec" id="more">
-    <h2><span class="no">5</span>もっと楽しむ</h2>
-
-    <h3>スタンプでとっておく</h3>
-    <p>♡ するほどではないけど、とっておきたい予定に。スタンプのボタンを押して、欲しい・行きたい・買った・行ったから選びます。</p>
-    <p class="where">押した予定は、<b class="ui">探す</b>の<b class="ui">「スタンプ」</b>で見返せます。</p>
-
-    <h3>作品のアイコンを推しの画像にする</h3>
-    <p><b class="ui">ホーム</b>の作品カードで、アイコンを押して画像を選びます。</p>
-
-    <h3>プレミアム</h3>
-    <p><b class="ui">マイページ</b>のプレミアムのカードから。違いは下の表のとおりです。</p>
-    <p class="back"><a href="#toc">↑ 目次へ</a></p>
-  </section>
-
-  <!-- ═══ 6. 無料とプレミアム（src/lib/premium.ts・src/lib/userThemes.ts・api/_ratelimit.ts に合わせる） ═══ -->
-  <section class="sec" id="plan">
-    <h2><span class="no">6</span>無料とプレミアムの違い</h2>
-    <div class="table-card">
-      <table>
-        <thead><tr><th></th><th>無料</th><th>プレミアム</th></tr></thead>
-        <tbody>
-          <tr><td>予約受付・締切のお知らせ</td><td>ベルをONにした予定を、前もって・当日の朝に</td><td>それに加えて、受付が始まった瞬間と締切の直前にも</td></tr>
-          <tr><td>フォロー作品の新着</td><td>毎朝9時</td><td>すぐ届く。届き方（すぐ・1日3回）を作品ごとに選べる</td></tr>
-          <tr><td>値下げ・再入荷</td><td>なし</td><td>♡ したグッズが最安値を更新したとき・在庫が戻ったときにお知らせ</td></tr>
-          <tr><td>おまかせ登録</td><td>条件1つ。合う予定が候補に出る</td><td>無制限。合う予定が自動でカレンダーに入る</td></tr>
-          <tr><td>絞り込み（探す・カレンダー）</td><td>なし</td><td>状態・カテゴリ・地域などで絞り込める</td></tr>
-          <tr><td>行く日</td><td>なし</td><td>会期のあるイベントで、行く日だけカレンダーに出せる</td></tr>
-          <tr><td>カレンダーの見た目</td><td>なし</td><td>並び替え・背景画像・文字色、予定ごとの色とアイコン</td></tr>
-          <tr><td>いつものカレンダーに自動で入る</td><td>なし</td><td>Apple・Google・Outlook</td></tr>
-          <tr><td>フォローできる作品</td><td>5作品まで</td><td>無制限</td></tr>
-          <tr><td>広告</td><td>表示</td><td>非表示</td></tr>
-        </tbody>
-      </table>
+<!-- 結果 -->
+<style>
+#res{overflow-y:auto}
+#res .top{background:var(--honey);padding:calc(env(safe-area-inset-top) + 24px) 24px 4px;text-align:center}
+#res .ttl{display:inline-block;background:var(--ink);color:var(--bg);font-weight:900;font-size:15px;border-radius:999px;padding:3px 16px}
+#res .score{font-weight:900;font-size:76px;line-height:1.05;margin-top:8px;font-variant-numeric:tabular-nums}
+#res .score small{font-size:24px}
+#res .rank{font-weight:700;margin:0}
+#res .body{padding:8px 24px 24px;display:grid;gap:14px;flex:1;align-content:start}
+#res .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}
+#res .stats div{border:2px solid var(--ink);border-radius:16px;padding:8px 4px;font-size:12px;font-weight:700}
+#res .stats b{display:block;font-size:24px;font-weight:900;line-height:1.2}
+#res h2{font-size:20px}
+#res ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+#res li{border:2px dashed var(--ink);border-radius:14px;padding:8px 14px;font-size:14px;font-weight:700}
+#res li span{display:block;font-weight:500;font-size:13px}
+#res .foot{padding:0 24px 24px}
+</style>
+<section id="res" class="scr">
+  <div class="top">
+    <span class="ttl" id="rt"></span>
+    <div class="score"><span id="rs">0</span><small>点</small></div>
+    <p class="rank" id="rr"></p>
+  </div>
+  <svg class="drip" viewBox="0 0 400 46" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0h400v10c-10 0-12 8-14 18s-14 10-14 0-4-18-18-18H300c-12 0-14 6-15 22s-16 16-17 0-4-22-18-22H160c-14 0-14 10-15 26s-17 16-18 0-2-26-16-26H60c-12 0-13 8-14 16s-14 8-14 0S28 10 16 10H0z" fill="#ef8f00"/></svg>
+  <div class="body">
+    <div class="stats">
+      <div>拾った<b id="r1"></b></div>
+      <div>最大コンボ<b id="r2"></b></div>
+      <div>見逃し<b id="r3"></b></div>
     </div>
-    <p class="price">月¥500、または年¥4,800。初めての方は最初の1か月が無料です。</p>
-    <p class="back"><a href="#toc">↑ 目次へ</a></p>
-  </section>
+    <h2 id="rh"></h2>
+    <p id="rx" style="margin:-6px 0 0"></p>
+    <ul id="miss"></ul>
+  </div>
+  <div class="foot"><p id="rb" style="margin:0 0 12px;font-weight:700;text-align:center"></p><button class="cta" id="tofh">FanHive なら？</button></div>
+</section>
 
-  <footer>
-    <a href="/terms.html">利用規約</a>
-    <a href="/privacy.html">プライバシーポリシー</a>
-    <a href="/tokushoho.html">特定商取引法に基づく表記</a>
-  </footer>
+<!-- FanHive -->
+<style>
+#fh{padding:calc(env(safe-area-inset-top) + 22px) 18px 20px}
+#fh .brand{font-weight:900;font-size:15px;display:flex;align-items:center;gap:6px}
+#fh .brand svg{width:26px;height:22px}
+#fh h2{font-size:26px;margin:12px 0 14px}
+#chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.chip{display:grid;justify-items:center;gap:4px;font-size:13px;font-weight:900;padding:4px 0}
+.chip i{width:60px;height:60px;border-radius:50%;border:3px solid var(--ink);display:grid;place-items:center;font-style:normal;font-size:22px;background:var(--bg);transition:transform .2s,background .2s}
+.chip[aria-pressed=true] i{background:var(--honey);transform:scale(1.08)}
+.chip:disabled{opacity:.3;cursor:default}
+#fh .cnt{font-weight:900;font-size:15px;min-height:24px;margin-top:10px}
+#list{flex:1;overflow-y:auto;margin:6px -18px 0;padding:4px 18px;display:grid;align-content:start;gap:8px;position:relative}
+.card{display:flex;align-items:center;gap:12px;border:2px solid var(--ink);border-radius:16px;padding:10px 12px;background:var(--bg);animation:drop .5s cubic-bezier(.2,1.5,.4,1) both}
+@keyframes drop{from{transform:translateY(-28px);opacity:0}}
+.card .tx{flex:1;font-size:14px;font-weight:700;line-height:1.4}
+.card .tx small{display:block;font-weight:500;font-size:12px}
+.pill{flex:none;font-weight:900;font-size:13px;color:var(--bg);background:var(--ink);border-radius:999px;padding:3px 12px}
+.pill.now{background:var(--honey);color:var(--ink);border:2px solid var(--ink)}
+.flybee{position:absolute;width:40px;height:32px;pointer-events:none;z-index:4;animation:fly 1s ease-in-out forwards}
+@keyframes fly{0%{transform:translate(var(--x0),var(--y0)) scale(.6)}100%{transform:translate(var(--x1),var(--y1)) scale(1);opacity:0}}
+#next{margin-top:14px;visibility:hidden}
+</style>
+<section id="fh" class="scr">
+  <div class="brand"><svg aria-hidden="true"><use href="#bee"/></svg>FanHive</div>
+  <h2 id="fhh">推しの作品を、1つタップ。</h2>
+  <div id="chips"></div>
+  <div class="cnt" id="fhc"></div>
+  <div id="list"></div>
+  <button class="cta" id="next">翌朝 9:00 へ ⏩</button>
+</section>
+
+<!-- ロック画面 -->
+<style>
+#lock{background:var(--ink);color:var(--bg);align-items:center;padding:calc(env(safe-area-inset-top) + 60px) 16px 30px}
+#lock .d{font-size:16px;opacity:.85}
+#lock .t{font-weight:900;font-size:88px;line-height:1;margin:4px 0 40px;font-variant-numeric:tabular-nums}
+#nt{width:100%;text-align:left;background:var(--bg);color:var(--ink);border-radius:22px;padding:12px 14px;display:flex;gap:10px;animation:slide .6s .5s cubic-bezier(.2,1.3,.4,1) both}
+@keyframes slide{from{transform:translateY(-44px);opacity:0}}
+#nt .ic{flex:none;width:40px;height:40px;border-radius:10px;background:var(--honey);display:grid;place-items:center}
+#nt .ic svg{width:30px;height:24px}
+#nt b{display:block;font-size:15px;font-weight:900}
+#nt span{font-size:14px}
+#nt small{float:right;opacity:.6;font-size:12px}
+#lock p{margin-top:auto;opacity:.75;font-size:14px}
+</style>
+<section id="lock" class="scr">
+  <div class="d">12月24日 水曜日</div>
+  <div class="t">9:00</div>
+  <button id="nt"><span class="ic"><svg aria-hidden="true"><use href="#bee"/></svg></span><div style="flex:1"><small>今</small><b>ハチノコ｜今日・明日が予約締切</b><span>コラボカフェ ネット予約 ほか1件</span></div></button>
+  <p>通知をタップ</p>
+</section>
+
+<!-- まとめ -->
+<style>
+#end{overflow-y:auto;padding:calc(env(safe-area-inset-top) + 22px) 20px 22px;gap:14px}
+#end h2{font-size:clamp(24px,7vw,30px)}
+#shot{border:3px solid var(--ink);border-radius:26px;overflow:hidden;background:var(--honey)}
+#shot .a{padding:16px 18px 6px;position:relative}
+#shot .a .bee{position:absolute;right:14px;top:12px;width:48px;height:40px}
+#shot .k{font-size:12px;font-weight:700}
+#shot .t{display:inline-block;background:var(--ink);color:var(--bg);font-weight:900;font-size:13px;border-radius:999px;padding:1px 12px;margin-top:4px}
+#shot .s{font-weight:900;font-size:52px;line-height:1.05;font-variant-numeric:tabular-nums}
+#shot .s small{font-size:18px}
+#shot .r{font-weight:700;font-size:14px}
+#shot .b{background:var(--bg);padding:12px 18px 14px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#shot .b div{font-size:12px;font-weight:700}
+#shot .b b{display:block;font-size:18px;font-weight:900;line-height:1.3}
+#shot .b .me b{background:var(--honey);border-radius:8px;padding:0 6px;display:inline-block;border:2px solid var(--ink)}
+#end .btns{display:grid;gap:12px;margin-top:auto}
+#end .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+</style>
+<section id="end" class="scr">
+  <h2>やったのは、<br>推しを選んだだけ。</h2>
+  <div id="shot">
+    <div class="a">
+      <svg class="bee" aria-hidden="true"><use href="#bee"/></svg>
+      <div class="k">締切、拾えるかな？</div>
+      <span class="t" id="et"></span>
+      <div class="s"><span id="es"></span><small>点</small></div>
+      <div class="r" id="er"></div>
+    </div>
+    <div class="b">
+      <div>自分で探すと<b id="e1"></b></div>
+      <div class="me">FanHive なら<b id="e2">見逃し 0件</b></div>
+    </div>
+  </div>
+  <p id="el" style="margin:0"></p>
+  <div class="btns">
+    <a class="cta" id="ios" href="https://apps.apple.com/jp/app/id6801161205" target="_blank" rel="noopener">App Store でダウンロード</a>
+    <a class="cta" id="android" href="https://play.google.com/store/apps/details?id=jp.llp.fanhive" target="_blank" rel="noopener">Google Play でダウンロード</a>
+    <div class="two">
+      <a class="cta sub" id="share" href="#" target="_blank" rel="noopener">結果をポスト</a>
+      <button class="cta sub" id="again">もう一回</button>
+    </div>
+  </div>
+</section>
+
 </div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+
+/* ---- 計測とスコアの送り先 ----
+   fanhive.jp と www.fanhive.jp は本番、それ以外（Vercel のプレビュー・localhost）は開発用（fanhive-dev）。
+   key は公開前提の値。LP（public/lp.html の LP_SUPABASE）と同じものなので、変えるときは両方直す */
+const SUPABASE=['fanhive.jp','www.fanhive.jp'].includes(location.hostname)
+  ?{url:'https://jsgidtwxhueqgtvshdku.supabase.co',key:'sb_publishable_LrqixF2NR51n00kWn6cxZg_vE3T_uhl',bearer:false}
+  :{url:'https://srlxgpodxdvfunyqejav.supabase.co',key:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNybHhncG9keGR2ZnVueXFlamF2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk3MzE0OTgsImV4cCI6MjEwNTMwNzQ5OH0.qr0cJpDbH_No1KYatybEaPkJgSCf6H4dIVbWU4ZIJMc',bearer:true};
+function rpc(name,body,opt){
+  return fetch(SUPABASE.url+'/rest/v1/rpc/'+name,Object.assign({
+    method:'POST',
+    headers:Object.assign({'Content-Type':'application/json',apikey:SUPABASE.key},SUPABASE.bearer?{Authorization:'Bearer '+SUPABASE.key}:{}),
+    body:JSON.stringify(body)
+  },opt));
+}
+// ?src= はLPと同じ鍵で覚える（LP から来た人は LP の流入元のまま数える）
+function resolveSrc(){
+  try{
+    const q=new URLSearchParams(location.search).get('src');
+    if(q)sessionStorage.setItem('fanhive.src',q);
+    return sessionStorage.getItem('fanhive.src')||'direct';
+  }catch(e){return 'direct'}
+}
+function track(metric,placement,store){
+  if(navigator.webdriver)return; // 自動操作のブラウザは数えない（LP と同じ）
+  try{
+    // keepalive: ストアや X へ移る直前に呼んでも送り切る
+    rpc('lp_track',{p_metric:metric,p_src:resolveSrc(),p_placement:placement,p_store:store||''},{keepalive:true}).catch(()=>{});
+  }catch(e){/* 計測の失敗で画面を止めない */}
+}
+// どこまで進んだか。同じタブでは場面ごとに1回だけ（「もう一回」で遊び直しても増えない）。
+// lp_track が受け付ける指標は2つだけなので、page_views に g_ で始まる placement を付けて送り、ダッシュボードで LP と分ける
+const sent=new Set();
+function step(p){
+  if(sent.has(p))return;sent.add(p);
+  try{if(sessionStorage.getItem('fanhive.'+p))return;sessionStorage.setItem('fanhive.'+p,'1')}catch(e){/* 印を残せなくても送る */}
+  track('page_views',p);
+}
+
+// スコアを送って「上位◯%」をもらう。送るのは点数と、1日の回数を数えるためのランダムな印だけ。
+// つながらない・まだ30件たまっていないときは null（画面は「上位◯%」の行を出さない）
+let device='';
+function deviceId(){
+  if(device)return device;
+  try{device=localStorage.getItem('fanhive.guide_device')||''}catch(e){/* 読めなければ作る */}
+  if(!/^[a-z0-9-]{16,64}$/.test(device)){
+    device=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+    try{localStorage.setItem('fanhive.guide_device',device)}catch(e){/* 残せなければこのタブの間だけ */}
+  }
+  return device;
+}
+async function submitScore(score){
+  if(navigator.webdriver)return null;
+  const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),6000);
+  try{
+    const r=await rpc('guide_score_submit',{p_score:score,p_device:deviceId()},{signal:ac.signal});
+    if(!r.ok)return null;
+    const p=await r.json();
+    return Number.isInteger(p)&&p>=1&&p<=100?p:null;
+  }catch(e){return null}finally{clearTimeout(timer)}
+}
+
+const TARGETS=[
+ {who:'ハチノコ公式グッズ',h:'hachi_goods',t:'【予約締切】ハチノコ アクリルスタンド 全8種、12/26 23:59 までです！',n:'アクリルスタンド 全8種',d:'12/26 23:59',left:3},
+ {who:'ハチノコカフェ',h:'hachi_cafe',t:'コラボカフェのネット予約、締切は明日の朝10時です。',n:'コラボカフェ ネット予約',d:'12/24 10:00',left:1},
+ {who:'ハチノコ公式グッズ',h:'hachi_goods',t:'缶バッジBOXの受注、締切が12/28に延びました。',n:'缶バッジBOX 受注',d:'12/28 23:59',left:5},
+ {who:'ポップアップ情報',h:'popup_info',t:'ハチノコ ポップアップの事前予約、締切は今日の18時まで。',n:'ポップアップ 事前予約',d:'12/23 18:00',left:0},
+ {who:'ハチノコ公式グッズ',h:'hachi_goods',t:'ぬいぐるみ（大）の予約、締切まであと2日です。',n:'ぬいぐるみ（大）',d:'12/25 23:59',left:2},
+ {who:'くじ情報まとめ',h:'kuji_matome',t:'ハチノコ オンラインくじ 第2弾は 12/30 23:59 締切。',n:'オンラインくじ 第2弾',d:'12/30 23:59',left:7},
+ {who:'ホビー予約速報',h:'hobby_yoyaku',t:'【再告知】ハチノコ フィギュア 1/7、予約締切は1/5です。',n:'フィギュア 1/7',d:'1/5 23:59',left:13},
+];
+const NOISE=[
+ ['みつば','mitsuba_88','ウサノコ最新話、作画すごすぎた…'],
+ ['ねこ田','nekota','ハチノコのアクスタ届いた！かわいすぎる',1],
+ ['ウサノコ公式','usanoko_pr','【発売中】ウサノコ クリアファイル 全3種'],
+ ['しろ','shiro_oshi','ポップアップの整理券、朝から並んでます'],
+ ['ツキノワ公式','tsukinowa','ツキノワ 2期決定！ありがとうございます'],
+ ['ホシクズ公式','hoshikuzu','【予約開始】ホシクズ 缶バッジ 第3弾'],
+ ['あおい','aoi_draw','ハチノコ描きました',1],
+ ['たぬき','tanu_ki','グッズ多すぎて財布が…'],
+ ['ゆず','yuzu_ev','イベントレポまとめました。長いです'],
+ ['もも','momo_c','ウサノコのぬい、再入荷してる！'],
+ ['りん','rin_rin','推しの誕生日まであと5日'],
+ ['ハチノコカフェ','hachi_cafe','コラボカフェのメニュー公開！',1],
+ ['そら','sora_s','明日休みだからアニメ一気見する'],
+ ['ハチノコ公式','hachinoko','【発売日決定】ハチノコ 画集 2/14 発売'],
+ ['いちご','ichigo15','誰かハチノコのアクスタ交換しませんか'],
+ ['こはる','koharu','公式サイト重すぎる'],
+ ['ツキノワ公式','tsukinowa','ツキノワ くじ、ラストワン賞の絵柄を公開'],
+ ['ホシクズ公式','hoshikuzu','新PV公開しました',1],
+ ['かえで','kaede_k','今月もう3万使ってる'],
+ ['なな','nana_77','ハチノコ3話、何回でも見れる'],
+ ['ウサノコ公式','usanoko_pr','【予約受付中】ウサノコ 卓上カレンダー'],
+ ['みお','mio_x','締め切り前の原稿がやばい'],
+];
+const TITLES=[[1500,'締切マスター'],[1100,'先回りの達人'],[700,'なかなかの目利き'],[350,'ときどき見逃す人'],[-1e9,'見逃し常習犯']];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const show=id=>{document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id))};
+const DUR=10000;
+let st,raf=0;
+
+function deck(){
+  const n=NOISE.slice().sort(()=>Math.random()-.5);
+  const out=[n.shift(),n.shift()].map(x=>({x}));
+  const tg=TARGETS.map((t,i)=>({t,i})).sort(()=>Math.random()-.5);
+  while(tg.length||n.length){
+    const k=1+Math.floor(Math.random()*3);
+    for(let j=0;j<k&&n.length;j++)out.push({x:n.shift()});
+    if(tg.length)out.push(tg.shift());
+  }
+  return out;
+}
+const av=w=>`<div class="av">${esc(w[0])}</div>`;
+function postHTML(p){
+  if(p.t){const t=p.t;return `<article class="post" data-tg="${p.i}">${av(t.who)}<div><div class="nm">${esc(t.who)}<small>@${esc(t.h)}</small></div><div class="tx">${esc(t.t)}</div></div></article>`}
+  const [w,h,tx,im]=p.x;
+  return `<article class="post">${av(w)}<div style="flex:1"><div class="nm">${esc(w)}<small>@${esc(h)}</small></div><div class="tx">${esc(tx)}</div>${im?`<div class="im"><svg aria-hidden="true"><use href="#flower"/></svg></div>`:''}</div></article>`;
+}
+
+function start(){
+  st={score:0,combo:0,max:0,hit:new Set(),gone:new Set(),taps:0,wrong:0};
+  $('col').innerHTML=deck().map(postHTML).join('');
+  $('sc').textContent='0';$('cb').className='';
+  show('count');
+  let n=3;const cn=$('cn');
+  const tick=()=>{cn.style.animation='none';void cn.offsetWidth;cn.style.animation='';
+    if(n>0){cn.textContent=n--;setTimeout(tick,600)}else{cn.textContent='GO!';setTimeout(run,450)}};
+  tick();
+}
+function flash(t){const f=$('flash');f.textContent=t;f.classList.remove('on');void f.offsetWidth;f.classList.add('on')}
+function setCombo(){const c=$('cb');if(st.combo>1){c.textContent=st.combo+' コンボ';c.classList.remove('on');void c.offsetWidth;c.classList.add('on')}else c.className=''}
+function run(){
+  show('play');step('g_play');
+  const col=$('col'),tl=$('tl'),H=tl.clientHeight;
+  const dist=col.scrollHeight-H*0.15;
+  const tgs=[...col.querySelectorAll('[data-tg]')];
+  const t0=performance.now();
+  const frame=now=>{
+    const p=Math.min(1,(now-t0)/DUR);
+    const y=H-(dist+H)*(0.5*p+0.5*p*p);
+    col.style.transform=`translateY(${y}px)`;
+    $('left').textContent=((1-p)*DUR/1000).toFixed(1);
+    $('mt').style.transform=`scaleX(${1-p})`;
+    for(const a of tgs){const i=+a.dataset.tg;
+      if(!st.hit.has(i)&&!st.gone.has(i)&&y+a.offsetTop+a.offsetHeight<0){st.gone.add(i);if(st.combo){st.combo=0;setCombo()}flash('見逃し！')}}
+    if(p<1)raf=requestAnimationFrame(frame);else finish();
+  };
+  raf=requestAnimationFrame(frame);
+}
+$('col').addEventListener('pointerdown',e=>{
+  const a=e.target.closest('.post');if(!a||a.classList.contains('hit'))return;
+  st.taps++;
+  const r=$('tl').getBoundingClientRect(),f=document.createElement('div');
+  f.className='plus';f.style.left=Math.max(8,Math.min(r.width-150,e.clientX-r.left-30))+'px';f.style.top=(e.clientY-r.top-24)+'px';
+  if(a.dataset.tg!==undefined){
+    st.combo++;st.max=Math.max(st.max,st.combo);
+    const mult=Math.min(3,1+0.5*(st.combo-1));
+    const early=Math.round(50*Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)));
+    const pts=Math.round((100+early)*mult);
+    st.score+=pts;st.hit.add(+a.dataset.tg);a.classList.add('hit');
+    f.textContent='+'+pts+(mult>1?' ×'+mult:'');f.style.color='var(--ink)';
+    setCombo();
+  }else{
+    st.wrong++;st.score=Math.max(0,st.score-50);st.combo=0;setCombo();
+    a.classList.remove('no');void a.offsetWidth;a.classList.add('no');
+    f.textContent='−50';f.style.color='var(--ink)';f.style.opacity='.7';
+  }
+  $('sc').textContent=st.score;
+  $('tl').appendChild(f);setTimeout(()=>f.remove(),750);
+});
+// 「上位◯%」の行とポストの文。数字が無いときは行ごと出さない
+function showPct(){
+  const t=st.pct===null?'':`上位 ${st.pct}%`;
+  for(const id of ['rr','er']){$(id).textContent=t;$(id).style.display=t?'':'none'}
+  const txt=`締切、拾えるかな？ ${st.score}点（${st.title}${st.pct===null?'':`・上位${st.pct}%`}）\n${st.v.share}\n#締切拾えるかな #FanHive`;
+  $('share').href='https://x.com/intent/post?text='+encodeURIComponent(txt)+'&url='+encodeURIComponent('https://fanhive.jp/guide.html');
+}
+
+// 結果の文。どの結果も「FanHive なら」につなげる
+function verdict(got,miss){
+  const w=st.wrong,t=st.taps;
+  if(t===0)return{title:'見守り勢',head:'…ずっと見てた？',sub:'1回も押さずに、締切が全部流れていきました。',bridge:'見てるだけでいい。FanHive ならそれで届く。',end:'何もしなくても、締切は朝に届きます。',share:'1回も押さずに見守った。FanHive なら見てるだけで締切が届く。'};
+  if(w>=8&&got>=5)return{title:'連打の鬼',head:`全部押したね。<br>指、疲れない？`,sub:`${t}回タップして、そのうち${w}回はちがう投稿でした。`,bridge:'FanHive なら、押すのは推しの1回だけ。',end:`さっきは${t}回。FanHive なら1回。締切は朝に勝手に届きます。`,share:`連打で${t}回タップ。指が疲れた。FanHive なら1回で全部。`};
+  if(w>=5)return{title:null,head:'押しまくったのに、<br>ちがう投稿ばかり。',sub:`ちがう投稿を${w}回。似た投稿が多すぎる。`,bridge:'FanHive なら、締切だけが並びます。',end:'まぎらわしい投稿は、もう見なくていい。締切だけ朝に届きます。',share:`ちがう投稿を${w}回押した。FanHive なら締切だけが並ぶ。`};
+  if(got===7&&st.max===7&&w===0)return{title:null,head:'完璧。7コンボ！',sub:'1件も見逃さず、1回も間違えませんでした。',bridge:'でも、毎日これを続けられる？',end:'明日も明後日も、この集中力はいらない。締切は朝に勝手に届きます。',share:'7コンボで完璧。でも毎日は無理。FanHive なら毎朝勝手に届く。'};
+  if(got===7)return{title:null,head:'全部拾えた！',sub:`でも、ちがう投稿を${w}回押していました。`,bridge:'これを毎日やるのは、しんどくない？',end:'毎日タイムラインを追わなくていい。締切は朝に勝手に届きます。',share:'全部拾えたけど疲れた。FanHive なら推しを選ぶだけ。'};
+  if(got>=5)return{title:null,head:`おしい。<br>${miss}件、見逃しました。`,sub:'下の締切は、もう流れていってしまいました。',bridge:`その${miss}件、FanHive なら朝に届いてた。`,end:`見逃した${miss}件も、FanHive なら朝に届いていました。`,share:`あと${miss}件、見逃した。FanHive なら0件。`};
+  if(got>=3)return{title:null,head:`半分くらい。<br>${miss}件、流れていきました。`,sub:'タイムラインは、追いかけるには速すぎる。',bridge:'追いかけなくていい方法があります。',end:'タイムラインを追いかけるのは、もうやめていい。締切は朝に勝手に届きます。',share:`${miss}件見逃した。タイムラインは速すぎる。FanHive なら0件。`};
+  if(got>=1)return{title:null,head:'ほとんど、<br>流れていってしまった…',sub:`拾えたのは${got}件だけ。${miss}件を見逃しました。`,bridge:'大丈夫。FanHive なら全部拾えます。',end:`${miss}件見逃しても大丈夫。FanHive なら全部、朝に届きます。`,share:`${miss}件見逃した…。FanHive なら推しを選ぶだけで0件。`};
+  return{title:null,head:'押したけど、<br>全部ちがった。',sub:'締切の投稿は、1件も拾えませんでした。',bridge:'見分けるのは、FanHive にまかせよう。',end:'見分けなくていい。締切だけが、朝に届きます。',share:'締切を1件も拾えなかった。FanHive なら全部届く。'};
+}
+function finish(){
+  cancelAnimationFrame(raf);
+  document.querySelectorAll('#tl .plus').forEach(x=>x.remove());
+  const got=st.hit.size,miss=TARGETS.filter((_,i)=>!st.hit.has(i));
+  st.title=TITLES.find(([m])=>st.score>=m)[1];st.pct=null;
+  st.v=verdict(got,miss.length);if(st.v.title)st.title=st.v.title;
+  $('rt').textContent=st.title;
+  showPct();
+  const me=st;submitScore(me.score).then(p=>{me.pct=p;if(st===me)showPct()}); // 返事の前に遊び直していたら出さない
+  $('r1').textContent=got+'/7';$('r2').textContent=st.max;$('r3').textContent=miss.length;
+  $('rh').innerHTML=st.v.head;$('rx').textContent=st.v.sub;$('rb').textContent=st.v.bridge;
+  $('miss').innerHTML=miss.map(t=>`<li>${esc(t.n)}<span>${esc(t.d)} 締切</span></li>`).join('');
+  show('res');step('g_result');
+  const el=$('rs'),T=performance.now();
+  const up=n=>{const p=Math.min(1,(n-T)/700);el.textContent=Math.round(st.score*(1-(1-p)**3));if(p<1)requestAnimationFrame(up)};
+  requestAnimationFrame(up);
+}
+const WORKS=[['ハチノコ',1],['ウサノコ'],['ツキノワ'],['ホシクズ']];
+$('tofh').onclick=()=>{
+  $('chips').innerHTML=WORKS.map(([w,ok],i)=>`<button class="chip" data-i="${i}" aria-pressed="false" ${ok?'':'disabled'}><i>${w[0]}</i>${w}</button>`).join('');
+  $('list').innerHTML='';$('fhc').textContent='';$('next').style.visibility='hidden';
+  $('fhh').textContent='推しの作品を、1つタップ。';
+  show('fh');step('g_fanhive');
+};
+$('chips').addEventListener('click',e=>{
+  const b=e.target.closest('.chip');if(!b||b.disabled||b.getAttribute('aria-pressed')==='true')return;
+  b.setAttribute('aria-pressed','true');
+  document.querySelectorAll('.chip').forEach(x=>{if(x!==b)x.disabled=true});
+  $('fhh').textContent='これで準備完了。';
+  const L=TARGETS.slice().sort((a,b)=>a.left-b.left);
+  L.forEach((t,i)=>setTimeout(()=>{
+    $('list').insertAdjacentHTML('beforeend',`<div class="card"><div class="tx">${esc(t.n)}<small>${esc(t.d)} 締切</small></div><span class="pill${t.left?'':' now'}">${t.left?'あと'+t.left+'日':'今日まで'}</span></div>`);
+    $('fhc').textContent=`勝手に集まった締切 ${i+1} / 7 件`;
+    if(i===L.length-1)$('next').style.visibility='visible';
+  },450+i*260));
+});
+$('next').onclick=()=>{show('lock');step('g_notify')};
+$('nt').onclick=()=>{
+  const miss=7-st.hit.size;
+  $('et').textContent=st.title;$('es').textContent=st.score;
+  $('e1').textContent=miss?`見逃し ${miss}件`:`${st.taps}回タップ`;$('e2').textContent=miss?'見逃し 0件':'1回タップ';
+  $('el').textContent=st.v.end;
+  show('end');step('g_end');
+};
+$('go').onclick=start;
+$('again').onclick=start;
+$('share').addEventListener('click',()=>track('page_views','g_post')); // 押すたびに数える
+
+// ストアのボタン。iPhone には App Store、Android には Google Play だけ、PC には両方。
+// 移り方は LP の storeClick と同じ（アプリ内ブラウザでストアの Web が開くだけにならないように）。LP を変えたらここも
+const ua=navigator.userAgent||'';
+const isIOS=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1),isAndroid=/Android/.test(ua);
+if(isIOS)$('android').style.display='none';
+else if(isAndroid)$('ios').style.display='none';
+function storeClick(store,placement){
+  return e=>{
+    track('download_clicks',placement,store);
+    e.preventDefault();
+    const url=e.currentTarget.href;
+    if(store==='google_play'&&/; wv\)|TwitterAndroid/.test(ua)){
+      const f=document.createElement('iframe');
+      f.style.display='none';
+      f.src=url.replace('https://play.google.com/store/apps/','market://');
+      document.documentElement.appendChild(f);
+      setTimeout(()=>{if(!document.hidden)location.href=url},1500);
+    }else if(isIOS||isAndroid)location.href=url;
+    else window.open(url,'_blank','noopener');
+  };
+}
+$('ios').addEventListener('click',storeClick('app_store','guide_end'));
+$('android').addEventListener('click',storeClick('google_play','guide_end'));
+
+step('g_start');
+}
+</script>
 </body>
 </html>

@@ -87,6 +87,19 @@ LP は `public/lp.html`（`https://fanhive.jp/lp.html`）。アプリと同じ�
 - 料金欄の「プレミアムでできること」の7枚は、アプリの `src/components/premium/PremiumSlides.tsx` の `base` の写し（並び・一言・補足・絵。色は LP の3色に置き換え、薄かった所は細い墨の線）。アプリの7枚を変えたら LP も直す
 - 料金・通知の説明は `src/lib/premium.ts` の実装に合わせる。料金欄の表は、アプリの `src/pages/Premium.tsx` の「無料と比べる」と同じ8行・同じ言い回しにしてある（アプリを変えたら LP も）
 
+## 体験ゲーム
+
+`public/guide.html`（`https://fanhive.jp/guide.html`）は、10秒ゲーム「締切、拾えるかな？」。ビルドを通さない1ファイルの HTML で、試作は `docs/design/guide-game.html`。
+
+- **フォント**は `public/guide/fonts/` に、このページの字だけのサブセットを置いてある（LP とは別のファイル）。
+  文言を変えたら LP と同じ `python scripts/lp-fonts-zen.py <元のフォントのフォルダ>` を流し、表示された `?v=` を `@font-face` に書く
+- **計測**は LP と同じ `lp_track`。場面は指標 `page_views` に placement `g_start`・`g_play`・`g_result`・`g_fanhive`・`g_notify`・`g_end`（同じタブで1回）、
+  「結果をポスト」は `g_post`（押すたび）、ストアのボタンは `download_clicks` の `guide_end`。
+  `g_` か `guide` で始まる placement は、ダッシュボードで LP の数字から外して別の表に出す。LP のボタンにこの名前を使わない
+- **ストアのボタン**の移り方は LP の `storeClick` の写し。LP を変えたらここも直す
+- **「上位◯%」**は `guide_score_submit`（`sql/2026-12-23-guide-scores.sql`）が返す。30件たまるまで・つながらないときは行を出さない。
+  点の付け方を変えるときは、SQL の点数の上限（2400）と、それまでに貯めたスコアの扱いも見直す
+
 ## 困ったら
 
 - 仕組みのハマりどころ → `docs/GOTCHAS.md`
