@@ -37,11 +37,16 @@
   --g-text-caption: 15px;
   --g-text-body: 14px;
   --g-text-small: 12px;
+  --g-text-plan-title: 18px;
+  --g-text-table: 13px;
   --g-text-input: 16px; /* 16px より小さいと iPhone が入力のときに拡大する */
 
   /* スマホの枠 */
   --g-phone-width: 390px;
   --g-phone-max-height: 844px;
+
+  /* 料金の表 */
+  --g-plan-width: 520px;
 }
 
 * { box-sizing: border-box; }
@@ -87,6 +92,24 @@ button { font: inherit; color: inherit; cursor: pointer; }
   padding: var(--g-space-1) var(--g-space-3); border-radius: var(--g-radius-pill); border: 0;
   background: var(--honey); color: var(--ink); font-size: var(--g-text-small); font-weight: 900;
 }
+
+/* 無料とプレミアムの違い。画面いっぱいに開き、表だけ縦に動かす */
+.g-plan {
+  position: fixed; inset: 0; z-index: 5; background: var(--bg);
+  display: flex; flex-direction: column; align-items: center;
+  padding: calc(var(--g-space-3) + env(safe-area-inset-top)) var(--g-space-4) 0;
+}
+.g-plan-head, .g-plan-body { width: min(var(--g-plan-width), 100%); }
+.g-plan-head { display: flex; align-items: center; justify-content: space-between; gap: var(--g-space-2); padding-bottom: var(--g-space-3); }
+.g-plan-head .g-title { font-size: var(--g-text-plan-title); }
+.g-plan-head .g-btn { flex: none; }
+.g-plan-body {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  padding-bottom: calc(var(--g-space-5) + env(safe-area-inset-bottom));
+}
+.g-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--g-text-table); line-height: 1.6; margin-bottom: var(--g-space-4); }
+.g-table th, .g-table td { padding: var(--g-space-2) var(--g-space-1); text-align: left; vertical-align: top; border-bottom: 1px solid var(--ink); }
+.g-table th, .g-table td:first-child { font-weight: 900; }
 
 /* ?debug=1 の確認用（実機の確認が済んだら外す） */
 .g-debug {

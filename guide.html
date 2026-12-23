@@ -68,11 +68,12 @@
     <!-- 場面6: おわり -->
     <section class="g-panel" data-step="end" hidden>
       <p class="g-title">推しの予定、もう見逃さない。</p>
-      <p class="g-caption">1作品なら無料</p>
+      <p class="g-caption">5作品まで無料</p>
       <div class="g-actions">
         <button type="button" class="g-btn g-btn-main" data-store="app_store" data-placement="guide_end">App Store</button>
         <button type="button" class="g-btn g-btn-main" data-store="google_play" data-placement="guide_end">Google Play</button>
       </div>
+      <button type="button" id="g-plan-open" class="g-link" aria-haspopup="dialog">無料とプレミアムの違い</button>
       <button type="button" class="g-link" data-go="restart">もう一度体験する</button>
     </section>
 
@@ -81,10 +82,36 @@
 
   <!-- ダウンロードの帯（どの場面でも出し続ける） -->
   <nav class="g-bar" aria-label="アプリをダウンロード">
-    <span class="g-bar-text">1作品なら無料</span>
+    <span class="g-bar-text">5作品まで無料</span>
     <button type="button" class="g-store" data-store="app_store" data-placement="guide">App Store</button>
     <button type="button" class="g-store" data-store="google_play" data-placement="guide">Google Play</button>
   </nav>
+  <!-- 無料とプレミアムの違い（おわりの画面のリンクから開く）。前の使い方ガイドの表をそのまま持ってきた。
+       中身は src/lib/premium.ts・src/pages/Premium.tsx に合わせる（アプリを変えたらここも） -->
+  <section id="g-plan" class="g-plan" role="dialog" aria-modal="true" aria-labelledby="g-plan-title" hidden>
+    <div class="g-plan-head">
+      <h2 id="g-plan-title" class="g-title">無料とプレミアムの違い</h2>
+      <button type="button" id="g-plan-close" class="g-btn g-btn-sub">閉じる</button>
+    </div>
+    <div class="g-plan-body" tabindex="0" role="region" aria-labelledby="g-plan-title">
+      <table class="g-table">
+          <thead><tr><th></th><th>無料</th><th>プレミアム</th></tr></thead>
+          <tbody>
+            <tr><td>予約受付・締切のお知らせ</td><td>ベルをONにした予定を、前もって・当日の朝に</td><td>それに加えて、受付が始まった瞬間と締切の直前にも</td></tr>
+            <tr><td>フォロー作品の新着</td><td>毎朝9時</td><td>すぐ届く。届き方（すぐ・1日3回）を作品ごとに選べる</td></tr>
+            <tr><td>値下げ・再入荷</td><td>なし</td><td>♡ したグッズが最安値を更新したとき・在庫が戻ったときにお知らせ</td></tr>
+            <tr><td>おまかせ登録</td><td>条件1つ。合う予定が候補に出る</td><td>無制限。合う予定が自動でカレンダーに入る</td></tr>
+            <tr><td>絞り込み（探す・カレンダー）</td><td>なし</td><td>状態・カテゴリ・地域などで絞り込める</td></tr>
+            <tr><td>行く日</td><td>なし</td><td>会期のあるイベントで、行く日だけカレンダーに出せる</td></tr>
+            <tr><td>カレンダーの見た目</td><td>なし</td><td>並び替え・背景画像・文字色、予定ごとの色とアイコン</td></tr>
+            <tr><td>いつものカレンダーに自動で入る</td><td>なし</td><td>Apple・Google・Outlook</td></tr>
+            <tr><td>フォローできる作品</td><td>5作品まで</td><td>無制限</td></tr>
+            <tr><td>広告</td><td>表示</td><td>非表示</td></tr>
+          </tbody>
+      </table>
+      <p class="g-note">月¥500、または年¥4,800。初めての方は最初の1か月が無料です。</p>
+    </div>
+  </section>
   <pre id="g-debug" class="g-debug" hidden></pre>
   <script type="module" src="/src/guide/outer.ts"></script>
 </body>

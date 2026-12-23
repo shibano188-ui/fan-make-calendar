@@ -79,6 +79,19 @@ document.querySelectorAll<HTMLElement>('[data-go]').forEach((el) => {
   });
 });
 
+// 無料とプレミアムの違い（おわりの画面から開く）。開いている間は、後ろの画面を押せないようにする
+const plan = document.getElementById('g-plan')!;
+const planOpen = document.getElementById('g-plan-open')!;
+const planClose = document.getElementById('g-plan-close')!;
+function showPlan(open: boolean): void {
+  plan.hidden = !open;
+  document.querySelectorAll('.g-stage, .g-bar').forEach((el) => el.toggleAttribute('inert', open));
+  (open ? planClose : planOpen).focus();
+}
+planOpen.addEventListener('click', () => showPlan(true));
+planClose.addEventListener('click', () => showPlan(false));
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !plan.hidden) showPlan(false); });
+
 // iframe の中で起きたこと
 addEventListener('message', (e) => {
   if (!isGuideMessage<ToOuter>(e)) return;

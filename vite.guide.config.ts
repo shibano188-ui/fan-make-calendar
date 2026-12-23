@@ -28,11 +28,21 @@ function guideStubs(): Plugin {
   }
 }
 
+// LINE Seed JP は woff2 だけを使う（vite.config.ts の dropWoff と同じ。変えるときは両方）
+const dropWoff: Plugin = {
+  name: 'fanhive-line-seed-woff2-only',
+  enforce: 'pre',
+  transform(code, id) {
+    if (!id.includes('@fontsource/line-seed-jp') || !id.includes('.css')) return
+    return code.replace('U+3006,', '').replace(/,\s*url\([^)]*\.woff\)\s*format\((['"])woff\1\)/g, '')
+  },
+}
+
 export default defineConfig(({ command }) => ({
   define: {
     __BUILD_TIME__: JSON.stringify('guide'),
   },
-  plugins: [guideStubs(), react()],
+  plugins: [guideStubs(), dropWoff, react()],
   // 開発（npm run dev:guide）ではアイコンなどを出すため public を使う。ビルドではアプリのビルドが既に dist へ写している
   publicDir: command === 'build' ? false : 'public',
   resolve: {
@@ -46,7 +56,13 @@ export default defineConfig(({ command }) => ({
     outDir: 'dist',
     emptyOutDir: false,
     assetsDir: 'guide/assets',
+    // 書体は CSS に埋め込まない（vite.config.ts と同じ）
+    assetsInlineLimit: (file: string) => (/\.woff2?$/.test(file) ? false : undefined),
     rollupOptions: {
+      output: {
+        // LINE Seed JP は約11MB あるので、アプリのビルドが出した assets/ のものと同じ名前・同じ中身で出して1組で済ませる
+        assetFileNames: (a) => (a.names.some((n) => n.startsWith('line-seed-jp-')) ? 'assets/[name]-[hash][extname]' : 'guide/assets/[name]-[hash][extname]'),
+      },
       input: {
         guide: fileURLToPath(new URL('./guide.html', import.meta.url)),
         app: fileURLToPath(new URL('./guide/app.html', import.meta.url)),
