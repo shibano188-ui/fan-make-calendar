@@ -7,8 +7,8 @@ import { openStore, submitOshi, trackDownload, trackPageView, trackStep, type St
 //   name   … 1 あなたの推しは？（名前を入れる。iframe はアプリを開く前の画面）
 //   follow … 2 推しの作品をフォロー
 //   home   … 3 翌朝9時。新着を見る → 払って選ぶ
-//   lock   … 4 締切の3日前。通知 → 予定
-//   end    … 6 おわり（1作品なら無料・ストアのボタン）
+//   lock   … 4 締切の前日。通知 → 予定
+//   end    … 6 おわり（5作品まで無料・ストアのボタン）
 // 場面の中の段階は state のフラグで持ち、HTML の data-when（空白区切り・! で否定・全部満たすと出す）で出し分ける。
 
 type Step = 'name' | 'follow' | 'home' | 'lock' | 'end';
@@ -101,8 +101,8 @@ addEventListener('message', (e) => {
       sendScene(); // 読み込みが済む前に進んでいても、今の場面を出し直す
       break;
     case 'guide:followed':
-      state.followed = true;
-      trackStep('s2_follow');
+      state.followed = m.count > 0; // 全部外したら、先へ進むボタンも引っ込める
+      if (state.followed) trackStep('s2_follow');
       break;
     case 'guide:opened-new':
       state.openedNew = true;

@@ -51,15 +51,15 @@
       <p class="g-caption" data-when="openedNew !added">カードを右へ払うとカレンダーに追加、左へ払うと非表示</p>
       <p class="g-caption" data-when="added">カレンダーに追加できました</p>
       <div class="g-actions" data-when="added">
-        <button type="button" class="g-btn g-btn-main" data-go="lock">⏩ 締切の3日前</button>
+        <button type="button" class="g-btn g-btn-main" data-go="lock">⏩ 締切の前日</button>
       </div>
     </section>
 
-    <!-- 場面4: 締切の3日前 → 通知 → 予定 -->
+    <!-- 場面4: 締切の前日 → 通知 → 予定 -->
     <section class="g-panel" data-step="lock" hidden>
-      <p class="g-caption" data-when="!tapped">締切の3日前の朝9時。通知が届きました。押してみよう</p>
+      <p class="g-caption" data-when="!tapped">締切の前日の朝9時。通知が届きました。<br>押してみよう</p>
       <p class="g-caption" data-when="tapped">これで締切を忘れません</p>
-      <p class="g-small" data-when="tapped">日数は設定で変えられます</p>
+      <p class="g-small" data-when="tapped">フォローするだけで無料で届きます</p>
       <div class="g-actions" data-when="tapped">
         <button type="button" class="g-btn g-btn-main" data-go="end">次へ</button>
       </div>
@@ -69,6 +69,7 @@
     <section class="g-panel" data-step="end" hidden>
       <p class="g-title">推しの予定、もう見逃さない。</p>
       <p class="g-caption">5作品まで無料</p>
+      <p class="g-small">ウィジェットやおまかせ登録も、アプリで</p>
       <div class="g-actions">
         <button type="button" class="g-btn g-btn-main" data-store="app_store" data-placement="guide_end">App Store</button>
         <button type="button" class="g-btn g-btn-main" data-store="google_play" data-placement="guide_end">Google Play</button>
@@ -86,7 +87,7 @@
     <button type="button" class="g-store" data-store="app_store" data-placement="guide">App Store</button>
     <button type="button" class="g-store" data-store="google_play" data-placement="guide">Google Play</button>
   </nav>
-  <!-- 無料とプレミアムの違い（おわりの画面のリンクから開く）。前の使い方ガイドの表をそのまま持ってきた。
+  <!-- 無料とプレミアムの違い（おわりの画面のリンクから開く）。前の使い方ガイドの表を持ってきて、今の動きに合わせた。
        中身は src/lib/premium.ts・src/pages/Premium.tsx に合わせる（アプリを変えたらここも） -->
   <section id="g-plan" class="g-plan" role="dialog" aria-modal="true" aria-labelledby="g-plan-title" hidden>
     <div class="g-plan-head">
@@ -96,16 +97,17 @@
     <div class="g-plan-body" tabindex="0" role="region" aria-labelledby="g-plan-title">
       <table class="g-table">
           <thead><tr><th></th><th>無料</th><th>プレミアム</th></tr></thead>
+          <!-- <wbr> は折ってよい位置（ほかの所では折らない。outer.css の .g-table） -->
           <tbody>
-            <tr><td>予約受付・締切のお知らせ</td><td>ベルをONにした予定を、前もって・当日の朝に</td><td>それに加えて、受付が始まった瞬間と締切の直前にも</td></tr>
-            <tr><td>フォロー作品の新着</td><td>毎朝9時</td><td>すぐ届く。届き方（すぐ・1日3回）を作品ごとに選べる</td></tr>
-            <tr><td>値下げ・再入荷</td><td>なし</td><td>♡ したグッズが最安値を更新したとき・在庫が戻ったときにお知らせ</td></tr>
-            <tr><td>おまかせ登録</td><td>条件1つ。合う予定が候補に出る</td><td>無制限。合う予定が自動でカレンダーに入る</td></tr>
-            <tr><td>絞り込み（探す・カレンダー）</td><td>なし</td><td>状態・カテゴリ・地域などで絞り込める</td></tr>
-            <tr><td>行く日</td><td>なし</td><td>会期のあるイベントで、行く日だけカレンダーに出せる</td></tr>
-            <tr><td>カレンダーの見た目</td><td>なし</td><td>並び替え・背景画像・文字色、予定ごとの色とアイコン</td></tr>
-            <tr><td>いつものカレンダーに自動で入る</td><td>なし</td><td>Apple・Google・Outlook</td></tr>
-            <tr><td>フォローできる作品</td><td>5作品まで</td><td>無制限</td></tr>
+            <tr><td>予約受付・<wbr>締切の<wbr>お知らせ</td><td>フォロー中の<wbr>作品の<wbr>今日・<wbr>明日の<wbr>予約締切は、<wbr>ベルなしでも<wbr>朝9時に<wbr>届く。<br>ベルを<wbr>ONにした<wbr>予定は、<wbr>前もって・<wbr>当日の<wbr>朝にも</td><td>それに<wbr>加えて、<wbr>受付が<wbr>始まった<wbr>瞬間と<wbr>締切の<wbr>直前にも</td></tr>
+            <tr><td>フォロー作品の<wbr>新着</td><td>毎朝9時</td><td>すぐ届く。<wbr>届き方<wbr>（すぐ・<wbr>1日3回）を<wbr>作品ごとに<wbr>選べる</td></tr>
+            <tr><td>値下げ・<wbr>再入荷</td><td>フォロー作品の<wbr>再入荷を、<wbr>毎朝9時に。<wbr>値下げは<wbr>なし</td><td>♡ した<wbr>グッズが<wbr>最安値を<wbr>更新したとき・<wbr>在庫が<wbr>戻ったときに<wbr>お知らせ</td></tr>
+            <tr><td>おまかせ登録</td><td>条件1つ。<wbr>合う予定が<wbr>候補に出る</td><td>無制限。<wbr>合う予定が<wbr>自動で<wbr>カレンダーに<wbr>入る</td></tr>
+            <tr><td>絞り込み<wbr>（探す・<wbr>カレンダー）</td><td>なし</td><td>状態・<wbr>カテゴリ・<wbr>地域などで<wbr>絞り込める</td></tr>
+            <tr><td>行く日</td><td>なし</td><td>会期のある<wbr>イベントで、<wbr>行く日だけ<wbr>カレンダーに<wbr>出せる</td></tr>
+            <tr><td>カレンダーの<wbr>見た目</td><td>なし</td><td>並び替え・<wbr>背景画像・<wbr>文字色、<wbr>予定ごとの<wbr>色と<wbr>アイコン</td></tr>
+            <tr><td>いつもの<wbr>カレンダーに<wbr>自動で入る</td><td>なし</td><td>Apple・<wbr>Google・<wbr>Outlook</td></tr>
+            <tr><td>フォローできる<wbr>作品</td><td>5作品まで</td><td>無制限</td></tr>
             <tr><td>広告</td><td>表示</td><td>非表示</td></tr>
           </tbody>
       </table>

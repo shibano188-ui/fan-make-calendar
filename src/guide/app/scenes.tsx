@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { ChevronRight, EyeOff, Heart, Search } from 'lucide-react';
 import type { CalendarEvent } from '../../types';
 import WorkChipGrid from '../../components/WorkChipGrid';
@@ -8,18 +8,23 @@ import { WorkStoryCard, AddWorkCard } from '../../components/story/WorkStoryCard
 import { useToast } from '../../components/ui/Toast';
 import { getLike, setLike } from '../../lib/likeStore';
 import { nextDateOf, type StoryGroup } from '../../lib/story';
-import { buildWorkColorMap } from '../../lib/workColors';
 import { haptic } from '../../lib/haptics';
-import { LEAD_DAYS, sampleNewItems, sampleWorkId } from '../sample';
+import { FREE_FOLLOW_LIMIT_NEW } from '../../lib/premium';
+import { SCENE3_DEADLINE_DAYS, sampleNewItems } from '../sample';
 
 // 体験ページの iframe の中の画面（場面ごと）。本物のアプリの部品に見本のデータを渡して描く。
 // 部品の外側（見出し・「N 件の新着」・ロック画面）はアプリの画面（Home.tsx・Explore.tsx）から写したもの。
 // アプリの画面を変えたら、ここも見直す。見た目は仮（デザインはあとでやり直す）。
 
-// 予定のカードの右の余白（体験ページの中だけ）。カードの右端のベルが、スマホの枠の縁に付いて切れて見えていた（2026-12-05）
-const CARD_RIGHT_GAP = 12;
+export type GuideWork = { id: string; name: string };
 
-const FREE_FOLLOW_LIMIT = 1; // 無料のフォローは1作品まで（src/lib/premium.ts の FREE_FOLLOW_LIMIT_NEW）
+/** 無料でフォローできる作品数（アプリと同じ） */
+export const FREE_FOLLOW_LIMIT = FREE_FOLLOW_LIMIT_NEW;
+
+/** その作品の新着の見本。作品を並べたときに全部同じ日にならないよう、締切を2日ずつずらす */
+export function sceneItems(works: GuideWork[], w: GuideWork): CalendarEvent[] {
+  return sampleNewItems(w.name, SCENE3_DEADLINE_DAYS + 2 * Math.max(0, works.findIndex((x) => x.id === w.id)));
+}
 
 /** 場面1の間。アプリを開く前の画面 */
 export function LaunchScene() {
@@ -31,42 +36,37 @@ export function LaunchScene() {
   );
 }
 
-/** 場面2。オンボーディングの「推しの作品を選ぶ」（OnboardingWorkPicker と同じ見出し・チップ） */
-export function FollowScene({ chips, onFollowed }: { chips: { id: string; name: string }[]; onFollowed: (name: string) => void }) {
-  const [followed, setFollowed] = useState<Set<string>>(new Set());
-  const canAdd = followed.size < FREE_FOLLOW_LIMIT;
-  const toggle = (w: { id: string; name: string }) => {
-    haptic.select();
-    const on = followed.has(w.id);
-    if (!on && !canAdd) return;
-    setFollowed(on ? new Set() : new Set([w.id]));
-    if (!on) onFollowed(w.name);
-  };
+/** 場面2。オンボーディングの「好きな作品を選ぶ」（OnboardingWorkPicker と同じ見出し・チップ・上限の文） */
+export function FollowScene({ chips, followed, onToggle }: { chips: GuideWork[]; followed: GuideWork[]; onToggle: (w: GuideWork) => void }) {
+  const canAdd = followed.length < FREE_FOLLOW_LIMIT;
   return (
     <div className="h-[100dvh] flex flex-col px-6 pb-6" style={{ paddingTop: 24, backgroundColor: 'var(--bg-primary)' }}>
-      <p className="text-[22px] font-bold text-label-primary leading-snug text-center">推しの作品を選ぶ</p>
-      <p className="mt-2 text-[14px] text-label-secondary leading-relaxed text-center">選んだ作品の予定が、ホームと「探す」に届きます。</p>
+      <p className="text-[24px] font-bold text-label-primary leading-snug text-center">好きな作品を選ぶ</p>
+      <p className="mt-1 text-[13px] text-label-secondary text-center">複数選択可</p>
       {/* 検索欄は見た目だけ（体験では見本の作品から選ぶ） */}
-      <div className="mt-5 flex items-center gap-2 rounded-[10px] px-3 py-2.5" style={{ backgroundColor: 'var(--fill-tertiary)' }} aria-hidden>
+      <div className="mt-5 flex items-center gap-2 rounded-[12px] px-3 py-2.5" style={{ backgroundColor: 'var(--fill-tertiary)' }} aria-hidden>
         <Search size={16} className="text-label-tertiary flex-shrink-0" />
-        <span className="flex-1 min-w-0 text-[14px] text-label-tertiary">作品名で検索</span>
+        <span className="flex-1 min-w-0 text-[15px] text-label-tertiary">作品名で検索</span>
       </div>
       {!canAdd && (
-        <p className="mt-2 text-[12px] text-label-tertiary text-center">無料プランのフォローは{FREE_FOLLOW_LIMIT}作品までです（プレミアムで増やせます）</p>
+        <p className="mt-2 text-[13px] text-label-tertiary text-center">無料プランは{FREE_FOLLOW_LIMIT}作品まで（プレミアムは無制限）</p>
       )}
-      <WorkChipGrid chips={chips} followedIds={followed} canAdd={canAdd} ready onToggle={toggle} />
+      <WorkChipGrid chips={chips} followedIds={new Set(followed.map((w) => w.id))} canAdd={canAdd} ready
+        onToggle={(w) => { haptic.select(); onToggle(w); }} />
     </div>
   );
 }
 
 /** 場面3の前半。翌朝9時のホーム（Home.tsx の「N 件の新着」と作品カード） */
-export function HomeScene({ work, onOpenNew }: { work: string; onOpenNew: () => void }) {
-  const items = useMemo(() => sampleNewItems(work), [work]);
-  const workId = sampleWorkId(work);
-  const color = useMemo(() => buildWorkColorMap([{ id: workId }]).get(workId) ?? 'var(--accent-color)', [workId]);
-  const group: StoryGroup = { key: workId, workId, title: work, color, pages: items.map((event) => ({ event, badge: '新着' })), start: 0, unseen: items.length };
-  const dates = items.map((e) => nextDateOf(e)).filter((d) => d !== null).sort((a, b) => a.days - b.days);
-  const next = { mine: false, main: dates[0] ?? null, after: dates.slice(1) };
+export function HomeScene({ works, colorOf, onOpenNew }: { works: GuideWork[]; colorOf: (w: GuideWork) => string; onOpenNew: (w: GuideWork) => void }) {
+  const cards = works.map((w) => {
+    const items = sceneItems(works, w);
+    const group: StoryGroup = { key: w.id, workId: w.id, title: w.name, color: colorOf(w), pages: items.map((event) => ({ event, badge: '新着' })), start: 0, unseen: items.length };
+    const dates = items.map((e) => nextDateOf(e)).filter((d) => d !== null).sort((a, b) => a.days - b.days);
+    return { w, group, next: { mine: false, main: dates[0] ?? null, after: dates.slice(1) }, open: () => onOpenNew(w) };
+  });
+  const total = cards.reduce((n, c) => n + c.group.unseen, 0);
+  const rest = FREE_FOLLOW_LIMIT - works.length;
 
   // カードの高さは画面の下まで（Home.tsx と同じ考え方。体験では下のタブが無いぶん余白を小さく）
   const cardsRef = useRef<HTMLDivElement>(null);
@@ -81,33 +81,34 @@ export function HomeScene({ work, onOpenNew }: { work: string; onOpenNew: () => 
     return () => removeEventListener('resize', measure);
   }, []);
 
-  const open = () => { haptic.select(); onOpenNew(); };
   return (
     <div className="min-h-[100dvh]" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <div className="px-4 pb-1" style={{ paddingTop: 8 }}>
         <div className="flex items-center h-11"><h1 className="text-[24px] font-extrabold">ホーム</h1></div>
       </div>
-      <button onClick={open} className="pressable mx-4 mt-1 w-[calc(100%-32px)] flex items-end gap-3 text-left">
-        <span className="num text-[60px] font-extrabold leading-[0.82]" style={{ color: 'var(--color-destructive)' }}>{items.length}</span>
+      <button onClick={() => { haptic.select(); cards[0].open(); }} className="pressable mx-4 mt-1 w-[calc(100%-32px)] flex items-end gap-3 text-left">
+        <span className="num text-[60px] font-extrabold leading-[0.82]">{total}</span>
         <span className="flex-1 min-w-0 pb-0.5">
           <span className="block text-[17px] font-extrabold leading-tight">件の新着</span>
-          <span className="block text-[12px] text-label-secondary">作品を押してチェック</span>
+          <span className="block text-[13px] text-label-secondary">作品を押してチェック</span>
         </span>
         <ChevronRight size={20} aria-hidden className="text-label-tertiary flex-shrink-0 mb-1" />
       </button>
-      <div ref={cardsRef} className="flex gap-3 overflow-x-auto snap-x snap-mandatory px-4 pt-4 pb-2 scroll-px-4" style={{ scrollbarWidth: 'none' }}>
-        <WorkStoryCard group={group} height={cardH} followDays={1} next={next}
-          onStory={onOpenNew} onPickIcon={() => {}} onNew={onOpenNew} onSearch={onOpenNew} onOpenEvent={onOpenNew} />
-        <AddWorkCard height={cardH} onAdd={() => {}} />
+      <div ref={cardsRef} className="guide-home-cards flex gap-3 overflow-x-auto snap-x snap-mandatory px-4 pt-4 pb-2 scroll-px-4" style={{ scrollbarWidth: 'none' }}>
+        {cards.map(({ w, group, next, open }) => (
+          <WorkStoryCard key={w.id} group={group} height={cardH} followDays={1} next={next}
+            onStory={open} onPickIcon={() => {}} onNew={open} onSearch={open} onOpenEvent={open} />
+        ))}
+        {/* 文はアプリ（Home.tsx）と同じ。\u200b は、カードの幅で折るときの切れ目 */}
+        <AddWorkCard height={cardH} onAdd={() => {}} note={rest > 0 ? `あと${rest}作品\u200bフォローできます` : null} />
       </div>
     </div>
   );
 }
 
 /** 場面3の後半。探すの新着を払って選ぶ（Explore.tsx の renderCard と同じ組み方・同じ文言） */
-export function ExploreScene({ work, onSwiped }: { work: string; onSwiped: (dir: 'right' | 'left', e: CalendarEvent) => void }) {
+export function ExploreScene({ work, color, all, onSwiped }: { work: string; color: string; all: CalendarEvent[]; onSwiped: (dir: 'right' | 'left', e: CalendarEvent) => void }) {
   const toast = useToast();
-  const all = useMemo(() => sampleNewItems(work), [work]);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [, setTick] = useState(0);
   const items = all.filter((e) => !hidden.has(e.id));
@@ -134,13 +135,13 @@ export function ExploreScene({ work, onSwiped }: { work: string; onSwiped: (dir:
           <span className="text-[13px] text-label-secondary truncate">{work}の新着</span>
         </div>
       </div>
-      <div className="flex flex-col" style={{ paddingRight: CARD_RIGHT_GAP }}>
+      <div className="px-4 pb-4 flex flex-col">
         {items.map((e) => (
           <div key={e.id}>
             {/* 左へ払うと非表示、右へ払うと ♡（カレンダーに追加） */}
             <SwipeRow label="非表示" icon={<EyeOff size={16} />} color="#8e8e93" onSwipe={() => onDismiss(e)}
               right={{ label: isLiked(e) ? '追加済み' : 'カレンダーに追加', icon: <Heart size={16} fill="currentColor" />, color: 'var(--accent-color)', onSwipe: () => onSwipeLike(e) }}>
-              <ItemCard event={e} layout="wide" workColor="var(--accent-color)" />
+              <ItemCard event={e} layout="wide" workColor={color} />
             </SwipeRow>
           </div>
         ))}
@@ -156,8 +157,8 @@ export function ExploreScene({ work, onSwiped }: { work: string; onSwiped: (dir:
 }
 
 /**
- * 場面4の前半。締切の3日前の朝9時のロック画面（体験ページで作った図。OS の画面そっくりには描かない）。
- * 通知の文言は src/lib/notifications.ts の「予約締切まであと◯日」（pend1）と同じ
+ * 場面4の前半。締切の前日の朝9時のロック画面（体験ページで作った図。OS の画面そっくりには描かない）。
+ * 通知の文言は api/_deadlines.ts の digestMessage（締切が1件だけのとき）と同じ。フォローしていれば、無料でもベルなしで届く
  */
 export function LockScene({ item, onTap }: { item: CalendarEvent; onTap: () => void }) {
   const now = new Date();
@@ -171,8 +172,8 @@ export function LockScene({ item, onTap }: { item: CalendarEvent; onTap: () => v
         <img src="/icon.svg" alt="" width={36} height={36} className="rounded-[9px] flex-shrink-0" />
         <span className="min-w-0 flex-1">
           <span className="flex items-center justify-between text-[12px] opacity-70"><span>FanHive</span><span>今</span></span>
-          <span className="block text-[14px] font-bold leading-snug mt-0.5">{tag}予約締切まであと{LEAD_DAYS}日</span>
-          <span className="block text-[13px] leading-snug mt-0.5">「{item.title}」の予約締切が近づいています</span>
+          <span className="block text-[14px] font-bold leading-snug mt-0.5">{tag}明日が予約締切</span>
+          <span className="block text-[13px] leading-snug mt-0.5">「{item.title}」</span>
         </span>
       </button>
     </div>
@@ -180,14 +181,14 @@ export function LockScene({ item, onTap }: { item: CalendarEvent; onTap: () => v
 }
 
 /** 場面4の後半。通知を押すと、その予定を大きく見せる（第2段階で本物の予定詳細に差し替える） */
-export function CardScene({ item }: { item: CalendarEvent }) {
+export function CardScene({ item, color }: { item: CalendarEvent; color: string }) {
   return (
     <div className="min-h-[100dvh]" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <div className="px-4 pb-2" style={{ paddingTop: 8 }}>
         <div className="flex items-center h-11"><h1 className="text-[20px] font-extrabold">カレンダーに追加した予定</h1></div>
       </div>
-      <div style={{ paddingRight: CARD_RIGHT_GAP }}>
-        <ItemCard event={item} layout="wide" likedInit workColor="var(--accent-color)" />
+      <div className="px-4">
+        <ItemCard event={item} layout="wide" likedInit workColor={color} />
       </div>
     </div>
   );

@@ -108,7 +108,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   padding-bottom: calc(var(--g-space-5) + env(safe-area-inset-bottom));
 }
 .g-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: var(--g-text-table); line-height: 1.6; margin-bottom: var(--g-space-4); }
-.g-table th, .g-table td { padding: var(--g-space-2) var(--g-space-1); text-align: left; vertical-align: top; border-bottom: 1px solid var(--ink); }
+.g-table th, .g-table td { word-break: keep-all; overflow-wrap: anywhere; padding: var(--g-space-2) var(--g-space-1); text-align: left; vertical-align: top; border-bottom: 1px solid var(--ink); }
 .g-table th, .g-table td:first-child { font-weight: 900; }
 
 /* ?debug=1 の確認用（実機の確認が済んだら外す） */

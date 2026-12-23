@@ -6,5 +6,11 @@
   --guide-notif-bg: #ECECEC;
   --guide-notif-fg: #5A1F3D;
 }
+/* ホームの作品カードの幅。アプリは画面の幅から決めていて、幅390pxのスマホで150px。体験ページは枠のぶん画面が狭く、
+   同じ決め方だと「予約締切」の右端が切れるので、390px のときの幅にそろえる */
+.guide-home-cards > * { width: 150px !important; }
+.guide-home-cards > :last-child { word-break: keep-all; }
+/* 「締切まで あと12日」が数字と「日」の間で折れないように */
+[data-skin-part="card-countdown"] { white-space: nowrap; }
 .guide-lock { background: var(--guide-lock-bg); color: var(--guide-lock-fg); }
 .guide-lock-notif { background: var(--guide-notif-bg); color: var(--guide-notif-fg); }

@@ -2,9 +2,9 @@
 //
 // 外枠 → 中: どの場面を出すか
 //   launch … 場面1（名前を入れている間）。アプリを開く前の画面
-//   follow … 場面2。推しの作品を選ぶ（オンボーディングと同じチップ）
+//   follow … 場面2。好きな作品を選ぶ（オンボーディングと同じチップ・5作品まで）
 //   home   … 場面3。翌朝9時のホーム（新着）。中で「新着を見る」を押すと探すへ移る
-//   lock   … 場面4。締切の3日前のロック画面。中で通知を押すと予定のカードへ移る
+//   lock   … 場面4。締切の前日のロック画面。中で通知を押すと予定のカードへ移る
 // 中 → 外枠: 何が起きたか（外枠が説明文・ボタンを切り替え、計測を送る）
 
 export type GuideScene = 'launch' | 'follow' | 'home' | 'lock';
@@ -18,7 +18,8 @@ export type ToApp = {
 
 export type ToOuter =
   | { type: 'guide:ready' }
-  | { type: 'guide:followed'; work: string }
+  /** 作品を選んだ・外したとき。count は今フォローしている数 */
+  | { type: 'guide:followed'; count: number }
   | { type: 'guide:opened-new' }
   | { type: 'guide:swiped'; dir: 'right' | 'left' }
   | { type: 'guide:tapped-notif' };

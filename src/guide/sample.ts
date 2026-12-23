@@ -5,10 +5,10 @@ import { ONBOARDING_FEATURED_WORKS } from '../lib/constants';
 // 体験ページの見本のデータ。日付は開いた日から数える（ItemCard は今日の本当の日付で「あと○日」を出すため）。
 // 時間を早送りする物語なので、同じ予定（同じ id・同じ題名）の締切の日付だけを場面ごとに近づける:
 //   場面3（翌朝9時）… 締切まで あと7日
-//   場面4（締切の3日前）… 締切まで あと3日（通知の初期設定「3日前」。src/lib/notifications.ts の loadNotifyLeadDays）
+//   場面4（締切の前日）… 締切まで あと1日（フォロー中の作品の「明日が予約締切」。無料でも朝9時に届く。api/_deadlines.ts）
 
-/** 通知の初期設定の日数（src/lib/constants.ts の loadNotifyLeadDays の既定と同じ） */
-export const LEAD_DAYS = 3;
+/** 場面4で見せる締切までの日数（前日） */
+export const SCENE4_DEADLINE_DAYS = 1;
 /** 場面3で見せる締切までの日数 */
 export const SCENE3_DEADLINE_DAYS = 7;
 
@@ -101,11 +101,11 @@ export function sampleNewItems(work: string, deadlineDays = SCENE3_DEADLINE_DAYS
 
 /**
  * 場面4で通知に出す予定。予約の締切がある予定のうち、カレンダーに追加したものを優先する（無ければ1件目）。
- * 締切は「あと3日」にそろえる（通知の初期設定の日数）
+ * 締切は明日にそろえる
  */
 export function deadlineItem(work: string, addedIds: string[]): CalendarEvent {
-  const items = sampleNewItems(work, LEAD_DAYS);
+  const items = sampleNewItems(work, SCENE4_DEADLINE_DAYS);
   const hit = items.find((e) => addedIds.includes(e.id) && e.preorderEnd) ?? items[0];
   // カレンダーに追加した（♡ を付けた）予定なので、♡ は自分の分の 1
-  return { ...hit, preorderEnd: daysFromToday(LEAD_DAYS), likedByMe: true, likes: 1 };
+  return { ...hit, preorderEnd: daysFromToday(SCENE4_DEADLINE_DAYS), likedByMe: true, likes: 1 };
 }
