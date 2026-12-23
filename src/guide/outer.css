@@ -81,6 +81,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .g-phone iframe { display: block; width: 100%; height: 100%; border: 0; border-radius: var(--g-radius-screen); background: var(--bg); }
 
+/* ロック画面の間は、後ろの地色も枠と同じ色に（丸い角の縁から明るい色が細い線で透けていた） */
+body[data-step="lock"] .g-phone iframe { background: var(--ink); }
+
 /* ダウンロードの帯（小さく出し続ける） */
 .g-bar {
   display: flex; gap: var(--g-space-2); align-items: center; justify-content: center;

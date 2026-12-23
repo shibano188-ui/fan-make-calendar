@@ -12,5 +12,7 @@
 .guide-home-cards > :last-child { word-break: keep-all; }
 /* 「締切まで あと12日」が数字と「日」の間で折れないように */
 [data-skin-part="card-countdown"] { white-space: nowrap; }
+/* 角の縁に、後ろのページの色が細い線で透けないように */
+html:has(.guide-lock), html:has(.guide-lock) body { background: var(--guide-lock-bg); }
 .guide-lock { background: var(--guide-lock-bg); color: var(--guide-lock-fg); }
 .guide-lock-notif { background: var(--guide-notif-bg); color: var(--guide-notif-fg); }
