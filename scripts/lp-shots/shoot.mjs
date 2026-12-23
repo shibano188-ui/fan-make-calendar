@@ -4,12 +4,13 @@
 //
 // 1. 開発用につないで起動（キーは LP にも載っている公開の値）:
 //    VITE_SUPABASE_URL=https://srlxgpodxdvfunyqejav.supabase.co VITE_SUPABASE_ANON_KEY=<開発用の anon key> VITE_API_BASE=http://localhost:5199/blocked npx vite --port 5199 --strictPort
-// 2. 撮る（出来たら cwebp -q 85 -resize 660 0 で public/lp/ へ）:
+//    （2026-12-23 撮り直し。.env.local が開発用なら VITE_API_BASE だけ付ければよい。Git Bash では MSYS_NO_PATHCONV=1 を付ける。付けないと / が C:/Program Files/Git/ になる）
+// 2. 撮る（出来たら cwebp -q 85 -resize 660 0 で public/lp/ へ。cwebp が無ければ Pillow で幅660・quality 85 の WebP にする）:
 //    node scripts/lp-shots/shoot.mjs / home.png --click='text=ホーム' --h=820        → hero-home.webp
 //    node scripts/lp-shots/shoot.mjs /saved cal.png --h=775                         → calendar-oct.webp
 //    node scripts/lp-shots/shoot.mjs /saved card.png --scroll=640 --from='原画展' --to='POP UP SHOP' → deadline-card.webp（ボード3行）
 // 作品のアイコン（icon-*.png）を付けると、カレンダーのマスと作品の札がドット絵になる。画像の読み込みが遅いので --wait=8000
-// 商品画像は goods.html（SVG）を描き出したもの。SNS 用の画像は og.html を 1200x630 で撮る（cal.png を同じ場所に置く）
+// 商品画像は goods.html（SVG）を描き出したもの。SNS 用の画像（public/og-image.png）は、hero-home.webp を撮り直したら node scripts/lp-shots/og.mjs で撮り直す（中身は og.html・2026-12-23 に LP の3色デザインに作り直した）
 import { webkit } from 'playwright';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
@@ -18,11 +19,15 @@ const opt = Object.fromEntries(rest.map((a) => { const t = a.replace(/^--/, '');
 const IMG = fileURLToPath(new URL('./img', import.meta.url));
 const W1 = '11111111-1111-4111-8111-111111111111', W2 = '22222222-2222-4222-8222-222222222222';
 const works = { [W1]: 'ハチノコ', [W2]: 'ウサノコ' };
-// LP の文（10/9 締切・10/17 発売）に合わせて、アプリの今日を 2026-10-01 にする（10/9 締切が「あと8日」。SNS 用の画像の「今日から8日後」とも合う）
+// LP の文（10/9 締切・10/17 発売）に合わせて、アプリの今日を 2026-10-01 にする（10/9 締切が「あと8日」）
 const FAKE_NOW = '2026-10-01T12:00:00+09:00';
 const now = Date.parse(FAKE_NOW);
 const ago = (h) => new Date(now - h * 3600_000).toISOString();
-const img = (n) => `https://mock.fanhive.test/img/${n}.png`;
+// 商品画像は FanHive の置き場（Supabase のストレージ＝利用者が上げた写真）にある形にする。
+// 2026-12-09 から、提携先と FanHive の置き場以外の画像はアプリが出さない（src/lib/image.ts の isLicensedImage）ため。
+// 開発用 DB の住所にしてあるが、下の route で手元の img/ を返すので、実際には取りに行かない
+const IMG_BASE = 'https://srlxgpodxdvfunyqejav.supabase.co/storage/v1/object/public/lp-mock/';
+const img = (n) => `${IMG_BASE}${n}.png`;
 let seq = 0;
 const ev = (w, o) => ({
   id: `aaaaaaaa-0000-4000-8000-${String(++seq).padStart(12, '0')}`, work_id: w, works: { name: works[w] },
@@ -49,7 +54,7 @@ const json = (route, body) => route.fulfill({ status: 200, contentType: 'applica
 const b = await webkit.launch();
 const ctx = await b.newContext({ viewport: { width: 440, height: Number(opt.h ?? 893) }, deviceScaleFactor: 3 });
 await ctx.route(/jsgidtwxhueqgtvshdku|fanhive\.jp/, (r) => { console.log('BLOCKED', r.request().url().slice(0, 100)); return r.abort(); });
-await ctx.route(/mock\.fanhive\.test\/img\//, (r) => r.fulfill({ status: 200, contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' }, body: readFileSync(`${IMG}/${r.request().url().split('/img/')[1].replace('.png', '')}.png`) }));
+await ctx.route(/\/storage\/v1\/object\/public\/lp-mock\//, (r) => r.fulfill({ status: 200, contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' }, body: readFileSync(`${IMG}/${r.request().url().split('/lp-mock/')[1].split('?')[0].replace('.png', '')}.png`) }));
 await ctx.route(/srlxgpodxdvfunyqejav\.supabase\.co\/rest\/v1\//, (route) => {
   const req = route.request();
   if (req.method() !== 'GET') return route.continue();
@@ -69,7 +74,7 @@ await ctx.route(/srlxgpodxdvfunyqejav\.supabase\.co\/rest\/v1\//, (route) => {
 // 作品のアイコンはデータ URL で渡す（別のドメインの画像だと、カレンダーのドット絵を作る canvas が読めず、色の点に戻る）
 const dataUrl = (n) => `data:image/png;base64,${readFileSync(`${IMG}/${n}.png`).toString('base64')}`;
 const WORK_IMAGES = { [W1]: dataUrl('icon-hachi'), [W2]: dataUrl('icon-usa') };
-await ctx.addInitScript((wi) => { localStorage.setItem('fan_work_images', JSON.stringify(wi)); localStorage.setItem('fan_onboarding_done_v2', '1'); localStorage.setItem('fan_hints_seen', JSON.stringify(['cal-overview','cal-swipe','cal-visit','cal-fold','cal-undated','cal-icons','cal-custom','home-icon','ex-swipe','ex-stamp','ex-follow','item-share','my-fanstar','my-sync'])); }, WORK_IMAGES);
+await ctx.addInitScript((wi) => { localStorage.setItem('fan_work_images', JSON.stringify(wi)); localStorage.setItem('fan_onboarding_done_v2', '1'); localStorage.setItem('fan_post_nudge', JSON.stringify({ n: 2, next: 0 })); localStorage.setItem('fan_hints_seen', JSON.stringify(['cal-overview','cal-swipe','cal-visit','cal-fold','cal-undated','cal-icons','cal-custom','home-icon','ex-swipe','ex-stamp','ex-follow','item-share','my-fanstar','my-sync'])); }, WORK_IMAGES);
 await ctx.clock.setFixedTime(new Date(FAKE_NOW));
 const page = await ctx.newPage();
 await page.goto('http://localhost:5199' + path);

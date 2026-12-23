@@ -261,6 +261,8 @@ const FIRST: Record<string, Slide | string> = {
 /** from: どこから来たか（/premium?from=…）。その機能の一枚を先頭にする */
 export function PremiumSlides({ from }: { from?: string | null }) {
   const navigate = useNavigate();
+  // LP（public/lp.html の「料金」）に、この base の7枚を写してある（2026-12-23。色は LP の3色に置き換え）。
+  // 並び・一言（line）・補足（note）・絵を変えたら、LP も直す（docs/WORKFLOW.md の「LP」）
   const base: Slide[] = [
     // 目玉なので先頭（2026-12-16 柴野。アンケートで「条件を決めて自動で入れてほしい」が35%）。無料の人も条件を作って、当たる予定まで見られる。
     // その画面の保存から来た人（from=autoAdd）には、戻るリンクは出さない
