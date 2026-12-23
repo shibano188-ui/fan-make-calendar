@@ -1,20 +1,36 @@
-<!doctype html><html><head><meta charset="utf-8"><style>
-*{margin:0;padding:0;box-sizing:border-box}
-body{width:1200px;height:630px;background:#FFFAF1;font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN",sans-serif;color:#2A1C22;position:relative;overflow:hidden}
-.glow{position:absolute;right:-180px;top:-60px;width:760px;height:760px;border-radius:50%;background:#FCF1DC}
-.brand{position:absolute;left:72px;top:64px;display:flex;align-items:center;gap:16px;font-weight:700;font-size:32px}
-.brand img{width:44px;height:44px;border-radius:12px}
-h1{position:absolute;left:72px;top:180px;font-size:84px;line-height:1.28;font-weight:800;letter-spacing:-.01em}
-p{position:absolute;left:72px;top:418px;font-size:28px;line-height:1.75;color:#6B555C;font-weight:500}
-.bar{position:absolute;left:72px;top:528px;width:132px;height:8px;border-radius:4px;background:#E7BB5E}
-.phone{position:absolute;right:86px;top:92px;width:330px;height:640px;border-radius:46px;background:#EDE3D3;border:1px solid #E0D2BC;padding:9px;box-shadow:0 24px 60px -24px rgba(180,140,60,.45)}
-.screen{width:100%;height:100%;border-radius:38px;overflow:hidden;background:#fff;padding-top:22px}
-.screen img{width:100%;display:block}
+<!doctype html>
+<!-- SNS 用の画像（public/og-image.png・1200x630）の元（2026-12-23 作り直し。LP の3色デザインに合わせた）。
+     撮り方は og.mjs。色は LP と同じ3つだけ（グラデーション・白・半透明・影は使わない）、書体は LP のサブセットの Zen Maru Gothic。
+     X のカードは上下が切れることがあるので、文字とスマホの上の方は中央の 1200x600（上下15px を除いた所）に収める。
+     はちみつの帯としずくは LP の最初の画面と同じ形（public/lp.html の fh-tile の path）。 -->
+<html lang="ja"><head><meta charset="utf-8"><style>
+@font-face { font-family: "Zen Maru Gothic"; font-weight: 500; src: url("../../public/lp/fonts/zen-maru-gothic-500.woff2") format("woff2"); }
+@font-face { font-family: "Zen Maru Gothic"; font-weight: 900; src: url("../../public/lp/fonts/zen-maru-gothic-900.woff2") format("woff2"); }
+:root { --bg: #ECECEC; --honey: #EF8F00; --ink: #5A1F3D; }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { width: 1200px; height: 630px; background: var(--bg); color: var(--ink); font-family: "Zen Maru Gothic", sans-serif; position: relative; overflow: hidden; }
+.band { position: absolute; left: 0; top: 0; }
+.brand { position: absolute; left: 72px; top: 26px; font-weight: 900; font-size: 46px; letter-spacing: .01em; line-height: 1; }
+h1 { position: absolute; left: 72px; top: 238px; font-weight: 900; font-size: 76px; line-height: 1.32; letter-spacing: .02em; }
+.phone { position: absolute; left: 790px; top: 150px; width: 340px; border: 3px solid var(--ink); border-radius: 46px; padding: 9px; background: var(--bg); }
+.screen { border-radius: 36px; overflow: hidden; }
+.screen img { display: block; width: 100%; height: auto; }
 </style></head><body>
-<div class="glow"></div>
-<div class="brand"><img src="icon.png">FanHive</div>
-<h1>推し活の予定、<br>ぜんぶここに。</h1>
-<p>予約締切も、発売日も、イベントも。<br>あと何日か、ひと目でわかる。</p>
-<div class="bar"></div>
-<div class="phone"><div class="screen"><img src="s-cal.png"></div></div>
+<svg class="band" width="1200" height="170" viewBox="0 8 1200 170" aria-hidden="true">
+  <defs>
+    <g id="tile">
+      <path d="M14 108 L14 110 Q28 110 29.33 124 L32 152 A6 6 0 0 0 44 152 L46.67 124 Q48 110 62 110 L62 108 Z" fill="#EF8F00"/><ellipse cx="36" cy="148" rx="1.6" ry="4" fill="#ECECEC"/>
+      <path d="M72 108 L72 110 Q86 110 87.8 122 L89 130 A4 4 0 0 0 97 130 L98.2 122 Q100 110 114 110 L114 108 Z" fill="#EF8F00"/>
+      <path d="M128 108 L128 110 Q142 110 143.4 124 L145 140 A5 5 0 0 0 155 140 L156.6 124 Q158 110 172 110 L172 108 Z" fill="#EF8F00"/>
+      <path d="M226 108 L226 110 Q240 110 241.12 124 L244 160 A6 6 0 0 0 256 160 L258.88 124 Q260 110 274 110 L274 108 Z" fill="#EF8F00"/><ellipse cx="248" cy="155" rx="1.6" ry="5" fill="#ECECEC"/>
+      <path d="M282 108 L282 110 Q296 110 297.8 120.8 L299 128 A4 4 0 0 0 307 128 L308.2 120.8 Q310 110 324 110 L324 108 Z" fill="#EF8F00"/>
+      <path d="M330 108 L330 110 Q344 110 345.11 124 L347 148 A5 5 0 0 0 357 148 L358.89 124 Q360 110 374 110 L374 108 Z" fill="#EF8F00"/>
+    </g>
+  </defs>
+  <rect x="0" y="0" width="1200" height="109" fill="#EF8F00"/>
+  <use href="#tile" x="0"/><use href="#tile" x="390"/><use href="#tile" x="780"/><use href="#tile" x="1170"/>
+</svg>
+<div class="brand">FanHive</div>
+<h1>推しの予定、<br>もう見逃さない。</h1>
+<div class="phone"><div class="screen"><img src="../../public/lp/hero-home.webp" alt=""></div></div>
 </body></html>

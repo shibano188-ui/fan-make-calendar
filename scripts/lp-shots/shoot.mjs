@@ -10,7 +10,7 @@
 //    node scripts/lp-shots/shoot.mjs /saved cal.png --h=775                         → calendar-oct.webp
 //    node scripts/lp-shots/shoot.mjs /saved card.png --scroll=640 --from='原画展' --to='POP UP SHOP' → deadline-card.webp（ボード3行）
 // 作品のアイコン（icon-*.png）を付けると、カレンダーのマスと作品の札がドット絵になる。画像の読み込みが遅いので --wait=8000
-// 商品画像は goods.html（SVG）を描き出したもの。SNS 用の画像は og.html を 1200x630 で撮る（cal.png を同じ場所に置く）
+// 商品画像は goods.html（SVG）を描き出したもの。SNS 用の画像（public/og-image.png）は、hero-home.webp を撮り直したら node scripts/lp-shots/og.mjs で撮り直す（中身は og.html・2026-12-23 に LP の3色デザインに作り直した）
 import { webkit } from 'playwright';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
@@ -19,7 +19,7 @@ const opt = Object.fromEntries(rest.map((a) => { const t = a.replace(/^--/, '');
 const IMG = fileURLToPath(new URL('./img', import.meta.url));
 const W1 = '11111111-1111-4111-8111-111111111111', W2 = '22222222-2222-4222-8222-222222222222';
 const works = { [W1]: 'ハチノコ', [W2]: 'ウサノコ' };
-// LP の文（10/9 締切・10/17 発売）に合わせて、アプリの今日を 2026-10-01 にする（10/9 締切が「あと8日」。SNS 用の画像の「今日から8日後」とも合う）
+// LP の文（10/9 締切・10/17 発売）に合わせて、アプリの今日を 2026-10-01 にする（10/9 締切が「あと8日」）
 const FAKE_NOW = '2026-10-01T12:00:00+09:00';
 const now = Date.parse(FAKE_NOW);
 const ago = (h) => new Date(now - h * 3600_000).toISOString();
