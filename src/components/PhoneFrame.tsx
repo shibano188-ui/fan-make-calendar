@@ -5,7 +5,7 @@ import WidgetPreviewModal from './WidgetPreviewModal';
 function StatusBar() {
   return (
     <div className="absolute top-0 left-0 right-0 h-11 flex items-center justify-between px-7 z-[55] pointer-events-none select-none">
-      <span className="text-white text-[15px] font-semibold tracking-tight">9:41</span>
+      <span className="text-white text-[15px] font-bold tracking-tight">9:41</span>
       <div className="flex items-center gap-[6px]">
         {/* Signal */}
         <svg width="17" height="12" viewBox="0 0 17 12" fill="white">
@@ -126,7 +126,7 @@ export default function PhoneFrame({ children }: Props) {
               <rect x="13" y="13" width="8" height="8" rx="2" fill="rgba(255,255,255,0.35)" />
             </svg>
           </div>
-          <span className="text-[10px] text-white/40 group-hover:text-white/60 transition-colors">ウィジェット</span>
+          <span className="text-[11px] text-white/40 group-hover:text-white/60 transition-colors">ウィジェット</span>
         </button>
 
         {showPreview && <WidgetPreviewModal onClose={() => setShowPreview(false)} />}

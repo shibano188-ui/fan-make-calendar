@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { supabase } from './supabase';
+import { askReviewLater } from './review';
 
 // 予定ごとのスタンプ（リアクション）。1人が複数押せる（sql/2026-09-20-event-stamps.sql）。
 // カード・詳細ページで同じ状態を共有し、一覧に並んだ分はまとめて1回で取りに行く。
@@ -76,6 +77,8 @@ export async function toggleStamp(eventId: string, stamp: string): Promise<void>
     ? await supabase.from('event_stamps').insert({ event_id: eventId, user_id: userId, stamp })
     : await supabase.from('event_stamps').delete().eq('event_id', eventId).eq('user_id', userId).eq('stamp', stamp);
   if (error && error.code !== '23505') { map.set(eventId, prev); emit(); }
+  // 「買った」「行った」を付けたあとは、評価をお願いする良い場面（lib/review.ts）
+  else if (on && (stamp === 'bought' || stamp === 'went')) askReviewLater();
 }
 
 /** カードに出す1つ：一番多く押されたスタンプ（同数なら並び順が先のもの） */

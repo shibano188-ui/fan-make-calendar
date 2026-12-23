@@ -9,9 +9,10 @@
 // 管理画面（/api/metrics?enrich=1）で人が選んだものだけ applyEnrich で書く。
 // 下見から書き込みまでの間に予定が変わっていたら（hash が違えば）書かずに飛ばす。
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { lookupByUrl, unwrapProductUrl, searchCandidatesWithMeta, highConfidence, searchKeyword, matchBaseTitle, searchableTitle, isSetTitle, labelVariants, type Candidate, type UrlLookup } from './_product-search.js';
+import { lookupByUrl, unwrapProductUrl, searchCandidatesWithMeta, searchByJan, highConfidence, searchKeyword, matchBaseTitle, searchableTitle, isSetTitle, labelVariants, type Candidate, type UrlLookup } from './_product-search.js';
 import { isSearchPage, isAff, representativePrice, type OfferRow } from './_offers.js';
 import { isPlaceholderImage, firstImage } from './_image.js';
+import { snapshot, recordChanges } from './_pricewatch.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = SupabaseClient<any>;
@@ -40,6 +41,8 @@ function rowHash(row: any): string {
   return (h >>> 0).toString(16);
 }
 
+// 表示が認められている画像（楽天・Yahoo! の API の画像と、ユーザーが上げた画像）。4.6 で差し替えない
+const LICENSED_IMAGE = /^https:\/\/([^/]+\.)?(yimg\.jp|rakuten\.co\.jp|supabase\.co)\//;
 const animateSearchUrl = (kw: string) => `https://www.animate-onlineshop.jp/products/list.php?smt=${encodeURIComponent(kw)}`;
 const offerName = (o: OfferRow) => o.label || o.shop || o.retailer || 'リンク';
 const yen = (n: number | null | undefined) => (n == null ? 'なし' : `¥${n.toLocaleString()}`);
@@ -92,8 +95,8 @@ async function planOne(row: any, removed: Set<string>, dateEdited: boolean): Pro
     if (hit.shop) o.shop = hit.shop;
     o.official = hit.official;
     if (hit.title) o.isSet = isSetTitle(hit.title);
-    o.inStock = hit.inStock;
-    o.stockLabel = hit.stockLabel;
+    // 在庫が読めなかった（undefined）ときは前の在庫を残す（分かっていた「在庫なし」を消すと再入荷が分からなくなる）
+    if (hit.inStock !== undefined) { o.inStock = hit.inStock; o.stockLabel = hit.stockLabel; }
     o.fetchedAt = now;
     o.pinned = true; // 以後は毎日の更新でもこのURLの値段を取る（商品名検索で別の商品に付け替えない）
     // JANコード。巡回ボットが店をまたいで同じ商品を見分けるのに使う（二重登録を防ぐ）
@@ -206,6 +209,38 @@ async function planOne(row: any, removed: Set<string>, dateEdited: boolean): Pro
     if (img) { set.image_url = img; notes.push(placeholder ? '仮の画像（NO IMAGE）を本物の画像に差し替え' : '画像を追加'); }
   }
 
+  // 4.6 画像を、表示が認められている楽天・Yahoo! の商品画像に差し替える（2026-12-06 柴野）。
+  // App Store で「権利が怪しい」というレビューが付いたため。店のサイトから取ってきた画像（ムービック・Shopify の店など）は
+  // 許可が無いが、楽天・Yahoo! の API の画像は規約で表示が認められている。同じ商品だと確かめられるよう JANコードで引く。
+  // Yahoo! は JANコードが一致したものだけ・大きい画像（600px）が取れるので先に使う。楽天は JAN を返さないので、名前も照らし合わせる
+  const curImg = firstImage((set.image_url as string | undefined) ?? (row.image_url as string | null));
+  const jan = offers.find((o) => o.jan)?.jan;
+  // JANコードが無くても、楽天・Yahoo! の購入リンクがもう付いていれば、その商品ページの画像にする（2026-12-15 柴野）。
+  // そのリンクは同じ商品として付けたもの（購入リンクとして出している）なので、名前で探し直すより間違いが少ない。
+  // ムービックなど JAN の取れない店の予定（画像を出せないもの）の4割ほどに、楽天・Yahoo! のリンクが付いている
+  const linkedImg = [...hits].filter(([o, h]) => (o.retailer === 'Yahoo!' || o.retailer === '楽天') && !removed.has(o.url) && h.image && LICENSED_IMAGE.test(h.image))
+    .sort(([a], [b]) => Number(b.retailer === 'Yahoo!') - Number(a.retailer === 'Yahoo!'))[0];
+  if (curImg && !LICENSED_IMAGE.test(curImg) && linkedImg) {
+    set.image_url = linkedImg[1].image;
+    notes.push(`画像を、付いている${linkedImg[0].retailer === '楽天' ? '楽天' : 'Yahoo!ショッピング'}の購入リンクの商品画像に差し替え`);
+  } else if (curImg && jan && !LICENSED_IMAGE.test(curImg)) {
+    const cands = (await searchByJan(jan).catch(() => [] as Candidate[])).filter((c) => c.image && c.inStock !== false);
+    await delay(1100);
+    const pick = cands.find((c) => c.retailer === 'Yahoo!') ?? highConfidence(title, cands.filter((c) => c.retailer === '楽天'), workName)[0];
+    if (pick) {
+      set.image_url = pick.retailer === '楽天' ? pick.image.replace(/\?.*$/, '') + '?_ex=600x600' : pick.image;
+      notes.push(`画像を${pick.retailer === '楽天' ? '楽天' : 'Yahoo!ショッピング'}の商品画像に差し替え（JANコード ${jan}）`);
+      // 画像の出典から商品ページへ飛べるように、その店のリンクが無ければ足す
+      if (!offers.some((o) => o.url === pick.url) && !live().some((o) => o.retailer === pick.retailer)) {
+        offers.push({
+          retailer: pick.retailer, shop: pick.shop || undefined, url: pick.url, affiliateUrl: pick.url, hasAffiliate: pick.hasAffiliate,
+          price: pick.price, fetchedAt: now, official: pick.official, isSet: isSetTitle(pick.title), inStock: pick.inStock, jan, pinned: true,
+        });
+        notes.push(`販売先を追加: ${pick.retailer}${pick.shop ? `（${pick.shop}）` : ''} ${yen(pick.price)}`);
+      }
+    }
+  }
+
   // 5. 代表価格
   // 取得日時と pinned の印だけが変わるもの（画面に見える違いが無い）は変更案にしない。
   // 値段・在庫はどのみち毎日の更新が取り直すので、下見の一覧を読む手間を増やさない
@@ -260,6 +295,34 @@ export async function applyEnrich(db: Db, changes: { id: string; hash: string; s
   return { applied, skipped, backup };
 }
 
+/** 手直しで書いた値段・在庫の変化を、値下げ・再入荷として記録する（_pricewatch.ts）。
+ *  前は書き換えるだけで記録しなかったので、毎日の更新が見たときには前の値がもう無く、変化が黙って消えていた。
+ *  比べる前は下見のときに読んだ予定（applyEnrich が、書く直前にそれと変わっていないことを確かめている） */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function recordEnrich(db: Db, row: any, set: EnrichSet, removed: Set<string>): Promise<void> {
+  if (!Array.isArray(set.offers)) return;
+  const live = (list: OfferRow[]) => list.filter((o) => !removed.has(o.url));
+  const before = live(Array.isArray(row.offers) ? (row.offers as OfferRow[]) : []);
+  await recordChanges(db, row.id as string, snapshot(before), live(set.offers as OfferRow[])).catch(() => []);
+}
+
+/** 1件だけ、今すぐ手直しする（2026-12-16: 投稿された予定の空いているところ＝購入リンク・値段・画像・発売日を、
+ *  一日一周の順番を待たずに埋める。_submissions.ts の checkPending が公開したときに呼ぶ）。グッズだけ。書いたら true */
+export async function enrichNow(db: Db, id: string): Promise<boolean> {
+  const { data: kind } = await db.from('events').select('type').eq('id', id).maybeSingle();
+  if (kind?.type !== 'goods') return false;
+  const { data: row } = await db.from('events').select(FIELDS).eq('id', id).maybeSingle();
+  if (!row) return false;
+  const { removed, dateEdited } = await loadEdits(db);
+  const p = await planOne(row, removed.get(id) ?? new Set(), dateEdited.has(id));
+  if (!p) return false;
+  const r = await applyEnrich(db, [{ id: p.id, hash: p.hash, set: p.set }]);
+  if (!r.applied) return false;
+  await recordEnrich(db, row, p.set, removed.get(id) ?? new Set());
+  await db.from('enrich_log').insert({ event_id: p.id, before: r.backup[0]?.before ?? null, after: p.set, notes: p.notes });
+  return true;
+}
+
 /** 自動の手直し（本人要望・2026-09-27）。手で下見して選んだ結果が「手直し不要」だったので、定期実行で書き込む。
  *  pg_cron が10分おきに /api/metrics?task=bot を呼ぶ（巡回のあとの残りの時間で）（sql/2026-09-27-auto-enrich.sql）。
  *  1回あたり budgetMs まで、前回の続き（bot_state の cursor＝作成日時）から順に見て、変更案があればそのまま書く。
@@ -297,6 +360,7 @@ export async function autoEnrich(db: Db, budgetMs: number): Promise<{ checked: n
         const r = await applyEnrich(db, [{ id: p.id, hash: p.hash, set: p.set }]);
         if (r.applied) {
           applied++;
+          await recordEnrich(db, row, p.set, removed.get(row.id as string) ?? new Set());
           await db.from('enrich_log').insert({ event_id: p.id, before: r.backup[0]?.before ?? null, after: p.set, notes: p.notes });
         }
       }

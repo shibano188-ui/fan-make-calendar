@@ -38,20 +38,20 @@ export default function AccountSheet({
     if (r.ok) { haptic.success?.(); onDone(email.trim()); } else { setErr(r.error); }
   };
 
-  const inputCls = 'w-full rounded-[10px] px-3 py-3 text-[15px] outline-none';
+  const inputCls = 'w-full rounded-[12px] px-3 py-3 text-[15px] outline-none';
   const inputStyle = { backgroundColor: 'var(--fill-tertiary)', color: 'var(--input-text)' } as const;
 
   return (
-    <Sheet onClose={onClose} title={isLink ? 'メールで引き継ぎを設定' : '登録済みのメールでログイン'} maxHeight="70dvh">
+    <Sheet onClose={onClose} title={isLink ? 'メールで登録' : '登録済みのメールでログイン'} maxHeight="70dvh">
       <div className="px-4 pt-1 pb-4">
         {step === 'email' ? (
           <>
             <p className="text-[13px] text-label-secondary leading-relaxed mb-3">
               {isLink
-                ? 'メールアドレスを登録すると、機種変更や別の端末でも同じデータ（フォロー・いいね・投稿・自分の予定）を引き継げます。'
-                : '登録済みのメールアドレスを入力してください。確認コードを送ります。'}
+                ? '機種変更や別の端末でも、同じデータを使えます。'
+                : '登録したメールアドレスを入力してください。'}
             </p>
-            <div className="flex items-center gap-2 rounded-[10px] px-3" style={inputStyle}>
+            <div className="flex items-center gap-2 rounded-[12px] px-3" style={inputStyle}>
               <Mail size={17} className="text-label-tertiary flex-shrink-0" />
               <input
                 type="email" inputMode="email" autoComplete="email" autoFocus
@@ -60,9 +60,9 @@ export default function AccountSheet({
                 placeholder="you@example.com"
                 className="flex-1 bg-transparent py-3 text-[15px] outline-none" style={{ color: 'var(--input-text)' }} />
             </div>
-            {err && <p className="text-[12px] mt-2" style={{ color: 'var(--color-destructive)' }}>{err}</p>}
+            {err && <p className="text-[13px] mt-2" style={{ color: 'var(--color-destructive)' }}>{err}</p>}
             <button onClick={sendCode} disabled={!emailValid || busy}
-              className="pressable w-full mt-4 py-3 rounded-[12px] text-[15px] font-semibold flex items-center justify-center gap-2 disabled:opacity-40"
+              className="pressable w-full mt-4 py-3 rounded-[12px] text-[15px] font-bold flex items-center justify-center gap-2 disabled:opacity-40"
               style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
               {busy && <Loader2 size={16} className="animate-spin" />} 確認コードを送る
             </button>
@@ -74,7 +74,7 @@ export default function AccountSheet({
               <ArrowLeft size={15} /> メール入力に戻る
             </button>
             <p className="text-[13px] text-label-secondary leading-relaxed mb-3">
-              <span className="font-semibold text-label-primary">{email}</span> に届いた確認コードを入力してください。
+              <span className="font-bold text-label-primary">{email}</span> に届いた確認コードを入力してください。
             </p>
             <input
               inputMode="numeric" autoComplete="one-time-code" autoFocus maxLength={10}
@@ -82,14 +82,14 @@ export default function AccountSheet({
               onKeyDown={(e) => e.key === 'Enter' && confirm()}
               placeholder="123456"
               className={`${inputCls} text-center tracking-[0.4em] text-[20px] font-bold`} style={inputStyle} />
-            {err && <p className="text-[12px] mt-2" style={{ color: 'var(--color-destructive)' }}>{err}</p>}
+            {err && <p className="text-[13px] mt-2" style={{ color: 'var(--color-destructive)' }}>{err}</p>}
             <button onClick={confirm} disabled={code.trim().length < 6 || busy}
-              className="pressable w-full mt-4 py-3 rounded-[12px] text-[15px] font-semibold flex items-center justify-center gap-2 disabled:opacity-40"
+              className="pressable w-full mt-4 py-3 rounded-[12px] text-[15px] font-bold flex items-center justify-center gap-2 disabled:opacity-40"
               style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
               {busy && <Loader2 size={16} className="animate-spin" />} {isLink ? '登録する' : 'ログイン'}
             </button>
             <button onClick={sendCode} disabled={busy}
-              className="pressable w-full mt-2 py-2 text-[12px] text-label-tertiary">コードを再送する</button>
+              className="pressable w-full mt-2 py-2 text-[13px] text-label-tertiary">コードを再送する</button>
           </>
         )}
       </div>

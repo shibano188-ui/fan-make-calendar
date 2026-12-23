@@ -137,7 +137,7 @@ export default function EventEditForm({ event, onSave, onClose, onChange, showAc
         const ym = (date || today).slice(0, 7);
         setDateTBD(true); setDateLabel('中旬'); setDate(`${ym}-15`);
       }}
-      className="pressable h-8 px-3 rounded-full text-[12px] font-bold whitespace-nowrap"
+      className="pressable h-8 px-3 rounded-full text-[13px] font-bold whitespace-nowrap"
       style={dateTBD ? { backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }}>
       時期だけ
     </button>
@@ -154,7 +154,7 @@ export default function EventEditForm({ event, onSave, onClose, onChange, showAc
           ) : (
             <>
               <Value active={slot === 'main' && edge === 'start'} onClick={() => pick('main', 'start')}>{mdw(date)}</Value>
-              <span className="text-[12px] text-label-tertiary">〜</span>
+              <span className="text-[13px] text-label-tertiary">〜</span>
               <Value active={slot === 'main' && edge === 'end'} onClick={() => pick('main', 'end')}
                 placeholder={!endDate || endDate === date ? '終わり' : undefined}>{endDate && endDate !== date ? mdw(endDate) : null}</Value>
             </>
@@ -168,7 +168,7 @@ export default function EventEditForm({ event, onSave, onClose, onChange, showAc
           {isOrder ? (
             <>
               <Value active={slot === 'order' && edge === 'start'} onClick={() => pick('order', 'start')} placeholder={preStart ? undefined : '始まり'}>{preStart ? mdw(preStart) : null}</Value>
-              <span className="text-[12px] text-label-tertiary">〜</span>
+              <span className="text-[13px] text-label-tertiary">〜</span>
               <Value active={slot === 'order' && edge === 'end'} onClick={() => pick('order', 'end')} placeholder={preEnd ? undefined : '締切'}>{preEnd ? mdw(preEnd) : null}</Value>
             </>
           ) : (
@@ -219,7 +219,7 @@ export default function EventEditForm({ event, onSave, onClose, onChange, showAc
       {/* 時刻（発売・開催の日だけ） */}
       {slot === 'main' && !dateTBD && (
         <div className="mt-3 flex items-center gap-2">
-          <span className="text-[12px] font-bold text-label-secondary w-10">時刻</span>
+          <span className="text-[13px] font-bold text-label-secondary w-10">時刻</span>
           <Pill on={allDay || !time} onClick={() => { setAllDay(true); setTime(''); }}>終日</Pill>
           {/* 時刻が空のときは「時刻を入れる」の上に透明の入力欄を重ね、押すと端末の時刻の選び方が開く */}
           <label className="pressable relative h-8 rounded-full flex items-center px-3 text-[13px] font-bold"
@@ -227,7 +227,7 @@ export default function EventEditForm({ event, onSave, onClose, onChange, showAc
             {!time && <span>時刻を入れる</span>}
             <input type="time" value={time} aria-label="時刻"
               onChange={(e) => { setTime(e.target.value); setAllDay(!e.target.value); }}
-              className={time ? 'num bg-transparent outline-none text-[14px] font-bold w-[84px]' : 'absolute inset-0 w-full h-full opacity-0'}
+              className={time ? 'num bg-transparent outline-none text-[15px] font-bold w-[84px]' : 'absolute inset-0 w-full h-full opacity-0'}
               style={{ color: 'inherit' }} />
           </label>
         </div>
@@ -235,8 +235,8 @@ export default function EventEditForm({ event, onSave, onClose, onChange, showAc
 
       {showActions && (
         <div className="flex gap-2 mt-4">
-          <button onClick={onClose} className="pressable flex-1 h-11 rounded-[12px] text-[14px] font-semibold" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>キャンセル</button>
-          <button onClick={save} className="pressable flex-1 h-11 rounded-[12px] text-[14px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>保存</button>
+          <button onClick={onClose} className="pressable flex-1 h-11 rounded-[12px] text-[15px] font-bold" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>キャンセル</button>
+          <button onClick={save} className="pressable flex-1 h-11 rounded-[12px] text-[15px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>保存</button>
         </div>
       )}
     </div>
@@ -252,7 +252,7 @@ function SlotRow({ mark, label, active, onPick, trailing, children }: {
     <div className="flex items-center gap-2 min-h-[48px] px-2 rounded-[12px] transition-colors"
       style={{ backgroundColor: active ? 'var(--fill-quaternary)' : undefined }}>
       <button type="button" onClick={onPick} className="pressable flex items-center gap-1.5 flex-shrink-0 w-[58px]">
-        <b className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-[5px] text-[11px]" style={{ backgroundColor: k.color, color: k.ink }}>{mark}</b>
+        <b className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-[8px] text-[11px]" style={{ backgroundColor: k.color, color: k.ink }}>{mark}</b>
         <span className="text-[13px] font-bold">{label}</span>
       </button>
       <div className="flex-1 min-w-0 flex items-center gap-1.5">{children}</div>
@@ -267,8 +267,8 @@ function Value({ active, onClick, placeholder, children }: { active: boolean; on
     <button type="button" onClick={onClick} aria-pressed={active}
       className="pressable relative py-1.5 whitespace-nowrap">
       {children
-        ? <span className="num text-[16px] font-extrabold">{children}</span>
-        : <span className="text-[13px] font-semibold text-label-tertiary">{placeholder}</span>}
+        ? <span className="num text-[17px] font-extrabold">{children}</span>
+        : <span className="text-[13px] font-bold text-label-tertiary">{placeholder}</span>}
       <span aria-hidden className="absolute inset-x-0 bottom-0 h-[2px] rounded-full transition-opacity"
         style={{ backgroundColor: 'var(--label-primary)', opacity: active ? 1 : 0 }} />
     </button>

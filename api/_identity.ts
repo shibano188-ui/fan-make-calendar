@@ -44,6 +44,9 @@ function clients(): { user: SupabaseClient; admin: SupabaseClient } | null {
   return { user: userClient, admin: adminClient };
 }
 
+/** サーバーだけが使う、全部を読み書きできる接続（環境変数が無ければ null） */
+export const adminDb = (): SupabaseClient | null => clients()?.admin ?? null;
+
 // 加入状態は user_private が正（書けるのは service_role だけ）。
 // 1リクエストごとに問い合わせると遅いので、インスタンス内で短くキャッシュする。
 // 短いのは、解約・加入の反映が遅れて「払ったのに増えない」になるのを避けるため。

@@ -18,7 +18,7 @@ import { loadWorkImages } from '../lib/workImages';
 import { useTheme } from '../contexts/ThemeContext';
 import { EventStyleSheet } from '../components/item/EventStylePicker';
 import { peekSaved, loadSaved, updateSaved } from '../lib/savedStore';
-import { parseCategories, isNotifyOn, setNotifyOn, FEATURE_PREMIUM } from '../lib/constants';
+import { parseCategories, isNotifyOn, setNotifyOn, isNotifyActive, loadMutedEventIds, setMutedEventId, FEATURE_PREMIUM } from '../lib/constants';
 
 import { buildWorkColorMap } from '../lib/workColors';
 import { logSearch } from '../lib/dataLogs';
@@ -29,7 +29,9 @@ import { useHiddenContent } from '../hooks/useHiddenContent';
 import { useToast } from '../components/ui/Toast';
 import { REGIONS, ADJACENT } from '../lib/prefectures';
 import { haptic } from '../lib/haptics';
-import { usePremium } from '../lib/premium';
+import { usePremium, isPremiumCached } from '../lib/premium';
+import AutoAddNudge from '../components/autoadd/AutoAddNudge';
+import { usePremiumGate } from '../hooks/usePremiumGate';
 import { useTourStep, tourEventId, tourLikedEvent } from '../components/OnboardingTour';
 import { useBackToClose } from '../lib/backStack';
 import { useSearchSuggest, SuggestList, normalizeSearch, namesByReading, matchesSearch } from '../components/ui/SearchSuggest';
@@ -54,11 +56,14 @@ export default function Saved() {
   const { isHidden } = useHiddenContent(user?.id);
   const toast = useToast();
   // 作品・状態・カテゴリ・地域・近くの は、ホーム・探す・カレンダーで共通（lib/sharedFilters.ts）
-  const _sf = loadSharedFilters();
+  // 絞り込みはプレミアム（2026-12-05 柴野・今いる人も）。無料の人には前に選んだ条件も当てない
+  // （上の作品の並びで隠すのは無料のまま）
+  const filterOk = isPremiumCached();
+  const _sf = filterOk ? loadSharedFilters() : { ...loadSharedFilters(), statuses: [], categories: [], prefs: [], regions: [], neighborActive: false };
   const _ss = loadSavedSession();
   // 覚えている予定があれば最初の描画から出す（詳細から戻ったときに読み込み表示を挟まない）
   const [items, setItems] = useState<CalendarEvent[] | null>(() => (user ? peekSaved(user.id) : null));
-  const [tab, setTab] = useState<Tab>(['all', 'mine', 'notify'].includes(_ss.tab) ? _ss.tab : 'all');
+  const [tab, setTab] = useState<Tab>(filterOk && ['all', 'mine', 'notify'].includes(_ss.tab) ? _ss.tab : 'all');
   // 最初に開く表示はボード（2026-11-07 からボードを主にする）。
   // 前に選んだ表示を戻すのは、詳細から戻ってきたとき（POP）だけ。タブから開いたときはいつもボード
   // （前は同じ起動の間ずっと前の表示を覚えていて、一度月にするとボードで開かなくなっていた・柴野）
@@ -74,7 +79,8 @@ export default function Saved() {
   // 探すと同じ絞り込み
   const [query, setQuery] = useState<string>(_ss.query ?? '');
   const sideRef = useRef<HTMLDivElement>(null);
-  const [filterOpen, setFilterOpen] = useState<boolean>(_ss.filterOpen ?? false);
+  const [filterOpen, setFilterOpen] = useState<boolean>(filterOk && (_ss.filterOpen ?? false));
+  const gate = usePremiumGate();
   // Android の戻るで閉じる（前は、ホーム・探す・カレンダー・マイページの上で開いているとアプリごと終わっていた）
   useBackToClose(filterOpen, () => setFilterOpen(false));
   // 上部の作品の並び（TimeTree 風）。フォロー中の作品だけを出し、押すとその作品を隠す（もう一度で戻す）
@@ -176,12 +182,14 @@ export default function Saved() {
     if (!user) return;
     // 元に戻したとき、通知も外す前の状態に戻す（♡で通知ONは既定OFFなので、付け直すだけでは戻らない）
     const notifyWas = isNotifyOn(e.id);
+    const mutedWas = loadMutedEventIds().has(e.id);
     const putBack = (likes?: number) => {
       const restored = { ...e, likedByMe: true, ...(likes != null ? { likes } : {}) };
       const add = (list: CalendarEvent[]) => (list.some((it) => it.id === e.id) ? list : [...list, restored]);
       setItems((prev) => (prev ? add(prev) : prev));
       updateSaved(user.id, add);
-      if (notifyWas) { setNotifyOn(e.id, true); void scheduleForEvent(e).catch(() => {}); }
+      if (mutedWas) setMutedEventId(e.id, true);
+      if (notifyWas || (isPremiumCached() && !mutedWas)) { if (notifyWas) setNotifyOn(e.id, true); void scheduleForEvent(e).catch(() => {}); }
     };
     setItems((prev) => (prev ? prev.filter((it) => it.id !== e.id) : prev));
     updateSaved(user.id, (list) => list.filter((it) => it.id !== e.id));
@@ -224,18 +232,19 @@ export default function Saved() {
 
 
   // 作品の並びの四角の色。カレンダーの帯と同じ保存先なので、同じ作品は同じ色になる
+  const followedIds = useMemo(() => new Set(followedWorks.map((w) => w.id)), [followedWorks]);
   const followedColor = useMemo(() => buildWorkColorMap(followedWorks), [followedWorks, styleTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // スコープ（すべて / いいね / 自分の投稿）→ 検索語 で絞った集合
   const scopeItems = useMemo(() => {
     let list = (items ?? []).filter((e) => !isHidden(e));
     if (tab === 'mine') list = list.filter((e) => e.authorId === user?.id);
-    if (tab === 'notify') list = list.filter((e) => isNotifyOn(e.id));
+    if (tab === 'notify') list = list.filter((e) => isNotifyActive(e.id, premium));
     // かなのまま（変換の前）でも当たるように、ひらがな・カタカナをそろえ、作品の読みも見る（2026-11-07）
     const q = normalizeSearch(query);
     if (q) { const byReading = namesByReading(q); list = list.filter((e) => matchesSearch(e, q, byReading)); }
     return list;
-  }, [items, tab, user?.id, query, isHidden]);
+  }, [items, tab, user?.id, query, isHidden, premium]);
 
   // 検索クエリログ（データ資産化②の素材）
   const queryCountRef = useRef(0);
@@ -321,7 +330,7 @@ export default function Saved() {
   }, [scopeItems, selectedStatuses, excludedWorks, selectedCategories, allowedPrefs]);
 
   // 自分用の予定は詳細ページが無いので、押したら編集を開く
-  const openItem = (e: CalendarEvent) => navigate(e.personal ? `/personal/${e.id}` : `/item/${e.id}`);
+  const openItem = (e: CalendarEvent, query = '') => navigate(e.personal ? `/personal/${e.id}` : `/item/${e.id}${query}`);
   // 検索の候補（打っている途中から出す・2026-11-07）。カレンダーに入っている予定から
   const suggest = useSearchSuggest(query, items);
 
@@ -346,11 +355,11 @@ export default function Saved() {
     updateSaved(user.id, add);
   }, [tourStep, items, user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // 案内（2026-11-07 実際のボードの画面で説明する）:
-  //   calview・personal … ボードの一番上へ戻し、カレンダーを開く（カレンダー・自分の予定のボタンを光らせる）
+  //   calview … ボードの一番上へ戻し、カレンダーを開く（カレンダーを光らせる）
   //   calendar・bell・done … カレンダーをたたんで、♡した予定の行を真ん中へ。ボードに行が無い予定（日付未定など）はリスト表示で
   const [foldTick, setFoldTick] = useState(0);
   useEffect(() => {
-    if (tourStep === 'calview' || tourStep === 'personal') {
+    if (tourStep === 'calview') {
       setAnchor(today); setTodayTick((n) => n + 1);
       return;
     }
@@ -410,21 +419,21 @@ export default function Saved() {
               <div className="flex items-center gap-2 min-w-0">
                 <h1 className="flex items-baseline gap-0.5 whitespace-nowrap">
                   <span className="num text-[32px] font-extrabold leading-none">{month}</span>
-                  <span className="text-[18px] font-extrabold">月</span>
-                  {year !== today.slice(0, 4) && <span className="num ml-1 text-[14px] font-bold text-label-secondary">{year}</span>}
+                  <span className="text-[17px] font-extrabold">月</span>
+                  {year !== today.slice(0, 4) && <span className="num ml-1 text-[15px] font-bold text-label-secondary">{year}</span>}
                 </h1>
                 {/* 今月を見ていないときだけ出す */}
                 {showToday && (
                   <button onClick={() => { haptic.select(); setAnchor(today); setTodayTick((n) => n + 1); }}
-                    className="pressable flex-shrink-0 text-[12px] font-bold px-2.5 h-7 rounded-full"
+                    className="pressable flex-shrink-0 text-[13px] font-bold px-2.5 h-7 rounded-full"
                     style={{ backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)' }}>
                     今日
                   </button>
                 )}
                 {/* その月のまとめ画像（「買った」「行った」を押した物をコラージュに・2026-11-28 全員に） */}
-                <button onClick={() => { haptic.select(); navigate(`/matome?m=${year}-${month}`); }}
-                  className="pressable flex-shrink-0 flex items-center gap-1 text-[12px] font-bold px-2.5 h-7 rounded-full"
-                  style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
+                <button data-hint="cal-matome" onClick={() => { haptic.select(); navigate(`/matome?m=${year}-${month}`); }}
+                  className="pressable flex-shrink-0 flex items-center gap-1 text-[13px] font-bold px-3 h-[30px] rounded-full"
+                  style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>
                   <Images size={14} aria-hidden />まとめ画像
                 </button>
               </div>
@@ -432,10 +441,10 @@ export default function Saved() {
 
           <SearchSideButtons ref={sideRef} gap={2}>
           <IconButton label="絞り込み" pressed={filterOpen} active={activeCount > 0}
-            onClick={() => setFilterOpen((v) => !v)}>
+            onClick={async () => { if (!filterOpen && activeCount === 0 && await gate('filters')) return; setFilterOpen((v) => !v); }}>
             <SlidersHorizontal size={20} aria-hidden />
             {activeCount > 0 && (
-              <span className="num absolute top-0.5 right-0.5 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold leading-4 text-center"
+              <span className="num absolute top-0.5 right-0.5 min-w-[16px] h-4 px-1 rounded-full text-[11px] font-bold leading-4 text-center"
                 style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>{activeCount}</span>
             )}
           </IconButton>
@@ -450,13 +459,13 @@ export default function Saved() {
           {menuAt && createPortal(
             <>
               <div className="fixed inset-0" style={{ zIndex: 200 }} onClick={() => setMenuAt(null)} />
-              <div className="fixed min-w-[220px] rounded-[14px] py-1.5 shadow-float" role="menu"
+              <div className="fixed min-w-[220px] rounded-[16px] py-1.5 shadow-float" role="menu"
                 style={{ zIndex: 201, top: menuAt.top, right: menuAt.right, backgroundColor: 'var(--bg-primary)', border: '0.5px solid var(--separator)' }}>
-                <MenuItem icon={<Palette size={18} aria-hidden />} label="カスタマイズ" sub="テーマ・背景・作品の色"
+                <MenuItem icon={<Palette size={18} aria-hidden />} label="テーマ・見た目"
                   onClick={() => { setMenuAt(null); navigate('/customize'); }} />
                 {FEATURE_PREMIUM && !premium && (
                   <MenuItem icon={<Crown size={18} aria-hidden />} label="プレミアム" sub="いつものカレンダーに自動同期"
-                    onClick={() => { setMenuAt(null); navigate('/premium'); }} />
+                    onClick={() => { setMenuAt(null); navigate('/premium?from=calendarAutoSync'); }} />
                 )}
               </div>
             </>,
@@ -487,7 +496,7 @@ export default function Saved() {
               <Chip active={tab === 'notify'} onClick={() => { haptic.select(); setTab('notify'); }}>通知ON</Chip>
               {activeCount > 0 && (
                 <button onClick={() => { haptic.select(); clearAll(); }}
-                  className="ml-auto text-[12px] font-medium pressable px-1" style={{ color: 'var(--accent-color)' }}>
+                  className="ml-auto text-[13px] font-normal pressable px-1" style={{ color: 'var(--accent-color)' }}>
                   すべて解除
                 </button>
               )}
@@ -517,6 +526,7 @@ export default function Saved() {
           lockFold={tourStep === 'calendar' || tourStep === 'bell' || tourStep === 'done'}
           tourId={tourStep === 'calendar' || tourStep === 'bell' || tourStep === 'done' ? tourEvent?.id ?? null : null}
           restore={restoreBoard && !tourStep}
+          nudge={tourStep ? null : <AutoAddNudge events={shown} workIds={followedIds} userId={user?.id} premium={premium} />}
           onAddPersonal={() => navigate(`/personal/new?date=${anchor.slice(0, 7) === today.slice(0, 7) ? today : `${anchor.slice(0, 7)}-01`}`)} />
       )}
       {styling && <EventStyleSheet eventId={styling.id} workId={styling.workId} onClose={() => setStyling(null)} onChange={() => setStyleTick((t) => t + 1)} />}
@@ -547,8 +557,8 @@ function MenuItem({ icon, label, sub, onClick }: { icon: React.ReactNode; label:
       className="pressable w-full flex items-center gap-3 px-3.5 py-2.5 text-left">
       <span className="text-label-secondary">{icon}</span>
       <span className="flex-1 min-w-0">
-        <span className="block text-[15px] font-semibold">{label}</span>
-        {sub && <span className="block text-[12px] text-label-secondary">{sub}</span>}
+        <span className="block text-[15px] font-bold">{label}</span>
+        {sub && <span className="block text-[13px] text-label-secondary">{sub}</span>}
       </span>
     </button>
   );

@@ -4,7 +4,8 @@ import { loginPage, dashboardPage, enrichPage } from './_dashboard-html.js';
 import { planEnrich, applyEnrich } from './_enrich.js';
 import { runBot } from './_bot.js';
 import { sendPushes, fcmConfigured, type PushMessage } from './_fcm.js';
-import { collectAppStore, collectAppStoreAnalytics, collectPlay, type StoreResult } from './_stores.js';
+import { priceWatchStatus } from './_pricewatch.js';
+import { collectAppStore, collectAppStoreAnalytics, collectPlay, collectRanks, type StoreResult } from './_stores.js';
 
 // 指標まわりの入口。Hobbyプランは1デプロイ12関数までで、既に11個あるため
 // 「集める・返す・見せる」の3つを1本にまとめてある。呼ばれ方で分岐する:
@@ -100,14 +101,16 @@ async function collectStores(today: string, days: number) {
     const { error } = await client.from('metrics_daily').upsert(r.rows, { onConflict: 'day,source,metric' });
     return error ? { ok: false, detail: error.message } : { ok: r.ok, detail: r.detail };
   };
-  const [appStore, play, appStoreAnalytics] = await Promise.all([
+  const [appStore, play, appStoreAnalytics, ranks] = await Promise.all([
     run(() => collectAppStore(today, days)),
     // Play の CSV は1週間以上遅れて行が足されることがある。7日だと遅れた日を二度と拾えないので長めに読み直す
     run(() => collectPlay(today, Math.max(days, 35))),
     // 分析レポートは Apple が作った分を毎回まとめて取り直す（日数の指定は関係ない）
     run(() => collectAppStoreAnalytics()),
+    // 検索とカテゴリの順位（今日の分だけ。過去は取れない）
+    run(() => collectRanks(today)),
   ]);
-  return { appStore, play, appStoreAnalytics };
+  return { appStore, play, appStoreAnalytics, ranks };
 }
 
 /** ランキングの集計と、月初だけ走る前月の確定。
@@ -177,7 +180,7 @@ async function notifyNewNushi(
     kind: 'nushi',
     title: `${workName.get(r.work_id as string) ?? '作品'}のヌシになりました`,
     body: `先月の${r.rank}位です。作品の情報を直せるようになりました`,
-    path: `/ranking?work=${r.work_id}`,
+    path: '/mypage',
     event_id: null,
   }));
   await client.from('notifications').insert(rows);
@@ -314,12 +317,18 @@ async function series() {
 
   // マイページの「バグ・改善の報告」（feedbacks）。新しい順に100件。名前は user_settings から引く。
   // 期間に関係なく出す（数が少なく、古いものも読み返したいため）。表がまだ無い環境では空
+  // アンケートの回答（page='survey:…'）は数が多く、問い合わせを押し出すので入れない（下の surveys で集計する）
   const feedbacks: { at: string; kinds: string[]; body: string; platform: string | null; build: string | null; page: string | null; name: string | null }[] = [];
-  const fb = await client
+  const fbQuery = () => client
     .from('feedbacks')
     .select('user_id, kinds, body, platform, build, page, created_at, user_agent')
-    .order('created_at', { ascending: false })
-    .limit(100);
+    .order('created_at', { ascending: false });
+  let fb = await fbQuery().or('page.is.null,page.not.like.survey*').limit(100);
+  // 絞り込みが通らなかったときも一覧を空にしない（多めに取って、ここで外す）
+  if (fb.error) {
+    fb = await fbQuery().limit(500);
+    if (fb.data) fb.data = fb.data.filter((r) => !String(r.page ?? '').startsWith('survey')).slice(0, 100);
+  }
   if (!fb.error && fb.data?.length) {
     // Google Play のテスト端末が打つ「anonymous」は出さない（src/lib/screenLog.ts の TEST_DEVICE_UA と同じ）
     fb.data = fb.data.filter((r) => !/OnePlus8Pro Build\/QKR1\.191246\.002/.test(String(r.user_agent ?? '')));
@@ -334,11 +343,110 @@ async function series() {
     }
   }
 
+  const surveys = await surveyTallies(client);
+
+  // 案内の最後の「FanHiveをどこで知りましたか？」の答え（user_acquisition の answer）。
+  // 行のまま（日付・答え）渡して画面側で期間に合わせて足す。運営（owner）の分は外す。表がまだ無い環境では空
+  const howFound: { day: string; value: string }[] = [];
+  {
+    const { data: owners } = await client.from('app_roles').select('user_id').eq('role', 'owner');
+    const ownerIds = new Set((owners ?? []).map((o) => String(o.user_id)));
+    for (let from = 0; ; from += PAGE_SIZE) {
+      const { data, error } = await client
+        .from('user_acquisition')
+        .select('user_id, value, created_at')
+        .eq('kind', 'answer')
+        .order('created_at', { ascending: true })
+        .range(from, from + PAGE_SIZE - 1);
+      if (error) break;
+      for (const r of data ?? []) {
+        if (ownerIds.has(String(r.user_id))) continue;
+        howFound.push({ day: new Date(Date.parse(r.created_at) + 9 * 3600_000).toISOString().slice(0, 10), value: r.value });
+      }
+      if (!data || data.length < PAGE_SIZE) break;
+    }
+  }
+
   const days = [...byDay.keys()].sort();
   const out: Record<string, (number | null)[]> = {};
   for (const m of names) out[m] = days.map((d) => byDay.get(d)?.[m] ?? null);
 
-  return { days, series: out, lp, oshi, ref, feedbacks, updatedAt: new Date().toISOString() };
+  // 値下げ・再入荷の見張りの様子（bot_state。_pricewatch.ts）。読めなければ出さない
+  const priceWatch = await priceWatchStatus(client).catch(() => null);
+
+  return { days, series: out, lp, oshi, ref, howFound, feedbacks, surveys, priceWatch, updatedAt: new Date().toISOString() };
+}
+
+type SurveyQuestionTally = { title: string; answered: number; counts: [string, number][]; nums: number[] };
+type SurveyTally = { id: string; n: number; questions: SurveyQuestionTally[]; comments: { at: string; platform: string | null; text: string }[] };
+
+/** アプリの中のアンケート（feedbacks の page='survey:<ID>'）をアンケートごとに集計する。
+ *  本文の「#data {…}」の行（src/lib/survey.ts の buildSurveyBody）を読む。見出し→選んだ文言で入っているので、
+ *  質問の一覧をここに持たなくてよい（次のアンケートでも触らずに済む）。同じ人が2回答えていたら新しい方だけ数える。
+ *  運営（app_roles の owner）の回答は外す。
+ *  #data の行が無い古いアンケート（2026-11）は、本文をそのまま「ひとこと」に並べる */
+async function surveyTallies(client: NonNullable<ReturnType<typeof db>>): Promise<SurveyTally[]> {
+  type Row = { user_id: string; page: string; body: string; platform: string | null; user_agent: string | null; created_at: string };
+  const rows: Row[] = [];
+  for (let from = 0; from < 20000; from += 1000) {
+    const { data, error } = await client.from('feedbacks')
+      .select('user_id, page, body, platform, user_agent, created_at')
+      .like('page', 'survey:%')
+      .order('created_at', { ascending: false })
+      .range(from, from + 999);
+    if (error || !data?.length) break;
+    rows.push(...(data as Row[]));
+    if (data.length < 1000) break;
+  }
+  // 運営（app_roles の owner）の回答は数えない。試しに答えたものが混ざるため
+  const { data: owners } = await client.from('app_roles').select('user_id').eq('role', 'owner');
+  const ownerIds = new Set((owners ?? []).map((o) => String(o.user_id)));
+  type Acc = { n: number; q: Map<string, { answered: number; counts: Map<string, number>; nums: number[] }>; comments: SurveyTally['comments'] };
+  const byId = new Map<string, Acc>();
+  const seen = new Set<string>();
+  for (const r of rows) {
+    // Google Play のテスト端末（feedbacks の一覧と同じ）
+    if (/OnePlus8Pro Build\/QKR1\.191246\.002/.test(String(r.user_agent ?? ''))) continue;
+    if (ownerIds.has(r.user_id)) continue;
+    const id = r.page.slice('survey:'.length);
+    if (seen.has(`${id}|${r.user_id}`)) continue;
+    seen.add(`${id}|${r.user_id}`);
+    const acc: Acc = byId.get(id) ?? { n: 0, q: new Map(), comments: [] };
+    byId.set(id, acc);
+    acc.n++;
+    const lines = String(r.body ?? '').split('\n');
+    const dataLine = lines.find((l) => l.startsWith('#data '));
+    if (!dataLine) {
+      acc.comments.push({ at: r.created_at, platform: r.platform, text: lines.slice(1).join('\n') });
+      continue;
+    }
+    let data: Record<string, unknown> = {};
+    try { data = JSON.parse(dataLine.slice('#data '.length)) as Record<string, unknown>; } catch { continue; }
+    for (const [title, v] of Object.entries(data)) {
+      const q = acc.q.get(title) ?? { answered: 0, counts: new Map<string, number>(), nums: [] };
+      acc.q.set(title, q);
+      q.answered++;
+      if (typeof v === 'number') { q.nums.push(v); continue; }
+      for (const label of Array.isArray(v) ? v : [v]) {
+        if (typeof label === 'string') q.counts.set(label, (q.counts.get(label) ?? 0) + 1);
+      }
+    }
+    const freeAt = lines.findIndex((l) => l.startsWith('ひとこと: '));
+    if (freeAt >= 0) {
+      const text = [lines[freeAt].slice('ひとこと: '.length), ...lines.slice(freeAt + 1)].join('\n').trim();
+      if (text) acc.comments.push({ at: r.created_at, platform: r.platform, text });
+    }
+  }
+  return [...byId.entries()]
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([id, acc]) => ({
+      id, n: acc.n,
+      questions: [...acc.q.entries()].map(([title, q]) => ({
+        title, answered: q.answered, nums: q.nums,
+        counts: [...q.counts.entries()].sort((a, b) => b[1] - a[1]),
+      })),
+      comments: acc.comments.slice(0, 300),
+    }));
 }
 
 /**

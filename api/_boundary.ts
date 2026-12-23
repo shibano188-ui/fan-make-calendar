@@ -10,8 +10,9 @@
 //   発売日    発売時刻があればそこから3時間・30分おき。無ければその日いっぱい・60分おき
 // 節目を過ぎてから一度も取っていなければ、間隔に関係なくすぐ取る。
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { lookupByUrl, unwrapProductUrl, isSetTitle } from './_product-search.js';
+import { lookupByUrl, unwrapProductUrl } from './_product-search.js';
 import { isSearchPage, representativePrice, type OfferRow } from './_offers.js';
+import { snapshot, recordChanges, offersUnchanged, applyLookup } from './_pricewatch.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = SupabaseClient<any>;
@@ -59,7 +60,8 @@ export async function refreshAroundBoundaries(db: Db, budgetMs: number): Promise
   // 取り直す順: 節目を過ぎた直後のものから
   const targets = (data ?? []).map((r) => {
     const offers = (Array.isArray(r.offers) ? r.offers : []) as OfferRow[];
-    const fetched = offers.filter((o) => !isSearchPage(o.url)).map((o) => (o.fetchedAt ? Date.parse(o.fetchedAt) : 0));
+    // 見に行った時刻（取れなかったときの checkedAt も数える）
+    const fetched = offers.filter((o) => !isSearchPage(o.url)).map((o) => Math.max(o.fetchedAt ? Date.parse(o.fetchedAt) : 0, o.checkedAt ? Date.parse(o.checkedAt) : 0) || 0);
     const last = fetched.length ? Math.min(...fetched) : now; // 取れるリンクが無ければ対象外
     return { r, offers, urgent: fetched.length ? due(windows(r), last, now) : null };
   }).filter((x) => x.urgent !== null).sort((a, b) => a.urgent! - b.urgent!);
@@ -84,25 +86,32 @@ export async function refreshAroundBoundaries(db: Db, budgetMs: number): Promise
     if (Date.now() - started > budgetMs) break;
     const removed = removedBy.get(r.id as string) ?? new Set<string>();
     const before = JSON.stringify(offers.map((o) => [o.price, o.inStock, o.stockLabel]));
+    // 値下げ・再入荷の記録用に、書き換える前を写す（_pricewatch.ts）。読んだときの販路は、書く前の確かめに使う
+    const original = JSON.stringify(r.offers ?? null);
+    const snap = snapshot(offers.filter((o) => !removed.has(o.url)));
     const stamp = new Date().toISOString();
     for (const o of offers) {
       if (removed.has(o.url) || isSearchPage(o.url)) continue;
       const hit = await lookupByUrl(o.url).catch(() => null);
       await delay(/rakuten/.test(unwrapProductUrl(o.url)) ? 1100 : 200);
-      o.fetchedAt = stamp; // 取れなくても「見に行った」印は付ける（同じ窓で何度も叩かない）
+      // 取れなくても「見に行った」印は付ける（同じ窓で何度も叩かない）。ただし fetchedAt（値段を見た時刻）は進めない。
+      // 進めると、古い値段が「さっき見た値段」に見えて、次に取れたときの差が値下げ・再入荷と取り違えられる（_pricewatch.ts）
+      o.checkedAt = stamp;
       if (!hit) continue;
-      o.price = hit.price;
-      o.inStock = hit.inStock;
-      o.stockLabel = hit.stockLabel;
-      if (hit.shop) o.shop = hit.shop;
-      if (hit.title) o.isSet = isSetTitle(hit.title);
+      // 在庫が読めなかった（undefined）ときは前の在庫を残す（分かっていた「在庫なし」を消すと再入荷が分からなくなる）
+      applyLookup(o, hit, stamp);
     }
+    // 読んでから今までに、ほかの経路（毎日の更新・10分おきのボット）が書き換えていたら書かない（同じ変化を2回記録しない）
+    if (!(await offersUnchanged(db, r.id as string, original))) continue;
     const live = offers.filter((o) => !removed.has(o.url));
     const price = representativePrice(live, (r.price as number | null) ?? null, removed.size > 0);
     const { error } = await db.from('events').update({ offers, price }).eq('id', r.id);
     if (!error) {
       refreshed++;
-      if (before !== JSON.stringify(offers.map((o) => [o.price, o.inStock, o.stockLabel]))) changed++;
+      if (before !== JSON.stringify(offers.map((o) => [o.price, o.inStock, o.stockLabel]))) {
+        changed++;
+        await recordChanges(db, r.id as string, snap, live).catch(() => []);
+      }
     }
   }
   return { checked: (data ?? []).length, refreshed, changed };

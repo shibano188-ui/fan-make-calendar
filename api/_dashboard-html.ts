@@ -82,6 +82,15 @@ const HEAD = `<!doctype html>
   .tag{padding:0 7px;border-radius:5px;border:1px solid var(--line);font-size:11px}
   .tag.bug{color:var(--down);border-color:var(--down)}
   details summary{cursor:pointer;color:var(--accent);font-size:13px;padding:10px 0}
+  .sv h3{font-size:14px;margin:14px 0 2px;font-weight:700}
+  .sv h4{font-size:13px;margin:14px 0 4px;font-weight:700}
+  .sv h4 span{color:var(--dim);font-weight:400;font-size:12px;margin-left:6px}
+  .sv-row{display:grid;grid-template-columns:minmax(140px,320px) minmax(60px,1fr) 80px;gap:10px;align-items:center;font-size:13px;padding:3px 0}
+  .sv-track{height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+  .sv-bar{height:100%;border-radius:4px;background:var(--accent)}
+  .sv-n{text-align:right;color:var(--sub);font-variant-numeric:tabular-nums}
+  .sv-nps{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--sub);margin:2px 0 6px}
+  .sv-nps b{color:var(--ink);font-size:16px}
 </style>
 </head>
 `;
@@ -110,6 +119,10 @@ export function dashboardPage(dataJson: string): string {
     <div>
       <h1>ダッシュボード</h1>
       <div class="meta" id="meta"></div>
+      <!-- 手直しのページは住所を直に打たないと開けなかった（2026-12-06 柴野） -->
+      <div class="meta"><a href="/api/metrics?enrich=1" style="color:inherit">投稿済みグッズの手直し →</a></div>
+      <!-- 値下げ・再入荷の見張り（_pricewatch.ts）。止まっていたらここで気づけるように -->
+      <div class="meta" id="pw"></div>
     </div>
     <div class="range">
       <button data-d="30">30日</button>
@@ -166,10 +179,23 @@ var USDJPY = function(v){ return USD(v) + '（約' + YEN(v * RATE) + '）'; };
 var NUM = function(v){ return Math.round(v).toLocaleString('ja-JP'); };
 
 var BOXES = [
+  { title:'ストアの順位',
+    note:'毎日0時半ごろに記録（2026-12-20から）。数字＝上から何番目か、圏外＝読んだ範囲に無かった、—＝記録が無い日。' +
+         'iPhoneの検索は iTunes Search API の並び（App Store アプリの並びとは少し違う目安・200位まで）、' +
+         'Androidの検索は Google Play の検索ページの並び（ページに出る25件ほどまで）、カテゴリは App Store の無料ランキング（100位まで）。' +
+         '一番良い＝表示している期間で一番上だった順位。言葉の一覧は api/_stores.ts の RANK_TERMS。',
+    kind:'table', render:rankTables },
+
   { title:'問い合わせ（バグ・改善の報告）',
     note:'マイページの「バグ・改善の報告」から届いたもの。新しい順に最大100件（期間の切り替えに関係なく出す）。' +
          'contact@fanhive.jp へのメールはここには出ない。',
     kind:'table', render:fbList },
+
+  { title:'アンケート',
+    note:'アプリの中のアンケートの集計（期間の切り替えに関係なく全部）。同じ人が2回答えていたら新しい方だけ数える。' +
+         '割合＝その質問に答えた人のうち、それを選んだ人の割合（いくつでも選べる質問は合計が100%を超える）。' +
+         'すすめたい（0〜10）のNPS＝9〜10を付けた人の割合 − 0〜6を付けた人の割合。',
+    kind:'table', render:surveyBox },
 
   { title:'どこから来たか',
     note:'表示している期間に新しく来た人の内訳。来た人＝アプリかWebで初めて開かれたアカウント（テスト・ボットは除く）。' +
@@ -445,8 +471,57 @@ function acqTables(days){
   var t3 = refs.length ? table(['来た元', '人数'], refs.map(function(k){ return [esc(k), NUM(byRef[k])]; }))
                        : '<div class="note">この期間の記録はまだありません。</div>';
 
-  return '<div class="tables"><div><h3>新しく来た人</h3>' + t1 + '</div><div><h3>アプリはストアのどこから入れたか</h3>' + t2 +
+  // 案内の最後の「FanHiveをどこで知りましたか？」（OnboardingTour の SOURCES と同じ値）
+  var FOUND = { x:'X', friend:'友だちの共有・リンク', tiktok:'TikTok', instagram:'Instagram', search:'検索', event:'LLP・イベント', other:'その他', skipped:'スキップ' };
+  var byFound = {}, found = 0, skipped = 0;
+  (DATA.howFound || []).forEach(function(r){
+    if(r.day < from) return;
+    if(r.value === 'skipped') { skipped++; return; }
+    byFound[r.value] = (byFound[r.value] || 0) + 1; found++;
+  });
+  var fk = Object.keys(byFound).sort(function(a, b){ return byFound[b] - byFound[a]; });
+  var t4 = (fk.length || skipped) ? table(['答え', '人数', '割合'], fk.map(function(k){ return [esc(FOUND[k] || k), NUM(byFound[k]), pct(byFound[k], found)]; })
+             .concat([['<b>合計</b>', '<b>' + NUM(found) + '</b>', ''], ['<span class="note">（除外）スキップ</span>', NUM(skipped), '']]))
+                       : '<div class="note">この期間の答えはまだありません。</div>';
+
+  return '<div class="tables"><div><h3>新しく来た人</h3>' + t1 + '</div><div><h3>どこで知ったか（アプリの案内の最後の質問）</h3>' + t4 +
+         '</div><div><h3>アプリはストアのどこから入れたか</h3>' + t2 +
          '</div><div><h3>Webはどこから来たか</h3>' + t3 + '</div></div>';
+}
+
+// ストアの順位（metrics_daily の source = 'rank'。0 は圏外）
+function rankTables(days){
+  var keys = Object.keys(DATA.series).filter(function(k){ return k.indexOf('rank_') === 0; });
+  if(!keys.length) return '<div class="note">まだ記録がありません（次の0時半から）。</div>';
+  var n = DATA.days.length;
+  var at = function(k, back){ var v = (DATA.series[k] || [])[n - 1 - back]; return v == null ? null : v; };
+  var show = function(v){ return v == null ? '—' : v === 0 ? '圏外' : v + '位'; };
+  var move = function(now, before){
+    if(!now || !before) return '';
+    var d = before - now;
+    return d > 0 ? ' <span style="color:#4ea87a">↑' + d + '</span>' : d < 0 ? ' <span style="color:#d06a6a">↓' + (-d) + '</span>' : '';
+  };
+  var i0 = Math.max(0, DATA.days.indexOf(days[0]));
+  var best = function(k){
+    var a = DATA.series[k] || [], b = null;
+    for(var i = i0; i < a.length; i++){
+      if(a[i] === 0 && b == null) b = 0;
+      else if(a[i] && (!b || a[i] < b)) b = a[i];
+    }
+    return b;
+  };
+  var GROUPS = [['ios:', 'iPhone（App Storeの検索）'], ['play:', 'Android（Google Playの検索）'], ['ios_cat:', 'iPhone（カテゴリの無料ランキング）']];
+  // 列が多いので、横に2つ並べず1つずつ全幅で出す
+  return '<div class="tables" style="grid-template-columns:1fr">' + GROUPS.map(function(g){
+    var ks = keys.filter(function(k){ return k.indexOf('rank_' + g[0]) === 0; });
+    if(!ks.length) return '';
+    return '<div><h3>' + g[1] + '</h3>' + table(['言葉', '今日', '前の日', '7日前', '30日前', '一番良い'], ks.map(function(k){
+      var now = at(k, 0);
+      var nw = function(t){ return '<span style="white-space:nowrap">' + t + '</span>'; };
+      return [esc(k.slice(('rank_' + g[0]).length)), nw('<b>' + show(now) + '</b>' + move(now, at(k, 1))),
+              nw(show(at(k, 1))), nw(show(at(k, 7)) + move(now, at(k, 7))), nw(show(at(k, 30))), nw(show(best(k)))];
+    })) + '</div>';
+  }).join('') + '</div>';
 }
 
 var FB_KIND = { bug:'バグ', improve:'改善してほしい', feature:'ほしい機能', other:'その他' };
@@ -467,12 +542,63 @@ function fbList(){
   return head + (rest.length ? '<details><summary>残り' + rest.length + '件を見る</summary>' + rest.map(item).join('') + '</details>' : '');
 }
 
+function surveyBox(){
+  var list = DATA.surveys || [];
+  if(!list.length) return '<div class="note">まだ届いていません。</div>';
+  var pct = function(n, d){ return d ? Math.round(n * 100 / d) + '%' : '-'; };
+  var one = function(sv){
+    var html = '<h3>' + esc(sv.id) + '（' + NUM(sv.n) + '人）</h3>';
+    sv.questions.forEach(function(q){
+      html += '<h4>' + esc(q.title) + '<span>答えた人 ' + NUM(q.answered) + '</span></h4>';
+      if(q.nums && q.nums.length){
+        var n = q.nums.length, pro = 0, det = 0, total = 0, dist = [0,0,0,0,0,0,0,0,0,0,0];
+        q.nums.forEach(function(v){ total += v; if(v >= 9) pro++; else if(v <= 6) det++; if(v >= 0 && v <= 10) dist[v]++; });
+        var nps = Math.round((pro - det) * 100 / n);
+        html += '<div class="sv-nps"><span>NPS <b>' + (nps > 0 ? '+' : '') + nps + '</b></span><span>平均 <b>' + (total / n).toFixed(1) + '</b></span>' +
+                '<span>9〜10 ' + pct(pro, n) + '・7〜8 ' + pct(n - pro - det, n) + '・0〜6 ' + pct(det, n) + '</span></div>';
+        html += table(['点'].concat(dist.map(function(_, i){ return String(i); })), [['人数'].concat(dist.map(NUM))]);
+      }
+      var max = q.counts.length ? q.counts[0][1] : 1;
+      q.counts.forEach(function(c){
+        html += '<div class="sv-row"><span>' + esc(c[0]) + '</span><div class="sv-track"><div class="sv-bar" style="width:' + (c[1] * 100 / max) + '%"></div></div>' +
+                '<span class="sv-n">' + NUM(c[1]) + '・' + pct(c[1], q.answered) + '</span></div>';
+      });
+    });
+    if(sv.comments.length){
+      html += '<details><summary>ひとこと（' + sv.comments.length + '件）</summary>' + sv.comments.map(function(c){
+        var t = new Date(c.at);
+        return '<div class="fb"><div class="fb-h"><b>' + (t.getMonth() + 1) + '/' + t.getDate() + '</b><span class="fb-m">' + esc(c.platform || '') + '</span></div>' +
+               '<div class="fb-b">' + esc(c.text) + '</div></div>';
+      }).join('') + '</details>';
+    }
+    return html;
+  };
+  var head = one(list[0]);
+  var rest = list.slice(1);
+  return '<div class="sv">' + head + (rest.length ? '<details><summary>前のアンケート（' + rest.length + '回）</summary>' + rest.map(one).join('') + '</details>' : '') + '</div>';
+}
+
 function slice(arr, n){ return n > 0 ? arr.slice(Math.max(0, arr.length - n)) : arr.slice(); }
 function sum(a){ var t = 0; for(var i=0;i<a.length;i++){ if(a[i]!=null) t += a[i]; } return t; }
 function last(a){ for(var i=a.length-1;i>=0;i--){ if(a[i]!=null) return a[i]; } return null; }
 function mmdd(d){ return d.slice(5).replace('-','/'); }
 
+function priceWatch(){
+  var P = DATA.priceWatch, el = document.getElementById('pw');
+  if(!P || !el) return;
+  var w = P.watch, a = P.alerts, t = function(s){ if(!s) return '—'; var d = new Date(s); return (d.getMonth()+1) + '/' + d.getDate() + ' ' + d.getHours() + ':' + ('0' + d.getMinutes()).slice(-2); };
+  var parts = [];
+  if(w){
+    var shops = Object.keys(w.shops || {}).map(function(h){ var x = w.shops[h]; return h.replace(/^www\\./, '') + ' ' + x.ok + '/' + (x.ok + x.fail); }).join('・');
+    parts.push('値段の見張り: プレミアムの♡ ' + (w.premium || 0) + '件（一番前に見たもの ' + (w.premiumOldestMin == null ? '—' : w.premiumOldestMin + '分前') + (w.premiumNever ? '・未確認 ' + w.premiumNever : '') + '）・ほか ' + (w.others || 0) + '件');
+    parts.push('今日 ' + (w.events || 0) + '件見た・変化 ' + (w.changes || 0) + (shops ? '・取れた/見た ' + shops : '') + '・最後に取れた ' + t(w.lastSuccessAt) + (w.error ? '・エラー ' + w.error : ''));
+  }
+  if(a) parts.push('通知: 今日 ' + (a.alerts || 0) + '件・送った ' + (a.sent || 0) + '・失敗 ' + (a.failed || 0) + '・送り直し待ち ' + (P.pendingRetry || 0) + '・最後に送った ' + t(a.lastSentAt));
+  el.textContent = parts.join('　');
+}
+
 function render(){
+  priceWatch();
   var days = slice(DATA.days, RANGE);
   var S = {};
   for(var k in DATA.series){ S[k] = slice(DATA.series[k], RANGE); }
@@ -677,7 +803,8 @@ export function enrichPage(): string {
   <header>
     <div>
       <h1>投稿済みグッズの手直し</h1>
-      <div class="meta">値段・在庫の取り直し／販売先・検索結果リンクの追加／リンクの名前／発売日・予約期間。下見では書き込みません</div>
+      <div class="meta">値段・在庫の取り直し／販売先・検索結果リンクの追加／リンクの名前／発売日・予約期間／画像を楽天・Yahoo! の商品画像に差し替え。下見では書き込みません</div>
+      <div class="meta"><a href="/api/metrics" style="color:inherit">← ダッシュボード</a></div>
     </div>
     <div class="range">
       <button id="plan">下見を作る</button>

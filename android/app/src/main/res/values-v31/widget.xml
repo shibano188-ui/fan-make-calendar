@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="WidgetRoot">
+        <item name="android:background">@drawable/widget_bg</item>
+        <item name="android:clipToOutline">true</item>
+    </style>
+    <style name="WidgetBoardRoot">
+        <item name="android:background">@drawable/widget_board_ground</item>
+        <item name="android:clipToOutline">true</item>
+    </style>
+</resources>

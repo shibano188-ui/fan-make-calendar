@@ -42,11 +42,18 @@ export default function OnboardingIntro({ onStart }: { onStart: () => void }) {
         <LaunchLogo size={120} />
       </div>
 
-      <p className="text-[24px] font-bold mt-6 tracking-tight" style={{ animation: anim('introText', LAUNCH_LOGO_MS + 60, 420, 'cubic-bezier(0.32,0.72,0,1)') }}>
-        FanHive へようこそ
+      {/* 「好き」に没頭してみない？（2026-12-18 柴野。ストアの画像と同じ言葉）。好き＝推しの意味と「好きに＝自由に」の両方に読めるので、
+          「好き」だけ色と大きさを変える。2字は少し傾けて、上から落ちてきて収まる（動かすのは位置・傾き・透明度だけ） */}
+      <p className="mt-5 text-[15px]" style={{ color: 'rgba(255,255,255,0.72)', animation: anim('introText', LAUNCH_LOGO_MS + 60, 420, 'cubic-bezier(0.32,0.72,0,1)') }}>
+        予定も、締切の通知も、買えるお店も。
       </p>
-      <p className="text-[14px] leading-relaxed text-center mt-3" style={{ color: 'rgba(255,255,255,0.72)', animation: anim('introText', LAUNCH_LOGO_MS + 140, 420, 'cubic-bezier(0.32,0.72,0,1)') }}>
-        推しのグッズとイベントを<br />見逃さないためのアプリです。<br />はじめに使い方を一緒に確認しましょう！
+      <p className="mt-1 font-extrabold leading-none tracking-[-0.06em] text-[104px]" style={{ color: HONEY }} aria-label="好き">
+        {[['好', -5, 0], ['き', 6, 90]].map(([c, r, d]) => (
+          <span key={c} aria-hidden className="inline-block" style={{ ['--r' as string]: `${r}deg`, transform: `rotate(${r}deg)`, animation: anim('introType', LAUNCH_LOGO_MS + 160 + Number(d), 620) }}>{c}</span>
+        ))}
+      </p>
+      <p className="text-[26px] font-extrabold mt-2 tracking-tight" style={{ animation: anim('introText', LAUNCH_LOGO_MS + 420, 420, 'cubic-bezier(0.32,0.72,0,1)') }}>
+        に没頭してみない？
       </p>
 
       <div className="h-[92px] w-full flex items-end justify-center">

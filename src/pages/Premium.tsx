@@ -1,15 +1,20 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { usePremium, freeFollowLimit } from '../lib/premium';
-import { PLANS, planOf, trialAvailable, billingSupported, billingNotConfigured, startPurchase, restorePurchase, lastPurchaseError, yen, type PlanId } from '../lib/billing';
+import { logMoment } from '../lib/screenLog';
+import { usePaywallFact } from '../lib/paywallFact';
+import { PLANS, planOf, trialAvailable, trialAssumed, manageSubscriptionURL, billingSupported, billingNotConfigured, startPurchase, restorePurchase, lastPurchaseError, yen, type PlanId } from '../lib/billing';
 import { useToast } from '../components/ui/Toast';
 import { haptic } from '../lib/haptics';
 import { PAYWALL_SEEN_KEY } from '../lib/constants';
+import { BANNER_ADS } from '../lib/ads';
 import { PremiumSlides } from '../components/premium/PremiumSlides';
 import Sheet from '../components/ui/Sheet';
+import SiteLink from '../components/SiteLink';
+import { openExternal } from '../lib/openExternal';
 
 // プレミアムの案内＝購入画面。設計は [[fanhive-paywall-design]]。
 //
@@ -30,9 +35,12 @@ import Sheet from '../components/ui/Sheet';
 
 export default function Premium() {
   const navigate = useNavigate();
+  // どの機能から来たか。その機能の絵から見せる（PremiumSlides）
+  const from = useSearchParams()[0].get('from');
   const { user } = useAuth();
   const toast = useToast();
   const premium = usePremium();
+  const fact = usePaywallFact(from, user?.id, useSearchParams()[0].get('event'));
 
   // 初月無料は**初めて買う人全員**（2026-09-29 柴野。前は Android だけ「5件投稿で初月無料」だった）。
   //  App Store: 導入価格は Apple が「初めての人」を判定して自動で当てる。
@@ -44,12 +52,14 @@ export default function Premium() {
   const [allPlans, setAllPlans] = useState(ios);
   const [busy, setBusy] = useState(false);
   // 初月無料が付くか。確かめ終えるまでは付く前提で出す（ほとんどの人は初めて買う）
-  const [trial, setTrial] = useState(true);
+  const [trial, setTrial] = useState(trialAssumed);
 
   // 開いたら一番上から。前の画面（マイページの下の方など）のスクロール位置を引き継ぐと、左上の × が隠れる
   useEffect(() => { window.scrollTo(0, 0); }, []);
   // 一度見たら、ホームから自動では出さない（Home.tsx）
   useEffect(() => { try { localStorage.setItem(PAYWALL_SEEN_KEY, '1'); } catch { /* ignore */ } }, []);
+  // どの入口から開かれたかを残す（機能の名前だけ。lib/screenLog.ts）
+  useEffect(() => { logMoment(`/premium/from/${(from ?? 'none').replace(/[^A-Za-z]/g, '').slice(0, 30) || 'none'}`); }, [from]);
 
   useEffect(() => {
     let alive = true;
@@ -82,7 +92,7 @@ export default function Premium() {
     try {
       const r = await startPurchase(plan, { trial });
       // 買って終わりにしない。何が使えるようになったかと、今すぐ効く設定をこの流れで済ませる
-      if (r === 'done') { navigate('/premium/welcome', { replace: true }); }
+      if (r === 'done') { navigate(`/premium/welcome${from ? `?from=${encodeURIComponent(from)}` : ''}`, { replace: true }); }
       else if (r === 'canceled') { /* 本人が閉じただけ。何も言わない */ }
       // 失敗の理由は普段は出さない（技術的な文字列を利用者に見せない）。
       // 実機で原因を追うときだけ localStorage.fan_billing_debug='1' で出す
@@ -122,45 +132,54 @@ export default function Premium() {
     : `${per}${yen(selected.price)}。${per}ごとに自動更新・いつでも解約できます。`;
 
   const table: [string, string, string][] = [
-    // 2026-10-05 に今の動きに合わせて直した（無料の人に届くのは、ベルを押した予定の当日の朝の通知だけ）
+    // 無料でも、ベルを押した予定の受付開始は前もって・当日の朝に届く。再入荷は朝のまとめに件数が入る（12/19 に今の動きに合わせた）
+    // おまかせ登録（2026-12-16）。条件に合う新しい予定が自動でカレンダーに入る
+    ['おまかせ登録', '条件1つ', '無制限・自動'],
     ['フォローできる作品', `${limit}作品まで`, '無制限'],
-    ['広告', '表示', '非表示'],
-    ['受付開始のお知らせ', '当日の朝', '始まった瞬間'],
-    ['新着のお知らせ', '毎朝9時', 'すぐ・選べる'],
-    ['値下げ・再入荷', 'なし', 'お知らせ'],
-    // 言葉から作るテーマ（2026-08-23）。無料でも作れるが、保存は1つまで
-    ['作れるテーマ', '1つまで', '何個でも'],
-    ['テーマを作れる回数', '1日3回', '1日20回'],
+    ...(BANNER_ADS ? [['広告', '表示', '非表示'] as [string, string, string]] : []),
+    ['受付開始の通知', '前もって・当日', '始まった瞬間'],
+    ['新着の通知', '毎朝9時', 'すぐ・選べる'],
+    ['値下げ・再入荷の通知', '再入荷を朝に', 'すぐ'],
+    // 2026-12-05 柴野: 自分の好みに合わせる機能は課金者向けに（今いる人も）
+    ['絞り込み', 'なし', 'あり'],
+    ['行く日を選ぶ', 'なし', 'あり'],
+    ['並び替え・背景画像・文字色', 'なし', 'あり'],
+    ['予定の色とアイコン', 'なし', 'あり'],
     // 無料は「手動」ではなく「できない」。1件ずつ追加する導線は
     // ItemDetail の EXTERNAL_CALENDAR_ENABLED=false で今は出していない
-    ['外部カレンダー連携', 'できない', '自動で同期'],
+    ['カレンダー連携', 'なし', '自動で同期'],
   ];
 
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
-      <div className="mx-auto w-full max-w-app flex-1 flex flex-col min-h-screen"
-        // はちみつ色をうっすら上から敷く
-        style={{ background: 'linear-gradient(180deg, color-mix(in srgb, #FBC000 20%, var(--bg-primary)) 0%, var(--bg-primary) 45%)' }}>
+      <div className="mx-auto w-full max-w-app flex-1 flex flex-col min-h-screen">
         <div className="flex items-center justify-between px-2 py-2" style={{ paddingTop: 'calc(var(--sat) + 8px)' }}>
           <button onClick={() => { haptic.select(); close(); }} aria-label="閉じる" className="pressable tap-44 p-2">
             <X size={22} />
           </button>
-          <span className="text-[11px] font-bold tracking-[0.2em] pr-4" style={{ color: 'var(--accent-text)' }}>FANHIVE PREMIUM</span>
+          <span className="text-[15px] font-bold pr-4">プレミアム</span>
         </div>
 
         {premium ? (
           <div className="px-5 pb-6">
-            <PremiumSlides />
+            <PremiumSlides from={from} />
             <div className="mt-8 border-t border-subtle pt-4">
-              <p className="text-[15px] font-semibold">プレミアムを利用中です</p>
-              <p className="text-[12px] text-label-secondary mt-1 leading-relaxed">
-                解約や支払い方法の変更は、Google Play・App Storeの定期購入の画面から行えます。
-              </p>
-              {/* 加入直後の設定を飛ばした人の受け皿。ここから何度でも開ける */}
-              <button onClick={() => { haptic.select(); navigate('/premium/welcome?step=settings'); }}
+              <p className="text-[15px] font-bold">プレミアムを利用中です</p>
+              <button onClick={() => { haptic.select(); void manageSubscriptionURL().then(openExternal); }}
+                className="pressable text-[13px] text-label-secondary underline mt-1">
+                解約・支払い方法の変更
+              </button>
+              <button onClick={() => { haptic.select(); navigate('/auto-add'); }}
                 className="pressable w-full flex items-center gap-2 mt-4 px-3 py-2.5 rounded-[12px] text-left"
                 style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                <span className="text-[14px] flex-1">引き継ぎ・通知・カレンダーの設定</span>
+                <span className="text-[15px] flex-1">おまかせ登録</span>
+                <span className="text-[11px] text-label-tertiary">開く</span>
+              </button>
+              {/* 加入直後の設定を飛ばした人の受け皿。ここから何度でも開ける */}
+              <button onClick={() => { haptic.select(); navigate('/premium/welcome?step=settings'); }}
+                className="pressable w-full flex items-center gap-2 mt-2 px-3 py-2.5 rounded-[12px] text-left"
+                style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                <span className="text-[15px] flex-1">引き継ぎ・通知・カレンダーの設定</span>
                 <span className="text-[11px] text-label-tertiary">開く</span>
               </button>
             </div>
@@ -169,7 +188,9 @@ export default function Premium() {
           <>
             {/* 説明は絵のスライドだけ。1枚に一言 */}
             <div className="flex-1 flex flex-col justify-center pb-2">
-              <PremiumSlides />
+              <PremiumSlides from={from} />
+              {/* その人の数字を1行（lib/paywallFact.ts）。無いときは場所だけ空けておく（絵が上下に動かないように） */}
+              <p className="mt-3 min-h-[20px] px-6 text-center text-[13px] font-bold leading-snug text-label-secondary">{fact ?? ''}</p>
             </div>
 
             {/* 購入。プラン・金額・期間・規約はボタンのすぐそばに置く（別画面に逃がすと審査で落ちる） */}
@@ -181,7 +202,7 @@ export default function Premium() {
                     <button key={p.id} onClick={() => { haptic.select(); setPlan(p.id); }} aria-pressed={on}
                       className="pressable flex-1 rounded-[12px] px-3 py-2.5 text-left"
                       style={{ border: `1.5px solid ${on ? 'var(--accent-color)' : 'var(--separator)'}` }}>
-                      <span className="flex items-center gap-1.5 text-[12px] text-label-secondary">
+                      <span className="flex items-center gap-1.5 text-[13px] text-label-secondary">
                         {p.label}{p.note && <span className="font-bold" style={{ color: 'var(--accent-text)' }}>{p.note}</span>}
                       </span>
                       <span className="block text-[17px] font-bold mt-0.5">
@@ -193,16 +214,16 @@ export default function Premium() {
               </div>
               {!allPlans && (
                 <button onClick={() => { haptic.select(); setAllPlans(true); }}
-                  className="pressable w-full text-[12px] text-label-secondary py-1.5">
+                  className="pressable w-full text-[13px] text-label-secondary py-1.5">
                   年払いも見る
                 </button>
               )}
               <button onClick={onBuy} disabled={busy}
-                className="pressable w-full py-3.5 mt-2 rounded-full text-[16px] font-bold disabled:opacity-50"
+                className="pressable w-full py-3.5 mt-2 rounded-full text-[17px] font-bold disabled:opacity-50"
                 style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
                 {trial ? '1か月無料で始める' : 'プレミアムを始める'}
               </button>
-              <p className="text-[11px] text-label-tertiary mt-2 text-center leading-relaxed">
+              <p className="text-[13px] text-label-secondary mt-2 text-center leading-relaxed">
                 {billingLine}
                 {!billingSupported() && (billingNotConfigured()
                   ? ' ただいまお支払いの準備中です。'
@@ -210,9 +231,9 @@ export default function Premium() {
               </p>
               <div className="flex items-center justify-center gap-3 mt-1.5 text-[11px]">
                 <button onClick={() => { haptic.select(); setCompare(true); }} className="pressable underline text-label-secondary">無料と比べる</button>
-                <a href="/terms.html" className="underline" style={{ color: 'var(--accent-text)' }}>利用規約</a>
-                <a href="/privacy.html" className="underline" style={{ color: 'var(--accent-text)' }}>プライバシー</a>
-                <button onClick={onRestore} className="pressable underline" style={{ color: 'var(--accent-text)' }}>購入を復元</button>
+                <SiteLink path="/terms.html">利用規約</SiteLink>
+                <SiteLink path="/privacy.html">プライバシー</SiteLink>
+                <button onClick={onRestore} className="pressable underline">購入を復元</button>
               </div>
             </div>
           </>
@@ -225,13 +246,18 @@ export default function Premium() {
           <div className="flex text-[11px] text-label-tertiary pb-1.5 border-b border-subtle">
             <span className="flex-1" />
             <span className="w-[80px] text-center">無料</span>
-            <span className="w-[82px] text-center font-semibold" style={{ color: 'var(--accent-text)' }}>プレミアム</span>
+            <span className="w-[82px] text-center font-bold" style={{ color: 'var(--accent-text)' }}>プレミアム</span>
           </div>
           {table.map(([label, free, paid]) => (
             <div key={label} className="flex items-center py-2.5 border-b border-subtle">
               <span className="flex-1 text-[13px]">{label}</span>
-              <span className="w-[80px] text-center text-[12px] text-label-tertiary">{free}</span>
-              <span className="w-[82px] text-center text-[12px] font-semibold">{paid}</span>
+              {/* 狭い列で「何個でも・自/動」と語の途中で折れていたので、折れるなら「・」の後で（無料の列も同じ） */}
+              <span className="w-[80px] text-center text-[13px] text-label-tertiary">
+                {free.split('・').map((w, i, a) => <span key={i} className="inline-block">{w}{i < a.length - 1 ? '・' : ''}</span>)}
+              </span>
+              <span className="w-[82px] text-center text-[13px] font-bold">
+                {paid.split('・').map((w, i, a) => <span key={i} className="inline-block">{w}{i < a.length - 1 ? '・' : ''}</span>)}
+              </span>
             </div>
           ))}
         </div>

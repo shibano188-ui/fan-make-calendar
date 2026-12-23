@@ -66,14 +66,14 @@ export default function SupportNoticeSheet() {
   return (
     <Sheet onClose={close} showClose={false} ariaLabel="運営からのお知らせ">
       <div className="px-5 pt-2 pb-[calc(var(--sab)+20px)] flex flex-col">
-        <div className="flex items-center gap-1.5 text-[12px] font-bold" style={{ color: 'var(--accent-text)' }}>
+        <div className="flex items-center gap-1.5 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>
           <MessageCircle size={14} />
           運営から
         </div>
         <h2 className="mt-2 text-[17px] font-bold leading-snug">{notice.title}</h2>
-        {notice.body && <p className="mt-2 text-[14px] text-label-secondary leading-relaxed whitespace-pre-wrap">{notice.body}</p>}
+        {notice.body && <p className="mt-2 text-[15px] text-label-secondary leading-relaxed whitespace-pre-wrap">{notice.body}</p>}
         {notice.path !== '/' && (
-          <button onClick={go} className="pressable mt-5 w-full py-3 rounded-[12px] font-semibold text-[15px]"
+          <button onClick={go} className="pressable mt-5 w-full py-3 rounded-[12px] font-bold text-[15px]"
             style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
             {actionLabel(notice.path)}
           </button>

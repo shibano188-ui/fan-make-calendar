@@ -54,7 +54,7 @@ const backdate = (e: ListEvent) => (!e.date ? new Date(Date.now() - 60 * 86400_0
 // 登録済みの作品名と別名。1回の実行で1度だけ作る（detectWork は呼ぶたびに全作品を読むので、商品ごとには使わない）。
 // 3文字未満の名前は外す（「A3!」などが関係ない商品名に当たらないように）。一番長く一致したものにする
 // フォロワーが0の作品は入れない＝その作品の商品は商品ページを読まず、登録もしない（Vercel の無料枠の CPU を使い切ったため・2026-11-21）
-type WorkDict = { key: string; name: string }[];
+type WorkDict = { key: string; name: string; followers: number }[];
 // 検索には使うが、商品名の見分けには使わない別名。長音を落として比べるので「ブラスタ」は「ブラスター」にも当たる
 const LOOSE_ALIASES = new Set([workKey('ブラスタ')]);
 let dictCache: { at: number; dict: WorkDict } | null = null;
@@ -62,8 +62,8 @@ async function workDict(db: Db): Promise<WorkDict> {
   if (dictCache && Date.now() - dictCache.at < 5 * 60_000) return dictCache.dict;
   const out: WorkDict = [];
   for (let from = 0; from < 20000; from += 1000) {
-    const { data } = await db.from('works').select('name').gte('participant_count', 1).range(from, from + 999);
-    for (const w of data ?? []) out.push({ key: workKey(String(w.name)), name: String(w.name) });
+    const { data } = await db.from('works').select('name, participant_count').gte('participant_count', 1).range(from, from + 999);
+    for (const w of data ?? []) out.push({ key: workKey(String(w.name)), name: String(w.name), followers: Number(w.participant_count ?? 0) });
     if ((data ?? []).length < 1000) break;
   }
   // フォロワーのいる作品の別名だけ取る（!inner で絞る。全部取ると転送量が増える。Supabase の転送量の無料枠を超えたため・2026-11-22）
@@ -71,13 +71,19 @@ async function workDict(db: Db): Promise<WorkDict> {
   for (const a of al ?? []) {
     const w = a.works as { name?: string; participant_count?: number } | null;
     const name = Number(w?.participant_count ?? 0) >= 1 ? w?.name : undefined;
-    if (name && !LOOSE_ALIASES.has(workKey(String(a.alias_norm)))) out.push({ key: workKey(String(a.alias_norm)), name });
+    if (name && !LOOSE_ALIASES.has(workKey(String(a.alias_norm)))) out.push({ key: workKey(String(a.alias_norm)), name, followers: Number(w?.participant_count ?? 0) });
   }
   const dict = out.filter((d) => d.key.length >= 3).sort((a, b) => b.key.length - a.key.length);
   dictCache = { at: Date.now(), dict };
   return dict;
 }
 const matchWork = (title: string, dict: WorkDict) => { const k = workKey(title); return dict.find((d) => k.includes(d.key))?.name ?? null; };
+/** フォロー数の多い作品の商品から並べる（2026-12-14 柴野）。商品ページを読める数には限りがあるので、
+ *  1回で読み切れないときも人気の作品の商品が先に入る。同じ数どうしは元の順（店の新しい順）のまま */
+const byFollowers = <T extends { title: string; workText?: string }>(items: T[], dict: WorkDict): T[] => {
+  const n = (p: T) => { const k = workKey(p.workText ?? p.title); return dict.find((d) => k.includes(d.key))?.followers ?? 0; };
+  return items.map((p) => [p, n(p)] as const).sort((a, b) => b[1] - a[1]).map(([p]) => p);
+};
 
 /** 作品ごとに分けて登録する（作品の分類が無い店・新着用）。見分けられない商品は入れない */
 async function registerByTitle(
@@ -146,6 +152,7 @@ async function lookupMovicItems(items: ListProduct[], until: number, since?: str
     if (hit.inStock !== undefined) p.inStock = hit.inStock;
     if (hit.stockLabel) p.stockLabel = hit.stockLabel;
     if (hit.jan) p.jan = hit.jan;
+    if (hit.preorderEnd) p.preorderEnd = hit.preorderEnd;
     done.push(p);
   }
   return { done, left: items.length - i, old: false };
@@ -181,7 +188,7 @@ async function crawlMovic(db: Db, authorId: string, budgetMs: number): Promise<{
       const items = toList(parseMovicList(html)).filter((p) => p.inStock !== false && matchWork(p.title, dict));
       read += items.length;
       const { list } = await excludeRegistered({ title: 'ムービック 新着', shop: 'ムービック', retailer: 'ムービック', products: items, nextPage: null });
-      const { done, left } = await lookupMovicItems(list.products, until);
+      const { done, left } = await lookupMovicItems(byFollowers(list.products, dict), until);
       const r = await registerByTitle(db, authorId, 'ムービック', done);
       added += r.added; merged += r.merged;
       // 時間切れ・混雑で読み残したら、見たことにしない（次の回に残りを読む。登録済みは外れる）
@@ -318,7 +325,7 @@ async function crawlKadokawa(db: Db, authorId: string, budgetMs: number): Promis
     read += items.length;
     const { list } = await excludeRegistered({ title: shop, shop, retailer: shop, products: items, nextPage: null });
     const done: ListProduct[] = [];
-    for (const p of list.products) {
+    for (const p of byFollowers(list.products, dict)) {
       if (Date.now() > until) break;
       await kadokawaDetail(p);
       done.push(p);
@@ -430,7 +437,7 @@ async function crawlKotobukiya(db: Db, authorId: string, budgetMs: number): Prom
     read += items.length;
     const { list } = await excludeRegistered({ title: shop, shop, retailer: shop, products: items, nextPage: null });
     const done: ListProduct[] = [];
-    for (const p of list.products) {
+    for (const p of byFollowers(list.products, dict)) {
       if (Date.now() > until) break;
       await kotobukiyaDetail(p);
       done.push(p);
@@ -576,11 +583,15 @@ export function parseEeoList(html: string, today: string): ListProduct[] {
   return out;
 }
 
-interface EeoState { phase: 'initial' | 'daily'; page?: number; dailyAt?: string }
+interface EeoState { phase: 'initial' | 'daily'; page?: number; dailyAt?: string; rescan?: string; stopAt?: number }
+// productKey の直し（2026-12-12）の前は、eeo の商品が全部「登録済み」として外されていた。新しい順に60ページ（約2,400件）を1回だけ読み直す
+const EEO_RESCAN = '2026-12-12';
+const EEO_RESCAN_PAGES = 60;
 
 async function crawlEeo(db: Db, authorId: string): Promise<{ added: number; merged: number; read: number; note: string }> {
   const { data: st } = await db.from('bot_state').select('value').eq('key', 'catalog:eeo').maybeSingle();
   const s: EeoState = { phase: 'initial', page: 1, ...((st?.value ?? {}) as Partial<EeoState>) };
+  if (s.rescan !== EEO_RESCAN) Object.assign(s, { phase: 'initial', page: 1, rescan: EEO_RESCAN, stopAt: EEO_RESCAN_PAGES });
   if (s.phase === 'daily' && s.dailyAt && Date.now() - Date.parse(s.dailyAt) < 24 * 3600_000) return { added: 0, merged: 0, read: 0, note: '今日の新着は済んでいる' };
   const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
   let added = 0, merged = 0, read = 0;
@@ -597,11 +608,13 @@ async function crawlEeo(db: Db, authorId: string): Promise<{ added: number; merg
     }
     const items = parseEeoList(html, today);
     read += items.length;
-    const r = await registerByTitle(db, authorId, 'eeo Store', items.filter((p) => p.inStock !== false), s.phase === 'initial' ? backdate : undefined);
+    // 「コンプリートセット（全7種）」は同じ商品の箱買いで、ブラインドと別の予定になって2件ずつ並ぶので入れない（2026-12-12）
+    const r = await registerByTitle(db, authorId, 'eeo Store', items.filter((p) => p.inStock !== false && !/コンプリートセット/.test(p.title)), s.phase === 'initial' ? backdate : undefined);
     added += r.added; merged += r.merged;
-    const last = !items.length || (s.phase === 'daily' && (s.page ?? 1) >= EEO_DAILY_PAGES * catchUpDays(s.dailyAt));
+    const last = !items.length || (s.phase === 'daily' && (s.page ?? 1) >= EEO_DAILY_PAGES * catchUpDays(s.dailyAt))
+      || (s.phase === 'initial' && !!s.stopAt && (s.page ?? 1) >= s.stopAt);
     if (last) {
-      s.phase = 'daily'; s.page = 1; s.dailyAt = new Date().toISOString();
+      s.phase = 'daily'; s.page = 1; s.dailyAt = new Date().toISOString(); delete s.stopAt;
       break;
     }
     s.page = (s.page ?? 1) + 1;
@@ -658,6 +671,140 @@ async function crawlAmnibus(db: Db, authorId: string): Promise<{ added: number; 
   if (done) { s.phase = 'daily'; s.page = 1; s.dailyAt = new Date().toISOString(); } else s.page = page + 1;
   await db.from('bot_state').upsert({ key: 'catalog:amnibus', value: s, updated_at: new Date().toISOString() });
   return { ...r, read: items.length, note: `${page}ページ目` };
+}
+
+// ── MakeShop の店（GK Store・ペンパレ。どちらも A8・2026-12-14 提携） ─────────────────────────
+// 一覧 /shopbrand/all_items/pageN/order/ が登録の新しい順（50件ずつ・EUC-JP）。一覧には名前と画像しか無いので、
+// フォローされている作品の未登録の商品だけ商品ページを読む（値段・JAN・お届け予定・在庫）。
+// 1回の実行で読むのは一覧1ページと商品ページ MAKESHOP_DETAILS_PER_RUN 件まで。読み切れなかった分は次の回に同じページを読む（登録済みは外れる）。
+// 画像: プリンセスカフェ・GK Store は問い合わせて使ってよいとなった（2026-12-15・src/lib/image.ts に足した）。ペンパレは返事待ちで、DB には入れるが画面には出さない
+// next: 新しい作りの MakeShop（プリンセスカフェ・2026-12-14 A8 提携）。一覧 /view/category/all_items?sort=order&page=N（新着順・50件・UTF-8）に
+// 名前・値段・画像・「【 01/15 発送予定】」があり、商品ページの JSON-LD に在庫、説明に JANコードがある
+const MAKESHOP_SHOPS: { key: string; name: string; origin: string; next?: boolean }[] = [
+  { key: 'gkstore', name: 'GK Store', origin: 'https://www.store-gk.com' },
+  { key: 'penpare', name: 'ペンパレ', origin: 'https://www.penguinparade.jp' },
+  { key: 'pricafe', name: 'プリンセスカフェ', origin: 'https://www.pricafe.shop', next: true },
+];
+const MAKESHOP_FIRST_PAGES = 4;       // 最初は新しい順に4ページ（200件）まで
+const MAKESHOP_DETAILS_PER_RUN = 5;
+interface MakeshopState { phase: 'initial' | 'daily'; page?: number; dailyAt?: string }
+
+async function getEucJp(url: string): Promise<string | null> {
+  await delay(GAP_MS);
+  try {
+    const r = await fetch(url, { headers: { 'User-Agent': UA, 'Accept-Language': 'ja' }, signal: AbortSignal.timeout(30000) });
+    return r.ok ? new TextDecoder('euc-jp').decode(await r.arrayBuffer()) : null;
+  } catch { return null; }
+}
+
+const decodeEntities = (t: string) => t.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+/** GK Store の商品名の頭の「5月下旬頃以降発送」 */
+const SHIP_PREFIX = /^「([^」]*発送)」\s*/;
+
+/** 一覧から商品ページの住所と名前（画像の alt）。同じ商品は画像と名前の2か所に出るので1回だけ */
+export function parseMakeshopList(html: string, origin: string): ListProduct[] {
+  const out: ListProduct[] = [];
+  const seen = new Set<string>();
+  for (const m of html.matchAll(/href="\/shopdetail\/(\d+)\/[^"]*"[^>]*>\s*<img[^>]*?alt="([^"]+)"/g)) {
+    if (seen.has(m[1])) continue;
+    seen.add(m[1]);
+    out.push({ title: decodeEntities(m[2]).trim(), url: `${origin}/shopdetail/${m[1]}/`, price: 0, image: '', images: [] });
+  }
+  return out;
+}
+
+/** 「5月下旬頃以降発送」の年を決める。今月より前の月なら来年 */
+export function shipMonthText(t: string, today: string): string | null {
+  const m = t.match(/(\d{1,2})月\s*(上旬|中旬|下旬)?/);
+  if (!m) return null;
+  const [y, mo] = [Number(today.slice(0, 4)), Number(today.slice(5, 7))];
+  return `${Number(m[1]) < mo ? y + 1 : y}年${m[1]}月${m[2] ?? ''}`;
+}
+
+/** 新しい作りの一覧（プリンセスカフェ）。売り切れ（item-soldout）は外す */
+export function parseMakeshopNextList(html: string, origin: string): ListProduct[] {
+  const out: ListProduct[] = [];
+  for (const block of html.split('class="item-list-image"').slice(1)) {
+    const b = block.split('class="item-list-image"')[0];
+    const m = b.match(/class="item-name"><a href="\/view\/item\/(\d+)[^"]*">([^<]+)/);
+    if (!m || /item-soldout/.test(b)) continue;
+    const price = Number(b.match(/class="price">\s*￥\s*([\d,]+)/)?.[1]?.replace(/,/g, '') ?? 0);
+    const img = b.match(/<img src="(https:[^"]+)"/)?.[1] ?? '';
+    out.push({ title: decodeEntities(m[2]).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).trim(), url: `${origin}/view/item/${m[1]}`, price, image: img, images: img ? [img] : [] });
+  }
+  return out;
+}
+/** プリンセスカフェの商品名の頭「【 01/15 発送予定】」 */
+const NEXT_SHIP_PREFIX = /^【\s*(\d{1,2})\/(\d{1,2})\s*発送予定\s*】\s*/;
+
+/** 新しい作りの商品ページ（JSON-LD の在庫・説明の JANコード）。発売時期は商品名の頭の発送予定日 */
+export function parseMakeshopNextDetail(html: string, p: ListProduct, today: string): boolean {
+  if (!p.price) return false;
+  const avail = html.match(/"availability":\s*"https?:\/\/schema\.org\/(\w+)"/)?.[1];
+  p.inStock = avail ? avail !== 'OutOfStock' && avail !== 'SoldOut' : /カートに入れる/.test(html);
+  const jan = html.match(/JANコード[：:]\s*(\d{13})/)?.[1];
+  if (jan) p.jan = jan;
+  const ship = p.title.match(NEXT_SHIP_PREFIX);
+  if (ship) {
+    const [y, mo] = [Number(today.slice(0, 4)), Number(today.slice(5, 7))];
+    const rel = parseReleaseText(`${Number(ship[1]) < mo ? y + 1 : y}年${Number(ship[1])}月${Number(ship[2])}日`);
+    if (rel && rel.date >= today) { p.release = rel; p.stockLabel = '予約受付中'; }
+  }
+  if (!p.release) p.stockLabel = '在庫あり';
+  p.title = p.title.replace(NEXT_SHIP_PREFIX, '').replace(/\s+グッズ$/, '');
+  return true;
+}
+
+/** 商品ページから値段・画像・JAN・お届け予定・在庫を足す。値段が取れなければ false（登録しない） */
+export function parseMakeshopDetail(html: string, p: ListProduct, today: string): boolean {
+  const meta = (k: string) => html.match(new RegExp(`property="${k}" content="([^"]*)"`))?.[1];
+  const price = Number(meta('product:price:amount') ?? 0);
+  if (!price) return false;
+  p.price = price;
+  const img = meta('og:image');
+  if (img) { p.image = img; p.images = [img]; }
+  const text = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ');
+  const jan = text.match(/JAN[^0-9]{0,20}(\d{13})/)?.[1];
+  if (jan) p.jan = jan;
+  // ペンパレ「お届け予定日 2027年1月下旬」／GK Store は商品名の頭「5月下旬頃以降発送」
+  const due = text.match(/お届け予定日?\s*[：:]?\s*(\d{4}年\s*\d{1,2}月(?:\s*\d{1,2}日|上旬|中旬|下旬)?)/)?.[1];
+  const ship = p.title.match(SHIP_PREFIX)?.[1];
+  const rel = due ? parseReleaseText(due) : ship ? parseReleaseText(shipMonthText(ship, today) ?? '') : null;
+  if (rel && rel.date >= today) { p.release = rel; p.stockLabel = '予約受付中'; }
+  else if (/発売中/.test(text)) p.stockLabel = '在庫あり';
+  // どのページにも「品切れです。」の文（スクリプトの中）があるので、文では見ない。カートのボタンがあれば買える
+  p.inStock = /basketBtn/.test(html);
+  p.title = p.title.replace(SHIP_PREFIX, '');
+  return true;
+}
+
+async function crawlMakeshop(db: Db, authorId: string, shop: typeof MAKESHOP_SHOPS[number]): Promise<{ added: number; merged: number; read: number; note: string }> {
+  const key = `catalog:${shop.key}`;
+  const { data: st } = await db.from('bot_state').select('value').eq('key', key).maybeSingle();
+  const s: MakeshopState = { phase: 'initial', page: 1, ...((st?.value ?? {}) as Partial<MakeshopState>) };
+  if (s.phase === 'daily' && s.dailyAt && Date.now() - Date.parse(s.dailyAt) < 24 * 3600_000) return { added: 0, merged: 0, read: 0, note: '今日の新着は済んでいる' };
+  const page = s.page ?? 1;
+  const html = shop.next ? await getHtml(`${shop.origin}/view/category/all_items?sort=order&page=${page}`) : await getEucJp(`${shop.origin}/shopbrand/all_items/page${page}/order/`);
+  if (!html) return { added: 0, merged: 0, read: 0, note: `${page}ページ目が読めない` };
+  const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+  const dict = await workDict(db);
+  const all = shop.next ? parseMakeshopNextList(html, shop.origin) : parseMakeshopList(html, shop.origin);
+  // 「コンプリートセット」はブラインドと別の予定になって2件ずつ並ぶので入れない（eeo Store と同じ）
+  const items = all.filter((p) => !/コンプリート(セット|BOX)/.test(p.title) && matchWork(p.title.replace(SHIP_PREFIX, '').replace(NEXT_SHIP_PREFIX, ''), dict));
+  const { list } = await excludeRegistered({ title: shop.name, shop: shop.name, retailer: shop.name, products: items, nextPage: null });
+  const done: ListProduct[] = [];
+  for (const p of byFollowers(list.products, dict).slice(0, MAKESHOP_DETAILS_PER_RUN)) {
+    const d = shop.next ? await getHtml(p.url) : await getEucJp(p.url);
+    if (d && (shop.next ? parseMakeshopNextDetail(d, p, today) : parseMakeshopDetail(d, p, today))) done.push(p);
+  }
+  const r = await registerByTitle(db, authorId, shop.name, done.filter((p) => p.inStock !== false), s.phase === 'initial' ? backdate : undefined);
+  // このページの商品を読み切ったら次のページへ（読み切れなければ次の回も同じページ）
+  if (list.products.length <= MAKESHOP_DETAILS_PER_RUN) {
+    const last = !all.length || page >= (s.phase === 'initial' ? MAKESHOP_FIRST_PAGES : catchUpDays(s.dailyAt));
+    if (last) { s.phase = 'daily'; s.page = 1; s.dailyAt = new Date().toISOString(); } else s.page = page + 1;
+  }
+  await db.from('bot_state').upsert({ key, value: s, updated_at: new Date().toISOString() });
+  return { ...r, read: all.length, note: `${page}ページ目・商品ページ ${done.length}/${list.products.length}` };
 }
 
 // ── アニメイトの海外版（animate.shop） ─────────────────────────
@@ -954,17 +1101,23 @@ export async function crawlCatalogs(db: Db, budgetMs: number): Promise<Record<st
   if (!bot?.user_id || budgetMs < 5000) return { skipped: true };
   // 依頼作品を Yahoo! で探す（1日1回・作品ごと。店のほかの巡回に商品が無い作品なので先に回す。数秒で終わる）
   const yahoo = await crawlYahooWorks(db, bot.user_id as string).catch((e) => ({ error: String(e) }));
-  // 持ち時間は店どうしで等分
-  const share = Math.floor(budgetMs / 3);
-  const movic = await crawlMovic(db, bot.user_id as string, share).catch((e) => ({ error: String(e) }));
-  const kadokawa = await crawlKadokawa(db, bot.user_id as string, share).catch((e) => ({ error: String(e) }));
-  const kotobukiya = await crawlKotobukiya(db, bot.user_id as string, share).catch((e) => ({ error: String(e) }));
+  // 持ち時間は、画像が付く店から先に多めに配る（2026-12-14 柴野）。
+  // コトブキヤ・カドカワは JANコードが取れるので、_enrich が楽天・Yahoo! の画像（表示してよい画像）に差し替えられる。
+  // ムービックは JAN も画像の許可も無いので、残りの時間（2店が新着だけで早く終われば、ほぼ全部）を使う
+  const end = Date.now() + budgetMs;
+  const left = () => Math.max(0, end - Date.now());
+  const kotobukiya = await crawlKotobukiya(db, bot.user_id as string, Math.floor(budgetMs * 0.4)).catch((e) => ({ error: String(e) }));
+  const kadokawa = await crawlKadokawa(db, bot.user_id as string, Math.floor(left() * 0.6)).catch((e) => ({ error: String(e) }));
+  const movic = await crawlMovic(db, bot.user_id as string, left()).catch((e) => ({ error: String(e) }));
   // アニメイトは時間ではなく「20分に1回・1ページ」で進むので、持ち時間の外
   const animate = await crawlAnimate(db, bot.user_id as string).catch((e) => ({ error: String(e) }));
   // eeo Store と AMNIBUS も「1回に読むページ数」で進むので、持ち時間の外
   const eeo = await crawlEeo(db, bot.user_id as string).catch((e) => ({ error: String(e) }));
   const amnibus = await crawlAmnibus(db, bot.user_id as string).catch((e) => ({ error: String(e) }));
+  // MakeShop の店（GK Store・ペンパレ）も「1回に読む一覧1ページ＋商品ページ5件」で進むので、持ち時間の外
+  const makeshop: Record<string, unknown> = {};
+  for (const shop of MAKESHOP_SHOPS) makeshop[shop.key] = await crawlMakeshop(db, bot.user_id as string, shop).catch((e) => ({ error: String(e) }));
   // アニメイトの海外版も「1回に JANコードで引く数」で進むので、持ち時間の外
   const animateShop = await crawlAnimateShop(db, bot.user_id as string).catch((e) => ({ error: String(e) }));
-  return { movic, kadokawa, kotobukiya, animate, eeo, amnibus, animateShop, yahoo };
+  return { movic, kadokawa, kotobukiya, animate, eeo, amnibus, ...makeshop, animateShop, yahoo };
 }

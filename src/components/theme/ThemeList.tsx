@@ -1,6 +1,5 @@
 import { useCallback } from 'react';
 import { Trash2 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
 import { useTheme, resolveTheme } from '../../contexts/ThemeContext';
 import { useToast } from '../ui/Toast';
 import { useConfirm } from '../ui/ConfirmDialog';
@@ -8,13 +7,12 @@ import SpecPreview from './SpecPreview';
 import { deleteUserTheme } from '../../lib/userThemes';
 
 // 作ったテーマの札。カスタマイズ画面の「テーマ」の並びに、デフォルトと一緒に並べる。
-// 作る枚数や手直しの回数の案内は、作る画面（/customize/theme）側に書く。
+// AIテーマを作る機能は 2026-12-19 に外した（メンバーと相談）。前に作った人のテーマは、選ぶ・消すだけ残す。
 
 export default function ThemeList() {
   const { settings, userThemes, userThemeId, selectUserTheme, reloadUserThemes } = useTheme();
   const toast = useToast();
   const confirmDialog = useConfirm();
-  const navigate = useNavigate();
   const dark = resolveTheme(settings.theme) === 'dark';
 
   const remove = useCallback(async (id: string) => {
@@ -49,9 +47,6 @@ export default function ThemeList() {
               </div>
             </button>
             <div className="flex justify-center gap-3 pt-1">
-              <button onClick={() => navigate(`/customize/theme?edit=${t.id}`)} className="text-[11px] text-label-secondary pressable">
-                手直し
-              </button>
               <button onClick={() => remove(t.id)} className="text-[11px] text-label-tertiary pressable" aria-label="削除">
                 <Trash2 size={12} />
               </button>

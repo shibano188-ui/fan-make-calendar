@@ -4,11 +4,12 @@ import type { CalendarEvent } from '../../types';
 import type { Work } from '../../lib/api';
 import { searchWorks } from '../../lib/api';
 import { todayStr, itemDateLines } from '../../design/tokens';
-import { parseImageUrls } from '../../lib/constants';
+
 import { stripWorkName } from '../../lib/stripWorkName';
 import { haptic } from '../../lib/haptics';
 import OptImg from './OptImg';
 import { WORK_READINGS } from '../../lib/workReadings';
+import { displayImageUrls } from '../../lib/image';
 
 // 検索の候補（2026-11-07 柴野「確定して検索するまで何も出てこない。一手間多い」）。
 // 打っている途中から、当たる作品と予定を検索欄の下に出す。かなのまま（変換を確定する前）でも、
@@ -100,15 +101,15 @@ export function SuggestList({ query, works, events, onWork, onEvent, onAll, allL
         </button>
       ))}
       {events.map((e) => {
-        const img = parseImageUrls(e.imageUrl)[0];
+        const img = displayImageUrls(e.imageUrl, e.authorId)[0];
         return (
           <button key={e.id} type="button" onClick={() => { haptic.select(); onEvent(e); }}
             className="pressable flex items-center gap-3 min-h-[56px] px-4 py-1.5 text-left" style={{ borderBottom: line }}>
-            <span className="w-9 h-9 rounded-[9px] overflow-hidden flex-shrink-0" style={{ backgroundColor: 'var(--fill-quaternary)' }}>
+            <span className="w-9 h-9 rounded-[8px] overflow-hidden flex-shrink-0" style={{ backgroundColor: 'var(--fill-quaternary)' }}>
               {img && <OptImg src={img} w={192} alt="" loading="lazy" className="w-full h-full object-contain" />}
             </span>
             <span className="flex-1 min-w-0">
-              <span className="block truncate text-[14px] font-semibold">{stripWorkName(e.title, e.workName)}</span>
+              <span className="block truncate text-[15px] font-bold">{stripWorkName(e.title, e.workName)}</span>
               <span className="block truncate text-[11px] text-label-secondary">{e.workName ? `${e.workName}・` : ''}{itemDateLines(e).join(' / ')}</span>
             </span>
           </button>
@@ -117,7 +118,7 @@ export function SuggestList({ query, works, events, onWork, onEvent, onAll, allL
       <button type="button" onClick={() => { haptic.select(); onAll(); }}
         className="pressable flex items-center gap-3 min-h-[48px] px-4 text-left">
         <span className="w-9 h-9 flex items-center justify-center flex-shrink-0"><Search size={18} className="text-label-secondary" aria-hidden /></span>
-        <span className="flex-1 min-w-0 truncate text-[14px] font-semibold" style={{ color: 'var(--accent-text)' }}>
+        <span className="flex-1 min-w-0 truncate text-[15px] font-bold" style={{ color: 'var(--accent-text)' }}>
           {allLabel ?? `「${query.trim()}」の結果をすべて見る`}
         </span>
       </button>

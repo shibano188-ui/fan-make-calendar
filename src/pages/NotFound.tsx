@@ -8,7 +8,7 @@ export default function NotFound() {
       <p style={{ fontSize: 17, color: 'var(--label-secondary)' }}>このページは存在しません</p>
       <button
         onClick={() => navigate('/')}
-        className="mt-2 px-5 py-2.5 rounded-[14px] text-sm font-semibold active:opacity-70"
+        className="mt-2 px-5 py-2.5 rounded-[16px] text-sm font-bold active:opacity-70"
         style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}
       >
         ホームへ戻る

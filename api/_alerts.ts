@@ -6,12 +6,12 @@ import { sendPushes, fcmConfigured, type PushMessage } from './_fcm.js';
 // 送る相手の決め方（この順で絞る。**サーバー側だけで完結させる**）:
 //   1. その予定を**いいね**している人（＝自分のカレンダーに入れた人だけ。全員には送らない）
 //   2. **プレミアムが有効**な人（どちらも有料機能）
-//   3. その種類の通知を**その人が受け取る設定**にしている（下の「同意の取り方」）
+//   3. その予定・作品の通知を**止めていない**（ベルで止めた muted_event_ids・作品ごとの「通知しない」muted_work_ids）
 //   4. プッシュ宛先(push_tokens)を持っている人
 //
-// 同意の取り方が種類で逆なので、ここは一本化できない（NotifyBell のシートと揃える）:
-//   値下げ・再入荷     … オプトアウト。いいね済みは自動で対象で、止めた人だけ muted_* に入る
-//   受付開始・予約締切 … オプトイン。ベルをONにした予定（notify_event_ids）だけ
+// どの種類も「♡したら届く・止めたものだけ届かない」（2026-12-05 柴野。アプリの lib/constants の isNotifyActive と同じ）。
+// 前は受付開始・予約締切だけ「ベルを押した予定（notify_event_ids）」に限っていた。11-07 から♡でベルが ON にならないので、
+// ♡だけのプレミアムの人には1通も届いていなかった（11/21〜12/05 の21件で、届け先は0人）
 //
 // 1人に複数件たまったときは**1通にまとめる**（通知欄が同じ日に何通も並ぶと、次から開かれなくなる）。
 
@@ -38,35 +38,36 @@ const yen = (n: number) => `${n.toLocaleString('ja-JP')}円`;
 function oneMessage(c: Alert): { title: string; body: string } {
   const tag = c.workName ? `【${c.workName}】` : '';
   if (c.kind === 'preorder_start') {
-    return { title: `${tag}受付が始まりました`, body: `「${c.title}」の予約受付が始まりました` };
+    return { title: `${tag}受付が始まりました`, body: `「${c.title}」` };
   }
   if (c.kind === 'preorder_end') {
-    return { title: `${tag}まもなく予約締切（${c.endTime}まで）`, body: `「${c.title}」の予約は${c.endTime}までです` };
+    return { title: `${tag}まもなく予約締切（${c.endTime}まで）`, body: `「${c.title}」` };
   }
   if (c.kind === 'restock') {
-    return { title: `${tag}再入荷しました`, body: `「${c.title}」が買えるようになりました` };
+    return { title: `${tag}再入荷しました`, body: `「${c.title}」` };
   }
   const price = c.oldPrice && c.newPrice ? `${yen(c.oldPrice)} → ${yen(c.newPrice)}` : c.newPrice ? yen(c.newPrice) : '';
   return { title: `${tag}過去最安になりました`, body: price ? `「${c.title}」が ${price}` : `「${c.title}」が値下がりしました` };
 }
 
-/** まとめて送るときの文面。件数と「何の話か」だけを伝える。 */
+/** まとめて送るときの文面。件数と用件、予定の名前を2つまで。 */
 function manyMessage(list: Alert[]): { title: string; body: string } {
+  const names = list.slice(0, 2).map((c) => `「${c.title}」`).join('') + (list.length > 2 ? ' ほか' : '');
   if (list.every((c) => c.kind === 'preorder_start')) {
-    return { title: `受付が始まったものが${list.length}件あります`, body: 'いいねした予定の予約受付が始まりました' };
+    return { title: `受付開始 ${list.length}件`, body: names };
   }
   if (list.every((c) => c.kind === 'preorder_end')) {
-    return { title: `予約締切が近いものが${list.length}件あります`, body: 'いいねした予定の予約締切が近づいています' };
+    return { title: `まもなく予約締切 ${list.length}件`, body: names };
   }
   if (list.every((c) => c.kind === 'price_drop')) {
-    return { title: `値下がりが${list.length}件あります`, body: 'いいねしたグッズが過去最安になりました' };
+    return { title: `過去最安 ${list.length}件`, body: names };
   }
-  return { title: `いいねした予定に動きが${list.length}件あります`, body: 'アプリで確認できます' };
+  return { title: `♡した予定のお知らせ ${list.length}件`, body: names };
 }
 
 /** プレミアムが今有効か（premium.ts の isPremiumActive と同じ判定をサーバー側に置いたもの）。
  *  'grace'（支払い猶予中）も有効に含める＝解約ではないため。 */
-function premiumActive(status: string | null, expiresAt: string | null): boolean {
+export function premiumActive(status: string | null, expiresAt: string | null): boolean {
   if (status !== 'active' && status !== 'grace') return false;
   if (!expiresAt) return true;
   const t = Date.parse(expiresAt);
@@ -150,9 +151,11 @@ export async function logNotifications(
   await writeSkippingBad('notifications', rows, (r) => db.from('notifications').insert(r));
 }
 
-/** 検知したものをプッシュする。戻り値は送信数（Cronのレスポンスに出して様子を見るため）。 */
-export async function pushAlerts(db: Db, alerts: Alert[]): Promise<{ sent: number; failed: number }> {
-  if (!alerts.length) return { sent: 0, failed: 0 };
+/** 送る準備（読むだけ）。だれに何を送るかと宛先を決める。読み取りに失敗したら投げる（この時点では何も送っておらず、
+ *  履歴も書いていない＝呼び出し元は「送る前の失敗」として次の回にやり直せる。_pricewatch.ts）。送る相手がいなければ null */
+export interface PushPlan { alerts: Alert[]; perUser: Map<string, Alert[]>; tokensByUser: Map<string, string[]> }
+export async function preparePush(db: Db, alerts: Alert[]): Promise<PushPlan | null> {
+  if (!alerts.length) return null;
 
   const eventIds = [...new Set(alerts.map((c) => c.eventId))];
   // 人気の予定はいいねが1000件を超えるので、上限で切れないように全部取る
@@ -163,28 +166,30 @@ export async function pushAlerts(db: Db, alerts: Alert[]): Promise<{ sent: numbe
       () => db.from('likes').select('user_id, event_id').in('event_id', ids).order('user_id'),
     ));
   }
-  if (!likes.length) return { sent: 0, failed: 0 };
+  if (!likes.length) return null;
 
   const userIds = [...new Set(likes.map((l) => l.user_id as string))];
 
   const premium = await activePremiumUsers(db, userIds);
-  if (!premium.size) return { sent: 0, failed: 0 };
+  if (!premium.size) return null;
 
-  const { data: states } = await db
+  const { data: states, error: stateError } = await db
     .from('user_app_state')
-    .select('user_id, muted_event_ids, muted_work_ids, notify_event_ids')
+    .select('user_id, muted_event_ids, muted_work_ids')
     .in('user_id', [...premium]);
+  // 読めないまま進むと「だれも止めていない」になり、止めた人にも送ってしまう
+  if (stateError) throw new Error(`user_app_state: ${stateError.message}`);
   const mutedEvents = new Map<string, Set<string>>();
   const mutedWorks = new Map<string, Set<string>>();
-  const bellOn = new Map<string, Set<string>>();
   for (const s of states ?? []) {
     mutedEvents.set(s.user_id as string, asIdSet(s.muted_event_ids));
     mutedWorks.set(s.user_id as string, asIdSet(s.muted_work_ids));
-    bellOn.set(s.user_id as string, asIdSet(s.notify_event_ids));
   }
 
   // 宛先が無くても止めない。**履歴は残す**（通知を切っている人もアプリで見返せるように）
-  const { data: tokenRows } = await db.from('push_tokens').select('user_id, token').in('user_id', [...premium]);
+  // 読めなかったときは投げる（前は黙って宛先0になり、履歴だけ残って1通も届かなかった）
+  const { data: tokenRows, error: tokenError } = await db.from('push_tokens').select('user_id, token').in('user_id', [...premium]);
+  if (tokenError) throw new Error(`push_tokens: ${tokenError.message}`);
   const tokensByUser = new Map<string, string[]>();
   for (const t of tokenRows ?? []) {
     const list = tokensByUser.get(t.user_id as string) ?? [];
@@ -192,10 +197,9 @@ export async function pushAlerts(db: Db, alerts: Alert[]): Promise<{ sent: numbe
     tokensByUser.set(t.user_id as string, list);
   }
 
-  /** この人にこの通知を送ってよいか（種類ごとに同意の取り方が逆）。 */
+  /** この人にこの通知を送ってよいか（止めていなければ送る）。 */
   function wants(uid: string, c: Alert): boolean {
-    if (c.kind === 'preorder_start' || c.kind === 'preorder_end') return !!bellOn.get(uid)?.has(c.eventId); // オプトイン
-    if (mutedEvents.get(uid)?.has(c.eventId)) return false;                    // オプトアウト
+    if (mutedEvents.get(uid)?.has(c.eventId)) return false;
     if (c.workId && mutedWorks.get(uid)?.has(c.workId)) return false;
     return true;
   }
@@ -217,7 +221,14 @@ export async function pushAlerts(db: Db, alerts: Alert[]): Promise<{ sent: numbe
       perUser.set(uid, list);
     }
   }
+  return perUser.size ? { alerts, perUser, tokensByUser } : null;
+}
 
+/** 送る（お知らせ履歴を書いてからプッシュ）。ここから先の失敗は「送り始めた後」なので、呼び出し元はやり直さない（二重に送らない）。
+ *  collectRetry を付けると、一時的に送れなかったもの（宛先と文面）も返す。送り直すのは呼び出し元（_pricewatch.ts）。
+ *  宛先のトークンが入るので、Cron の応答にそのまま出さないこと */
+export async function deliverPush(db: Db, plan: PushPlan, opts: { collectRetry?: boolean } = {}): Promise<{ sent: number; failed: number; retry?: PushMessage[] }> {
+  const { alerts, perUser, tokensByUser } = plan;
   // お知らせ履歴は**1件ずつ**残す（通知欄ではまとめて1通でも、見返すときは個別に辿りたい）
   await logNotifications(
     db,
@@ -246,8 +257,24 @@ export async function pushAlerts(db: Db, alerts: Alert[]): Promise<{ sent: numbe
   }
   if (!messages.length) return { sent: 0, failed: 0 };
 
-  const { sent, failed, deadTokens } = await sendPushes(messages);
+  const { sent, failed, deadTokens, retry } = await sendPushes(messages);
   // 失効したトークンは残しても毎回失敗するだけなので消す
   if (deadTokens.length) await db.from('push_tokens').delete().in('token', deadTokens);
-  return { sent, failed };
+  await logPushRun(db, { kind: [...new Set(alerts.map((c) => c.kind))].join(','), users: perUser.size, sent, failed, dead: deadTokens.length });
+  return opts.collectRetry ? { sent, failed, retry } : { sent, failed };
+}
+
+/** 送った結果を残す（bot_state の key='push_log'・新しい順に200回ぶん）。
+ *  前は pg_cron の応答（net._http_response）にしか無く、6時間ほどで消えて「9時のまとめが届いたか」を後から見られなかった（2026-12-05）。
+ *  同じ瞬間に2か所から書くと片方が消えることがあるが、様子を見るためのものなので許す。失敗しても通知は止めない */
+export async function logPushRun(
+  db: Db,
+  run: { kind: string; users: number; sent: number; failed: number; dead: number },
+): Promise<void> {
+  try {
+    const { data } = await db.from('bot_state').select('value').eq('key', 'push_log').maybeSingle();
+    const runs = Array.isArray((data?.value as { runs?: unknown[] } | null)?.runs) ? (data!.value as { runs: unknown[] }).runs : [];
+    const value = { runs: [{ at: new Date().toISOString(), ...run }, ...runs].slice(0, 200) };
+    await db.from('bot_state').upsert({ key: 'push_log', value, updated_at: new Date().toISOString() });
+  } catch { /* 記録できなくても通知は送れている */ }
 }

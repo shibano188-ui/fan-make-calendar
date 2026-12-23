@@ -68,6 +68,51 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+
+        <!-- ホーム画面ウィジェット（中身は widget/ と FanWidgetPlugin）。端末からしか呼ばれない -->
+        <receiver android:name=".widget.NextWidget" android:exported="false" android:label="@string/widget_next_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_next" />
+        </receiver>
+        <receiver android:name=".widget.DeadlineWidget" android:exported="false" android:label="@string/widget_deadline_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_deadline" />
+        </receiver>
+        <receiver android:name=".widget.CalendarWidget" android:exported="false" android:label="@string/widget_calendar_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_calendar" />
+        </receiver>
+        <receiver android:name=".widget.MoneyWidget" android:exported="false" android:label="@string/widget_money_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_money" />
+        </receiver>
+        <receiver android:name=".widget.BoardWidget" android:exported="false" android:label="@string/widget_board_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_board" />
+        </receiver>
+        <!-- 日付が変わったときに描き直す。時計・時間帯を変えたときも受ける。
+             DATE_CHANGED は Android 8 以降では届かないので、主役は WidgetClock の目覚まし -->
+        <receiver android:name=".widget.WidgetClock" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <!-- 締切の丸（済）を押したとき -->
+        <receiver android:name=".widget.WidgetDoneReceiver" android:exported="false" />
     </application>
 
     <!-- Permissions -->

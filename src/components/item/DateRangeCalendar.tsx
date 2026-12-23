@@ -83,7 +83,7 @@ export default function DateRangeCalendar({ start, end, focus, dots, onTap, onRa
     <div className="select-none">
       <div className="flex items-center h-10">
         <span className="flex items-baseline gap-1">
-          <b className="num text-[22px] font-extrabold leading-none">{first.getMonth() + 1}</b>
+          <b className="num text-[24px] font-extrabold leading-none">{first.getMonth() + 1}</b>
           <span className="text-[13px] font-bold">月</span>
           {month.slice(0, 4) !== today.slice(0, 4) && <span className="num ml-1 text-[13px] font-bold text-label-secondary">{month.slice(0, 4)}</span>}
         </span>
@@ -96,7 +96,7 @@ export default function DateRangeCalendar({ start, end, focus, dots, onTap, onRa
         </span>
       </div>
       <div className="grid grid-cols-7">
-        {WEEKDAYS.map((w, i) => <span key={w} className="text-center text-[11px] font-semibold pb-1" style={{ color: dayColor(i) ?? 'var(--label-secondary)' }}>{w}</span>)}
+        {WEEKDAYS.map((w, i) => <span key={w} className="text-center text-[11px] font-bold pb-1" style={{ color: dayColor(i) ?? 'var(--label-secondary)' }}>{w}</span>)}
       </div>
       <div className="grid grid-cols-7" style={{ touchAction: 'pan-y', WebkitTouchCallout: 'none' }}
         onContextMenu={(e) => e.preventDefault()}

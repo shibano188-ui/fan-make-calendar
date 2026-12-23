@@ -65,7 +65,7 @@
   }
   /* 数字（あと○日・日付・値段）。丸みのある太い書体で、数字だけを主役にする（2026-11-07 デザインの一新） */
   .num {
-    font-family: 'Outfit', ui-rounded, -apple-system, 'Hiragino Sans', sans-serif;
+    font-family: 'Outfit', 'LINE Seed JP', ui-rounded, -apple-system, 'Hiragino Sans', sans-serif;
     font-variant-numeric: tabular-nums;
   }
   /* 横スクロールのスクロールバーを隠す（チップ行など） */
@@ -208,17 +208,14 @@
   from { opacity: 0; transform: translateY(10px); }
   to   { opacity: 1; transform: none; }
 }
+/* ようこその「好き」の2字。上から落ちてきて、少し傾いた位置に収まる（--r が収まる傾き） */
+@keyframes introType {
+  from { opacity: 0; transform: translateY(-34px) rotate(calc(var(--r) * -2.4)) scale(0.82); }
+  to   { opacity: 1; transform: rotate(var(--r)); }
+}
 @keyframes introDot {
   0%, 100% { opacity: 0.25; transform: translateY(0); }
   50%      { opacity: 1;    transform: translateY(-3px); }
-}
-/* 案内の「Xから共有するだけ」のデモ。3コマを順に出す（OnboardingTour の ShareDemo） */
-@keyframes shareDemo {
-  0%   { opacity: 0; transform: translateY(4px); }
-  5%   { opacity: 1; transform: none; }
-  30%  { opacity: 1; transform: none; }
-  34%  { opacity: 0; transform: translateY(-4px); }
-  100% { opacity: 0; }
 }
 /* 横に払って決まったとき、真ん中にマークがポンと出る（SwipeRow） */
 @keyframes swipePop {
@@ -352,6 +349,16 @@ body[data-tour-step] [data-bottom-nav] * {
   to   { transform: scale(1);    opacity: 1; }
 }
 
+/* ホームの「これからの予定」の ♡ */
+@keyframes heartBeatSoft {
+  0%, 60%, 100% { transform: scale(1); }
+  30% { transform: scale(1.15); }
+}
+/* カードの「下へ引くとホームへ」の矢印 */
+@keyframes swipeDownNudge {
+  0%, 100% { transform: translateY(-2px); }
+  50% { transform: translateY(4px); }
+}
 @keyframes countPop {
   0%   { transform: scale(1); }
   40%  { transform: scale(1.35); }
@@ -387,6 +394,29 @@ body[data-tour-step] [data-bottom-nav] * {
 @media (prefers-reduced-motion: reduce) {
   .rec-paste, .rec-gloss { animation: none !important; }
 }
+/* ♡ した予定がカレンダーに着く（components/board/SavedBoard.tsx）。点が上から落ちて1回弾み、日付が一瞬ふくらんで輪がひろがる。
+   動かすのは transform と opacity だけ（マスの大きさは変えない） */
+@keyframes calDotDrop {
+  0%   { opacity: 0; transform: translateY(-30px) scale(0.7); }
+  18%  { opacity: 1; }
+  52%  { transform: translateY(0) scale(1.12, 0.84); }
+  70%  { transform: translateY(-6px) scale(0.97, 1.05); }
+  86%  { transform: translateY(0) scale(1.05, 0.95); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes calNumPop { 0%, 100% { transform: scale(1); } 40% { transform: scale(1.2); } }
+@keyframes calRingOut {
+  0%   { opacity: 0; transform: scale(0.7); }
+  12%  { opacity: 0.9; }
+  100% { opacity: 0; transform: scale(1.7); }
+}
+.cal-arrive-dot { display: block; position: relative; z-index: 1; animation: calDotDrop 0.5s cubic-bezier(0.3, 0, 0.5, 1) both; }
+/* 輪と数字は、点が着く瞬間に合わせて遅らせる（遅れは SavedBoard が付ける） */
+.cal-arrive-num { animation: calNumPop 0.34s ease-out both; }
+.cal-arrive-ring { opacity: 0; box-shadow: inset 0 0 0 2px var(--accent-color); animation: calRingOut 0.5s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .cal-arrive-dot, .cal-arrive-num, .cal-arrive-ring { animation: none !important; }
+}
 @keyframes lineChain {
   from { stroke-dashoffset: 30; }
   to   { stroke-dashoffset: -100; }
@@ -396,7 +426,8 @@ body {
   margin: 0;
   background-color: var(--bg-primary);
   color: var(--label-primary);
-  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN",
+  /* 画面の字は LINE Seed JP（2026-12-16 大型アップデート）。読み込むまで・無い字は端末の書体 */
+  font-family: "LINE Seed JP", -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN",
     "Yu Gothic", YuGothic, "Noto Sans JP", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
@@ -422,6 +453,18 @@ input:not([type='checkbox']):not([type='radio']):focus-visible,
 textarea:focus-visible {
   outline: none;
 }
+
+/* 通知のベルを ON にした瞬間に、1回だけ振れる（components/item/NotifyBell.tsx）。上の吊り手を軸に、だんだん小さく */
+@keyframes bellSwing {
+  0%   { transform: rotate(0); }
+  18%  { transform: rotate(-20deg); }
+  40%  { transform: rotate(15deg); }
+  62%  { transform: rotate(-9deg); }
+  82%  { transform: rotate(4deg); }
+  100% { transform: rotate(0); }
+}
+.bell-swing { transform-origin: 50% 12%; animation: bellSwing 0.62s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .bell-swing { animation: none !important; } }
 
 /* 視差・動きを抑える設定のユーザーにはアニメーションを無効化 */
 @media (prefers-reduced-motion: reduce) {
@@ -497,4 +540,38 @@ input[type='range']::-moz-range-thumb {
   border-radius: 50%;
   background: var(--accent-color);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+}
+
+/* 投稿の案内（post/PostGuide.tsx・2026-12-17）。詳細ページが組み上がっていく動き */
+@keyframes guidePop {
+  0%   { transform: scale(0.6); opacity: 0; }
+  60%  { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes guideStamp {
+  0%   { transform: scale(2) rotate(-12deg); opacity: 0; }
+  55%  { transform: scale(0.9) rotate(0); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes guideLine {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
+/* 共有のシートで FanHive のアイコンを光らせる */
+@keyframes guideGlow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(251,192,0,0.0); transform: scale(1); }
+  50%      { box-shadow: 0 0 0 6px rgba(251,192,0,0.35), 0 0 18px 4px rgba(251,192,0,0.45); transform: scale(1.05); }
+}
+/* 押す所に出てくる指。近づいて、軽く押す */
+@keyframes guideTap {
+  0%   { transform: translate(14px, 18px); opacity: 0; }
+  35%  { transform: translate(0, 0); opacity: 1; }
+  70%  { transform: translate(0, 0) scale(1); opacity: 1; }
+  85%  { transform: translate(0, 0) scale(0.86); opacity: 1; }
+  100% { transform: translate(0, 0) scale(1); opacity: 1; }
+}
+/* 例のグッズの絵に、つやの線が流れる */
+@keyframes guideShine {
+  0%, 55% { transform: skewX(-18deg) translateX(0); }
+  100%    { transform: skewX(-18deg) translateX(320px); }
 }

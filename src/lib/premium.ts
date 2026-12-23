@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { BANNER_ADS } from './ads';
 import { supabase } from './supabase';
 import { scheduleTrialEndReminder } from './notifications';
 
@@ -32,32 +33,44 @@ export const FREE_SUBSCRIPTION: Subscription = { status: 'free', plan: null, exp
 
 /** 有料ゲートをかける機能。増やすときはここに足してから使う（散らばった文字列判定にしない）。 */
 export const PREMIUM_FEATURES = {
+  /** おまかせ登録: 先に決めた条件に合う新しい予定が、自動でカレンダーに入る（2026-12-16 追加。/auto-add・api/_autoadd.ts） */
+  autoAdd: 'おまかせ登録',
   /** 受付開始を検知した時点で即プッシュ */
-  instantAlerts: '即時通知',
+  instantAlerts: '受付開始の瞬間に通知',
   /** フォロー作品の新着を、朝を待たずに知る（2026-10-04 見直し。毎朝9時のまとめは無料にも送るようにしたので、
    *  有料側は「ストーリーにすぐ入る」と「届き方を選べる（すぐ／1日3回）」になった。キー名は互換のため据え置き） */
   newEventDigest: '新着をすぐ知る',
   /** 値下げ・再入荷アラート */
-  priceAlerts: '値下げ・再入荷アラート',
+  priceAlerts: '値下げ・再入荷の通知',
   /** AdMobバナーを出さない */
-  noAds: '広告非表示',
+  noAds: '広告なし',
   /** Google/Appleカレンダーへの自動同期（ics購読URL） */
-  calendarAutoSync: 'カレンダー自動同期',
+  calendarAutoSync: 'カレンダー連携',
   /** フォロー数の上限なし */
-  unlimitedFollow: '無制限フォロー',
-  /** 言葉から作るテーマを、いくつでも保存して切り替えられる（2026-08-23 追加） */
-  themes: 'テーマを何個でも',
+  unlimitedFollow: 'フォロー無制限',
+  // ── 2026-12-05 柴野: 機能が多すぎて分かりにくいと言われたので、無料は「予定を見る・入れる・通知」に絞り、
+  //    自分の好みに合わせる機能は課金者向けにした（全員に当てる。今いる人も）→ [[2026-12-05-fanhive-premium-reorg]]
+  /** 探す・カレンダーの絞り込み */
+  filters: '絞り込み',
+  /** 会期のあるイベントで、行く日を選ぶ */
+  visits: '行く日',
+  /** カスタマイズの 作品の並び替え・カレンダーの背景画像・カレンダーの文字色 */
+  customLook: '並び替え・背景画像・文字色',
+  /** 予定ごとの色とアイコン */
+  eventStyle: '予定の色とアイコン',
 } as const;
 
 export type PremiumFeature = keyof typeof PREMIUM_FEATURES;
 
 /** 無料プランでフォローできる作品数。
+ *  2026-12-19 メンバーと相談して、無料でも全員5作品までにした（FREE_FOLLOW_LIMIT_NEW を 5 に）。
+ *  2026-12-11 柴野: 1作品だと始めにくい（レビューが荒れた）ので2作品に上げた。
  *  2026-11-26 柴野: これから入る人は1作品まで。それより前にアカウントを作った人は5作品のまま
  *  （直近30日に開いた人のうち、2作品以上フォローしているのは34人。今いる人の使い方は変えない）。
  *  **既に上限を超えている人からは絶対に取り上げない**（追加が止まるだけ）。不利益変更にしないため。
  *  数字はここだけを変える。画面の文言は freeFollowLimit() から作る */
 export const FREE_FOLLOW_LIMIT_LEGACY = 5;
-export const FREE_FOLLOW_LIMIT_NEW = 1;
+export const FREE_FOLLOW_LIMIT_NEW = 5;
 /** この時刻以降に作られたアカウントが FREE_FOLLOW_LIMIT_NEW になる */
 const FOLLOW_LIMIT_SINCE = Date.parse('2026-11-27T00:00:00+09:00');
 
@@ -77,26 +90,40 @@ export function freeFollowLimit(): number {
 
 /** 上限に当たったときの見出し */
 export function followLimitTitle(): string {
-  return `無料プランのフォローは${freeFollowLimit()}作品までです`;
+  return `フォローは無料で${freeFollowLimit()}作品まで`;
 }
 
 /** 案内画面に出す並び順。効き目の大きい順に置く（上から読まれて途中でやめられる前提）。
  *  PREMIUM_FEATURES に足したらここにも足す（漏れると案内に出ない）。 */
 export const PREMIUM_FEATURE_ORDER: PremiumFeature[] = [
-  'instantAlerts', 'priceAlerts', 'themes', 'newEventDigest', 'noAds',
-  'calendarAutoSync', 'unlimitedFollow',
+  'autoAdd', 'instantAlerts', 'priceAlerts', 'unlimitedFollow', ...(BANNER_ADS ? ['noAds' as const] : []), 'newEventDigest',
+  'calendarAutoSync', 'filters', 'visits', 'customLook', 'eventStyle',
 ];
 
 /** 案内画面に出す一行説明。使う人の言葉で書く（機能名だけでは何が嬉しいか伝わらない）。
  */
 export const PREMIUM_FEATURE_NOTES: Record<PremiumFeature, string> = {
-  instantAlerts: 'いいねしたグッズの予約受付が始まった瞬間と、締切の直前に届きます。無料プランは、ベルを押した予定を前もって・当日の朝にお知らせします。',
-  priceAlerts: 'いいねしたグッズが過去の最安値を更新したとき、売り切れから在庫が戻ったときに知らせます。',
-  newEventDigest: 'フォロー中の作品に予定が追加されたら、朝を待たずにホームで見られます。通知も「すぐ」「1日3回」から、作品ごとに選べます。無料プランは毎朝9時です。',
-  noAds: 'アプリの下に出る広告が消えます。',
+  autoAdd: '条件に合う新しい予定が、自動でカレンダーに入ります。条件の数に上限はありません。',
+  instantAlerts: '受付開始の時刻が決まっている予定は、始まった時刻にお知らせします。',
+  priceAlerts: 'いいねしたグッズが過去最安になったときと、在庫が戻ったときに届きます。',
+  newEventDigest: '新着を朝9時まで待たずに見られます。通知の届き方は作品ごとに選べます。',
+  noAds: '',
   calendarAutoSync: 'いいねした予定と自分の投稿が、Apple・Google・Outlookのカレンダーに自動で入ります。',
-  unlimitedFollow: 'フォローできる作品の数が無制限になります。',
-  themes: '好きな雰囲気を言葉で伝えると、色・形・書体をまとめて作ります。作ったテーマを何個でも保存して切り替えられます（無料プランは1つまで）。',
+  unlimitedFollow: '',
+  filters: '受付中・カテゴリ・地域などで、予定を絞り込めます。',
+  visits: '選んだ日だけがカレンダーに入ります。',
+  customLook: '',
+  eventStyle: '',
+};
+
+/** 無料の人が課金者向けの機能を押したときの案内（usePremiumGate）。見出しだけで分かるくらい短く */
+export const PREMIUM_GATE_TITLES: Partial<Record<PremiumFeature, string>> = {
+  filters: '絞り込みはプレミアム',
+  visits: '行く日はプレミアム',
+  customLook: 'この設定はプレミアム',
+  eventStyle: '色とアイコンはプレミアム',
+  // おまかせ登録そのものは無料でも使える（条件1つ・候補を自分で ♡）。止めるのは、自動・まとめて・2つ目の条件
+  autoAdd: '自動で入れるのはプレミアム',
 };
 
 /** もう1作品フォローできるか。`count` は今フォローしている数。 */

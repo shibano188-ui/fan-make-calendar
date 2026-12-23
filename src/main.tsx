@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client';
 import { Capacitor } from '@capacitor/core';
 import { Analytics } from '@vercel/analytics/react';
 // 数字の書体（あと○日・日付・値段）。英数字だけなので軽い（2026-11-07 デザインの一新）
+import '@fontsource/line-seed-jp/400.css';
+import '@fontsource/line-seed-jp/700.css';
+import '@fontsource/line-seed-jp/800.css';
 import '@fontsource/outfit/latin-700.css';
 import '@fontsource/outfit/latin-800.css';
 // 記録の1枚の小さな札（日付・No.・FANHIVE）の等幅の字（2026-11-19）。英数字だけ
@@ -10,6 +13,7 @@ import '@fontsource/dm-mono/latin-500.css';
 import './index.css';
 import './design/skins.css';
 import App from './App';
+import ErrorBoundary from './components/ErrorBoundary';
 import { cleanupLikeSessions, ONBOARDING_KEY, SHOW_ONBOARDING, START_PATH } from './lib/constants';
 import { installAppUpdate } from './lib/appUpdate';
 
@@ -45,6 +49,15 @@ if (
   window.history.replaceState(null, '', START_PATH);
 }
 
+// 最初に出す画面のプログラムを、枠（AppShell）を待たずに読み始める（12/19 軽量化）。
+// App.tsx の lazy() と同じ文字列なので、読み込みは1回にまとまる。違う画面を当てても、1つ余分に読むだけ
+{
+  const p = window.location.pathname;
+  if (p === '/saved') void import('./pages/Saved');
+  else if (p === '/') void import('./pages/Home');
+  else if (p === '/explore') void import('./pages/Explore');
+}
+
 // ブラウザで初めて来た人が予定の直リンク（fanhive.jp/item/<id>）を開いたら、共有ページ（/e/<id>）に差し替える
 // （2026-11-28 柴野「アプリを入れていない人が、いいねや通知を使えちゃうと変」。X に /item/ のリンクを載せていた）。
 // 共有ページは押せる物を減らし、アプリへ案内する。アプリ（Android・iOS）と、案内を終えた Web の人は今までどおり
@@ -59,7 +72,9 @@ if (
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
     {/* Web（ブラウザ）アクセスのみ計測。ネイティブアプリでは送らない */}
     {!Capacitor.isNativePlatform() && <Analytics />}
   </StrictMode>

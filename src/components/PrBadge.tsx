@@ -3,7 +3,7 @@
 // 購入リンクの横の「広告を含みます」はタブの中にあって開くまで見えないので、ページを開いてすぐ見える所にも出す。
 export default function PrBadge({ className = '' }: { className?: string }) {
   return (
-    <span className={`flex-shrink-0 inline-flex items-center h-[18px] px-1.5 rounded text-[10px] font-bold leading-none text-label-secondary ${className}`}
+    <span className={`flex-shrink-0 inline-flex items-center h-[18px] px-1.5 rounded text-[11px] font-bold leading-none text-label-secondary ${className}`}
       style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }} aria-label="広告を含みます">PR</span>
   );
 }

@@ -19,5 +19,11 @@
 		<string>applinks:fanhive.jp</string>
 		<string>applinks:open.fanhive.jp</string>
 	</array>
+	<!-- ホーム画面のウィジェット（FanHiveWidget）に、予定と写真を渡す場所。
+	     開発者サイトで、本体とウィジェットの両方の App ID に同じグループを付けておく -->
+	<key>com.apple.security.application-groups</key>
+	<array>
+		<string>group.jp.llp.fanhive</string>
+	</array>
 </dict>
 </plist>

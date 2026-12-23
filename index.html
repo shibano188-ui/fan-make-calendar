@@ -35,8 +35,7 @@
     <!-- API -->
     <link rel="preconnect" href="https://jsgidtwxhueqgtvshdku.supabase.co" />
 
-    <!-- Google Identity Services（カレンダーOAuth） -->
-    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <!-- Google Identity Services（カレンダーOAuth）は、使うときだけ googleCalendar.ts の loadGIS で読む（12/19 軽量化: 起動のたびに約107KB） -->
 
     <!-- Fonts: OSシステムフォント（iOS=ヒラギノ角ゴ / Android=Noto / Win=游ゴシック）。Webフォント読み込みなし＝ネイティブで高速。 -->
 
@@ -66,7 +65,7 @@
           if (!('serviceWorker' in navigator)) return reload();
           navigator.serviceWorker.getRegistrations()
             .then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })
-            .then(function () { return window.caches ? caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }) : null; })
+            .then(function () { return window.caches ? caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== 'fonts'; }).map(function (k) { return caches.delete(k); })); }) : null; })
             .then(reload, reload);
         }
         window.addEventListener('vite:preloadError', recover);

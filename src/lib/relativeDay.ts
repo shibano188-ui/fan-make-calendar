@@ -44,14 +44,14 @@ export function countdownLabel(e: CountdownFields, isGoods: boolean, today: stri
   const inStock = stockHint({ ...e, date: e.date ?? null, time: e.time ?? undefined, preorderStart: e.preorderStart ?? undefined, preorderEnd: e.preorderEnd ?? undefined, preorderStartTime: e.preorderStartTime ?? undefined, preorderEndTime: e.preorderEndTime ?? undefined }) === 'instock';
   if (inStock) {
     const pinned = (e.visits ?? []).map((v) => v.start).filter((d) => d >= today).sort()[0];
-    return pinned ? until(pinned, 'ピンした日', '本日はピンした日') : null;
+    return pinned ? until(pinned, '行く日', '本日が行く日') : null;
   }
   if (e.preorderStart && e.preorderStart > today) return until(e.preorderStart, '受付開始', '本日受付開始');
   if (e.preorderEnd && e.preorderEnd >= today && (!e.preorderStart || e.preorderStart <= today)) {
     return until(e.preorderEnd, '締切', '本日締切');
   }
   const pin = (e.visits ?? []).map((v) => v.start).filter((d) => d >= today).sort()[0];
-  if (pin) return until(pin, 'ピンした日', '本日はピンした日');
+  if (pin) return until(pin, '行く日', '本日が行く日');
   if (e.date && e.dateLabel) {
     const p = datePeriod(e.date, e.dateLabel);
     return p.end >= today ? roughUntil(p.start, word, today) : null;

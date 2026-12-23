@@ -39,6 +39,14 @@ const config: CapacitorConfig = {
       smallIcon: 'ic_stat_fanhive',
       iconColor: '#FBBF00',
     },
+    // アプリを開いている間に届いたプッシュも出す（2026-12-05）。
+    // iOS は @capacitor/push-notifications と @capacitor-firebase/messaging の両方が「プッシュの受け手」になろうとして、
+    // 後から読み込まれる push-notifications が勝つ（ios/App/App/capacitor.config.json の packageClassList の順）。
+    // これが無いと、前にいるときの通知を何も出さない（テスト通知はアプリの中で押すので必ず当たる）。
+    // Android は FCM を Firebase 側の受け口が受けるので、これは使われない（受けた場合だけ、ここで出る。lib/push.ts）
+    PushNotifications: {
+      presentationOptions: ['badge', 'sound', 'alert'],
+    },
   },
 };
 

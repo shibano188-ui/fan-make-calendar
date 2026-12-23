@@ -5,10 +5,11 @@ import { pushAppState } from './appState';
 // 重複しない色を割り当てて永続化する。割当済みの色は変更しない。
 
 export const WORK_COLORS = [
-  '#FF6B6B', '#4FC3F7', '#81C784', '#FFB74D',
-  '#BA68C8', '#4DB6AC', '#F06292', '#A1887F',
-  '#7986CB', '#9CCC65', '#FF8A65', '#4DD0E1',
-  '#DCE775', '#BA8FD0', '#90A4AE', '#F48FB1',
+  // 先頭の方は締切の赤・今日の黄とまぎれない色にした（12/19。割り当て済みの色は変わらない）
+  '#7986CB', '#4DB6AC', '#BA68C8', '#4FC3F7',
+  '#A1887F', '#9CCC65', '#90A4AE', '#4DD0E1',
+  '#81C784', '#BA8FD0', '#F06292', '#F48FB1',
+  '#FF8A65', '#FFB74D', '#DCE775', '#FF6B6B',
 ];
 
 const STORAGE_KEY = 'fan_work_colors';
@@ -73,10 +74,17 @@ function saveOne(key: string, value: string | null): void {
 
 export const loadEventColor = (id: string): string | null => loadOne(EVENT_PREFIX + id);
 export const loadEventMark = (id: string): string | null => loadOne(MARK_PREFIX + id);
-/** 予定の色を選ぶ。null で作品の色に戻す */
-export const saveEventColor = (id: string, color: string | null): void => saveOne(EVENT_PREFIX + id, color);
+/** 予定の色を選ぶ。null で作品の色に戻す。開いている画面（ボード）が取り直せるよう 'fan-work-colors' で知らせる */
+export const saveEventColor = (id: string, color: string | null): void => { saveOne(EVENT_PREFIX + id, color); window.dispatchEvent(new Event('fan-work-colors')); };
 /** 帯の先頭のアイコンを選ぶ。null でアイコンなし */
-export const saveEventMark = (id: string, mark: string | null): void => saveOne(MARK_PREFIX + id, mark);
+export const saveEventMark = (id: string, mark: string | null): void => { saveOne(MARK_PREFIX + id, mark); window.dispatchEvent(new Event('fan-work-colors')); };
+
+/** 予定ごとの色とアイコン（どちらかを選んだ予定だけ）。ボードで作品の点の代わりに出す */
+export function eventStyleOf(colors: Map<string, string>, id: string): { color: string | null; mark: string } | null {
+  const color = colors.get(EVENT_PREFIX + id) ?? null;
+  const mark = colors.get(MARK_PREFIX + id) ?? '';
+  return color || mark ? { color, mark } : null;
+}
 
 /** 作品の色を変える（カスタマイズと同じ保存先。カレンダー・作品の並び・各タイルに共通で効く）。
  *  変えたことは 'fan-work-colors' で知らせる（開いている画面が色を取り直す） */

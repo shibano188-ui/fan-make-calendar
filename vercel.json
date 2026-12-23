@@ -5,7 +5,7 @@
     { "path": "/api/metrics", "schedule": "35 15 * * *" },
     { "path": "/api/google-sync-all", "schedule": "0 19 * * *" }
   ],
-  "functions": { "api/refresh-offers.ts": { "maxDuration": 300 }, "api/ics.ts": { "maxDuration": 300 } },
+  "functions": { "api/refresh-offers.ts": { "maxDuration": 300 }, "api/ics.ts": { "maxDuration": 300 }, "api/metrics.ts": { "maxDuration": 300 } },
   "images": {
     "sizes": [192, 384, 640, 828],
     "remotePatterns": [{ "protocol": "https", "hostname": "^.*$" }],
@@ -42,6 +42,13 @@
     {
       "source": "/.well-known/apple-app-site-association",
       "headers": [{ "key": "Content-Type", "value": "application/json" }]
+    },
+    {
+      "source": "/app-version.json",
+      "headers": [
+        { "key": "Access-Control-Allow-Origin", "value": "*" },
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
     },
     {
       "source": "/sw.js",

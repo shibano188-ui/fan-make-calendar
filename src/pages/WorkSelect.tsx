@@ -33,11 +33,11 @@ function WorkItem({
     <button
       onClick={participated ? undefined : onClick}
       disabled={participated}
-      className="w-full flex items-center justify-between px-4 py-3.5 bg-bg-secondary rounded-[14px] text-left transition-opacity disabled:opacity-100"
+      className="w-full flex items-center justify-between px-4 py-3.5 bg-bg-secondary rounded-[16px] text-left transition-opacity disabled:opacity-100"
       style={participated ? { cursor: 'default' } : undefined}
     >
       <div>
-        <p className={`font-semibold text-[15px] ${participated ? 'text-label-secondary' : 'text-label-primary'}`}>{name}</p>
+        <p className={`font-bold text-[15px] ${participated ? 'text-label-secondary' : 'text-label-primary'}`}>{name}</p>
         <p className="text-label-secondary text-xs mt-0.5">参加者 {formatCount(count)}人</p>
       </div>
       {participated ? (
@@ -64,9 +64,9 @@ function ParticipatedWorkItem({
 
   return (
     <div className="relative">
-      <div className="w-full flex items-center justify-between px-4 py-3.5 bg-bg-secondary rounded-[14px]">
+      <div className="w-full flex items-center justify-between px-4 py-3.5 bg-bg-secondary rounded-[16px]">
         <div>
-          <p className="text-label-primary font-semibold text-[15px]">{work.name}</p>
+          <p className="text-label-primary font-bold text-[15px]">{work.name}</p>
           <p className="text-label-secondary text-xs mt-0.5">参加者 {formatCount(work.participantCount)}人</p>
         </div>
         <div ref={menuRef} className="relative">
@@ -79,7 +79,7 @@ function ParticipatedWorkItem({
           {menuOpen && (
             <>
               <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
-              <div className="absolute right-0 top-9 z-50 bg-bg-secondary border border-subtle rounded-[14px] overflow-hidden shadow-lg w-48">
+              <div className="absolute right-0 top-9 z-50 bg-bg-secondary border border-subtle rounded-[16px] overflow-hidden shadow-lg w-48">
                 <button
                   onClick={() => { setMenuOpen(false); onLeave(); }}
                   className="w-full flex items-center gap-3 px-4 py-3 text-sm text-label-primary active:opacity-60"
@@ -271,7 +271,7 @@ export default function WorkSelect() {
       </div>
 
       <div className="px-5 mb-6">
-        <div className="flex items-center gap-3 bg-fill-3 rounded-[10px] h-9 px-3">
+        <div className="flex items-center gap-3 bg-fill-3 rounded-[12px] h-9 px-3">
           <Search size={16} className="text-label-tertiary flex-shrink-0" />
           <input
             type="text"
@@ -315,12 +315,12 @@ export default function WorkSelect() {
               <div className="mt-2">
                 <button
                   onClick={() => handleCreate(canonicalSuggestion)}
-                  className="w-full flex items-center justify-between px-4 py-3.5 rounded-[14px] text-left active:opacity-70 transition-opacity"
+                  className="w-full flex items-center justify-between px-4 py-3.5 rounded-[16px] text-left active:opacity-70 transition-opacity"
                   style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 15%, transparent)', color: 'var(--accent-color)' }}
                 >
                   <div className="min-w-0">
                     <p className="text-xs opacity-70">正式な作品名</p>
-                    <p className="font-semibold text-[15px] mt-0.5 truncate">{canonicalSuggestion}</p>
+                    <p className="font-bold text-[15px] mt-0.5 truncate">{canonicalSuggestion}</p>
                   </div>
                   <ChevronRight size={16} className="flex-shrink-0 ml-2 opacity-60" />
                 </button>
@@ -335,9 +335,9 @@ export default function WorkSelect() {
                     <button
                       key={name}
                       onClick={() => handleCreate(name)}
-                      className="w-full flex items-center justify-between px-4 py-3 bg-bg-secondary rounded-[14px] text-left active:opacity-70 transition-opacity"
+                      className="w-full flex items-center justify-between px-4 py-3 bg-bg-secondary rounded-[16px] text-left active:opacity-70 transition-opacity"
                     >
-                      <p className="font-semibold text-[15px] text-label-primary truncate">{name}</p>
+                      <p className="font-bold text-[15px] text-label-primary truncate">{name}</p>
                       <ChevronRight size={16} className="text-label-tertiary flex-shrink-0 ml-2" />
                     </button>
                   ))}
@@ -349,11 +349,11 @@ export default function WorkSelect() {
               <div className="mt-4">
                 <button
                   onClick={() => handleCreate()}
-                  className={`w-full flex items-center justify-between px-4 py-3.5 rounded-[14px] text-left active:opacity-70 transition-opacity ${suggesting ? 'bg-bg-secondary' : ''}`}
+                  className={`w-full flex items-center justify-between px-4 py-3.5 rounded-[16px] text-left active:opacity-70 transition-opacity ${suggesting ? 'bg-bg-secondary' : ''}`}
                   style={suggesting ? undefined : { backgroundColor: 'color-mix(in srgb, var(--accent-color) 15%, transparent)', color: 'var(--accent-color)' }}
                 >
                   <div className="min-w-0">
-                    <p className={`font-semibold text-[15px] truncate ${suggesting ? 'text-label-primary' : ''}`}>「{q}」を新しく作る</p>
+                    <p className={`font-bold text-[15px] truncate ${suggesting ? 'text-label-primary' : ''}`}>「{q}」を新しく作る</p>
                     <p className={`text-xs mt-0.5 ${suggesting ? 'text-label-secondary' : 'opacity-70'}`}>
                       {suggesting ? '上に無ければこちら' : 'このカレンダーを最初に作成する'}
                     </p>
@@ -380,7 +380,7 @@ export default function WorkSelect() {
             {SHOW_POPULAR_CALENDARS && (
               loadingPopular ? (
                 <div className="flex flex-col gap-2">
-                  {[1, 2, 3].map(i => <div key={i} className="h-14 bg-bg-secondary rounded-[14px] animate-pulse" />)}
+                  {[1, 2, 3].map(i => <div key={i} className="h-14 bg-bg-secondary rounded-[16px] animate-pulse" />)}
                 </div>
               ) : popularWorks.length > 0 ? (
                 <Section title="人気のカレンダー">
@@ -413,7 +413,7 @@ export default function WorkSelect() {
           <div className="fixed bottom-0 left-0 right-0 z-[160] max-w-app mx-auto rounded-t-[18px] overflow-hidden" style={{ backgroundColor: 'var(--bg-primary)' }}>
             <div className="px-5 pt-5 pb-4">
               {/* タイトル */}
-              <p className="text-label-primary font-semibold text-[15px] mb-1">表示するカテゴリを選択</p>
+              <p className="text-label-primary font-bold text-[15px] mb-1">表示するカテゴリを選択</p>
               <p className="text-label-secondary text-xs mb-3">非表示にしたいカテゴリをタップして解除（後からでも変更できます）</p>
 
               {/* カテゴリ選択 + 全て表示ボタン */}
@@ -479,7 +479,7 @@ export default function WorkSelect() {
                   setToast(`「${name}」に参加しました`);
                   setTimeout(() => setToast(null), 2500);
                 }}
-                className="w-full py-3 rounded-[14px] text-sm font-semibold active:opacity-70"
+                className="w-full py-3 rounded-[16px] text-sm font-bold active:opacity-70"
                 style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}
               >
                 「{pendingWork.name}」に参加する
@@ -489,7 +489,7 @@ export default function WorkSelect() {
         </>
       )}
       {toast && (
-        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-[300] px-4 py-2.5 rounded-full text-sm font-medium shadow-lg"
+        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-[300] px-4 py-2.5 rounded-full text-sm font-normal shadow-lg"
           style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)', whiteSpace: 'nowrap' }}>
           {toast}
         </div>
@@ -508,7 +508,7 @@ export default function WorkSelect() {
                 <div className="w-9 h-[5px] rounded-full" style={{ backgroundColor: 'var(--fill-primary)' }} />
               </div>
               <div className="flex items-center justify-between">
-                <p className="text-label-primary font-semibold text-sm">地域で絞り込む</p>
+                <p className="text-label-primary font-bold text-sm">地域で絞り込む</p>
                 <button onClick={() => setShowRegionPanel(false)} className="text-xs text-label-secondary active:opacity-60">閉じる</button>
               </div>
               {filterActive && (
@@ -537,7 +537,7 @@ export default function WorkSelect() {
                     if (e.target.value) { setFilterMode('region'); setFilterValue(e.target.value); setIncludeAdjacent(false); saveRegionFilter({ filterMode: 'region', filterValue: e.target.value, includeAdjacent: false }); setShowRegionPanel(false); }
                     else { setFilterMode('none'); setFilterValue(null); saveRegionFilter({ filterMode: 'none', filterValue: null, includeAdjacent: false }); }
                   }}
-                  className="w-full bg-bg-secondary rounded-[14px] px-3 py-3 text-sm text-label-primary outline-none border border-subtle appearance-none"
+                  className="w-full bg-bg-secondary rounded-[16px] px-3 py-3 text-sm text-label-primary outline-none border border-subtle appearance-none"
                 >
                   <option value="">地域を選ぶ</option>
                   {REGIONS.map(r => <option key={r.name} value={r.name}>{r.name}地方</option>)}
@@ -546,11 +546,11 @@ export default function WorkSelect() {
               {filterMode === 'pref' && filterValue && (ADJACENT[filterValue]?.length ?? 0) > 0 && (
                 <button
                   onClick={() => { setIncludeAdjacent(v => !v); saveRegionFilter({ filterMode, filterValue, includeAdjacent: !includeAdjacent }); }}
-                  className="w-full flex items-center justify-between px-4 py-3 bg-bg-secondary rounded-[14px] mb-5"
+                  className="w-full flex items-center justify-between px-4 py-3 bg-bg-secondary rounded-[16px] mb-5"
                 >
                   <div>
                     <p className="text-sm text-label-primary text-left">隣接する県を含む</p>
-                    {includeAdjacent && <p className="text-[10px] text-label-tertiary text-left mt-0.5">{ADJACENT[filterValue].join('・')}</p>}
+                    {includeAdjacent && <p className="text-[11px] text-label-tertiary text-left mt-0.5">{ADJACENT[filterValue].join('・')}</p>}
                   </div>
                   <div className="flex-shrink-0 w-11 h-6 rounded-full relative transition-colors ml-3" style={{ background: includeAdjacent ? 'var(--accent-color)' : 'rgba(128,128,128,0.4)' }}>
                     <div className="absolute top-1 w-4 h-4 bg-white rounded-full transition-all shadow-sm" style={{ left: includeAdjacent ? 'calc(100% - 20px)' : '4px' }} />
@@ -558,10 +558,10 @@ export default function WorkSelect() {
                 </button>
               )}
               {!homePref && (
-                <div className="mb-4 px-4 py-3 bg-bg-secondary rounded-[14px] border border-faint">
-                  <p className="text-label-primary text-sm font-medium mb-1">ホーム県を設定する</p>
+                <div className="mb-4 px-4 py-3 bg-bg-secondary rounded-[16px] border border-faint">
+                  <p className="text-label-primary text-sm font-normal mb-1">ホーム県を設定する</p>
                   <p className="text-label-tertiary text-xs mb-3 leading-relaxed">設定しておくと、ワンタップでホーム県に絞り込めます。</p>
-                  <button onClick={() => { setShowRegionPanel(false); navigate('/profile'); }} className="text-xs font-semibold active:opacity-60" style={{ color: 'var(--accent-color)' }}>プロフィールで登録する →</button>
+                  <button onClick={() => { setShowRegionPanel(false); navigate('/profile'); }} className="text-xs font-bold active:opacity-60" style={{ color: 'var(--accent-color)' }}>プロフィールで登録する →</button>
                 </div>
               )}
               {homePref && !(filterMode === 'pref' && filterValue === homePref) && (
@@ -571,14 +571,14 @@ export default function WorkSelect() {
                     saveRegionFilter({ filterMode: 'pref', filterValue: homePref, includeAdjacent: false });
                     setShowRegionPanel(false);
                   }}
-                  className="w-full text-center py-3 rounded-[14px] text-sm font-medium active:opacity-70 mb-3"
+                  className="w-full text-center py-3 rounded-[16px] text-sm font-normal active:opacity-70 mb-3"
                   style={{ background: 'var(--accent-color)', color: 'var(--accent-on)' }}
                 >
                   ホーム県（{homePref}）で絞り込む
                 </button>
               )}
               {filterActive && (
-                <button onClick={() => { setFilterMode('none'); setFilterValue(null); setIncludeAdjacent(false); saveRegionFilter({ filterMode: 'none', filterValue: null, includeAdjacent: false }); setShowRegionPanel(false); }} className="w-full text-center py-3 rounded-[14px] border border-subtle text-sm text-label-secondary active:opacity-60">全国表示（絞り込みなし）</button>
+                <button onClick={() => { setFilterMode('none'); setFilterValue(null); setIncludeAdjacent(false); saveRegionFilter({ filterMode: 'none', filterValue: null, includeAdjacent: false }); setShowRegionPanel(false); }} className="w-full text-center py-3 rounded-[16px] border border-subtle text-sm text-label-secondary active:opacity-60">全国表示（絞り込みなし）</button>
               )}
             </div>
           </div>

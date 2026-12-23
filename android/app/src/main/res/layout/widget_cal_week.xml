@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- カレンダーの1週。7つのマスの中身（日・今日の丸・点）は WidgetRenderer が入れる -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:baselineAligned="false" android:orientation="horizontal">
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+        <TextView android:id="@+id/widget_n0" style="@style/WidgetText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:textSize="12sp" />
+        <TextView android:id="@+id/widget_t0" style="@style/WidgetText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/widget_today"
+            android:gravity="center" android:textColor="@color/widget_on_yellow" android:textSize="12sp" android:visibility="gone" />
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="4dp" android:layout_marginTop="1dp" android:orientation="horizontal">
+            <ImageView android:id="@+id/widget_r0" android:layout_width="4dp" android:layout_height="4dp" android:layout_marginStart="1dp" android:layout_marginEnd="1dp"
+                android:importantForAccessibility="no" android:src="@drawable/widget_dot_deadline" android:visibility="gone" />
+            <ImageView android:id="@+id/widget_g0" android:layout_width="4dp" android:layout_height="4dp" android:layout_marginStart="1dp" android:layout_marginEnd="1dp"
+                android:importantForAccessibility="no" android:src="@drawable/widget_dot_sub" android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+        <TextView android:id="@+id/widget_n1" style="@style/WidgetText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:textSize="12sp" />
+        <TextView android:id="@+id/widget_t1" style="@style/WidgetText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/widget_today"
+            android:gravity="center" android:textColor="@color/widget_on_yellow" android:textSize="12sp" android:visibility="gone" />
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="4dp" android:layout_marginTop="1dp" android:orientation="horizontal">
+            <ImageView android:id="@+id/widget_r1" android:layout_width="4dp" android:layout_height="4dp" android:layout_marginStart="1dp" android:layout_marginEnd="1dp"
+                android:importantForAccessibility="no" android:src="@drawable/widget_dot_deadline" android:visibility="gone" />
+            <ImageView android:id="@+id/widget_g1" android:layout_width="4dp" android:layout_height="4dp" android:layout_marginStart="1dp" android:layout_marginEnd="1dp"
+                android:importantForAccessibility="no" android:src="@drawable/widget_dot_sub" android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+        <TextView android:id="@+id/widget_n2" style="@style/WidgetText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:textSize="12sp" />
+        <TextView android:id="@+id/widget_t2" style="@style/WidgetText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/widget_today"
+            android:gravity="center" android:textColor="@color/widget_on_yellow" android:textSize="12sp" android:visibility="gone" />
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="4dp" android:layout_marginTop="1dp" android:orientation="horizontal">
+            <ImageView android:id="@+id/widget_r2" android:layout_width="4dp" android:layout_height="4dp" android:layout_marginStart="1dp" android:layout_marginEnd="1dp"
+                android:importantForAccessibility="no" android:src="@drawable/widget_dot_deadline" android:visibility="gone" />
+            <ImageView android:id="@+id/widget_g2" android:layout_width="4dp" android:layout_height="4dp" android:layout_marginStart="1dp" android:layout_marginEnd="1dp"
+                android:importantForAccessibility="no" android:src="@drawable/widget_dot_sub" android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+        <TextView android:id="@+id/widget_n3" style="@style/WidgetText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:textSize="12sp" />
+        <TextView android:id="@+id/widget_t3" style="@style/WidgetText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/widget_today"
+            android:gravity="center" android:textColor="@color/widget_on_yellow" android:textSize="12sp" android:visibility="gone" />
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="4dp" android:layout_marginTop="1dp" android:orientation="horizontal">
+            <ImageView android:id="@+id/widget_r3" android:layout_width="4dp" android:layout_height="4dp" android:layout_marginStart="1dp" android:layout_marginEnd="1dp"
+                android:importantForAccessibility="no" android:src="@drawable/widget_dot_deadline" android:visibility="gone" />
+            <ImageView android:id="@+id/widget_g3" android:layout_width="4dp" android:layout_height="4dp" android:layout_marginStart="1dp" android:layout_marginEnd="1dp"
+                android:importantForAccessibility="no" android:src="@drawable/widget_dot_sub" android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+        <TextView android:id="@+id/widget_n4" style="@style/WidgetText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:textSize="12sp" />
+        <TextView android:id="@+id/widget_t4" style="@style/WidgetText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/widget_today"
+            android:gravity="center" android:textColor="@color/widget_on_yellow" android:textSize="12sp" android:visibility="gone" />
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="4dp" android:layout_marginTop="1dp" android:orientation="horizontal">
+            <ImageView android:id="@+id/widget_r4" android:layout_width="4dp" android:layout_height="4dp" android:layout_marginStart="1dp" android:layout_marginEnd="1dp"
+                android:importantForAccessibility="no" android:src="@drawable/widget_dot_deadline" android:visibility="gone" />
+            <ImageView android:id="@+id/widget_g4" android:layout_width="4dp" android:layout_height="4dp" android:layout_marginStart="1dp" android:layout_marginEnd="1dp"
+                android:importantForAccessibility="no" android:src="@drawable/widget_dot_sub" android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+        <TextView android:id="@+id/widget_n5" style="@style/WidgetText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:textSize="12sp" />
+        <TextView android:id="@+id/widget_t5" style="@style/WidgetText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/widget_today"
+            android:gravity="center" android:textColor="@color/widget_on_yellow" android:textSize="12sp" android:visibility="gone" />
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="4dp" android:layout_marginTop="1dp" android:orientation="horizontal">
+            <ImageView android:id="@+id/widget_r5" android:layout_width="4dp" android:layout_height="4dp" android:layout_marginStart="1dp" android:layout_marginEnd="1dp"
+                android:importantForAccessibility="no" android:src="@drawable/widget_dot_deadline" android:visibility="gone" />
+            <ImageView android:id="@+id/widget_g5" android:layout_width="4dp" android:layout_height="4dp" android:layout_marginStart="1dp" android:layout_marginEnd="1dp"
+                android:importantForAccessibility="no" android:src="@drawable/widget_dot_sub" android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:orientation="vertical">
+        <TextView android:id="@+id/widget_n6" style="@style/WidgetText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center" android:textSize="12sp" />
+        <TextView android:id="@+id/widget_t6" style="@style/WidgetText" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/widget_today"
+            android:gravity="center" android:textColor="@color/widget_on_yellow" android:textSize="12sp" android:visibility="gone" />
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="4dp" android:layout_marginTop="1dp" android:orientation="horizontal">
+            <ImageView android:id="@+id/widget_r6" android:layout_width="4dp" android:layout_height="4dp" android:layout_marginStart="1dp" android:layout_marginEnd="1dp"
+                android:importantForAccessibility="no" android:src="@drawable/widget_dot_deadline" android:visibility="gone" />
+            <ImageView android:id="@+id/widget_g6" android:layout_width="4dp" android:layout_height="4dp" android:layout_marginStart="1dp" android:layout_marginEnd="1dp"
+                android:importantForAccessibility="no" android:src="@drawable/widget_dot_sub" android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

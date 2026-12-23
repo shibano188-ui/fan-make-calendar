@@ -27,7 +27,7 @@ export default function LineLoader({ label }: { label?: string }) {
           style={{ animation: 'lineChain 1.1s linear infinite' }}
         />
       </svg>
-      {label && <span className="text-[12px] text-label-secondary">{label}</span>}
+      {label && <span className="text-[13px] text-label-secondary">{label}</span>}
     </div>
   );
 }

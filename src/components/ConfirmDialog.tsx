@@ -22,11 +22,11 @@ export default function ConfirmDialog({ open, title, message, actions }: Props) 
       style={{ backgroundColor: 'rgba(0,0,0,0.45)' }}
     >
       <div
-        className="w-[270px] rounded-[14px] overflow-hidden"
+        className="w-[270px] rounded-[16px] overflow-hidden"
         style={{ backgroundColor: 'var(--bg-secondary)' }}
       >
         <div className="px-6 pt-5 pb-4 text-center">
-          <p className="text-[17px] font-semibold text-label-primary leading-snug">{title}</p>
+          <p className="text-[17px] font-bold text-label-primary leading-snug">{title}</p>
           {message && (
             <p className="text-[13px] text-label-secondary leading-snug mt-1">{message}</p>
           )}

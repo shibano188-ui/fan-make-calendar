@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, TrendingDown, PackageCheck, BellRing, AlarmClock, Sparkles, MessageCircle } from 'lucide-react';
+import { ArrowLeft, TrendingDown, PackageCheck, BellRing, AlarmClock, Sparkles, MessageCircle, CalendarPlus } from 'lucide-react';
 import { listNotices, type Notice, type NoticeKind } from '../lib/api';
 import { getNoticesSeenAt, markNoticesSeen } from '../lib/notices';
 import { useAuth } from '../contexts/AuthContext';
@@ -18,6 +18,7 @@ const META: Record<NoticeKind, { icon: typeof TrendingDown; label: string; color
   preorder_end:   { icon: AlarmClock,   label: '予約締切',   color: 'var(--color-destructive)' },
   new_events:     { icon: Sparkles,     label: '新着まとめ', color: 'var(--label-secondary)' },
   support:        { icon: MessageCircle, label: '運営から',  color: 'var(--accent-text)' },
+  auto_add:       { icon: CalendarPlus, label: 'おまかせ登録', color: 'var(--accent-text)' },
 };
 
 /** 日付の見出し。今日・昨日は文字にする（一覧を上から追うときに効く）。 */
@@ -51,7 +52,7 @@ export default function Notices() {
       <div className="mx-auto w-full max-w-app flex-1 flex flex-col">
         <div className="sticky top-0 z-20 flex items-center gap-1 px-2 py-2 material-bar scroll-edge" style={{ paddingTop: 'calc(var(--sat) + 8px)' }}>
           <button onClick={() => { haptic.select(); navigate(-1); }} aria-label="戻る" className="pressable tap-44 p-2"><ArrowLeft size={22} /></button>
-          <span className="text-[16px] font-bold flex-1">お知らせ</span>
+          <span className="text-[17px] font-bold flex-1">お知らせ</span>
         </div>
 
         <div className="px-3 pt-2 pb-8 flex flex-col gap-2">
@@ -59,8 +60,7 @@ export default function Notices() {
             <SkeletonList count={5} />
           ) : notices.length === 0 ? (
             <p className="px-1 py-10 text-center text-[13px] text-label-tertiary">
-              まだお知らせはありません。<br />
-              値下がり・再入荷・受付開始・予約締切・フォロー作品の新着が、ここに残ります。
+              お知らせはまだありません
             </p>
           ) : notices.map((n) => {
             const { icon: Icon, label, color } = META[n.kind] ?? META.new_events;
@@ -82,8 +82,8 @@ export default function Notices() {
                       {new Date(n.createdAt).toTimeString().slice(0, 5)}
                     </span>
                   </div>
-                  <div className="text-[14px] font-semibold leading-snug mt-0.5">{n.title}</div>
-                  {n.body && <div className="text-[12px] text-label-secondary leading-snug mt-0.5">{n.body}</div>}
+                  <div className="text-[15px] font-bold leading-snug mt-0.5">{n.title}</div>
+                  {n.body && <div className="text-[13px] text-label-secondary leading-snug mt-0.5">{n.body}</div>}
                 </button>
               </div>
             );

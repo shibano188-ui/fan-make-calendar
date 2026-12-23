@@ -203,6 +203,21 @@ export function hideBanner(): void {
   apply();
 }
 
+/**
+ * 前の版が出したまま残っているバナーを外す（広告をやめた版＝BANNER_ADS が false のときに、起動時に1回）。
+ *
+ * Android は本番の Web をそのまま開き、新しい版へは**同じ画面のまま読み込み直して**替わる（lib/appUpdate.ts）。
+ * バナーは WebView の外のネイティブのビューなので、読み込み直しでは消えない。前の版がホーム・探すで出していた
+ * バナーが、新しい版では誰も消さないまま全部の画面の上に残り、ヘッダー（×・検索など）を覆って押せなくなる。
+ * ネイティブの removeBanner はバナーが無ければ何もせずに終わり、initialize も要らない（広告SDKは起動しない）。
+ * iOS は画面を同梱していて、版が替わるのはアプリの入れ替え（起動し直し）なので、残ることはない。
+ */
+export function removeLeftoverBanner(): void {
+  if (Capacitor.getPlatform() !== 'android') return;
+  try { void AdMob.removeBanner().catch(() => { /* 広告の部品が無い古いアプリなど。何もしない */ }); }
+  catch { /* ネイティブが居ない環境 */ }
+}
+
 /** アダプティブバナーの実測高さ(px)を購読する。Web版では何もしない。 */
 export async function onBannerSize(
   cb: (height: number) => void,

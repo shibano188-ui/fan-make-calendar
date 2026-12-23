@@ -138,7 +138,7 @@ export default function PrintSheet({ eventId, event: given, kind, onClose }: { e
         <div className="flex justify-center pt-2.5 pb-1"><div className="w-9 h-[5px] rounded-full" style={{ backgroundColor: 'var(--fill-primary)' }} /></div>
         <div className="px-4 pb-2 flex items-baseline gap-2">
           <span className="text-[17px] font-extrabold">記録にする</span>
-          <span className="text-[12px] text-label-secondary truncate flex-1 min-w-0">{label} · {event?.title ?? ''}</span>
+          <span className="text-[13px] text-label-secondary truncate flex-1 min-w-0">{label} · {event?.title ?? ''}</span>
         </div>
 
         {/* 印字機。地は今の画面と同じ。赤い灯は印字中だけ点滅する */}
@@ -166,7 +166,7 @@ export default function PrintSheet({ eventId, event: given, kind, onClose }: { e
           {hint && (
             <div className="absolute right-3 bottom-3 z-[3] text-right">
               {stage === 'had' && had && <span className="print-mono block text-[9px] tracking-[.1em] text-label-tertiary">{md(had.day)} · {MODE_LABEL[had.mode]}</span>}
-              <span className="block text-[12px] font-extrabold">{hint}</span>
+              <span className="block text-[13px] font-extrabold">{hint}</span>
             </div>
           )}
         </div>
@@ -194,7 +194,7 @@ export default function PrintSheet({ eventId, event: given, kind, onClose }: { e
               {stage === 'printed' ? 'ちぎる' : stage === 'printing' ? '印字中…' : '印字する'}
             </button>
             {stage === 'sample' && !had && (
-              <button onClick={() => void plain()} className="pressable h-9 text-[12px] font-semibold text-label-secondary">絵を入れずに、文字だけで残す</button>
+              <button onClick={() => void plain()} className="pressable h-9 text-[13px] font-bold text-label-secondary">絵を入れずに、文字だけで残す</button>
             )}
           </div>
         )}

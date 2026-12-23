@@ -84,6 +84,7 @@ LP は `public/lp.html`（`https://fanhive.jp/lp.html`）。アプリと同じ�
 - **計測を壊さない**: `sendEvent`・`track`・`storeClick`・`trackPageViewOnce`・`applyMeta` は残す。ストアのボタンは必ず `storeClick(store, placement)` を通す。
   placement（`hero`/`mid`/`footer`）の意味は変えない。ボタンを足すなら新しい placement にして、ダッシュボードの `LP_PLACE`（`api/_dashboard-html.ts`）にも足す。
   `/lp.html` の名前は変えない（配った `?src=` 付きのリンクが切れる）。仕組みは `sql/2026-09-30-lp-daily.sql`
+- 料金欄の「プレミアムでできること」の7枚は、アプリの `src/components/premium/PremiumSlides.tsx` の `base` の写し（並び・一言・補足・絵。色は LP の3色に置き換え、薄かった所は細い墨の線）。アプリの7枚を変えたら LP も直す
 - 料金・通知の説明は `src/lib/premium.ts` の実装に合わせる。料金欄の表は、アプリの `src/pages/Premium.tsx` の「無料と比べる」と同じ8行・同じ言い回しにしてある（アプリを変えたら LP も）
 
 ## 体験ページ（/guide.html）

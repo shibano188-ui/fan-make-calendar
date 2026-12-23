@@ -3,7 +3,14 @@
 
 const AFFILIATE_HOSTS = ['px.a8.net', 'ck.jp.ap.valuecommerce.com', 'hb.afl.rakuten.co.jp'];
 // 今も提携している A8 の a8mat（src/lib/affiliate.ts の A8.mat と同じ）。あみあみは 2026-12-08 に提携解除
-const A8_MATS = ['4BEET3+3MDY9E+4ADS+60OXD'];
+const A8_MATS = [
+  '4BEET3+3MDY9E+4ADS+60OXD', // アニメイト
+  // 2026-12-14 提携: ゲーマーズ・プリンセスカフェ・ペンパレ・コレイズ・ホビーストック・AMNIBUS・ホビーサーチ・GK Store
+  '4BIQIF+9IXP82+4AHY+60H7M', '4BIQIF+9N3QGI+4ZT2+5YJRM', '4BIQIF+ACPDGY+5ERO+5YJRM', '4BIQIF+DML78Y+4RNG+5YJRM',
+  '4BIQIF+DZ3AYA+2ULW+60WN6', '4BIQIF+9Z0EK2+41ZK+60WN6', '4BIQIF+AXJJN6+24JA+5YJRM', '4BIQIF+D9HNXU+5T6U+5YJRM',
+];
+// 保存は素のURLのまま、表示時に src/lib/affiliate.ts が A8 で包む店（アニメイト以外は商品ページならどこでも包む）
+const A8_WRAPPED_HOSTS = /(^|\.)(gamers\.co\.jp|pricafe\.shop|penguinparade\.jp|colleize\.com|hobbystock\.jp|amnibus\.com|1999\.co\.jp|store-gk\.com)$/;
 export function hostOf(u: string): string { try { return new URL(u).host.toLowerCase(); } catch { return ''; } }
 // src/lib/affiliate.ts の isAffiliateUrl と同じ判定（実際に成果識別子が乗ったURLか）。
 export function isAffiliateUrl(u: string): boolean {
@@ -27,7 +34,9 @@ const SEARCH_PAGE_PATTERNS = [
 ];
 export const isSearchPage = (u: string) => !!u && SEARCH_PAGE_PATTERNS.some((re) => re.test(u));
 
-export interface OfferRow { retailer?: string; shop?: string; url: string; affiliateUrl?: string; hasAffiliate?: boolean; price?: number; fetchedAt?: string; official?: boolean; isSet?: boolean; inStock?: boolean; stockLabel?: string; pinned?: boolean; label?: string; jan?: string; }
+// fetchedAt は値段・在庫が取れた時刻。checkedAt は取りに行ったが取れなかった時刻（節目の取り直しが同じ窓で何度も叩かないための印。_boundary.ts）。
+// stockAt は在庫だけを見た時刻（公式ストアの全商品の一覧から在庫を合わせたとき。_crawl.ts の syncShopStock）。値段は見ていないので fetchedAt は進めない
+export interface OfferRow { retailer?: string; shop?: string; url: string; affiliateUrl?: string; hasAffiliate?: boolean; price?: number; fetchedAt?: string; checkedAt?: string; stockAt?: string; official?: boolean; isSet?: boolean; inStock?: boolean; stockLabel?: string; pinned?: boolean; label?: string; jan?: string; }
 // 保存は素のURLでも、表示時に src/lib/affiliate.ts がA8に包む販路（アニメイトの商品ページ）。
 // あみあみ（www.amiami.jp）も包んでいたが、2026-12-08 に提携解除。再提携したら戻す
 // クライアントの primaryOffer は包んだ後のURLで判定するので、代表価格の選び方だけはこれも数えて揃える。
@@ -37,7 +46,7 @@ function wrapsToA8(u: string): boolean {
     const x = new URL(u);
     const h = x.host.toLowerCase();
     if (/(^|\.)animate(-onlineshop)?\.(co\.)?jp$/.test(h)) return /\/pd\/\d+/.test(x.pathname) || /^\d+$/.test(x.searchParams.get('product_id') ?? '');
-    return false;
+    return A8_WRAPPED_HOSTS.test(h);
   } catch { return false; }
 }
 export const isAff = (o: OfferRow) => isAffiliateUrl(o.affiliateUrl || o.url) || isAffiliateUrl(o.url);

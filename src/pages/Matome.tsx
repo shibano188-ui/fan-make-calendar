@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronLeft } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import SubPageHeader from '../components/SubPageHeader';
 import { useAuth } from '../contexts/AuthContext';
 import { loadMyGot, loadSampleGot, imageOf, canvasSafe, type MyGot } from '../lib/gotItems';
 import { shareImage, saveImage, canShareImage } from '../lib/shareImage';
+import { askReviewLater } from '../lib/review';
+import { loadSaved } from '../lib/savedStore';
+import { buildWorkColorMap, eventColorFrom } from '../lib/workColors';
+import { monthRows, drawTimetable, roundRectPath, type Row } from '../lib/timetableImage';
 
 // 今月のまとめ画像（2026-11-26 柴野「コラージュの方がいい」）。その月に「買った」「行った」を押した予定を、
 // 切り抜いたステッカーにしてコラージュで並べる。一番の物（値段の高い物）を大きく、ほかは大きさ・向きを変えて重ねる。
 // 「買った」「行った」の文字と件数は書かない。試作 → Obsidian: Projects/fanhive-room-mock/matome.html
+// 2026-12-16: もう1枚「予定」を足した。♡した予定の、その月の締切・発売・開催を時刻表のように並べる（lib/timetableImage.ts）。
+// 予定の画像を使わないので、画像の無い予定でも作れる。♡した予定がその月にあれば、こちらを先に出す
 
 const W = 1080, H = 1350, K = 2; // 下書きは 540×675 の座標で、2 倍で描く
 
@@ -102,7 +108,7 @@ function draw(cv: HTMLCanvasElement, items: Item[], month: number, showTotal: bo
     g.fillStyle = ink; g.font = '800 60px Outfit, sans-serif'; g.fillText('¥' + total.toLocaleString(), 52, H - 116);
   }
   // 下
-  g.fillStyle = '#FBC000'; g.beginPath(); g.roundRect(56, H - 70, 36, 36, 10); g.fill();
+  g.fillStyle = '#FBC000'; roundRectPath(g, 56, H - 70, 36, 36, 10); g.fill();
   g.fillStyle = '#fff'; g.font = '800 15px Outfit, sans-serif'; g.textBaseline = 'middle'; g.fillText('FH', 63, H - 51);
   g.fillStyle = ink; g.font = '700 24px -apple-system, "Hiragino Sans", sans-serif'; g.fillText('FanHive', 104, H - 51);
   g.fillStyle = '#6e6e73'; g.font = '500 22px "DM Mono", ui-monospace, monospace'; g.textAlign = 'right'; g.fillText('fanhive.jp', W - 56, H - 51); g.textAlign = 'left';
@@ -115,7 +121,6 @@ function linkFonts() {
 }
 
 export default function Matome() {
-  const navigate = useNavigate();
   const { user } = useAuth();
   const [params] = useSearchParams();
   const m = /^(\d{4})-(\d{1,2})$/.exec(params.get('m') ?? '');
@@ -124,6 +129,35 @@ export default function Matome() {
   const [sample, setSample] = useState(false);
   const [showTotal, setShowTotal] = useState(true);
   const cvRef = useRef<HTMLCanvasElement>(null);
+  // 予定表
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [picked, setPicked] = useState<'plan' | 'got' | null>(null);
+  const planRef = useRef<HTMLCanvasElement>(null);
+  const mode = picked ?? (rows === null ? null : rows.length ? 'plan' : 'got');
+
+  useEffect(() => {
+    if (!user) { setRows([]); return; }
+    let alive = true;
+    void loadSaved(user.id).then((evs) => {
+      if (!alive) return;
+      const colors = buildWorkColorMap();
+      setRows(monthRows(evs, now.getFullYear(), now.getMonth(), (e) => eventColorFrom(colors, e)));
+    }).catch(() => { if (alive) setRows([]); });
+    return () => { alive = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
+
+  useEffect(() => {
+    if (mode !== 'plan' || !rows?.length || !planRef.current) return;
+    const cv = planRef.current;
+    drawTimetable(cv, rows, now.getFullYear(), month);
+    // 字体があとから届いたら描き直す
+    let alive = true;
+    void Promise.all(['800 60px Outfit', '500 22px "DM Mono"'].map((f) => document.fonts?.load(f).catch(() => null)))
+      .then(() => { if (alive) drawTimetable(cv, rows, now.getFullYear(), month); });
+    return () => { alive = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, rows, month]);
 
   useEffect(() => {
     linkFonts();
@@ -143,34 +177,50 @@ export default function Matome() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
-  useEffect(() => { if (items?.length && cvRef.current) draw(cvRef.current, items, month, showTotal); }, [items, showTotal, month]);
+  useEffect(() => { if (mode === 'got' && items?.length && cvRef.current) draw(cvRef.current, items, month, showTotal); }, [mode, items, showTotal, month]);
 
-  const blob = () => new Promise<Blob | null>((ok) => cvRef.current ? cvRef.current.toBlob(ok, 'image/png') : ok(null));
-  const save = async () => { const b = await blob(); if (b) await saveImage(b, `fanhive-${month}.png`); };
-  const share = async () => { const b = await blob(); if (b) await shareImage(b, `fanhive-${month}.png`, `${month}月のまとめ #FanHive`); };
-  const pill = (on: boolean) => `rounded-full px-3 py-1.5 text-[13px] font-semibold ${on ? 'bg-label-primary text-bg-primary' : 'bg-bg-secondary text-label-primary'}`;
+  const blob = () => new Promise<Blob | null>((ok) => { const cv = mode === 'plan' ? planRef.current : cvRef.current; if (cv) cv.toBlob(ok, 'image/png'); else ok(null); });
+  const name = mode === 'plan' ? `fanhive-${month}-plan.png` : `fanhive-${month}.png`;
+  // 保存・共有できたあとは、評価をお願いする良い場面（lib/review.ts。やめたときは頼まない）
+  const save = async () => { const b = await blob(); if (b && await saveImage(b, name) !== 'cancel') askReviewLater(); };
+  const share = async () => { const b = await blob(); if (b && await shareImage(b, name, `${month}月の${mode === 'plan' ? '予定' : 'まとめ'} #FanHive`) !== 'cancel') askReviewLater(); };
+  const pill = (on: boolean) => `rounded-full px-3 py-1.5 text-[13px] font-bold ${on ? 'bg-label-primary text-bg-primary' : 'bg-bg-secondary text-label-primary'}`;
 
   const empty = useMemo(() => items !== null && items.length === 0, [items]);
-  return (
-    <div className="min-h-[100dvh] pb-10" style={{ backgroundColor: 'var(--bg-primary)', paddingTop: 'var(--sat)' }}>
-      <div className="flex items-center gap-2 px-2 h-12">
-        <button onClick={() => navigate(-1)} aria-label="もどる" className="pressable tap-44 flex items-center justify-center"><ChevronLeft size={24} /></button>
-        <h1 className="text-[17px] font-bold">{month}月のまとめ</h1>
+  const shareRow = (mine: boolean) => !mine ? null : !canShareImage()
+    ? <p className="px-4 pt-4 text-center text-[13px] text-label-secondary">アプリを最新にすると、ここから共有・保存できます</p>
+    : (
+      <div className="flex gap-2 px-4 pt-4">
+        <button onClick={share} className="pressable flex-1 rounded-full py-3 text-[15px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>X などに共有</button>
+        <button onClick={save} className="pressable flex-1 rounded-full py-3 text-[15px] font-bold bg-bg-secondary">保存する</button>
       </div>
-      {items === null && <p className="px-4 pt-10 text-center text-[14px] text-label-tertiary">作っています…</p>}
-      {empty && <p className="px-4 pt-10 text-center text-[14px] text-label-secondary">今月はまだ「買った」「行った」を押した予定がない</p>}
-      {!!items?.length && (
+    );
+  return (
+    <div className="min-h-[100dvh] pb-10" style={{ backgroundColor: 'var(--bg-primary)' }}>
+      <SubPageHeader title={`${month}月のまとめ`} />
+      {mode && (
+        <div className="flex gap-2 px-4 pb-3">
+          <button className={pill(mode === 'plan')} onClick={() => setPicked('plan')}>予定</button>
+          <button className={pill(mode === 'got')} onClick={() => setPicked('got')}>買った・行った</button>
+        </div>
+      )}
+      {mode === null && <p className="px-4 pt-10 text-center text-[15px] text-label-tertiary">作っています…</p>}
+      {mode === 'plan' && (rows?.length ? (
+        <>
+          <div className="px-4"><canvas ref={planRef} className="w-full rounded-xl" style={{ aspectRatio: '4 / 5', boxShadow: '0 8px 24px rgba(0,0,0,.12)' }} /></div>
+          {shareRow(true)}
+        </>
+      ) : <p className="px-4 pt-10 text-center text-[15px] text-label-secondary">♡した予定はまだありません</p>)}
+      {mode === 'got' && items === null && <p className="px-4 pt-10 text-center text-[15px] text-label-tertiary">作っています…</p>}
+      {mode === 'got' && empty && <p className="px-4 pt-10 text-center text-[15px] text-label-secondary">「買った」「行った」を押した予定はまだありません</p>}
+      {mode === 'got' && !!items?.length && (
         <>
           <div className="flex gap-2 px-4 pb-3">
             <button className={pill(showTotal)} onClick={() => setShowTotal((v) => !v)}>合計金額</button>
           </div>
-          {sample && <p className="px-4 pb-2 text-[12px] text-label-tertiary">見本（「買った」「行った」を押すと自分の1枚になる）</p>}
+          {sample && <p className="px-4 pb-2 text-[13px] text-label-tertiary">見本。「買った」「行った」を押した予定が並びます</p>}
           <div className="px-4"><canvas ref={cvRef} className="w-full rounded-xl" style={{ aspectRatio: '4 / 5', boxShadow: '0 8px 24px rgba(0,0,0,.12)' }} /></div>
-          {!sample && !canShareImage() && <p className="px-4 pt-4 text-center text-[13px] text-label-secondary">アプリを最新にすると、ここから共有・保存できます</p>}
-          {!sample && canShareImage() && <div className="flex gap-2 px-4 pt-4">
-            <button onClick={share} className="pressable flex-1 rounded-full py-3 text-[15px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>X などに共有</button>
-            <button onClick={save} className="pressable flex-1 rounded-full py-3 text-[15px] font-bold bg-bg-secondary">保存する</button>
-          </div>}
+          {shareRow(!sample)}
         </>
       )}
     </div>

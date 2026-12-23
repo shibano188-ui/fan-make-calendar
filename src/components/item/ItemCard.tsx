@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Check, Heart, ImageOff, Lock, Palette } from 'lucide-react';
+import { Check, Heart, Lock, Palette } from 'lucide-react';
+import NoImageArt from './NoImageArt';
 import type { CalendarEvent } from '../../types';
-import { useLike, setLike } from '../../lib/likeStore';
-import { syncNotifyWithLike } from '../../lib/notifications';
+import { useLike } from '../../lib/likeStore';
+import { sendLike } from '../../lib/likeQueue';
 import { deriveStatus, deriveItemType, itemDateLines, todayStr } from '../../design/tokens';
 import { countdownLabel } from '../../lib/relativeDay';
-import { parseCategories, getPrimaryCategoryColor, parseImageUrls, LIKED_EVENT } from '../../lib/constants';
+import { parseCategories, LIKED_EVENT } from '../../lib/constants';
 import { isBirthdayEvent, birthdayName, birthdayWording } from '../../lib/birthday';
 import BirthdayArt from '../birthday/BirthdayArt';
 import { likeEffect } from '../../lib/likeEffect';
@@ -14,6 +15,7 @@ import StatusBadge from '../ui/StatusBadge';
 import OptImg from '../ui/OptImg';
 import ReactionButton from './ReactionButton';
 import NotifyBell from './NotifyBell';
+import { displayImageUrls } from '../../lib/image';
 
 interface Props {
   event: CalendarEvent;
@@ -72,11 +74,11 @@ function DateBadge({ event }: { event: CalendarEvent }) {
   const { top, bottom } = badgeDate(event);
   const bottomBig = /^〜?\d+〜?$/.test(bottom); // 数字の日(〜付き含む)は大きく、ラベルは小さく
   return (
-    <div className="absolute bottom-1.5 right-1.5 w-10 rounded-[6px] overflow-hidden shadow-md" style={{ backgroundColor: '#fff' }}>
+    <div className="absolute bottom-1.5 right-1.5 w-10 rounded-[8px] overflow-hidden shadow-md" style={{ backgroundColor: '#fff' }}>
       {top ? (
-        <div className="text-center text-[10px] font-bold leading-none py-[3px]" style={{ backgroundColor: 'var(--color-destructive)', color: '#fff' }}>{top}</div>
+        <div className="text-center text-[11px] font-bold leading-none py-[3px]" style={{ backgroundColor: 'var(--color-destructive)', color: '#fff' }}>{top}</div>
       ) : null}
-      <div className={`text-center font-bold leading-none py-1 ${bottomBig ? 'text-[18px]' : 'text-[12px]'}`} style={{ color: '#1a1a1a' }}>
+      <div className={`text-center font-bold leading-none py-1 ${bottomBig ? 'text-[17px]' : 'text-[13px]'}`} style={{ color: '#1a1a1a' }}>
         {bottom}
       </div>
     </div>
@@ -92,15 +94,26 @@ export function splitCountdown(text: string | null): { label: string; value: str
   return m ? { label: m[1], value: m[2] } : { label: '', value: text };
 }
 
-/** カテゴリのドット色＋ラベル。複数サブカテゴリは全部表示（親「グッズ」は種別がある時だけ省く）。 */
+/** 「あと12日」の数字だけを大きく */
+function CountdownValue({ text }: { text: string }) {
+  const m = text.match(/^(あと約?)(\d+)(.+)$/);
+  if (!m) return <span className="text-[17px] font-extrabold">{text}</span>;
+  return (
+    <span className="font-extrabold">
+      {m[1] === 'あと約' && <span className="text-[13px]">約</span>}
+      <span className="num text-[28px] leading-none tracking-[-0.03em]">{m[2]}</span>
+      <span className="text-[13px] ml-0.5">{m[3]}</span>
+    </span>
+  );
+}
+
+/** カテゴリの名前（2026-12-16 色の点はやめた。作品の色の点と見分けがつかないため）。複数サブカテゴリは全部表示（親「グッズ」は種別がある時だけ省く）。 */
 function CategoryLine({ event }: { event: CalendarEvent }) {
   let cats = parseCategories(event.category);
   if (cats.length > 1) cats = cats.filter((c) => c !== 'グッズ');
-  const catColor = getPrimaryCategoryColor(event.category);
   return (
     <div className="flex items-center gap-1 text-[11px] text-label-secondary truncate min-h-[1.25em]">
-      {catColor && <span className="inline-block w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: catColor }} />}
-      <span className="truncate">{cats.join(' ・ ')}</span>
+      <span className="truncate">{cats.join('・')}</span>
     </div>
   );
 }
@@ -122,22 +135,27 @@ export default function ItemCard({ event, layout = 'grid', isNew, viewed, likedI
     count: event.likes ?? 0,
   });
   // 「いいね＝カレンダーに追加」は likeEffect のサーキットライン（タブへ走る線）が毎回教える
+  // 続けて押しても順番に保存する（同時に送ると、最後に押した向きと逆の表示で終わることがあった）。
+  // 通知の許可もここで聞く。ベルから来たときは、聞き終えてからベルの処理へ戻る（lib/likeQueue.ts）
   const handleLike = async () => {
-    const prev = { liked, count: likeCount };
-    setLike(event.id, { liked: !prev.liked, count: prev.count + (prev.liked ? -1 : 1) });
-    // 通信を待たずに許可を聞く。ベルから来たときは、聞き終えてからベルの処理へ戻る
-    const notify = syncNotifyWithLike(event, !prev.liked);
-    try { const r = await onLike?.(!prev.liked); if (r && typeof r === 'object') setLike(event.id, { liked: r.liked, count: r.count }); }
-    catch { setLike(event.id, prev); }
-    await notify;
+    await sendLike(event, !liked, liked, async (want) => {
+      const r = await onLike?.(want);
+      return r && typeof r === 'object' ? r : undefined;
+    });
   };
-  const firstImg = parseImageUrls(event.imageUrl)[0];
+  const firstImg = displayImageUrls(event.imageUrl, event.authorId)[0];
   const showImg = !!firstImg && !imgError;
+  // 画像の代わりに日付の券が出ている行では、券と「あと◯日」で分かることを重ねて書かない（2026-12-17）
+  const ticket = !showImg && !isBirthdayEvent(event);
+  const dateLines = itemDateLines(event);
+  const sameAsTicket = ticket && !!event.date && !event.dateLabel && !event.time && !event.preorderStart && !event.preorderEnd && (!event.endDate || event.endDate === event.date);
 
-  // 予定パネル（list など）は商品画像を切らずに全体を見せる（2026-11-06 柴野「見切れは気になる」）
-  const contain = layout !== 'grid';
+  // 商品画像は切らずに全体を見せる（2026-11-06 柴野「見切れは気になる」）。
+  // grid も切らない: アニメイト（A8）の規約で、商品画像は「縦横比を変えずに縮小のみ」（2026-12-09）
+  const contain = true;
   const Thumb = (
-    <div className="relative w-full h-full flex items-center justify-center overflow-hidden" style={{ backgroundColor: 'var(--fill-quaternary)' }}>
+    // data-fly-art: ♡ を押したとき、この絵がカレンダーへ飛ぶ（lib/likeFly.ts）
+    <div data-fly-art className="relative w-full h-full flex items-center justify-center overflow-hidden" style={{ backgroundColor: 'var(--fill-quaternary)' }}>
       {showImg ? (
         <OptImg
           src={firstImg}
@@ -151,16 +169,15 @@ export default function ItemCard({ event, layout = 'grid', isNew, viewed, likedI
         // 画像のない誕生日は、名前入りのケーキの絵
         <BirthdayArt name={birthdayName(event.title)} color={workColor} className="w-full h-full" />
       ) : (
-        <div className="flex flex-col items-center gap-1 px-2 text-center">
-          <ImageOff size={22} className="text-label-tertiary" />
-          {event.workName && <span className="text-[10px] text-label-tertiary line-clamp-1">{event.workName}</span>}
-        </div>
+        // 画像のない予定は、作品の色の券（2026-12-17）
+        <NoImageArt category={event.category} color={workColor} event={event} />
       )}
       <div className="absolute top-1.5 left-1.5">
-        <StatusBadge status={status} type={type} />
+        {/* キャラの誕生日には「開催前」などの段階を出さない（誕生日は1日だけ。詳細でも段階の流れは出していない） */}
+        {!isBirthdayEvent(event) && !(ticket && layout !== 'grid' && status === 'sale_soon') && <StatusBadge status={status} type={type} />}
       </div>
       {isNew && (
-        <span className="absolute top-1.5 right-1.5 text-[10px] font-bold rounded-full px-1.5 py-0.5" style={{ backgroundColor: 'var(--color-destructive)', color: '#fff' }}>{event.restockedAt ? '再入荷' : '新着'}</span>
+        <span className="absolute top-1.5 right-1.5 text-[11px] font-bold rounded-full px-1.5 py-0.5" style={{ backgroundColor: 'var(--color-destructive)', color: '#fff' }}>{event.restockedAt ? '再入荷' : '新着'}</span>
       )}
       {viewed && !isNew && (
         <span aria-label="見た" className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full flex items-center justify-center" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
@@ -177,6 +194,8 @@ export default function ItemCard({ event, layout = 'grid', isNew, viewed, likedI
   if (layout === 'list' || layout === 'wide' || layout === 'compact') {
       const cdText = countdownLabel(event, type === 'goods', todayStr());
       const countdown = splitCountdown(isBirthdayEvent(event) ? birthdayWording(cdText) : cdText);
+    const left = countdown?.label === '締切まで' ? Number(countdown.value.match(/^あと(\d+)日$/)?.[1] ?? NaN) : NaN;
+    const urgent = left <= 3 || /^本日.*(締切|まで)/.test(countdown?.value ?? '');
     const offer = primaryOffer(getOffers(event));
     // 節目（予約開始・終了・発売）より前に取ったきりの在庫は出さない（isStockStale）
     const stock = offer && !isStockStale(event, offer) && (offer.inStock === false ? '売り切れ' : offer.stockLabel || (offer.inStock ? '在庫あり' : ''));
@@ -185,38 +204,41 @@ export default function ItemCard({ event, layout = 'grid', isNew, viewed, likedI
     return (
       <div data-skin-part="card" data-card-id={event.id} data-status={status} data-layout="list"
         className="py-3 flex gap-3.5" style={{ backgroundColor: 'var(--bg-primary)', borderBottom: '0.5px solid var(--separator)' }}>
-        <button onClick={onOpen} className={`pressable flex-shrink-0 ${layout === 'compact' ? 'w-[108px]' : 'w-[136px]'} flex flex-col items-stretch`}>
-          <div data-skin-part="card-media" className={`${layout === 'compact' ? 'w-[108px] h-[108px]' : 'w-[136px] h-[136px]'} rounded-[14px] overflow-hidden`}>{Thumb}</div>
-          {countdown && (
-            <div data-skin-part="card-countdown" className="mt-1.5 flex items-baseline justify-center gap-1 leading-none">
-              {countdown.label && <span className="text-[10px] font-bold text-label-secondary">{countdown.label}</span>}
-              <span className="num text-[17px] font-extrabold" style={{ color: 'var(--label-primary)' }}>{countdown.value}</span>
-            </div>
-          )}
+        <button onClick={onOpen} className={`pressable flex-shrink-0 ${layout === 'compact' ? 'w-[108px]' : 'w-[128px]'} flex flex-col items-stretch`}>
+          <div data-skin-part="card-media" className={`${layout === 'compact' ? 'w-[108px] h-[108px]' : 'w-[128px] h-[128px]'} rounded-[12px] overflow-hidden`}>{Thumb}</div>
         </button>
         <div className="flex-1 min-w-0 flex flex-col">
           <button onClick={onOpen} className="pressable text-left">
+            {/* あと何日か。一覧でいちばん見たい所なので、右の列の先頭に大きく（2026-12-16。前は画像の下に小さく出していた）。
+                締切が3日以内だけ赤 */}
+            {countdown && (
+              <div data-skin-part="card-countdown" className="flex items-baseline gap-1.5 leading-none mb-1.5"
+                style={{ color: urgent ? 'var(--color-destructive)' : 'var(--label-primary)' }}>
+                {countdown.label && <span className="text-[13px] font-bold">{countdown.label}</span>}
+                <CountdownValue text={countdown.value} />
+              </div>
+            )}
             {event.workName && (
-              <div data-skin-part="card-work" className="flex items-center gap-1.5 text-[11px] font-semibold text-label-secondary min-w-0">
+              <div data-skin-part="card-work" className="flex items-center gap-1.5 text-[11px] font-bold text-label-secondary min-w-0">
                 {workColor && <span aria-hidden className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: workColor }} />}
                 <span className="truncate">{event.workName}</span>
               </div>
             )}
             {/* 自分用の予定の印。「自分にしか見えない」が一目で分かるよう鍵を添える */}
             {event.personal && (
-              <span className="inline-flex items-center gap-0.5 self-start mt-0.5 px-1.5 py-[1px] rounded-full text-[10px] font-bold"
+              <span className="inline-flex items-center gap-0.5 self-start mt-0.5 px-1.5 py-[1px] rounded-full text-[11px] font-bold"
                 style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }}>
                 <Lock size={9} strokeWidth={2.6} aria-hidden /> 自分だけ
               </span>
             )}
-            <div data-skin-part="card-title" className={`mt-0.5 text-[15px] font-semibold leading-snug ${layout === 'compact' ? 'line-clamp-2' : 'line-clamp-3'}`}>{event.title}</div>
+            <div data-skin-part="card-title" className={`mt-0.5 text-[15px] font-bold leading-snug ${layout === 'compact' ? 'line-clamp-2' : 'line-clamp-3'}`}>{event.title}</div>
             <CategoryLine event={event} />
-            {price && <div data-skin-part="card-price" className="num text-[19px] font-extrabold mt-1 flex items-center gap-1">{price}{isSet && setTag}</div>}
-            <div data-skin-part="card-date" className="text-[12px] text-label-secondary mt-0.5">{itemDateLines(event).join(' / ')}</div>
+            {price && <div data-skin-part="card-price" className="num text-[20px] font-extrabold mt-1 flex items-center gap-1">{price}{isSet && setTag}</div>}
+            {!sameAsTicket && <div data-skin-part="card-date" className="text-[13px] text-label-secondary mt-0.5">{dateLines.join(' / ')}</div>}
             {offer?.retailer && (
-              <div className="text-[12px] text-label-secondary mt-0.5 truncate">
+              <div className="text-[13px] text-label-secondary mt-0.5 truncate">
                 {offer.retailer}
-                {stock && <span className="ml-1.5 font-semibold" style={{ color: offer.inStock === false ? 'var(--color-destructive)' : 'var(--label-primary)' }}>{stock}</span>}
+                {stock && <span className="ml-1.5 font-bold" style={{ color: offer.inStock === false ? 'var(--color-destructive)' : 'var(--label-primary)' }}>{stock}</span>}
               </div>
             )}
           </button>
@@ -235,7 +257,7 @@ export default function ItemCard({ event, layout = 'grid', isNew, viewed, likedI
         <div data-skin-part="card-media" className="w-full aspect-square relative">{Thumb}<DateBadge event={event} /></div>
         <div className="px-2 pt-1.5">
           <div data-skin-part="card-work" className="text-[11px] text-label-secondary truncate min-h-[1.25em]">{event.workName ?? ''}</div>
-          <div data-skin-part="card-title" className="text-[13px] font-medium leading-snug line-clamp-2 min-h-[2.75em]">{event.title}</div>
+          <div data-skin-part="card-title" className="text-[13px] font-normal leading-snug line-clamp-2 min-h-[2.75em]">{event.title}</div>
           <CategoryLine event={event} />
           <div data-skin-part="card-price" className="text-[15px] font-bold mt-0.5 min-h-[1.4em] flex items-center gap-1" style={{ color: 'var(--accent-text)' }}>{price}{price && isSet && setTag}</div>
         </div>

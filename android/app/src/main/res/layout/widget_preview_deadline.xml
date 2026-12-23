@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ウィジェットの選択画面の見本（Android 12 以降）。名前は架空 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" style="@style/WidgetRoot" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:paddingStart="16dp" android:paddingTop="14dp" android:paddingEnd="16dp" android:paddingBottom="12dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView style="@style/WidgetText" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/widget_today_title" android:textSize="13sp" />
+        <TextView style="@style/WidgetText.Label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/widget_pill"
+            android:paddingStart="9dp" android:paddingTop="3dp" android:paddingEnd="9dp" android:paddingBottom="3dp" android:text="@string/widget_preview_count" android:textColor="@color/widget_on_yellow" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_marginTop="4dp" android:layout_weight="1" android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:baselineAligned="false" android:gravity="center_vertical" android:orientation="horizontal">
+            <FrameLayout android:layout_width="64dp" android:layout_height="wrap_content">
+                <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:importantForAccessibility="no" android:src="@drawable/widget_preview_number_1800" />
+            </FrameLayout>
+            <TextView style="@style/WidgetText" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:text="@string/widget_preview_row_1800" android:textColor="@color/widget_ink_done" android:textSize="13.5sp" />
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:layout_marginStart="10dp" android:layout_marginEnd="2dp" android:importantForAccessibility="no" android:src="@drawable/widget_check_on" />
+        </LinearLayout>
+        <ImageView android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/widget_line" android:importantForAccessibility="no" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:baselineAligned="false" android:gravity="center_vertical" android:orientation="horizontal">
+            <FrameLayout android:layout_width="64dp" android:layout_height="wrap_content">
+                <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:importantForAccessibility="no" android:src="@drawable/widget_preview_number_2100" />
+            </FrameLayout>
+            <TextView style="@style/WidgetText" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:text="@string/widget_preview_row_2100" android:textColor="@color/widget_ink" android:textSize="13.5sp" />
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:layout_marginStart="10dp" android:layout_marginEnd="2dp" android:importantForAccessibility="no" android:src="@drawable/widget_check_off" />
+        </LinearLayout>
+        <ImageView android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/widget_line" android:importantForAccessibility="no" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:baselineAligned="false" android:gravity="center_vertical" android:orientation="horizontal">
+            <FrameLayout android:layout_width="64dp" android:layout_height="wrap_content">
+                <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:importantForAccessibility="no" android:src="@drawable/widget_preview_number_2359" />
+            </FrameLayout>
+            <TextView style="@style/WidgetText" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:text="@string/widget_preview_row_2359" android:textColor="@color/widget_ink" android:textSize="13.5sp" />
+            <ImageView android:layout_width="22dp" android:layout_height="22dp" android:layout_marginStart="10dp" android:layout_marginEnd="2dp" android:importantForAccessibility="no" android:src="@drawable/widget_check_off" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

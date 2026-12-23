@@ -38,16 +38,25 @@ export function setSplashAdsSuppressed(next: boolean): void {
   listeners.forEach((l) => l());
 }
 
-// ホームのストーリーを開いている間も伏せる（全画面なので、上の進み具合の線と閉じるボタンがバナーの下に隠れる）
+// ホームの新着のカードを開いている間も伏せる（全画面なので、上の進み具合の線と閉じるボタンがバナーの下に隠れる）
 let story = false;
 
-/** ストーリーを開いている間だけバナーを伏せる */
+/** 新着のカードを開いている間だけバナーを伏せる */
 export function setStoryAdsSuppressed(next: boolean): void {
   if (story === next) return;
   story = next;
   listeners.forEach((l) => l());
 }
 
+// 全画面のアンケートを開いている間も伏せる（上の「前の質問へ」がバナーの下に隠れる）
+let survey = false;
+
+export function setSurveyAdsSuppressed(next: boolean): void {
+  if (survey === next) return;
+  survey = next;
+  listeners.forEach((l) => l());
+}
+
 export function useAdsSuppressed(): boolean {
-  return useSyncExternalStore(subscribe, () => suppressed || splash || story, () => false);
+  return useSyncExternalStore(subscribe, () => suppressed || splash || story || survey, () => false);
 }

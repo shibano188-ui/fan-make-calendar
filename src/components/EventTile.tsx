@@ -4,10 +4,11 @@ import CategoryChips from './CategoryChips';
 import MemoText from './MemoText';
 import SourceBadge from './SourceBadge';
 import OptImg from './ui/OptImg';
-import { getPrimaryCategoryColor, parseImageUrls, parseLinks } from '../lib/constants';
+import { getPrimaryCategoryColor, parseLinks } from '../lib/constants';
 import { safeHref } from '../lib/url';
 import { REACTIONS, type ReactionType } from '../lib/reactions';
 import type { CalendarEvent } from '../types';
+import { displayImageUrls } from '../lib/image';
 
 function getDomain(url: string): string {
   try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; }
@@ -64,7 +65,7 @@ export type EventTileProps = {
 
 const TOKENS = {
   rich:    { dateW: 'w-12', title: 'text-base', badge: 'text-[11px]', pad: 'pt-4', btn: 'px-3 py-1.5', icon: 14 },
-  compact: { dateW: 'w-10', title: 'text-sm',   badge: 'text-[10px]', pad: 'pt-3', btn: 'px-2.5 py-1', icon: 13 },
+  compact: { dateW: 'w-10', title: 'text-sm',   badge: 'text-[11px]', pad: 'pt-3', btn: 'px-2.5 py-1', icon: 13 },
 } as const;
 
 const SEASON = ['春頃', '夏頃', '秋頃', '冬頃'];
@@ -85,8 +86,8 @@ function DateColumn({ event, density }: { event: CalendarEvent; density: Density
     <div className={`flex-shrink-0 ${t.dateW} flex flex-col items-center pt-0.5`}>
       {hasPreorderData ? (
         <>
-          <span className="text-[10px] text-label-tertiary leading-none">予約</span>
-          {event.preorderStart && <span className="text-[12px] font-bold text-label-primary leading-snug mt-0.5">{psm}/{psd}</span>}
+          <span className="text-[11px] text-label-tertiary leading-none">予約</span>
+          {event.preorderStart && <span className="text-[13px] font-bold text-label-primary leading-snug mt-0.5">{psm}/{psd}</span>}
           {event.preorderStart && event.preorderStartTime && <span className="text-[9px] text-label-tertiary leading-none">{event.preorderStartTime}</span>}
           {event.preorderEnd
             ? <span className="text-[11px] font-bold text-label-secondary leading-snug">〜{pem}/{ped}</span>
@@ -95,11 +96,11 @@ function DateColumn({ event, density }: { event: CalendarEvent; density: Density
           {event.date && (
             <>
               <div className="w-full h-px my-1" style={{ backgroundColor: 'var(--border-subtle)' }} />
-              <span className="text-[10px] text-label-tertiary leading-none">発売</span>
+              <span className="text-[11px] text-label-tertiary leading-none">発売</span>
               {SEASON.includes(event.dateLabel ?? '')
-                ? <span className="text-[10px] font-bold text-label-secondary leading-snug mt-0.5">{event.dateLabel}</span>
+                ? <span className="text-[11px] font-bold text-label-secondary leading-snug mt-0.5">{event.dateLabel}</span>
                 : event.dateLabel
-                  ? <><span className="text-[10px] text-label-tertiary leading-none mt-0.5">{em}月</span><span className="text-[11px] font-bold text-label-secondary leading-snug">{event.dateLabel}</span></>
+                  ? <><span className="text-[11px] text-label-tertiary leading-none mt-0.5">{em}月</span><span className="text-[11px] font-bold text-label-secondary leading-snug">{event.dateLabel}</span></>
                   : <span className="text-[11px] font-bold text-label-secondary leading-snug mt-0.5">{em}/{ed}</span>}
             </>
           )}
@@ -119,7 +120,7 @@ function DateColumn({ event, density }: { event: CalendarEvent; density: Density
       ) : SEASON.includes(event.dateLabel ?? '') ? (
         <span className="text-xl font-bold text-label-primary leading-snug">{event.dateLabel}</span>
       ) : event.dateLabel ? (
-        <><span className="text-[10px] text-label-tertiary leading-none">{em}月</span><span className="text-[13px] font-bold text-label-primary leading-snug">{event.dateLabel}</span></>
+        <><span className="text-[11px] text-label-tertiary leading-none">{em}月</span><span className="text-[13px] font-bold text-label-primary leading-snug">{event.dateLabel}</span></>
       ) : (
         <span className="text-[13px] font-bold text-label-primary leading-snug">{em}/{ed}</span>
       )}
@@ -144,7 +145,7 @@ export default function EventTile(props: EventTileProps) {
   } = props;
   const t = TOKENS[density];
   const catColor = getPrimaryCategoryColor(event.category);
-  const imgs = showImages ? parseImageUrls(event.imageUrl) : [];
+  const imgs = showImages ? displayImageUrls(event.imageUrl, event.authorId) : [];
   const links = parseLinks(event.link);
   const reaction = myReaction ? REACTIONS.find(r => r.type === myReaction) : undefined;
 
@@ -153,7 +154,7 @@ export default function EventTile(props: EventTileProps) {
 
   return (
     <div
-      className="bg-bg-secondary rounded-[14px] overflow-hidden select-none"
+      className="bg-bg-secondary rounded-[16px] overflow-hidden select-none"
       style={{
         borderLeft: catColor ? `3px solid ${catColor}` : undefined,
         borderRight: important ? '3px solid #f59e0b' : undefined,
@@ -173,7 +174,7 @@ export default function EventTile(props: EventTileProps) {
                   <span className={`${t.badge} font-bold px-2 py-0.5 rounded-full`} style={{ background: 'var(--color-destructive)', color: '#fff' }}>予約</span>
                 )}
                 {event.workName && (
-                  <span className={`${t.badge} font-medium px-2 py-0.5 rounded-full max-w-[120px] truncate`} style={{ color: workColor, backgroundColor: `${workColor}20` }}>{event.workName}</span>
+                  <span className={`${t.badge} font-normal px-2 py-0.5 rounded-full max-w-[120px] truncate`} style={{ color: workColor, backgroundColor: `${workColor}20` }}>{event.workName}</span>
                 )}
                 <CategoryChips category={event.category} className={`${t.badge} text-label-secondary rounded-full px-2 py-0.5`} style={{ backgroundColor: 'var(--fill-quaternary)' }} />
                 {event.prefecture && (
@@ -251,7 +252,7 @@ export default function EventTile(props: EventTileProps) {
           {calendarStatus === 'in' ? (
             <button onClick={onCalendarStatusClick} className={`flex items-center gap-1 ${t.btn} rounded-full text-xs text-label-tertiary pressable`} style={{ backgroundColor: 'var(--fill-tertiary)' }}>追加済み</button>
           ) : calendarStatus === 'readd' ? (
-            <button onClick={onCalendarStatusClick} className={`flex items-center gap-1 ${t.btn} rounded-full text-xs font-semibold pressable`} style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 15%, transparent)', color: 'var(--accent-color)' }}>＋ 再追加</button>
+            <button onClick={onCalendarStatusClick} className={`flex items-center gap-1 ${t.btn} rounded-full text-xs font-bold pressable`} style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 15%, transparent)', color: 'var(--accent-color)' }}>＋ 再追加</button>
           ) : null}
 
           {onReact && (

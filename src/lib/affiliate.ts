@@ -17,6 +17,9 @@ export const VC = {
   sid: '3776607',
   pid: {
     yahoo: '892664375',   // Yahoo!ショッピング（提携済み）
+    animestore: '892773194', // Anime Store.JP（コラボカフェ・2026-12-12 提携。MyLink の pid）
+    eeo: '892773503',        // eeo Store（A3・2026-12-12 提携。MyLink の pid）
+    metalbox: '892773505',   // METALBOX（2026-12-12 提携。MyLink の pid）
   },
 } as const;
 
@@ -35,6 +38,15 @@ export const A8 = {
     // 再提携したら '4B86H3+BBTY5U+NA2+614CY' に戻す（素材を作り直して値が変わっていないか A8 で確かめる）
     amiami: '' as string,
     animate: '4BEET3+3MDY9E+4ADS+60OXD', // アニメイト: 2026-10-20 承認
+    // 2026-12-14 提携（どれも「商品リンクの飛び先は店のサイト内」＝商品ページに飛ばしてよい）。値はテキスト素材の a8mat
+    gamers: '4BIQIF+9IXP82+4AHY+60H7M',      // ゲーマーズ
+    pricafe: '4BIQIF+9N3QGI+4ZT2+5YJRM',     // プリンセスカフェショップ
+    penpare: '4BIQIF+ACPDGY+5ERO+5YJRM',     // ペンパレ
+    colleize: '4BIQIF+DML78Y+4RNG+5YJRM',    // コレイズ
+    hobbystock: '4BIQIF+DZ3AYA+2ULW+60WN6',  // ホビーストック（アダルト商品へのリンクは不可）
+    amnibus: '4BIQIF+9Z0EK2+41ZK+60WN6',     // AMNIBUS
+    hobbysearch: '4BIQIF+AXJJN6+24JA+5YJRM', // ホビーサーチ
+    gkstore: '4BIQIF+D9HNXU+5T6U+5YJRM',     // GK Store
   },
 } as const;
 
@@ -101,6 +113,17 @@ const RULES: Rule[] = [
   // アニメイト: A8（2026-10-20 承認）。商品ページだけ変換する
   { name: 'アニメイト', kind: 'affiliate', test: (h) => /(^|\.)animate(-onlineshop)?\.(co\.)?jp$/.test(h), wrap: animateLink },
   { name: 'あみあみ', kind: 'affiliate', test: (h) => /(^|\.)amiami\.(com|jp)$/.test(h), wrap: amiamiLink },
+  { name: 'ゲーマーズ', kind: 'affiliate', test: (h) => /(^|\.)gamers\.co\.jp$/.test(h), wrap: (url) => a8Link(url, A8.mat.gamers) },
+  { name: 'プリンセスカフェ', kind: 'affiliate', test: (h) => /(^|\.)pricafe\.shop$/.test(h), wrap: (url) => a8Link(url, A8.mat.pricafe) },
+  { name: 'ペンパレ', kind: 'affiliate', test: (h) => /(^|\.)penguinparade\.jp$/.test(h), wrap: (url) => a8Link(url, A8.mat.penpare) },
+  { name: 'コレイズ', kind: 'affiliate', test: (h) => /(^|\.)colleize\.com$/.test(h), wrap: (url) => a8Link(url, A8.mat.colleize) },
+  { name: 'ホビーストック', kind: 'affiliate', test: (h) => /(^|\.)hobbystock\.jp$/.test(h), wrap: (url) => a8Link(url, A8.mat.hobbystock) },
+  { name: 'AMNIBUS', kind: 'affiliate', test: (h) => /(^|\.)amnibus\.com$/.test(h), wrap: (url) => a8Link(url, A8.mat.amnibus) },
+  { name: 'ホビーサーチ', kind: 'affiliate', test: (h) => /(^|\.)1999\.co\.jp$/.test(h), wrap: (url) => a8Link(url, A8.mat.hobbysearch) },
+  { name: 'GK Store', kind: 'affiliate', test: (h) => /(^|\.)store-gk\.com$/.test(h), wrap: (url) => a8Link(url, A8.mat.gkstore) },
+  { name: 'Anime Store.JP', kind: 'affiliate', test: (h) => /(^|\.)anime-store\.jp$/.test(h), wrap: (url) => vcLink(url, VC.pid.animestore) },
+  { name: 'eeo Store', kind: 'affiliate', test: (h) => /(^|\.)eeo\.today$/.test(h), wrap: (url) => vcLink(url, VC.pid.eeo) },
+  { name: 'METALBOX', kind: 'affiliate', test: (h) => /(^|\.)metal-box\.jp$/.test(h), wrap: (url) => vcLink(url, VC.pid.metalbox) },
   { name: 'Yahoo!ショッピング', kind: 'affiliate', test: (h) => /(^|\.)shopping\.yahoo\.co\.jp$/.test(h) || /(^|\.)store\.shopping\.yahoo\.co\.jp$/.test(h), wrap: (url) => vcLink(url, VC.pid.yahoo) },
   // 駿河屋: 直リンク(suruga-ya.jp)はASP案件が無く成果なし。楽天/Yahoo!の駿河屋公式店経由(別ホスト)なら計上される。
   { name: '駿河屋', kind: 'affiliate', test: (h) => /(^|\.)suruga-ya\.jp$/.test(h) },

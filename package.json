@@ -17,6 +17,7 @@
     "preview": "vite preview",
     "sync:android": "npm run build && CAP_REMOTE=1 npx cap sync android",
     "sync:ios": "npm run build && CAP_REMOTE=0 npx cap sync ios",
+    "release": "bash scripts/release.sh",
     "postinstall": "node -e \"if(process.env.VERCEL!=='1'){try{require('child_process').execSync('npx patch-package',{stdio:'inherit'})}catch{}}\""
   },
   "dependencies": {
@@ -40,6 +41,7 @@
     "@capawesome/capacitor-app-review": "^8.1.0",
     "@ebarooni/capacitor-calendar": "^8.2.0",
     "@fontsource/dm-mono": "^5.3.0",
+    "@fontsource/line-seed-jp": "^5.3.3",
     "@fontsource/outfit": "^5.3.0",
     "@resvg/resvg-js": "^2.6.2",
     "@revenuecat/purchases-capacitor": "^13.4.0",

@@ -71,18 +71,17 @@ export default function PendingProposals({ event, proposals, userId, onAgree }: 
                 <span className="text-[11px] text-label-tertiary flex-shrink-0">あなたの提案</span>
               ) : userId && (
                 <button onClick={() => { haptic.select(); onAgree(head); }}
-                  className="pressable flex-shrink-0 flex items-center gap-1 text-[12px] font-bold h-7 px-3 rounded-full"
+                  className="pressable flex-shrink-0 flex items-center gap-1 text-[13px] font-bold h-7 px-3 rounded-full"
                   style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
                   <Check size={13} /> 合っている
                 </button>
               )}
             </div>
           ))}
-          <p className="text-[11px] text-label-tertiary mt-2">リンクで確かめられたもの・ほかの人も同じことを言っているものから反映します</p>
         </>
       )}
       {myRejected.map((p) => (
-        <div key={p.id} className="text-[12px] text-label-secondary mt-2">
+        <div key={p.id} className="text-[13px] text-label-secondary mt-2">
           反映されませんでした：{describePatch(p.patch, type).join('・')}{p.reason ? `（${p.reason}）` : ''}
         </div>
       ))}

@@ -268,14 +268,17 @@ export function unwrapProductUrl(u: string): string {
 /** 楽天の商品ページ（item.rakuten.co.jp/{shop}/{item}/）。ページ本体はBot遮断されるのでAPIで引く。
  *  新API(20260401)の itemCode は数字の商品ID（shop:10565429）しか受けず、URLの商品管理番号では
  *  "itemCode is not valid" になる。店を shopCode で絞って管理番号をキーワードに検索し、
- *  itemUrl が同じ商品のものだけを採る（2026-09-26 実測で1件ちょうど返る）。 */
+ *  itemUrl が同じ商品のものだけを採る（2026-09-26 実測で1件ちょうど返る）。
+ *  availability=0（売り切れも含めて全部）を付ける。楽天の既定は 1（販売可能な商品だけ）で、売り切れた商品は
+ *  見つからずに null（取れなかった）になり、「在庫なし」が記録されない＝再入荷が分からなかった（2026-12-17）。
+ *  商品名の検索（rakutenRequest）は売り切れを混ぜると候補が埋まるので、既定のまま */
 async function lookupRakuten(u: URL): Promise<UrlLookup | null> {
   const [shop, item] = u.pathname.split('/').filter(Boolean);
   if (!shop || !item) return null;
   const appId = process.env.RAKUTEN_APP_ID?.trim();
   const accessKey = process.env.RAKUTEN_ACCESS_KEY?.trim();
   if (!appId || !accessKey) return null;
-  const params = new URLSearchParams({ applicationId: appId, shopCode: shop, keyword: item, hits: '5', format: 'json', formatVersion: '2' });
+  const params = new URLSearchParams({ applicationId: appId, shopCode: shop, keyword: item, hits: '5', format: 'json', formatVersion: '2', availability: '0' });
   const referer = process.env.RAKUTEN_REFERER || 'https://fan-make-calendar.vercel.app/'; // rakutenRequest と同じ（登録URLと一致させる）
   const get = () => fetch(`https://openapi.rakuten.co.jp/ichibams/api/IchibaItem/Search/20260401?${params.toString()}`, {
     headers: { accessKey, Referer: referer, Origin: referer.replace(/\/$/, '') },
@@ -291,6 +294,8 @@ async function lookupRakuten(u: URL): Promise<UrlLookup | null> {
   return {
     title: it.itemName as string, price: it.itemPrice as number, shop: it.shopName as string, retailer: '楽天',
     official: !!RAKUTEN_OFFICIAL_SHOPS[(it.shopCode as string) ?? ''], inStock: it.availability !== 0,
+    // 商品画像（API の画像は規約で表示してよい）。小さい画像なので 600px にする（_enrich の JAN の差し替えと同じ）
+    ...(typeof it.mediumImageUrls?.[0] === 'string' ? { image: (it.mediumImageUrls[0] as string).replace(/\?.*$/, '') + '?_ex=600x600' } : {}),
   };
 }
 
@@ -304,7 +309,10 @@ async function lookupYahoo(u: URL): Promise<UrlLookup | null> {
   const seller = u.pathname.split('/').filter(Boolean)[0] ?? '';
   const title = html.match(/<meta property="og:title" content="([^"]+)"/)?.[1];
   const avail = html.match(/"availability":"[^"]*\/(\w+)"/)?.[1];
+  // 商品画像（item-shopping.c.yimg.jp。Yahoo! の商品画像は表示してよい）
+  const image = html.match(/<meta property="og:image" content="(https:\/\/[^"]+\.yimg\.jp\/[^"]+)"/)?.[1];
   return {
+    ...(image ? { image: decodeEntities(image) } : {}),
     title: title ? decodeEntities(title) : undefined, price: Number(price), retailer: 'Yahoo!',
     official: !!YAHOO_OFFICIAL_SELLERS[seller], inStock: avail ? avail === 'InStock' || avail === 'PreOrder' : undefined,
   };
@@ -359,7 +367,11 @@ async function lookupMovic(u: URL): Promise<UrlLookup | null> {
   const avail = String(p.offers?.availability ?? '').split('/').pop();
   const jan = janFromHtml(html);
   const rel = typeof p.releaseDate === 'string' ? p.releaseDate.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/) : null;
+  // 予約の締切: 「2026/11/29までのご予約で確実にご用意！」（それ以降は上限数に達し次第終了）。確実に買える期限を締切にする（2026-12-15 柴野）。
+  // 時刻は書いていないので日付だけ（端末の「本日が予約締切」の朝の通知が出る）
+  const due = html.match(/(\d{4})\/(\d{1,2})\/(\d{1,2})までのご予約で確実にご用意/);
   return {
+    ...(due ? { preorderEnd: ymd(due[1], due[2], due[3]) } : {}),
     title: decodeEntities(String(p.name ?? '')).trim() || undefined, price, shop: 'ムービック', retailer: 'ムービック', official: true,
     inStock: avail ? avail === 'InStock' || avail === 'PreOrder' || avail === 'LimitedAvailability' : undefined,
     // 予約で売っている商品は、予定も「予約あり」にする（_listgroup.ts の listEvents）
@@ -654,6 +666,14 @@ function commonSuffix(a: string, b: string): number { let i = 0; while (i < a.le
 const SEP = /[\s・/~〜～＜＞<>()（）【】「」『』[\]、,]/;
 const TRIM_LABEL = /^[\s・/\-ー~〜～、,.:：＜＞<>()（）【】「」『』\[\]]+|[\s・/\-ー~〜～、,.:：＜＞<>()（）【】「」『』\[\]]+$/g;
 
+/** 値段の真ん中から1割以内のものだけ残す（値段の無いものは残す） */
+function samePriced<C extends { price: number }>(list: C[]): C[] {
+  const ps = list.map((c) => c.price).filter((p) => p > 0).sort((a, b) => a - b);
+  if (ps.length < 2) return list;
+  const mid = ps[Math.floor(ps.length / 2)];
+  return list.filter((c) => !(c.price > 0) || Math.abs(c.price - mid) <= mid * 0.1);
+}
+
 /** 同じ店の候補を種類違いのまとまりに分け、まとまりに入ったものに種類の名前を付けて返す。 */
 export function labelVariants(items: Candidate[]): Map<Candidate, string> {
   const out = new Map<Candidate, string>();
@@ -672,6 +692,8 @@ export function labelVariants(items: Candidate[]): Map<Candidate, string> {
       const group = titles.map((_, j) => j).filter((j) => j === i || shared(titles[i], titles[j]) >= 0.5);
       if (group.length > best.length) best = group;
     }
+    // 同じ店の種類違いは値段がそろう。値段がばらばらなら別の商品（POP UP PARADE と るかっぷ など・2026-12-12）
+    best = samePriced(best.map((j) => list[j])).map((c) => list.indexOf(c));
     if (best.length < 2) continue;
     const g = best.map((j) => titles[j]);
     let pre = Math.min(...g.slice(1).map((t) => commonPrefix(g[0], t)));
@@ -700,7 +722,16 @@ export function highConfidence(enteredTitle: string, items: Candidate[], workNam
     .filter(({ c }) => !verMismatch(enteredTitle, c.title));
   // 種類違いがそろって見つかったら、全部に名前を付けて返す（src/lib/searchProduct.ts と同じ）。
   // 入力に種類の名前が入っているときは、その種類だけ。
-  const labels = labelVariants(scored.map(({ c }) => c));
+  // フィギュアは1体ずつ別の商品なので、種類違いとしてまとめない（「フリーレン フィギュア」に別のフィギュアが付いた・2026-12-12）。
+  // トレーディング・ミニ・コレクションのフィギュアはキャラ違いがあるのでまとめる
+  const oneOff = /フィギュア|ねんどろいど|figma|pop ?up ?parade|スケール/i.test(enteredTitle) && !/トレーディング|トレフィグ|ミニ|コレクション|ガチャ|カプセル|ランダム|全\d+種/.test(enteredTitle);
+  const labels = oneOff ? new Map<Candidate, string>() : labelVariants(scored.map(({ c }) => c));
+  // フィギュアで、名前に合う候補が別々の商品に分かれている（名前が大まかすぎる）なら、どれか1つを選ばず付けない
+  if (oneOff && scored.length >= 2) {
+    const enteredCore = productCore(enteredTitle, workName);
+    const first = productCore(scored[0].c.title, workName);
+    if (scored.some(({ c }) => !sameProduct(first, productCore(c.title, workName), enteredCore))) return [];
+  }
   if (labels.size >= 2) {
     const norm = (x: string) => x.normalize('NFKC').replace(/[\s　]/g, '').toLowerCase();
     const entered = norm(enteredTitle);

@@ -8,7 +8,10 @@ import { serializeCategories, parseCategories, parseImageUrls, serializeImageUrl
 import { DEMO_POST_TEXT } from '../lib/demoPost';
 import { isPremiumCached, canFollowMore, freeFollowLimit } from '../lib/premium';
 import { affiliatize, buildOffer, primaryOffer, isAffiliateUrl, offerUrl, isNoiseLink } from '../lib/affiliate';
-import { parseEventsApiWithMeta, verifyAgainstPost, type ParsedEvent, type ListMeta } from '../lib/parseEvents';
+import { parseEventsApiWithMeta, verifyAgainstPost, type ParsedEvent, type ListMeta, type ParseProgress } from '../lib/parseEvents';
+import PostBuildDetail from '../components/post/PostBuildDetail';
+import { canShareToApp } from '../lib/appShare';
+import { holdReload } from '../lib/appUpdate';
 import { logAiExtraction, logSearch } from '../lib/dataLogs';
 import { maybeAddWorkAlias } from '../lib/workAliases';
 import { searchProductCandidates, searchProductCandidatesWithMeta, titleMatchScore, retailerSearchUrls, highConfidenceCandidates, labelVariants, offerFromCandidate, buildPinnedOffer, variantMismatch, searchKeyword, type ProductCandidate } from '../lib/searchProduct';
@@ -23,21 +26,36 @@ import WorkFollowSheet from '../components/WorkFollowSheet';
 import { haptic } from '../lib/haptics';
 import { todayStr, deriveItemType, type ItemType } from '../design/tokens';
 import { SEASON_LABELS, DATE_LABEL_OPTIONS, ambiguousDate } from '../lib/ambiguousDate';
+import SiteLink from '../components/SiteLink';
 
 const GOODS_CATS = [...GOODS_SUBCATEGORIES, 'グルメ', '書籍'];
 const EVENT_CATS = ['イベント', 'アニメ・映画', '誕生日', 'キャンペーン', GOODS_TAG];
 
 
-const inputCls = 'w-full rounded-[10px] px-3 py-2.5 text-[14px] outline-none';
-const dateCls = 'flex-1 rounded-[10px] px-3 py-2.5 text-[14px] outline-none';
-const timeCls = 'rounded-[10px] px-3 py-2.5 text-[14px] outline-none';
+const inputCls = 'w-full rounded-[12px] px-3 py-2.5 text-[15px] outline-none';
+const dateCls = 'flex-1 rounded-[12px] px-3 py-2.5 text-[15px] outline-none';
+const timeCls = 'rounded-[12px] px-3 py-2.5 text-[15px] outline-none';
 const inputStyle = { backgroundColor: 'var(--fill-tertiary)', color: 'var(--input-text)' };
-const labelCls = 'text-[12px] text-label-secondary mb-1 mt-4';
+const labelCls = 'text-[13px] text-label-secondary mb-1 mt-4';
 
 const DRAFT_KEY = 'fanhive_post_draft';
 // 解析済みの共有内容。別の予定を確認しに行って戻ると画面が作り直され、同じ共有をまた解析していた
 // （入力し直した内容も上書きされる）。下書きと同じく sessionStorage に持つ。
 const SHARE_HANDLED_KEY = 'fanhive_post_share_handled';
+// 解析が終わりまで進んだ共有内容。始めた印（上）だけだと、解析の途中で画面が読み込み直されたとき
+// （新しい版への切り替え lib/appUpdate.ts）に「もう済んだ」扱いになり、何も始まらなかった（2026-12-17 柴野）
+const SHARE_DONE_KEY = 'fanhive_post_share_done';
+// 画面が閉じられる・読み込み直される所か（途中で切れた解析を「済んだ」と数えない）
+let pageLeaving = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => { pageLeaving = true; });
+  window.addEventListener('beforeunload', () => { pageLeaving = true; });
+  // 戻る・進むで同じ画面が生き返ったとき
+  window.addEventListener('pageshow', () => { pageLeaving = false; });
+}
+function readShareDone(): string | null {
+  try { return sessionStorage.getItem(SHARE_DONE_KEY); } catch { return null; }
+}
 // 一覧から「使わない」で消した候補の購入リンク。同じ一覧をまた解析しても出さない（端末ごと）
 const DISMISSED_KEY = 'fanhive_post_dismissed_offers';
 function loadDismissed(): Set<string> {
@@ -104,7 +122,9 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
   // 共有から来たときは「新しい予定」なので下書きを引き継がない（前の予定の入力が残るのを防ぐ）
   const share = readShare(personal ? new URLSearchParams() : searchParams);
   // 自分用の予定は下書きを使わない（みんなへの投稿の下書きと混ざらないように）
-  const draft0 = useRef(share.url || personal ? null : readDraft()).current;
+  // ただし、この共有をもう解析し終えているなら（読み込み直し・別の画面から戻ってきた）、そのときの入力を戻す
+  const shareParsed = useRef(!!share.url && readShareDone() === `${share.url} | ${share.text}`).current;
+  const draft0 = useRef((share.url && !shareParsed) || personal ? null : readDraft()).current;
   const today = todayStr();
   // カレンダーの「この日に追加」から来たときは、その日付を入れて開く（下書きの日付より優先）
   const dateParam = searchParams.get('date');
@@ -156,6 +176,18 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState('');
   const [parsedList, setParsedList] = useState<ParsedEvent[] | null>(draft0?.parsedList ?? null);
+  // AI が読んでいる途中の様子（予定の詳細ページが組み上がっていく。PostBuildDetail）。読み終えたら null
+  const [build, setBuild] = useState<ParseProgress | null>(
+    // 共有から来たときは、最初の1コマから組み上がる画面にする（入力欄が一瞬見えていた）
+    share.url && !shareParsed ? { image: null, events: [], stage: 'post' } : null);
+  // 投稿できた後の締めくくり（♡ が付いて「カレンダーに入りました」）を出している間
+  const [posted, setPosted] = useState<{ calendar: boolean } | null>(null);
+  // 同じポストの2件目以降を確かめているところ（なぜ別の予定が出たのかを、上に1行で言う）
+  const [followUp, setFollowUp] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  // 読み終えた予定を、カードで確かめているところ（2026-12-16 柴野: 合っていれば「投稿する」を押すだけ。直すときだけフォームを開く）
+  const [review, setReview] = useState<boolean>(draft0?.review ?? false);
   // AI が読み取った、同じ予定の中の回（昼の部・二次受付など）。投稿と一緒に入れる
   const [parsedSchedules, setParsedSchedules] = useState<NonNullable<ParsedEvent['schedules']>>([]);
   // 解析で複数見つかったとき、選んで反映したもの以外の残り。1件投稿したらこの一覧に戻って続けて投稿する
@@ -197,11 +229,13 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     window.scrollTo(0, 0);
   }, []);
 
+  // 投稿し終えて画面を離れるところ。下書きを消したあとの描き直しで、投稿済みの内容をまた下書きに書かない
+  const draftDone = useRef(false);
   // 下書き保持（確認のため離れて戻っても内容を復元）。毎レンダーで保存。
   useEffect(() => {
-    if (personal) return;
+    if (personal || draftDone.current) return;
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify({
-      formOpen, type, workId, workName, workQuery, title, cats: [...cats], allDay, dateTBD, dateLabel, date, endDate, time, endTime,
+      formOpen, review, type, workId, workName, workQuery, title, cats: [...cats], allDay, dateTBD, dateLabel, date, endDate, time, endTime,
       isOrder, preAllDay, preStart, preEnd, preStartTime, preEndTime, price, link, offers, showExtra, stockNote, memo, imageUrl, prefecture, locationDetail,
       parsedList, pendingParsed, listMeta, fromList,
     }));
@@ -216,10 +250,11 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     else navigate('/', { replace: true });
   };
   // 閉じた・投稿した後に同じポストをまた共有したら、もう一度解析する
-  const forgetShare = () => { try { sessionStorage.removeItem(SHARE_HANDLED_KEY); } catch { /* ignore */ } };
+  const forgetShare = () => { try { sessionStorage.removeItem(SHARE_HANDLED_KEY); sessionStorage.removeItem(SHARE_DONE_KEY); } catch { /* ignore */ } };
   // 一覧から候補を選んだ状態で閉じたら、画面を閉じずに一覧へ戻る（下の「戻る」と同じ）
   const onClose = () => {
-    if (fromList) { navigate(-1); return; }
+    // 戻る先が無いとき（投稿の締めくくりの間に「戻る」を押して履歴の先頭にいる）は、押しても何も起きなくなるので閉じる
+    if (fromList && ((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) { navigate(-1); return; }
     clearDraft(); forgetShare(); goBack();
   };
 
@@ -228,11 +263,15 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     if (isOrder && !preEndTouched) setPreEnd(dateTBD ? '' : (date || ''));
   }, [isOrder, date, dateTBD, preEndTouched]);
 
+  // 保存の間も、新しい版への切り替えで画面を読み込み直さない（投稿が途中で切れる・二重になるのを防ぐ）
+  useEffect(() => { if (!saving) return; return holdReload(); }, [saving]);
+
   // 共有シートから来た内容（?url / ?text）を受けて自動でAI解析。
   // アプリを閉じずに再度Xから共有すると、同じ /post に search だけ変えて遷移するので
   // このコンポーネントは再マウントされない。共有内容が変わったらフォームを初期化してから解析する。
   const shareKey = `${share.url} | ${share.text}`;
-  const handledShare = useRef<string | null>((() => { try { return sessionStorage.getItem(SHARE_HANDLED_KEY); } catch { return null; } })());
+  // 「済んだ」と見るのは、解析が終わりまで進んだ共有だけ（途中で読み込み直されたら、もう一度解析する）
+  const handledShare = useRef<string | null>(readShareDone());
   useEffect(() => {
     if (!share.url || handledShare.current === shareKey) return;
     const isFirst = handledShare.current === null;
@@ -240,7 +279,14 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     try { sessionStorage.setItem(SHARE_HANDLED_KEY, shareKey); } catch { /* 覚えられなくても動く */ }
     if (!isFirst) resetForm(); // 2回目以降＝前の予定の入力が残っているので消す
     setAiText(share.url);
-    runParse({ url: share.url, sharedText: share.text || undefined });
+    void runParse({ url: share.url, sharedText: share.text || undefined }).finally(() => {
+      // 少し待ってから印を付ける。画面が読み込み直されると通信が切れて「失敗で終わった」形でここへ来るが、
+      // そのときは画面ごと無くなるので、この待ちは走らない（＝読み込み直した後にもう一度解析する）
+      setTimeout(() => {
+        if (pageLeaving) return;
+        try { sessionStorage.setItem(SHARE_DONE_KEY, shareKey); } catch { /* 覚えられなくても動く */ }
+      }, 500);
+    });
   }, [shareKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 初回オンボーディングのAI体験（?demo=1）。例のポストを**本番と同じ経路で**解析する。
@@ -345,10 +391,12 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     setPrice(''); setLink(''); setOffers([]); setShowExtra(false); setStockNote(''); setMemo('');
     setImageUrl(''); setPrefecture(''); setLocationDetail('');
     setError(''); setAiError(''); setParsedList(null); setPendingParsed([]); setMergePick(new Set()); setListMeta(null); setFromList(null);
+    setReview(false);
     appliedRef.current = null;
     setCandidates(null); setSearchingProduct(false); setPicked(new Set());
     setDupMatches([]); setDupDismissed(false); setDupStrong(false);
     aiSourceRef.current = null; aiLogRef.current = null;
+    draftDone.current = false;
     clearDraft();
   };
 
@@ -377,8 +425,8 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
         if (picks[0].price) setPrice((prev) => prev || String(picks[0].price));
         if (picks[0].image) setImageUrl((prev) => prev || picks[0].image);
         const kinds = new Set(picks.map((c) => c.label).filter(Boolean)).size;
-        toast(kinds >= 2 ? `${kinds}種類のリンクを付けました` : `販売先を${picks.length}件見つけました`);
-        if (missing) toast(`アニメイトでは${animateTotal}件見つかっています（付けたのは${fromAnimate}件）。検索結果のリンクも付けました`);
+        toast(kinds >= 2 ? `${kinds}種類の購入リンクを追加しました` : `購入リンクを${picks.length}件追加しました`);
+        if (missing) toast(`アニメイトの検索結果も追加しました（全${animateTotal}件）`);
       } else if (items.length) {
         setCandidates(items);
       }
@@ -474,6 +522,9 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     }
   };
 
+  // 作品・名前・日付が読めている（カードで確かめるだけでよい）
+  const readable = (p: ParsedEvent) => !!p.title && !!p.work && !!(p.date || p.dateLabel);
+
   const runParse = async (body: { url?: string; imageBase64?: string; mimeType?: string; sharedText?: string }) => {
     // 解析入力を記録（画像はbase64が巨大なので本体は保存しない）
     aiSourceRef.current = body.imageBase64
@@ -483,28 +534,53 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
         : /^https?:\/\//.test(body.url ?? '')
           ? { sourceKind: 'url', sourceUrl: body.url }
           : { sourceKind: 'url', sourceText: body.url };
-    setAiLoading(true); setAiError(''); setParsedList(null); setPendingParsed([]); setListMeta(null);
+    // 解析の間は、新しい版への切り替えで画面を読み込み直さない（終わってから）
+    const releaseReload = holdReload();
+    setAiLoading(true); setAiError(''); setParsedList(null); setPendingParsed([]); setListMeta(null); setReview(false); setFollowUp(false);
+    // Xのポスト・貼った文章は、読めた順に少しずつ届く。届く前からカードの枠を出しておく（店の一覧は今までどおり）
+    const input = body.url ?? '';
+    const isLink = /^https?:\/\/\S+$/.test(input.trim());
+    if (!body.imageBase64 && (!isLink || /\/\/(www\.|mobile\.)?(x|twitter)\.com\/|\/\/t\.co\//.test(input) || body.sharedText)) setBuild({ image: null, events: [], stage: 'post' });
+    // 読めなかったときは、フォームを開いて自分で入れてもらう（リンクは購入・公式ページの欄に入れておく）
+    const openManual = (msg: string) => {
+      setAiError(msg);
+      if (isStaff) return;
+      setFormOpen(true);
+      const u = input.match(/https?:\/\/\S+/)?.[0];
+      if (u && !/\/\/(www\.|mobile\.)?(x|twitter)\.com\//.test(u)) setLink((cur) => cur || u);
+    };
     try {
-      const { events, list } = await parseEventsApiWithMeta(body);
+      const { events, list } = await parseEventsApiWithMeta(body, setBuild);
       if (list && body.url) {
         // 一覧ページ: 1件でも一覧で出す（「登録済みを除いた数」や「次のページ」を見せるため）。
         // 全部登録済みなら空の一覧に「すべて登録済み」を出す
         setListMeta({ ...list, url: body.url });
         setParsedList(withoutDismissed(events));
-      } else if (events.length === 0) { setAiError('情報を読み取れませんでした'); }
-      else if (events.length === 1) { applyParsed(events[0]); toast('AIが入力しました'); }
-      else { setParsedList(events); }
+      } else if (events.length === 0) { openManual(isStaff ? '情報を読み取れませんでした' : '予定を読み取れませんでした。下に入力してください'); }
+      else if (events.length === 1) {
+        applyParsed(events[0]);
+        // 作品・名前・日付が読めていれば、カードで確かめるだけ。足りなければフォームで入れてもらう
+        const enough = readable(events[0]);
+        setReview(enough);
+        if (!enough) toast('読み取れなかったところを入れてください');
+      }
+      else {
+        // 複数の予定が書いてあるポスト: 組み上がった予定が消えて一覧に変わると、何が起きたか分からない。
+        // 読めている1件目をそのまま確かめてもらい、ほかの予定はボタンから（投稿したら残りの一覧に戻る）
+        const i = events.findIndex(readable);
+        if (i < 0) setParsedList(events); else pickFromList(i, events);
+      }
     } catch (e) {
       const code = e instanceof Error ? e.message : '';
-      setAiError(
-        code === 'rate_limited' ? '混雑しています。少し待って再試行'
-        : code === 'unsupported_url' ? (isStaff
-          ? '読み取れるのはXのポストと、公式通販の商品一覧ページ（ちいかわマーケットなど）です。販売先のURLは下の「購入・予約ページのURL」へ、告知は本文を貼り付けてください'
-          : '読み取れるのはXのポストのリンクです。公式サイトや通販のページは、この画面を閉じて「＋」→「情報を送る」から送ってください')
-        : '解析に失敗しました',
-      );
+      if (code === 'rate_limited') setAiError('混雑しています。少し待って再試行');
+      else if (code === 'unsupported_url') openManual(isStaff
+        ? '読み取れるのはXのポストと、公式通販の商品一覧ページ（ちいかわマーケットなど）です。販売先のURLは下の「購入・予約ページのURL」へ、告知は本文を貼り付けてください'
+        : '読み取れないリンクです。下に入力してください');
+      else openManual(isStaff ? '解析に失敗しました' : '読み取れませんでした。もう一度試すか、下に入力してください');
     } finally {
+      releaseReload();
       setAiLoading(false);
+      setBuild(null);
     }
   };
 
@@ -512,14 +588,15 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
 
   // 一覧から候補を選んでフォームに入れる。履歴を1つ積むので、スマホの「戻る」でも一覧に戻れる
   // （同じURLに印（listPick）を付けて積むだけなので、画面は作り直されない）
-  const pickFromList = (i: number) => {
-    if (!parsedList) return;
-    const p = parsedList[i];
-    setPendingParsed(parsedList.filter((_, j) => j !== i));
+  const pickFromList = (i: number, list = parsedList) => {
+    if (!list) return;
+    const p = list[i];
+    setPendingParsed(list.filter((_, j) => j !== i));
     setFromList({ p, index: i });
     applyParsed(p);
+    // Xのポストから読んだ予定は、カードで確かめるだけ（店の一覧から選んだものは今までどおりフォーム）
+    setReview(!listMeta && !!p.title && !!p.work && !!(p.date || p.dateLabel));
     navigate(`${location.pathname}${location.search}`, { state: { ...(location.state as object | null), listPick: true } });
-    toast('AIが入力しました');
   };
   // 一覧に戻す（選んだ候補は元の位置へ。フォームに入れた内容は捨てる）
   const backToList = () => {
@@ -533,8 +610,11 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     setFromList(null);
     window.scrollTo(0, 0);
   };
+  // 最後の1件を投稿して戻るところ（下の onSubmit）。戻った先が共有で開いた投稿画面なら、一覧を出さずにホームへ
+  const leaveHome = useRef(false);
   // 「戻る」（閉じる・スマホの戻る）で印の無い履歴に戻ったら一覧を出す
   useEffect(() => {
+    if (leaveHome.current) { leaveHome.current = false; navigate('/', { replace: true }); return; }
     if (fromList && !(location.state as { listPick?: boolean } | null)?.listPick) backToList();
   }, [location.key]); // eslint-disable-line react-hooks/exhaustive-deps
   // 要らない候補を一覧から消す。同じ一覧をまた解析しても出さないよう、購入リンクを覚えておく
@@ -859,7 +939,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
   // 投稿できるのはフォローしている作品か、今フォローできる作品だけ（柴野の判断・2026-09-27）。
   // フォローしていない作品に投稿できると、投稿した予定が「探す」に出ず、フォローの意味も薄れるため。
   // フォローできる（上限に空きがある）なら、投稿と一緒にフォローする（下の onSubmit・bulkPost）
-  const FOLLOW_TO_POST = `フォローしている作品にだけ投稿できます。無料プランのフォローは${freeFollowLimit()}作品までなので、フォロー中の作品を外すか、プレミアムで増やしてください`;
+  const FOLLOW_TO_POST = `フォロー中の作品にだけ投稿できます。ほかの作品のフォローを外すか、プレミアムにしてください（無料は${freeFollowLimit()}作品まで）`;
   const canPostTo = (follows: Work[], id: string | null, name: string) =>
     follows.some((w) => (id ? w.id === id : sameWorkName(w.name, name))) || canFollowMore(follows.length, isPremiumCached());
 
@@ -959,6 +1039,8 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
         imageUrl: imageUrl || autoImage || undefined,
         prefecture: type === 'event' ? (prefecture.trim() || undefined) : undefined,
         locationDetail: type === 'event' ? (locationDetail.trim() || undefined) : undefined,
+        // 読み取ったポスト。確認中の予定を、ボットがこのポストと照らし合わせる（api/_submissions.ts の checkPending）
+        sourceUrl: appliedRef.current?.sourceUrl ?? undefined,
       };
       // 投稿の直前にもう一度確かめる。入力中の検知は0.5秒待ってから動くので、その前に押すと素通りしていた。
       // 同じ予定と言い切れるものがあれば投稿しない（「違う予定として投稿」で閉じていても）
@@ -966,11 +1048,12 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
       if (finalDup?.strong.length) {
         setDupMatches(finalDup.strong.map((m) => ({ id: m.id, title: m.title })));
         setDupStrong(true); setDupDismissed(false);
-        setError('同じ予定がもう投稿されています。足りない情報は、その予定の詳細ページから足せます。');
+        setError('同じ予定がもう投稿されています。足りない情報は、その予定に追加してください。');
         setSaving(false);
         return;
       }
-      const createdIds = await createEvents(wid, [eventPayload], user.id);
+      // 運営以外の投稿は「確認中」で作る。本人のカレンダーにはすぐ入り、ボットが確かめてからみんなに公開する（2026-12-16）
+      const createdIds = await createEvents(wid, [eventPayload], user.id, { pending: !isStaff });
       // AI が読み取った複数の回も一緒に入れる。入らなくても投稿は成立している
       if (createdIds[0] && parsedSchedules.length) {
         await addEventSchedules(createdIds[0], parsedSchedules.map((s) => ({ ...s, end: s.end ?? undefined, time: s.time ?? undefined, endTime: s.endTime ?? undefined }))).catch(() => {});
@@ -1010,13 +1093,31 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
         } catch { /* フォローに失敗しても投稿は成立している */ }
       })();
       await Promise.all([liked, followed]);
-      haptic.select();
+      // 確かめるカードから投稿したときは、案内と同じ締めくくりを見せてから次へ進む（本当に保存できた後）
+      if (review) {
+        setPosted({ calendar: addToCalendar && !!createdIds[0] });
+        await new Promise((r) => setTimeout(r, 2000));
+        if (!alive.current) { clearDraft(); forgetShare(); return; }
+        setPosted(null);
+      } else haptic.select();
       // 解析で複数見つかった残りがあれば、戻らずに残りの一覧を出して続けて投稿できるようにする
       if (pendingParsed.length || listMeta?.nextPage) {
         const rest = pendingParsed;
         const meta = listMeta;
         const stacked = !!fromList;
         resetForm();
+        // 複数の予定が書いてあるポスト: 次の予定のカードへ続ける（一覧に戻して選び直させない）
+        const next = review && !meta ? rest.findIndex(readable) : -1;
+        if (next >= 0) {
+          setPendingParsed(rest.filter((_, j) => j !== next));
+          setFromList({ p: rest[next], index: next });
+          applyParsed(rest[next]);
+          setReview(true);
+          window.scrollTo(0, 0);
+          setFollowUp(true);
+          setSaving(false);
+          return;
+        }
         setParsedList(rest);
         setListMeta(meta); // 「次のページを読む」を残す
         // 候補を選んだときに積んだ履歴を戻す（fromList は消したので一覧はそのまま）
@@ -1026,23 +1127,56 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
         setSaving(false);
         return;
       }
+      draftDone.current = true;
       clearDraft();
       forgetShare();
       // 黙って増えないと「なぜフォローされていないのか」が分からないので、そのときだけ伝える
-      toast(followSkipped
-        ? `投稿しました（無料プランのフォローは${freeFollowLimit()}作品までのため追加していません）`
-        : '投稿しました');
+      if (followSkipped) toast(`投稿しました。作品はフォローしていません（無料プランは${freeFollowLimit()}作品まで）`);
+      else if (!review) toast('投稿しました');
       setSaving(false);
+      // 組み上がった予定が、そのまま本物の詳細ページになる（戻ると、投稿の前にいた画面）
+      if (review && createdIds[0] && !fromList) { navigate(`/item/${createdIds[0]}`, { replace: true }); return; }
       // 一覧から選んだ候補を投稿したときは、積んだ履歴の分も戻る
-      if (fromList && ((window.history.state as { idx?: number } | null)?.idx ?? 0) >= 2) navigate(-2);
+      const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+      if (fromList && idx >= 2) navigate(-2);
+      // 共有で開いたときは投稿画面が履歴の先頭で、1つ戻った先も投稿画面。そのままだと、投稿し終えた予定が一覧に戻って出ていた
+      else if (fromList && idx === 1) { leaveHome.current = true; navigate(-1); }
       else goBack();
     } catch (e) {
       const timedOut = e instanceof DOMException && e.name === 'AbortError';
       setError(timedOut
-        ? '通信が不安定です。投稿されている場合があるので、ホームで確認してから再度お試しください。'
+        ? '通信が途切れました。投稿できているか、ホームで確かめてください。'
         : '投稿に失敗しました。時間をおいて再度お試しください。');
       setSaving(false);
     }
+  };
+
+  // 重複検知バナー（フォームと、確かめるカードの両方に出す）
+  const dupBanner = !personal && dupMatches.length > 0 && !dupDismissed && (
+            <div className="mt-3 rounded-[12px] p-3" style={{ border: '1px solid var(--color-warning)', backgroundColor: 'var(--bg-secondary)' }}>
+              <div className="text-[13px] font-bold mb-1.5">{dupStrong ? '同じ予定がもう投稿されています' : '似た投稿があります'}</div>
+              {dupMatches.map((m) => (
+                <div key={m.id} className="text-[13px] py-0.5">「{m.title}」</div>
+              ))}
+              <div className="flex gap-2 mt-2">
+                <button onClick={() => navigate(`/item/${dupMatches[0].id}`)} className="pressable flex-1 py-2 rounded-[8px] text-[13px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>投稿を確認</button>
+                {/* 同じ予定と言い切れるときは閉じさせない（閉じて投稿すると同じ予定が2つになる） */}
+                {!dupStrong && (
+                  <button onClick={() => setDupDismissed(true)} className="pressable flex-1 py-2 rounded-[8px] text-[13px]" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>違う予定として投稿</button>
+                )}
+              </div>
+            </div>
+          );
+
+  // 確かめるカードに出す、フォームの今の値
+  const reviewEvent = {
+    title: title || undefined, work: workName || workQuery || undefined, category: [...cats].find((c) => c !== 'グッズ' && c !== 'イベント') ?? [...cats][0],
+    date: date || undefined, dateLabel: dateTBD ? (dateLabel || undefined) : undefined, endDate: dateTBD ? undefined : (endDate || undefined),
+    time: allDay || dateTBD ? undefined : (time || undefined),
+    price: price ? Number(price) : undefined,
+    prefecture: type === 'event' ? (prefecture || undefined) : undefined, locationDetail: type === 'event' ? (locationDetail || undefined) : undefined,
+    isOrderMade: isOrder, preorderStart: isOrder ? (preStart || undefined) : undefined, preorderEnd: isOrder ? (preEnd || undefined) : undefined,
+    memo: memo || undefined,
   };
 
   return (
@@ -1055,7 +1189,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
               触れた瞬間はフォーカスを外さない（preventDefault）だけにする */}
           <div className="flex items-center gap-1 min-w-0">
             <button onPointerDown={(e) => e.preventDefault()} onClick={onClose} aria-label="閉じる" className="pressable tap-44 p-1"><X size={22} /></button>
-            <span className="font-semibold truncate">{personal ? (editingPersonal ? '自分の予定を直す' : '自分の予定を追加') : demo ? '投稿（例）' : '投稿'}</span>
+            <span className="font-bold truncate">{personal ? (editingPersonal ? '自分の予定を直す' : '自分の予定を追加') : demo ? '投稿（例）' : '投稿'}</span>
           </div>
           <div className="flex items-center gap-2 flex-shrink-0">
             {/* カレンダーに登録するか。前は自分の投稿が必ず入っていた（外せなかった）。自分用の予定は必ず入る */}
@@ -1066,14 +1200,15 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                 try { localStorage.setItem('fan_post_add_calendar', next ? '1' : '0'); } catch { /* 覚えられなくても動く */ }
               }}
               aria-pressed={addToCalendar} aria-label="カレンダーに登録"
-              className="pressable flex items-center gap-1 px-2.5 h-8 rounded-full text-[12px] font-semibold"
+              className="pressable flex items-center gap-1 px-2.5 h-8 rounded-full text-[13px] font-bold"
               style={addToCalendar
-                ? { backgroundColor: 'var(--fill-primary)', border: '1px solid var(--accent-color)', color: 'var(--accent-text)' }
+                ? { backgroundColor: 'var(--label-primary)', border: '1px solid transparent', color: 'var(--bg-primary)' }
                 : { backgroundColor: 'var(--fill-tertiary)', border: '1px solid transparent', color: 'var(--label-tertiary)' }}>
               <CalendarPlus size={15} />カレンダー
             </button>}
-            {(personal || formOpen) && <button onClick={onSubmit} disabled={!canSave}
-              className="pressable px-3 py-1.5 rounded-full text-[13px] font-semibold"
+            {/* 確かめるカードの間は、下の大きい「投稿する」だけにする（同じボタンが2つ並んでいた） */}
+            {(personal || (formOpen && !review && !build)) && <button onClick={onSubmit} disabled={!canSave}
+              className="pressable px-3 py-1.5 rounded-full text-[13px] font-bold"
               style={canSave ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-tertiary)' }}>
               {personal ? (saving ? '保存中…' : '保存') : saving ? '投稿中…' : '投稿'}
             </button>}
@@ -1084,45 +1219,79 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           {/* オンボーディングの体験中であることを常に見せる（本当に投稿されると思わせない） */}
           {demo && (
             <div className="mt-3 rounded-[12px] px-3 py-2.5" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
-              <p className="text-[12px] leading-relaxed">
+              <p className="text-[13px] leading-relaxed">
                 今は投稿を押しても登録はされません。
               </p>
             </div>
           )}
           {personal && (
-            <p className="text-[12px] text-label-tertiary mt-3 flex items-center gap-1">
-              <Lock size={12} /> あなたのカレンダーにだけ入ります。ほかの人には見えません。
+            <p className="text-[13px] text-label-tertiary mt-3 flex items-center gap-1">
+              <Lock size={12} /> 自分だけに表示されます
             </p>
           )}
-          {/* AI入力（ヒーロー）。自分用の予定には出さない */}
-          {!personal && <div className="mt-3 rounded-[12px] border border-subtle p-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-            <div className="flex items-center gap-1.5 mb-2">
-              <Sparkles size={15} style={{ color: 'var(--accent-color)' }} />
-              <span className="text-[13px] font-semibold">AIで入力</span>
+          {/* AI が読んでいる間は、予定の詳細ページが組み上がっていく。読み終えたら、そのまま確かめて投稿するだけ。
+              同じ部品を置いたままにする（読み終えた瞬間に作り直すと、出ていた所がもう一度動く）。
+              画像が複数あるポストは、読んでいる間の画像も配列で届く（1枚目を出す。そのまま img に渡すと壊れた画像になる） */}
+          {!personal && (build || review) && (
+            <div className="mt-3">
+              {followUp && review && fromList && <p className="text-[13px] font-bold text-label-secondary mb-2">同じポストの、次の予定です</p>}
+              <PostBuildDetail key={fromList && !build ? `${fromList.p.title}` : 'first'} image={parseImageUrls((build ? build.image : imageUrl) ?? undefined)[0] ?? null} event={build ? (build.events[0] ?? {}) : reviewEvent}
+                phase={build ? build.stage : 'done'} goods={build ? undefined : type === 'goods'} posted={posted} />
+              {build && build.events.length > 1 && <p className="text-[13px] text-label-secondary mt-2 text-center">ほかに{build.events.length - 1}件</p>}
             </div>
+          )}
+          {!personal && review && !build && !posted && (
+            // 小さい画面でも「投稿する」が必ず見えるように、下に貼り付ける
+            <div className="sticky bottom-0 z-10 -mx-4 px-4 pb-3" style={{ backgroundColor: 'var(--bg-primary)', paddingBottom: 'max(12px, var(--sab))' }}>
+              {dupBanner}
+              {error && <div className="text-[13px] mt-3" style={{ color: 'var(--color-destructive)' }}>{error}</div>}
+              <button onClick={onSubmit} disabled={!canSave}
+                className="pressable w-full mt-4 py-3.5 rounded-full text-[17px] font-bold flex items-center justify-center gap-2"
+                style={canSave ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-tertiary)' }}>
+                <Check size={18} /> {saving ? '投稿中…' : '投稿する'}
+              </button>
+              <button onClick={() => { haptic.select(); setReview(false); window.scrollTo(0, 0); }}
+                className="pressable w-full mt-2 py-2.5 rounded-full text-[15px] font-bold" style={{ color: 'var(--accent-text)' }}>
+                内容を直す
+              </button>
+              {fromList && pendingParsed.length > 0 && (
+                <button onClick={() => { haptic.select(); navigate(-1); }} disabled={saving}
+                  className="pressable w-full py-2.5 rounded-full text-[15px] font-bold text-label-secondary">
+                  このポストのほかの予定 {pendingParsed.length}件
+                </button>
+              )}
+              <p className="text-[11px] text-label-tertiary mt-2 text-center leading-relaxed">
+                {!demo && <>投稿すると<SiteLink path="/terms.html" style={{ color: 'var(--accent-text)' }}>利用規約</SiteLink>に同意したものとみなされます。</>}
+              </p>
+            </div>
+          )}
+          {/* AI入力（ヒーロー）。自分用の予定には出さない */}
+          {!personal && !review && !build && <div className="mt-4">
             {!parsedList && fromList && (
               // 一覧から選んだ候補が気に入らなかったとき用（閉じる・スマホの戻るでも同じ）
               <button onClick={() => { haptic.select(); navigate(-1); }}
-                className="pressable w-full mb-2 py-2 rounded-[10px] text-[13px] font-semibold flex items-center justify-center gap-1"
+                className="pressable w-full mb-2 py-2 rounded-[12px] text-[13px] font-bold flex items-center justify-center gap-1"
                 style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--accent-text)' }}>
-                <ChevronLeft size={16} /> 解析結果の一覧に戻る
+                <ChevronLeft size={16} /> 一覧に戻る
               </button>
             )}
             {!parsedList ? (
               <>
                 {/* 一番速い経路（Xアプリから共有）を先に、大きく出す。リンクを貼る欄を上に置くと
                     「毎回コピーしてくるもの」と読まれて、共有ひとつで済むことが伝わらない（2026-09-30 柴野: こちらをおすすめに） */}
-                <div className="rounded-[10px] px-3 py-3" style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 12%, transparent)' }}>
+                {/* 共有先に FanHive が出るのはアプリだけ。ブラウザの人には、リンクを貼る欄だけを見せる */}
+                {canShareToApp() ? (<>
+                <div className="rounded-[12px] px-3 py-3" style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 12%, transparent)' }}>
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[10px] font-bold px-1.5 py-[1px] rounded-full" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>おすすめ</span>
-                    <span className="text-[14px] font-bold">Xのアプリから共有するだけ</span>
+                    <span className="text-[11px] font-bold px-1.5 py-[1px] rounded-full" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>おすすめ</span>
+                    <span className="text-[15px] font-bold">Xのアプリから共有するだけ</span>
                   </div>
                   {/* 手順は縦に番号で（横に並べると小さい画面で細切れに折り返す） */}
                   <ol className="mt-2 flex flex-col gap-1.5 text-[13px]">
                     {[
                       <><Share2 size={14} style={{ color: 'var(--accent-text)' }} />ポストの共有ボタンを押す</>,
                       <><img src="/icon-512.png" alt="" className="w-4 h-4 rounded-[4px]" />共有先から FanHive を選ぶ</>,
-                      <><Sparkles size={14} style={{ color: 'var(--accent-text)' }} />AIが予定にします</>,
+                      <><Sparkles size={14} style={{ color: 'var(--accent-text)' }} />予定になります</>,
                     ].map((step, i) => (
                       <li key={i} className="flex items-center gap-2">
                         <span className="w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold flex-shrink-0"
@@ -1131,36 +1300,40 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                       </li>
                     ))}
                   </ol>
-                  {isStaff && <p className="text-[12px] text-label-secondary mt-2">公式通販の商品一覧のリンクを貼ると、シリーズごとの予定にまとめます。</p>}
+                  {isStaff && <p className="text-[13px] text-label-secondary mt-2">公式通販の商品一覧のリンクを貼ると、シリーズごとの予定にまとめます。</p>}
                 </div>
-                <p className="text-[12px] text-label-secondary mt-3">リンクを貼って読み取ることもできます</p>
+                <p className="text-[13px] text-label-secondary mt-3">またはリンクを貼る</p>
+                </>) : (<>
+                <p className="text-[17px] font-extrabold">Xのリンクを貼るだけ</p>
+                {isStaff && <p className="text-[13px] text-label-secondary mt-1">公式通販の商品一覧のリンクを貼ると、シリーズごとの予定にまとめます。</p>}
+                </>)}
                 <div className="flex gap-2 mt-1.5">
                   <div className="flex-1 relative">
                     <Link2 size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-label-tertiary pointer-events-none" />
                     <input value={aiText} onChange={(e) => setAiText(e.target.value)} placeholder={isStaff ? 'Xのポスト・公式通販の一覧のリンク' : 'Xのポストのリンク'}
                       onKeyDown={(e) => e.key === 'Enter' && onAnalyzeText()}
-                      className="w-full rounded-[10px] pl-8 pr-3 py-2.5 text-[13px] outline-none" style={inputStyle} />
+                      className="w-full rounded-[12px] pl-8 pr-3 py-2.5 text-[13px] outline-none" style={inputStyle} />
                   </div>
                   <button onClick={onAnalyzeText} disabled={aiLoading || !aiText.trim()}
-                    className="pressable px-3 rounded-[10px] text-[13px] font-semibold flex items-center"
+                    className="pressable px-3 rounded-[12px] text-[13px] font-bold flex items-center"
                     style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
-                    解析
+                    読み取る
                   </button>
                 </div>
-                {aiLoading && <div className="mt-3 py-1"><LineLoader label="AIが読み取っています…" /></div>}
-                {aiError && <p className="text-[12px] mt-2" style={{ color: 'var(--color-destructive)' }}>{aiError}</p>}
+                {aiLoading && <div className="mt-3 py-1"><LineLoader label="読み取っています…" /></div>}
+                {aiError && <p className="text-[13px] mt-2" style={{ color: 'var(--color-destructive)' }}>{aiError}</p>}
               </>
             ) : (
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-[12px] text-label-secondary">
-                    {parsedList.length ? `${parsedList.length}件あります。選んで1件ずつ投稿できます（投稿するとこの一覧に戻ります）：` : 'この一覧の商品はすべて登録済みです'}
+                  <p className="text-[13px] text-label-secondary">
+                    {parsedList.length ? `${parsedList.length}件見つかりました` : 'この一覧の商品はすべて登録済みです'}
                     {listMeta && listMeta.excluded > 0 && <><br />登録済みの{listMeta.excluded}商品は除いています</>}
                   </p>
                   {/* 公式通販のシリーズだけ、チェックした行を1件にまとめられる */}
                   {seriesList && (
                     <button onClick={mergeSelected} disabled={mergePick.size < 2}
-                      className="pressable flex-shrink-0 px-3 py-1.5 rounded-full text-[12px] font-semibold"
+                      className="pressable flex-shrink-0 px-3 py-1.5 rounded-full text-[13px] font-bold"
                       style={mergePick.size >= 2 ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-tertiary)' }}>
                       まとめる
                     </button>
@@ -1176,8 +1349,8 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                       {mergePick.has(i) && <Check size={14} strokeWidth={3} />}
                     </button>
                   )}
-                  <button onClick={() => pickFromList(i)} className="pressable flex-1 min-w-0 text-left px-3 py-2 rounded-[10px] text-[13px]" style={{ backgroundColor: 'var(--bg-primary)' }}>
-                    <div className="font-medium truncate">{p.title ?? '（タイトルなし）'}</div>
+                  <button onClick={() => pickFromList(i)} className="pressable flex-1 min-w-0 text-left px-3 py-2 rounded-[12px] text-[13px]" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                    <div className="font-normal truncate">{p.title ?? '（タイトルなし）'}</div>
                     {(p.date || p.prefecture || p.offers?.length) && <div className="text-[11px] text-label-tertiary">{[p.date?.slice(5).replace('-', '/'), p.prefecture, p.offers && p.offers.length > 1 ? `${p.offers.length}商品` : ''].filter(Boolean).join(' ')}</div>}
                   </button>
                   <button onClick={() => dismissFromList(i)} aria-label="この候補を使わない"
@@ -1186,31 +1359,31 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                 ))}
                 {listMeta?.nextPage && (
                   <button onClick={loadMore} disabled={loadingMore}
-                    className="pressable mt-1 py-2 rounded-[10px] text-[13px] font-semibold flex items-center justify-center gap-1.5"
+                    className="pressable mt-1 py-2 rounded-[12px] text-[13px] font-bold flex items-center justify-center gap-1.5"
                     style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--accent-text)' }}>
                     {loadingMore ? <><Loader2 size={15} className="animate-spin" /> 読んでいます…</> : '次のページを読む'}
                   </button>
                 )}
                 {seriesList && parsedList.length > 1 && (
                   <button onClick={bulkPost} disabled={bulkSaving}
-                    className="pressable mt-1 py-2.5 rounded-[10px] text-[13px] font-semibold flex items-center justify-center gap-1.5"
+                    className="pressable mt-1 py-2.5 rounded-[12px] text-[13px] font-bold flex items-center justify-center gap-1.5"
                     style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
                     {bulkSaving ? <><Loader2 size={15} className="animate-spin" /> 投稿しています…</> : `${parsedList.length}件をまとめて投稿`}
                   </button>
                 )}
-                <button onClick={() => { setParsedList(null); setMergePick(new Set()); setListMeta(null); }} className="text-[12px] text-label-tertiary mt-1 pressable">キャンセル</button>
+                <button onClick={() => { setParsedList(null); setMergePick(new Set()); setListMeta(null); }} className="text-[13px] text-label-tertiary mt-1 pressable">キャンセル</button>
               </div>
             )}
           </div>}
 
           {/* フォームは解析してから開く（Xのポストから追加）。自分用の予定・共有から来たときは最初から */}
-          {(personal || formOpen) && (<>
+          {(personal || formOpen) && !review && !build && !(parsedList && share.url) && (<>
 
           {/* 画像プレビュー（AIが自動取得・全枚数） */}
           {imageUrl && (
             <div className="mt-3 flex gap-2 overflow-x-auto no-scrollbar">
               {parseImageUrls(imageUrl).map((src, i) => (
-                <div key={i} className="relative w-24 h-24 flex-shrink-0 rounded-[10px] overflow-hidden">
+                <div key={i} className="relative w-24 h-24 flex-shrink-0 rounded-[12px] overflow-hidden">
                   <img src={src} alt="" className="w-full h-full object-cover" />
                   <button
                     onClick={() => setImageUrl(serializeImageUrls(parseImageUrls(imageUrl).filter((_, j) => j !== i)) ?? '')}
@@ -1223,25 +1396,11 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           )}
 
           {/* 重複検知バナー（ライブ） */}
-          {!personal && dupMatches.length > 0 && !dupDismissed && (
-            <div className="mt-3 rounded-[12px] p-3" style={{ border: '1px solid var(--color-warning)', backgroundColor: 'var(--bg-secondary)' }}>
-              <div className="text-[13px] font-semibold mb-1.5">{dupStrong ? '同じ予定がもう投稿されています' : '似た投稿があります'}</div>
-              {dupMatches.map((m) => (
-                <div key={m.id} className="text-[13px] py-0.5">「{m.title}」</div>
-              ))}
-              <div className="flex gap-2 mt-2">
-                <button onClick={() => navigate(`/item/${dupMatches[0].id}`)} className="pressable flex-1 py-2 rounded-[8px] text-[12px] font-semibold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>投稿を確認</button>
-                {/* 同じ予定と言い切れるときは閉じさせない（閉じて投稿すると同じ予定が2つになる） */}
-                {!dupStrong && (
-                  <button onClick={() => setDupDismissed(true)} className="pressable flex-1 py-2 rounded-[8px] text-[12px]" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>違う予定として投稿</button>
-                )}
-              </div>
-            </div>
-          )}
+          {dupBanner}
 
           {!personal && otherPlaces.length > 0 && prefecture.trim() && !title.includes(prefecture.trim().replace(/[都府県]$/, '')) && (
-            <div className="mt-3 rounded-[12px] p-3 text-[12px] text-label-secondary" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-              同じ名前の予定が別の場所（{otherPlaces.join('・')}）にあります。区別できるよう、タイトルの後ろに「{prefecture.trim().replace(/[都府県]$/, '')}」を付けて投稿します
+            <div className="mt-3 rounded-[12px] p-3 text-[13px] text-label-secondary" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+              同じ名前の予定が{otherPlaces.join('・')}にもあります。タイトルの後ろに「{prefecture.trim().replace(/[都府県]$/, '')}」を付けて投稿します
             </div>
           )}
 
@@ -1267,37 +1426,37 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           <div className="flex items-end justify-between">
             <div className={labelCls}>作品 <span style={{ color: 'var(--color-destructive)' }}>*</span></div>
             <button onClick={() => { haptic.select(); setWorkSheetOpen(true); }}
-              className="pressable flex items-center gap-0.5 text-[12px] font-medium mb-1" style={{ color: 'var(--accent-text)' }}>
+              className="pressable flex items-center gap-0.5 text-[13px] font-normal mb-1" style={{ color: 'var(--accent-text)' }}>
               <Search size={13} /> フォロー中から選ぶ
             </button>
           </div>
           {workId ? (
-            <div className="flex items-center justify-between rounded-[10px] px-3 py-2.5" style={inputStyle}>
-              <span className="text-[14px]">{workName}</span>
-              <button onClick={() => { setWorkId(null); setWorkName(''); setWorkQuery(''); }} className="pressable text-[12px] text-label-secondary">変更</button>
+            <div className="flex items-center justify-between rounded-[12px] px-3 py-2.5" style={inputStyle}>
+              <span className="text-[15px]">{workName}</span>
+              <button onClick={() => { setWorkId(null); setWorkName(''); setWorkQuery(''); }} className="pressable text-[13px] text-label-secondary">変更</button>
             </div>
           ) : (
             <div className="relative">
               <input value={workQuery} onChange={(e) => setWorkQuery(e.target.value)} placeholder="作品名を入力" className={inputCls} style={inputStyle} />
               {/* 候補は重ねずに下へ押し出す。AIが入れた作品名が未確定のまま残ると、重ねた一覧がタイトル欄を隠していた */}
               {(workResults.length > 0 || masterNames.length > 0 || workQuery.trim()) && (
-                <div className="mt-1 rounded-[10px] border border-subtle overflow-hidden" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                <div className="mt-1 rounded-[12px] border border-subtle overflow-hidden" style={{ backgroundColor: 'var(--bg-secondary)' }}>
                   {workResults.map((w) => (
                     <button key={w.id} onClick={() => { haptic.select(); if (workQuery.trim() && w.name !== workQuery.trim()) { logSearch('post_work', workQuery, workResults.length, user?.id, w.name); maybeAddWorkAlias(w, workQuery); } setWorkId(w.id); setWorkName(w.name); setWorkResults([]); }}
-                      className="pressable w-full text-left px-3 py-2.5 text-[14px] border-b border-subtle">{w.name}</button>
+                      className="pressable w-full text-left px-3 py-2.5 text-[15px] border-b border-subtle">{w.name}</button>
                   ))}
                   {(workResults.some((w) => sameWorkName(w.name, workQuery)) ? [] : masterNames)
                     .filter((n) => !workResults.some((w) => sameWorkName(w.name, n)))
                     .map((n) => (
                     <button key={n} onClick={() => pickWorkName(n)}
-                      className="pressable w-full text-left px-3 py-2.5 text-[14px] border-b border-subtle flex items-center justify-between gap-2">
+                      className="pressable w-full text-left px-3 py-2.5 text-[15px] border-b border-subtle flex items-center justify-between gap-2">
                       <span className="truncate">{n}</span>
                       <span className="text-[11px] text-label-tertiary flex-shrink-0">正式名</span>
                     </button>
                   ))}
                   {workQuery.trim() && !workResults.some((w) => w.name === workQuery.trim()) && (
                     <button onClick={() => { haptic.select(); setWorkName(workQuery.trim()); setWorkId(null); setWorkResults([]); }}
-                      className="pressable w-full text-left px-3 py-2.5 text-[14px] flex items-center gap-2" style={{ color: 'var(--accent-text)' }}>
+                      className="pressable w-full text-left px-3 py-2.5 text-[15px] flex items-center gap-2" style={{ color: 'var(--accent-text)' }}>
                       <Plus size={16} /> 「{workQuery.trim()}」を新規作成
                     </button>
                   )}
@@ -1323,7 +1482,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
               <input value={newCat} onChange={(e) => setNewCat(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addCustomCat()}
                 placeholder="カテゴリを自分で追加" className={inputCls} style={inputStyle} />
               <button onClick={addCustomCat} disabled={!newCat.trim()}
-                className="pressable px-3 rounded-[10px] text-[13px] font-semibold flex-shrink-0" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>追加</button>
+                className="pressable px-3 rounded-[12px] text-[13px] font-bold flex-shrink-0" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>追加</button>
             </div>
           )}
 
@@ -1393,7 +1552,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
 
           {/* 受注・予約 */}
           <div className="flex items-center justify-between mt-4">
-            <span className="text-[14px]">予約・受注</span>
+            <span className="text-[15px]">予約・受注</span>
             <button onClick={() => { haptic.select(); setIsOrder((v) => !v); }} aria-label="予約・受注"
               className="pressable w-12 h-7 rounded-full relative transition-colors"
               style={{ backgroundColor: isOrder ? 'var(--accent-color)' : 'var(--fill-tertiary)' }}>
@@ -1438,7 +1597,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
               <div className="flex flex-col gap-1">
                 {parsedSchedules.map((s, i) => (
                   <div key={i} className="flex items-center gap-2 text-[13px]">
-                    <span className="font-semibold truncate">{s.label}</span>
+                    <span className="font-bold truncate">{s.label}</span>
                     <span className="text-label-secondary flex-shrink-0">{s.end && s.end !== s.start ? `${s.start.slice(5).replace('-', '/')}〜${s.end.slice(5).replace('-', '/')}` : s.start.slice(5).replace('-', '/')}</span>
                     <button type="button" onClick={() => { haptic.select(); setParsedSchedules((prev) => prev.filter((_, k) => k !== i)); }} aria-label={`${s.label}を外す`} className="pressable ml-auto text-label-tertiary"><X size={15} /></button>
                   </div>
@@ -1460,14 +1619,14 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
             <input value={link} onChange={(e) => setLink(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addManualLink()}
               placeholder="購入・予約ページのURL" inputMode="url" className={inputCls} style={inputStyle} />
             <button onClick={addManualLink} disabled={!link.trim()}
-              className="pressable px-3 rounded-[10px] text-[13px] font-semibold flex-shrink-0" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>追加</button>
+              className="pressable px-3 rounded-[12px] text-[13px] font-bold flex-shrink-0" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>追加</button>
           </div>
 
           {/* 追加済みの販路 */}
           {offers.length > 0 && (
             <div className="mt-2 flex flex-col gap-1.5">
               {offers.map((o) => (
-                <div key={o.url} className="flex items-center gap-2 rounded-[10px] px-3 py-2" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
+                <div key={o.url} className="flex items-center gap-2 rounded-[12px] px-3 py-2" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
                   <div className="flex-1 min-w-0">
                     {/* 押すと開いて確かめられる（投稿画面を離れても下書きは残る） */}
                     <button onClick={() => { haptic.select(); void openExternal(o.url); }} className="pressable block w-full text-left">
@@ -1478,7 +1637,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                     </button>
                     {/* 種類の名前（キャラ名など）。自動で付いたものも直せる */}
                     <input value={o.label ?? ''} onChange={(e) => setOfferLabel(o.url, e.target.value)} placeholder="名前（キャラ名など・任意）"
-                      className="w-full mt-1 rounded-[6px] px-2 py-1 text-[12px] outline-none" style={{ backgroundColor: 'var(--bg-primary)', color: 'var(--input-text)' }} />
+                      className="w-full mt-1 rounded-[8px] px-2 py-1 text-[13px] outline-none" style={{ backgroundColor: 'var(--bg-primary)', color: 'var(--input-text)' }} />
                   </div>
                   <button onClick={() => removeOffer(o.url)} aria-label="削除" className="pressable tap-44 text-label-secondary"><X size={16} /></button>
                 </div>
@@ -1492,7 +1651,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
             {searchingProduct ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />} 販売先を探す
           </button>
           {title.trim() && (
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]">
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
               <span className="text-label-tertiary">検索結果を追加:</span>
               {retailerSearchUrls(searchKeyword(workName || workQuery, title)).map((r) => {
                 const added = offers.some((o) => o.url === r.url);
@@ -1505,10 +1664,10 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           )}
           {candidates && (
             candidates.length === 0 ? (
-              <p className="text-[12px] text-label-tertiary mt-1">候補が見つかりませんでした</p>
+              <p className="text-[13px] text-label-tertiary mt-1">候補が見つかりませんでした</p>
             ) : (
-              <div className="mt-2 flex flex-col gap-1.5 rounded-[10px] border border-subtle p-2" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                <p className="text-[11px] text-label-tertiary">商品を特定できなかったので、リンクはまだ付けていません。同じ商品を選んでください（種類違いはまとめて選べます）</p>
+              <div className="mt-2 flex flex-col gap-1.5 rounded-[12px] border border-subtle p-2" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                <p className="text-[11px] text-label-tertiary">同じ商品を選んでください（複数選択可）</p>
                 {candidates.map((c, i) => {
                   // 一致度は自動添付(highConfidenceCandidates)と揃えてタイトル基準で見る
                   const ok = titleMatchScore(title, c.title) >= 0.5;
@@ -1524,12 +1683,12 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                         style={picked.has(i) ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { border: '1.5px solid var(--label-tertiary)' }}>
                         {picked.has(i) && <Check size={13} strokeWidth={3} />}
                       </span>
-                      <div className="w-12 h-12 flex-shrink-0 rounded-[6px] overflow-hidden bg-fill-3">
+                      <div className="w-12 h-12 flex-shrink-0 rounded-[8px] overflow-hidden bg-fill-3">
                         {c.image && <img src={c.image} alt="" className="w-full h-full object-cover" />}
                       </div>
                       <div className="flex-1 min-w-0">
-                        <div className="text-[12px] line-clamp-2 leading-snug">{c.title}</div>
-                        <div className="text-[12px] font-bold" style={{ color: 'var(--accent-text)' }}>
+                        <div className="text-[13px] line-clamp-2 leading-snug">{c.title}</div>
+                        <div className="text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>
                           ¥{c.price?.toLocaleString()} <span className="font-normal text-label-tertiary">{c.retailer}{c.shop ? `（${c.shop}）` : ''}</span>
                           {c.official && <span className="font-normal" style={{ color: 'var(--color-success)' }}>・公式店</span>}
                           {!ok && <span className="font-normal text-label-tertiary">・タイトル不一致</span>}
@@ -1542,7 +1701,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                   );
                 })}
                 <button onClick={addPicked} disabled={!picked.size}
-                  className="pressable mt-1 py-2 rounded-[8px] text-[13px] font-semibold"
+                  className="pressable mt-1 py-2 rounded-[8px] text-[13px] font-bold"
                   style={picked.size ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-tertiary)' }}>
                   {picked.size ? `選んだ${picked.size}件を追加` : '追加する商品を選んでください'}
                 </button>
@@ -1550,7 +1709,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
             )
           )}
           {import.meta.env.DEV && linkInfo && (
-            <div className="text-[12px] mt-1" style={{ color: linkInfo.hasAffiliate ? 'var(--color-success)' : 'var(--label-secondary)' }}>
+            <div className="text-[13px] mt-1" style={{ color: linkInfo.hasAffiliate ? 'var(--color-success)' : 'var(--label-secondary)' }}>
               {linkInfo.hasAffiliate ? `✓ ${linkInfo.retailer}（アフィ対応）` : `${linkInfo.retailer || 'リンク'}（アフィ非対応・B2B送客）`}
             </div>
           )}
@@ -1576,19 +1735,19 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
 
           {/* 投稿ボタン（下部にも） */}
           <button onClick={onSubmit} disabled={!canSave}
-            className="pressable w-full mt-6 py-3 rounded-[10px] font-semibold flex items-center justify-center gap-2"
+            className="pressable w-full mt-6 py-3 rounded-[12px] font-bold flex items-center justify-center gap-2"
             style={canSave ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-tertiary)' }}>
             <Check size={18} /> {personal ? (saving ? '保存中…' : '保存する') : saving ? '投稿中…' : '投稿する'}
           </button>
           {/* UGCの同意点。審査(1.2)で「規約に同意する場所」を見られる。自分用の予定はほかの人に見えないので出さない */}
           {!personal && (
             <p className="text-[11px] text-label-tertiary mt-3 text-center leading-relaxed">
-              投稿すると<a href="/terms.html" className="underline" style={{ color: 'var(--accent-text)' }}>利用規約</a>に同意したものとみなされます。
+              投稿すると<SiteLink path="/terms.html" style={{ color: 'var(--accent-text)' }}>利用規約</SiteLink>に同意したものとみなされます。
               <br />不適切な投稿は削除され、繰り返した場合は利用を停止します。
             </p>
           )}
           {editingPersonal && (
-            <button onClick={removePersonal} className="pressable mt-8 flex items-center gap-1.5 text-[14px]" style={{ color: 'var(--color-destructive)' }}>
+            <button onClick={removePersonal} className="pressable mt-8 flex items-center gap-1.5 text-[15px]" style={{ color: 'var(--color-destructive)' }}>
               <Trash2 size={16} /> この予定を消す
             </button>
           )}

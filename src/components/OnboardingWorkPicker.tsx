@@ -9,6 +9,7 @@ import { loadPickerCandidates, loadFeaturedWorks } from '../lib/onboardingPreloa
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from './ui/Toast';
 import { haptic } from '../lib/haptics';
+import { followEffect } from '../lib/followEffect';
 import WorkChipGrid from './WorkChipGrid';
 import { usePremium, canFollowMore, freeFollowLimit } from '../lib/premium';
 import { FOLLOWS_EVENT } from '../lib/constants';
@@ -60,7 +61,8 @@ export default function OnboardingWorkPicker({ onCountChange, onRequested }: Pro
   useEffect(() => {
     if (!user) return;
     let alive = true;
-    listAllParticipatedWorks(user.id).then((ws) => alive && setFollows(ws)).catch(() => {});
+    // 読み終える前に押して選んだ作品を消さない（通信が遅いと、選んだチップがあとから外れて見えていた・2026-12-17）
+    listAllParticipatedWorks(user.id).then((ws) => alive && setFollows((cur) => [...cur, ...ws.filter((w) => !cur.some((c) => c.id === w.id))])).catch(() => {});
     return () => { alive = false; };
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -108,6 +110,8 @@ export default function OnboardingWorkPicker({ onCountChange, onRequested }: Pro
     if (!on && !canAdd) return; // 押せないようにしてあるが、連打で上限を越えないように
     haptic.select();
     const fromSearch = searching;
+    // フォローした瞬間、チップにその作品の色が満ちる（検索から選んだときは、並びに戻って先頭に出たチップで）
+    if (!on) followEffect(w.id);
     // 「query と入力して w.name を選んだ」＝表記ゆれ辞書の別名ペア
     if (!on && fromSearch && w.name !== query.trim()) { logSearch('work_follow', query, results?.length ?? null, user.id, w.name); maybeAddWorkAlias(w, query); }
     setBusyId(w.id);
@@ -135,23 +139,23 @@ export default function OnboardingWorkPicker({ onCountChange, onRequested }: Pro
     onRequested();
     // 送れなくても先へは進ませる（閉じ込めない）
     await sendFeedback(['feature'], `作品の追加依頼: ${name}`, { platform: Capacitor.getPlatform(), build: __BUILD_TIME__, page: '/onboarding/works' })
-      .catch(() => toast('送れませんでした。このまま先へ進めます'));
+      .catch(() => toast('依頼を送れませんでした'));
   };
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      <p className="text-[22px] font-bold text-label-primary leading-snug text-center">推しの作品を選ぶ</p>
-      <p className="mt-2 text-[14px] text-label-secondary leading-relaxed text-center">選んだ作品の予定が、ホームと「探す」に届きます。</p>
+      <p className="text-[24px] font-bold text-label-primary leading-snug text-center">好きな作品を選ぶ</p>
+      <p className="mt-1 text-[13px] text-label-secondary text-center">複数選択可</p>
 
-      <div className="mt-5 flex items-center gap-2 rounded-[10px] px-3 py-2.5" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
+      <div className="mt-5 flex items-center gap-2 rounded-[12px] px-3 py-2.5" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
         <Search size={16} className="text-label-tertiary flex-shrink-0" />
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="作品名で検索"
-          className="flex-1 min-w-0 bg-transparent text-[14px] outline-none" style={{ color: 'var(--input-text)' }} />
+          className="flex-1 min-w-0 bg-transparent text-[15px] outline-none" style={{ color: 'var(--input-text)' }} />
         {query && <button onClick={() => setQuery('')} aria-label="クリア" className="pressable text-label-tertiary flex-shrink-0"><X size={16} /></button>}
       </div>
 
       {!canAdd && (
-        <p className="mt-2 text-[12px] text-label-tertiary text-center">無料プランのフォローは{freeFollowLimit()}作品までです（プレミアムで増やせます）</p>
+        <p className="mt-2 text-[13px] text-label-tertiary text-center">無料プランは{freeFollowLimit()}作品まで（プレミアムは無制限）</p>
       )}
 
       {searching ? (
@@ -160,9 +164,9 @@ export default function OnboardingWorkPicker({ onCountChange, onRequested }: Pro
             const on = followedIds.has(w.id);
             return (
               <div key={w.id} className="flex items-center justify-between gap-2 px-1 py-2.5 border-b border-subtle">
-                <span className="flex-1 min-w-0 text-[14px] font-medium truncate">{w.name}</span>
+                <span className="flex-1 min-w-0 text-[15px] font-normal truncate">{w.name}</span>
                 <button onClick={() => toggle(w)} disabled={!on && !canAdd}
-                  className="pressable flex-shrink-0 flex items-center gap-1 text-[12px] px-3 py-1.5 rounded-full font-medium disabled:opacity-50"
+                  className="pressable flex-shrink-0 flex items-center gap-1 text-[13px] px-3 py-1.5 rounded-full font-normal disabled:opacity-50"
                   style={on
                     ? { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }
                     : { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
@@ -173,14 +177,14 @@ export default function OnboardingWorkPicker({ onCountChange, onRequested }: Pro
           })}
           {results !== null && results.length === 0 && (
             <div className="px-1 pt-3">
-              <p className="text-[12px] text-label-tertiary leading-relaxed">見つかりません。略称・正式名でも検索してみてください。</p>
+              <p className="text-[13px] text-label-tertiary leading-relaxed">見つかりません。略称・正式名でも検索してみてください。</p>
               {requested.has(query.trim()) ? (
-                <p className="mt-3 flex items-center gap-1.5 text-[13px] font-semibold" style={{ color: 'var(--accent-text)' }}>
-                  <Check size={15} className="flex-shrink-0" /> 追加の依頼を受け取りました。先へ進めます
+                <p className="mt-3 flex items-center gap-1.5 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>
+                  <Check size={15} className="flex-shrink-0" /> 追加を依頼しました
                 </p>
               ) : (
                 <button onClick={requestWork} disabled={!user}
-                  className="pressable mt-3 w-full py-2.5 rounded-[10px] text-[14px] font-semibold disabled:opacity-50"
+                  className="pressable mt-3 w-full py-2.5 rounded-[12px] text-[15px] font-bold disabled:opacity-50"
                   style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
                   <span className="block truncate px-3">「{query.trim()}」の追加を依頼する</span>
                 </button>

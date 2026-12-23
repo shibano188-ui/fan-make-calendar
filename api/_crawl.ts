@@ -3,7 +3,7 @@
 // （staff.role = 'bot'）の投稿として入れる。普通の投稿と同じ扱い（新着の通知にも入る）。
 // 直すのは運営の各自（staff.role = 'admin'）が詳細ページから行う。
 //
-// 巡回先 = ちいかわマーケット ＋ 決まった作品 × アニメイト・ムービックの検索 ＋ ジャンプショップの全作品（_jumpshop.ts）＋ 作品の公式ストア。
+// 巡回先 = ちいかわマーケット ＋ 決まった作品 × アニメイト・ムービックの検索・Anime Store.JP の作品の一覧 ＋ ジャンプショップの全作品（_jumpshop.ts）＋ 作品の公式ストア。
 // ゆくゆくはフォローされている作品を全部にしたいが、巡回が重くなるので今は9作品だけ（柴野の判断・2026-09-27）。
 // まだ一度も見ていない場所を先に見て、あとは前回見たのが古い順。
 // 1回に2か所、同じ場所は1日1回まで。前回見た時刻は bot_state（key='crawl'）に持つ。
@@ -12,8 +12,20 @@ import { fetchProductList, excludeRegistered, productKey, type ProductList } fro
 import { fetchShopifyAll, fetchShopifyCollection, parseBodyDates, getJson, type ShopifyProduct } from './_shopify.js';
 import { listEvents, type ListEvent } from './_listgroup.js';
 import { representativePrice, type OfferRow } from './_offers.js';
-import { lookupByUrl } from './_product-search.js';
+import { lookupByUrl, parseReleaseText } from './_product-search.js';
 import { botCanFetch } from './_pace.js';
+import { queueRestock, snapshot, recordChanges, offersUnchanged } from './_pricewatch.js';
+
+/** 再入荷を♡した人（プレミアム）に知らせる（2026-12-05 柴野）。前は新着のまとめに「再入荷」で入るだけで、
+ *  値下げ・再入荷の通知（refresh-offers）はちいかわマーケット・ジャンプショップの再入荷を見ていなかった。
+ *  再入荷した時刻から半日以上たっていたら送らない（ちいかわは6時間おきに見るので、それより遅れることはふつう無い）。
+ *  2026-12-17: その場で送らず、値下げ・再入荷の通知の列（price_changes）に積む（_pricewatch.ts の queueRestock）。
+ *  このボット（GitHub Actions）はプッシュの鍵を持たず履歴しか残らなかったのと、♡の見張りが同じ再入荷を見つけると2通になるため。
+ *  送るのは5分おきの notify-preorder-starts（同じ予定の再入荷は24時間に1回） */
+const RESTOCK_PUSH_MS = 12 * 3600_000;
+async function pushRestocks(db: Db, rows: { id: string; url: string }[]): Promise<void> {
+  for (const r of rows) await queueRestock(db, r.id, r.url).catch((e: unknown) => console.error('[crawl] 再入荷の通知:', String(e)));
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Db = SupabaseClient<any>;
@@ -25,7 +37,9 @@ const FIXED_WORKS = ['葬送のフリーレン', '呪術廻戦', 'ハイキュ�
   // 2回目の依頼（柴野・2026-11-05）。嘘喰いは店に商品が無いので作品だけ作り、巡回はしない
   'TRIGUN', 'とんがり帽子のアトリエ',
   // 3回目の依頼（2026-11-14）。メルクストーリア・終末なにしてますか？は店に商品が無いので作品だけ作り、巡回はしない
-  '魔入りました！入間くん', 'Re:ゼロから始める異世界生活', '桃源暗鬼'];
+  '魔入りました！入間くん', 'Re:ゼロから始める異世界生活', '桃源暗鬼',
+  // 5回目の依頼（2026-12-05）。Free!・おぱんちゅうさぎ・んぽちゃむはムービックに商品が無いので作品だけ作り、巡回はしない
+  'ALIEN STAGE', '魔法使いの夜'];
 // 店の検索に使う語が作品名と違うもの。正式名のままだと長すぎて、商品名の短い表記に当たらない
 const SEARCH_WORDS: Record<string, string> = {
   'プロジェクトセカイ カラフルステージ! feat. 初音ミク': 'プロジェクトセカイ',
@@ -76,7 +90,7 @@ const BLACKSTAR_STORE: Source = {
     // 登録済みの商品の在庫も見るので、毎回全商品を読む（syncShopStock）
     const got = await fetchShopifyAll(BLACKSTAR_ORIGIN);
     if (!got) return [];
-    return [{ title: '', shop: got.shop, retailer: got.shop, nextPage: null, products: got.products.map(withBodyDates) }];
+    return [{ title: '', shop: got.shop, retailer: got.shop, nextPage: null, complete: got.complete, products: got.products.map(withBodyDates) }];
   },
 };
 
@@ -93,6 +107,81 @@ function withBodyDates(p: ShopifyProduct): ShopifyProduct & { preorderEnd?: stri
   };
 }
 
+// Anime Store.JP（コラボカフェ。バリューコマースで提携・2026-12-12）。作品ごとの「〇〇 グッズ」の一覧（Shopify のコレクション）を読む。
+// 一覧は全部で約4,000あり毎回探すと重いので、巡回する作品の分だけ決め打ちにする（作品を足したら、ここにも足す。
+// https://anime-store.jp/collections.json の title から探す）。
+// 発売時期は商品ページにしか無い（「発売時期：2027年01月08日ころ予定」）。この店は在庫品にも「予約注文」の印が付いていて
+// 印では新旧が分からないので、店に出してから60日以内でまだ予定に無いものだけ、商品ページを読む。
+// 商品ページは1枚約700KBで、続けて読むと 429 が返る（2026-12-12 実測）。1件ずつ間をあけ、1回に8ページまで（一覧は新しい順なので、残りは翌日以降）
+const ANIMESTORE_ORIGIN = 'https://anime-store.jp';
+const ANIMESTORE_SHOP = 'Anime Store.JP';
+const ANIMESTORE_PAGES = 8;
+const ANIMESTORE_NEW_DAYS = 60;
+const ANIMESTORE_COLLECTIONS: Record<string, string> = {
+  '葬送のフリーレン': 'frieren-goods', '呪術廻戦': 'jujutsukaisen-goods', 'ハイキュー!!': 'haikyu-goods', '進撃の巨人': 'shingeki-goods',
+  '鬼滅の刃': 'kimetsu-goods', '僕のヒーローアカデミア': 'heroaca-goods', 'ちいかわ': 'chiikawa-goods', 'ブルーロック': 'bluelock-goods',
+  '名探偵コナン': 'conan-goods', 'ヒカルの碁': 'hikarunogo-goods', 'プロジェクトセカイ カラフルステージ! feat. 初音ミク': 'pjsekai-goods',
+  'あんさんぶるスターズ!!': 'ensemble-stars-goods', 'TRIGUN': 'trigun-stargaze-goods', 'とんがり帽子のアトリエ': 'tongariboushi-goods',
+  '魔入りました！入間くん': 'mairuma-goods', 'Re:ゼロから始める異世界生活': 're-zero-goods', '桃源暗鬼': 'tougenanki-goods',
+  'ALIEN STAGE': 'alien-stage-goods', '魔法使いの夜': 'mahoyo-goods',
+};
+
+/** Anime Store.JP の商品ページから、発売時期と JANコード（JSON-LD の gtin）を読む。429 なら1回だけ待ってやり直す */
+async function animeStorePage(url: string): Promise<{ release?: { date: string; dateLabel: string | null }; jan?: string }> {
+  for (const wait of [0, 4000]) {
+    if (wait) await new Promise((r) => setTimeout(r, wait));
+    try {
+      const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36', 'Accept-Language': 'ja', Cookie: 'localization=JP; cart_currency=JPY' }, signal: AbortSignal.timeout(10000) });
+      if (r.status === 429) continue;
+      if (!r.ok) return {};
+      const html = await r.text();
+      const when = html.replace(/<[^>]+>/g, '\n').match(/発売時期[：:]\s*([^\n]{4,30})/)?.[1];
+      const release = when ? parseReleaseText(when) : null;
+      const jan = html.match(/"gtin\d*"\s*:\s*"(\d{13})"/)?.[1];
+      return { ...(release ? { release } : {}), ...(jan ? { jan } : {}) };
+    } catch { return {}; }
+  }
+  return {};
+}
+
+const animeStoreSource = (w: string): Source[] => {
+  const handle = ANIMESTORE_COLLECTIONS[w];
+  if (!handle) return [];
+  return [{
+    key: `animestore:${w}`, work: w,
+    lists: async () => {
+      const products: ShopifyProduct[] = [];
+      let title = '';
+      for (let page = 1; page <= 4; page++) {
+        const col = await fetchShopifyCollection(`${ANIMESTORE_ORIGIN}/collections/${handle}`, page);
+        // 1ページ目が読めない（429 など）ときは投げる。crawlSource が失敗に数え、1時間後にやり直す。
+        // ただし一覧はあって商品が0件（ALIEN STAGE など）のときも null になるので、一覧そのものがあれば空として扱う
+        if (!col && page === 1) {
+          const exists = await getJson<{ collection?: unknown }>(`${ANIMESTORE_ORIGIN}/collections/${handle}.json`).catch(() => null);
+          if (exists?.collection) return [];
+          throw new Error(`Anime Store.JP の一覧が読めない: ${handle}`);
+        }
+        if (!col) break;
+        title = col.title;
+        products.push(...col.products);
+        if (!col.hasMore) break;
+      }
+      const since = new Date(Date.now() + 9 * 3600_000 - ANIMESTORE_NEW_DAYS * 86400_000).toISOString().slice(0, 10);
+      const fresh: ProductList = { title, shop: ANIMESTORE_SHOP, retailer: ANIMESTORE_SHOP, nextPage: null, products: products.filter((p) => p.inStock !== false && (p.publishedAt ?? '') >= since) };
+      const { list } = await excludeRegistered(fresh).catch(() => ({ list: fresh }));
+      const pick = list.products.slice(0, ANIMESTORE_PAGES);
+      for (const [i, p] of pick.entries()) {
+        if (i) await new Promise((r) => setTimeout(r, 1500));
+        const got = await animeStorePage(p.url);
+        if (got.release) p.release = got.release;
+        if (got.jan) p.jan = got.jan;
+      }
+      // 発売時期が読めなかったものは入れない（日付の無い予定にしない）。一覧の名前（「〇〇 グッズ」）は発売日ではないので渡さない
+      return [{ ...list, title: '', products: pick.filter((p) => !!p.release) }];
+    },
+  }];
+};
+
 const searchSources = (w: string): Source[] => [
   // アニメイトは登録の新しい順（sort=5）、ムービックは新着順（seq=nd）
   { key: `animate:${w}`, work: w, urls: async () => [`https://www.animate-onlineshop.jp/products/list.php?smt=${encodeURIComponent(SEARCH_WORDS[w] ?? w)}&sort=5`] },
@@ -101,7 +190,7 @@ const searchSources = (w: string): Source[] => [
 
 /** 巡回先の一覧 */
 function listSources(): Source[] {
-  return [CHIIKAWA_MARKET, CHIIKAWA_RESTOCK, ...FIXED_WORKS.flatMap(searchSources), JUMP_SHOP_SOURCE, BLACKSTAR_STORE];
+  return [CHIIKAWA_MARKET, CHIIKAWA_RESTOCK, ...FIXED_WORKS.flatMap(searchSources), ...FIXED_WORKS.flatMap(animeStoreSource), JUMP_SHOP_SOURCE, BLACKSTAR_STORE];
 }
 
 const norm = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[\s!?・/\\\-ー~〜、。,.:;'"「」『』【】[\]()（）《》<>＜＞#＆&+*★☆♪]/g, '');
@@ -192,8 +281,15 @@ export async function crawlNext(db: Db): Promise<{ sources: string[]; added: num
   const seen = { ...(((st?.value ?? {}) as { seen?: Record<string, string> }).seen ?? {}) };
   const sources = listSources();
   // フォロワーが0の作品は検索しない（店の全商品を読む公式ストアなどは作品を問わないので残す。2026-11-21）
-  const { data: followed } = await db.from('works').select('name').in('name', FIXED_WORKS).gte('participant_count', 1);
-  const followedNames = new Set((followed ?? []).map((w) => String(w.name)));
+  const { data: fixedRows } = await db.from('works').select('id, name, participant_count').in('name', FIXED_WORKS);
+  const followedNames = new Set((fixedRows ?? []).filter((w) => Number(w.participant_count) >= 1).map((w) => String(w.name)));
+  const existingNames = new Set((fixedRows ?? []).map((w) => String(w.name)));
+  // フォロワーが0で、予定がまだ1件も無い作品（依頼で足したばかりで、店にまだ予約品が無いなど）
+  const emptyNames = new Set<string>();
+  await Promise.all((fixedRows ?? []).filter((w) => !followedNames.has(String(w.name))).map(async (w) => {
+    const { count } = await db.from('events').select('id', { count: 'exact', head: true }).eq('work_id', w.id).eq('pool', 0);
+    if (count === 0) emptyNames.add(String(w.name));
+  }));
   // まだ見ていないもの（新しくフォローされた作品）→ 前回見たのが古いもの の順に2か所
   // 同じ場所は1日1回まで（相手のサイトに負担をかけない。柴野の判断・2026-09-28）。ちいかわマーケットだけ6時間に1回。全部見終わったら次まで何もしない
   // ちいかわマーケット（新商品・再入荷）は6時間に1回（ちいかわを優先する。柴野・2026-12-02）。
@@ -201,7 +297,12 @@ export async function crawlNext(db: Db): Promise<{ sources: string[]; added: num
   const gapOf = (key: string) => (key.startsWith('chiikawamarket') ? 6 : 24) * 3600_000;
   const due = (x: Source) => (seen[x.key] ?? '') < new Date(Date.now() - gapOf(x.key)).toISOString();
   const picks = [...sources].filter(due)
-    .filter((x) => !FIXED_WORKS.includes(x.work) || followedNames.has(x.work))
+    // フォロワーが0の作品も、最初の1回と、予定がまだ1件も無いうちは（1日1回）見る（2026-12-05）。見ないと予定が入らず、
+    // 依頼した人に「追加しました」と知らせられない（知らせないとフォローもされず、ずっと見ないまま）。
+    // 入間くんは店に商品があっても発売済みばかりで、最初の1回では何も入らなかった。予約品が出たときに拾えるよう見続ける。
+    // 作品がまだ DB に無いうちは見ない（見たことにすると、作品ができてもう一度見に行かなくなる）
+    .filter((x) => !FIXED_WORKS.includes(x.work) || followedNames.has(x.work)
+      || (existingNames.has(x.work) && (!seen[x.key] || emptyNames.has(x.work))))
     .filter((x) => !x.key.startsWith('animate:') || botCanFetch('www.animate-onlineshop.jp', 40 * 60_000))
     // 見に行く時期が来ていれば、ちいかわマーケットを先に
     .sort((a, b) => Number(!a.key.startsWith('chiikawamarket')) - Number(!b.key.startsWith('chiikawamarket')) || (seen[a.key] ?? '').localeCompare(seen[b.key] ?? '')).slice(0, 2);
@@ -230,22 +331,55 @@ export async function crawlNext(db: Db): Promise<{ sources: string[]; added: num
   return { sources: picks.map((p) => p.key), added: results.reduce((n, r) => n + r.added, 0), merged: results.reduce((n, r) => n + r.merged, 0), read: results.reduce((n, r) => n + r.read, 0), ...(retry.length ? { retry } : {}) };
 }
 
-/** 公式ストアの全商品を読んだ回に、登録済みの予定の在庫を店に合わせる。店から消えた商品は売り切れにする */
-async function syncShopStock(db: Db, wid: string, products: ProductList['products']): Promise<void> {
+/** 公式ストアの全商品を読んだ回に、登録済みの予定の在庫を店に合わせる。店から消えた商品は売り切れにする。
+ *  2026-12-17: 変化は値下げ・再入荷として記録する（前は上書きするだけで、再入荷が黙って消えていた。_pricewatch.ts）。
+ *  在庫だけを見ているので、値段を見た時刻（fetchedAt）は進めず、在庫を見た時刻（stockAt）を入れる（再入荷の判定はこれで新しさを見る）。
+ *  「一覧に無い＝売り切れ」とみなすのは、一覧を最後まで読めたとき（complete）だけ。途中で切れた・読めなかった回に
+ *  在庫なしにすると、次の回で「再入荷」の誤った通知になる */
+export async function syncShopStock(db: Db, wid: string, products: ProductList['products'], complete: boolean): Promise<void> {
   if (!products.length) return;
   const host = new URL(products[0].url).host;
   const stock = new Map(products.map((p) => [productKey(p.url), p]));
+  const stamp = new Date().toISOString();
   const { data } = await db.from('events').select('id, offers').eq('work_id', wid).eq('pool', 0).limit(1000);
-  for (const row of data ?? []) {
-    let changed = false;
-    const offers = ((Array.isArray(row.offers) ? row.offers : []) as OfferRow[]).map((o) => {
+  const rows = (data ?? []).filter((r) => Array.isArray(r.offers) && (r.offers as OfferRow[]).some((o) => o.url.includes(host)));
+  // 取り消されたリンクは比べない（値下げ・再入荷の判定から外す）
+  const removedBy = new Map<string, Set<string>>();
+  for (let i = 0; i < rows.length; i += 100) {
+    const { data: edits, error } = await db.from('event_edits').select('event_id, patch').in('event_id', rows.slice(i, i + 100).map((r) => r.id)).not('patch->removedOfferUrls', 'is', null);
+    if (error) return; // 読めないまま比べない（次の回にまた合わせる）
+    for (const e of edits ?? []) {
+      const set = removedBy.get(e.event_id as string) ?? new Set<string>();
+      for (const u of ((e.patch as { removedOfferUrls?: string[] } | null)?.removedOfferUrls ?? [])) set.add(u);
+      removedBy.set(e.event_id as string, set);
+    }
+  }
+  for (const row of rows) {
+    const original = JSON.stringify(row.offers ?? null);
+    const list = row.offers as OfferRow[];
+    const removed = removedBy.get(row.id as string) ?? new Set<string>();
+    let touched = false;
+    const offers = list.map((o) => {
       if (!o.url.includes(host)) return o;
-      const inStock = stock.get(productKey(o.url))?.inStock !== false && stock.has(productKey(o.url));
-      if (o.inStock === inStock) return o;
-      changed = true;
-      return { ...o, inStock };
+      const p = stock.get(productKey(o.url));
+      if (!p && !complete) return o; // 一覧が途中までなら、載っていない商品の在庫は分からない
+      const inStock = !!p && p.inStock !== false;
+      // 在庫が同じなら書き直さない。events は書くたびに updated_at が進み、全員の端末がその予定を取り直す
+      // （毎日この店の予定を全部書き直すと Supabase の転送量を使う。_pricewatch.ts の worthWriting と同じ考え方）。
+      // 「在庫なし」のままのものだけ、見た時刻が2日より前なら進める（再入荷の判定は、在庫なしを見たのが4日以内かを見る。STALE_MS）
+      if (o.inStock === inStock) {
+        const seen = Math.max(Date.parse(o.stockAt ?? '') || 0, Date.parse(o.fetchedAt ?? '') || 0);
+        if (inStock || Date.now() - seen < 2 * 86400_000) return o;
+      }
+      touched = true;
+      return { ...o, inStock, stockAt: stamp };
     });
-    if (changed) await db.from('events').update({ offers }).eq('id', row.id);
+    if (!touched) continue;
+    if (!(await offersUnchanged(db, row.id as string, original))) continue; // ほかの経路が先に書いた
+    const { error } = await db.from('events').update({ offers }).eq('id', row.id);
+    if (error) continue;
+    const live = (l: OfferRow[]) => l.filter((o) => !removed.has(o.url));
+    await recordChanges(db, row.id as string, snapshot(live(list)), live(offers)).catch(() => []);
   }
 }
 
@@ -263,10 +397,10 @@ async function crawlSource(db: Db, src: Source, authorId: string, first = false)
     const got = await fetchProductList(url).catch(() => null);
     if (got) lists.push(got); else failed++;
   }
-  lists.push(...((await src.lists?.(first).catch(() => [])) ?? []));
+  lists.push(...((await src.lists?.(first).catch(() => { failed++; return []; })) ?? []));
   for (const got of lists) {
     read += got.products.length;
-    if (src.wholeShop) await syncShopStock(db, wid, got.products);
+    if (src.wholeShop) await syncShopStock(db, wid, got.products, got.complete === true);
     const mine = src.key === CHIIKAWA_MARKET.key || src.wholeShop ? got : await onlyThisWork(db, got, wid, src.work);
     const buyable = src.wholeShop ? recentInStore(mine) : upcoming(mine, src.key === CHIIKAWA_MARKET.key);
     const { list } = await excludeRegistered(buyable).catch(() => ({ list: buyable }));
@@ -300,7 +434,8 @@ async function crawlChiikawaRestock(db: Db, authorId: string): Promise<{ added: 
   if (!wid) return out;
   const day = (n: number) => new Date(Date.now() + 9 * 3600_000 + n * 86400_000).toISOString().slice(0, 10).replace(/-/g, '');
   const cols = got.collections.filter((c) => { const d = c.handle.match(/^re(\d{8})$/)?.[1]; return !!d && d >= day(-2) && d <= day(7); });
-  const findRows = async (url: string) => (await db.from('events').select('id, restocked_at').eq('pool', 0).filter('offers', 'cs', JSON.stringify([{ url }])).limit(5)).data ?? [];
+  const findRows = async (url: string) => (await db.from('events').select('id, restocked_at, title, work_id').eq('pool', 0).filter('offers', 'cs', JSON.stringify([{ url }])).limit(5)).data ?? [];
+  const toPush: { id: string; url: string }[] = [];
   for (const c of cols) {
     const list = await fetchProductList(`https://chiikawamarket.jp/collections/${c.handle}`).catch(() => null);
     if (!list) { out.failed++; continue; }
@@ -322,9 +457,14 @@ async function crawlChiikawaRestock(db: Db, authorId: string): Promise<{ added: 
         // 列がまだ無い（SQL 未適用）ときは error が返るだけ。巡回は止めない
         const { error } = await db.from('events').update({ restocked_at: at }).eq('id', row.id);
         if (!error) out.restocked++;
+        const atMs = Date.parse(at);
+        if (!error && atMs <= Date.now() && Date.now() - atMs < RESTOCK_PUSH_MS && p.inStock !== false) {
+          toPush.push({ id: row.id as string, url: p.url });
+        }
       }
     }
   }
+  await pushRestocks(db, toPush);
   return out;
 }
 
@@ -619,10 +759,15 @@ async function crawlJumpShop(db: Db, authorId: string, mode: 'initial' | 'daily'
     const value = (st2?.value ?? {}) as Record<string, unknown>;
     const before = Array.isArray(value.restockSeen) ? new Set(value.restockSeen as string[]) : null;
     if (before) {
+      const toPush: { id: string; url: string }[] = [];
       for (const p of restocked.filter((x) => x.inStock === true && !before.has(x.url))) {
-        const { data: rows } = await db.from('events').select('id').eq('pool', 0).filter('offers', 'cs', JSON.stringify([{ url: p.url }])).limit(5);
-        for (const r of rows ?? []) await db.from('events').update({ restocked_at: new Date().toISOString() }).eq('id', r.id);
+        const { data: rows } = await db.from('events').select('id, title, work_id, works(name)').eq('pool', 0).filter('offers', 'cs', JSON.stringify([{ url: p.url }])).limit(5);
+        for (const r of rows ?? []) {
+          const { error } = await db.from('events').update({ restocked_at: new Date().toISOString() }).eq('id', r.id);
+          if (!error) toPush.push({ id: r.id as string, url: p.url });
+        }
       }
+      await pushRestocks(db, toPush);
     }
     await db.from('bot_state').upsert({ key: 'jumpshop', value: { ...value, restockSeen: restocked.map((x) => x.url) }, updated_at: new Date().toISOString() });
   }

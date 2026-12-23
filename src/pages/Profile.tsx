@@ -290,7 +290,7 @@ export default function Profile() {
           {/* ── プロフィール ───────────────────────── */}
           <section>
             <p className="text-label-tertiary text-xs mb-3">プロフィール</p>
-            <div className="rounded-[14px] overflow-hidden" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+            <div className="rounded-[16px] overflow-hidden" style={{ backgroundColor: 'var(--bg-secondary)' }}>
 
               {/* アバター＋名前＋称号 */}
               <div className="flex items-center gap-4 px-5 pt-5 pb-4">
@@ -328,7 +328,7 @@ export default function Profile() {
                     </div>
                   ) : (
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-label-primary font-semibold text-base truncate">{displayName ?? ANON_NAME}</p>
+                      <p className="text-label-primary font-bold text-base truncate">{displayName ?? ANON_NAME}</p>
                       <button onClick={() => startFieldEdit('name')} className="flex-shrink-0 w-7 h-7 flex items-center justify-center rounded-full active:opacity-60" style={{ backgroundColor: 'var(--bg-tertiary)' }}>
                         <Pencil size={12} className="text-label-secondary" />
                       </button>
@@ -344,7 +344,7 @@ export default function Profile() {
                     <p className="text-label-tertiary text-xs">アバター</p>
                     <div className="flex items-center gap-2">
                       <button onClick={cancelFieldEdit} className="text-xs text-label-secondary active:opacity-60">キャンセル</button>
-                      <button onClick={() => saveSingleField('avatar')} disabled={savingProfile} className="text-xs font-semibold active:opacity-70 disabled:opacity-40" style={{ color: 'var(--accent-color)' }}>
+                      <button onClick={() => saveSingleField('avatar')} disabled={savingProfile} className="text-xs font-bold active:opacity-70 disabled:opacity-40" style={{ color: 'var(--accent-color)' }}>
                         {savingProfile ? '保存中…' : '保存'}
                       </button>
                     </div>
@@ -374,7 +374,7 @@ export default function Profile() {
                       <p className="text-label-tertiary text-xs">ホーム県</p>
                       <div className="flex items-center gap-2">
                         <button onClick={cancelFieldEdit} className="text-xs text-label-secondary active:opacity-60">キャンセル</button>
-                        <button onClick={() => saveSingleField('pref')} disabled={savingProfile} className="text-xs font-semibold active:opacity-70 disabled:opacity-40" style={{ color: 'var(--accent-color)' }}>
+                        <button onClick={() => saveSingleField('pref')} disabled={savingProfile} className="text-xs font-bold active:opacity-70 disabled:opacity-40" style={{ color: 'var(--accent-color)' }}>
                           {savingProfile ? '保存中…' : '保存'}
                         </button>
                       </div>
@@ -402,7 +402,7 @@ export default function Profile() {
                       <p className="text-label-tertiary text-xs">X (Twitter) URL</p>
                       <div className="flex items-center gap-2">
                         <button onClick={cancelFieldEdit} className="text-xs text-label-secondary active:opacity-60">キャンセル</button>
-                        <button onClick={() => saveSingleField('x')} disabled={savingProfile} className="text-xs font-semibold active:opacity-70 disabled:opacity-40" style={{ color: 'var(--accent-color)' }}>
+                        <button onClick={() => saveSingleField('x')} disabled={savingProfile} className="text-xs font-bold active:opacity-70 disabled:opacity-40" style={{ color: 'var(--accent-color)' }}>
                           {savingProfile ? '保存中…' : '保存'}
                         </button>
                       </div>
@@ -434,7 +434,7 @@ export default function Profile() {
 
           {/* ── ファンスター & 実績バッジ ──────────── */}
           <section>
-            <div className="rounded-[14px] px-3 pt-4 pb-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+            <div className="rounded-[16px] px-3 pt-4 pb-4" style={{ backgroundColor: 'var(--bg-secondary)' }}>
 
               {/* 称号行 */}
               <div className="flex items-center gap-3 px-1 mb-4">
@@ -533,7 +533,7 @@ export default function Profile() {
                   <div className="mt-3 px-3 py-3 rounded-xl flex items-center gap-3" style={{ backgroundColor: 'var(--bg-primary)' }}>
                     <span className="text-2xl">{b.emoji}</span>
                     <div>
-                      <p className="text-sm font-semibold" style={{ color: unlocked ? 'var(--accent-color)' : 'var(--label-tertiary)' }}>{b.label}</p>
+                      <p className="text-sm font-bold" style={{ color: unlocked ? 'var(--accent-color)' : 'var(--label-tertiary)' }}>{b.label}</p>
                       <p className="text-xs mt-0.5 text-label-tertiary">{b.desc}{!unlocked && ' （未解除）'}</p>
                     </div>
                   </div>
@@ -547,7 +547,7 @@ export default function Profile() {
             <p className="text-label-tertiary text-xs mb-3">アクティビティ</p>
             <button
               onClick={() => navigate('/select')}
-              className="w-full flex items-center justify-between px-5 py-4 rounded-[14px] active:opacity-70"
+              className="w-full flex items-center justify-between px-5 py-4 rounded-[16px] active:opacity-70"
               style={{ backgroundColor: 'var(--bg-secondary)' }}
             >
               <span className="text-label-primary text-sm">参加している作品</span>
@@ -566,7 +566,7 @@ export default function Profile() {
                 { label: 'もらったいいね', value: receivedLikes, unit: '' },
                 { label: 'リアクションした', value: reactionsGiven, unit: '回' },
               ].map(({ label, value, unit }) => (
-                <div key={label} className="rounded-[14px] px-4 py-4 flex flex-col gap-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+                <div key={label} className="rounded-[16px] px-4 py-4 flex flex-col gap-1" style={{ backgroundColor: 'var(--bg-secondary)' }}>
                   <span className="text-label-tertiary text-[11px] leading-none">{label}</span>
                   <span className="text-label-primary text-2xl font-bold leading-tight">
                     {value === null ? '…' : value}
@@ -588,7 +588,7 @@ export default function Profile() {
             <div style={{ flexShrink: 0 }} className="pt-3 px-4 pb-3 border-b border-separator">
               <div className="flex justify-center mb-2"><div className="w-9 h-[5px] rounded-full" style={{ backgroundColor: 'var(--fill-primary)' }} /></div>
               <div className="flex items-center justify-between">
-                <p className="text-label-primary font-semibold text-sm">地域で絞り込む</p>
+                <p className="text-label-primary font-bold text-sm">地域で絞り込む</p>
                 <button onClick={() => setShowRegionPanel(false)} className="text-xs text-label-secondary active:opacity-60">閉じる</button>
               </div>
               {filterActive && (
@@ -626,7 +626,7 @@ export default function Profile() {
                   className="w-full flex items-center justify-between px-4 py-3 bg-bg-secondary rounded-xl mb-5">
                   <div>
                     <p className="text-sm text-label-primary text-left">隣接する県を含む</p>
-                    {includeAdjacent && <p className="text-[10px] text-label-tertiary text-left mt-0.5">{ADJACENT[filterValue].join('・')}</p>}
+                    {includeAdjacent && <p className="text-[11px] text-label-tertiary text-left mt-0.5">{ADJACENT[filterValue].join('・')}</p>}
                   </div>
                   <div className="flex-shrink-0 w-11 h-6 rounded-full relative transition-colors ml-3" style={{ background: includeAdjacent ? 'var(--accent-color)' : 'rgba(128,128,128,0.4)' }}>
                     <div className="absolute top-1 w-4 h-4 bg-white rounded-full transition-all shadow-sm" style={{ left: includeAdjacent ? 'calc(100% - 20px)' : '4px' }} />
@@ -635,14 +635,14 @@ export default function Profile() {
               )}
               {!homePref && (
                 <div className="mb-4 px-4 py-3 bg-bg-secondary rounded-xl border border-faint">
-                  <p className="text-label-primary text-sm font-medium mb-1">ホーム県を設定する</p>
+                  <p className="text-label-primary text-sm font-normal mb-1">ホーム県を設定する</p>
                   <p className="text-label-tertiary text-xs mb-3 leading-relaxed">設定しておくと、ワンタップでホーム県に絞り込めます。</p>
-                  <button onClick={() => { setShowRegionPanel(false); startFieldEdit('pref'); }} className="text-xs font-semibold active:opacity-60" style={{ color: 'var(--accent-color)' }}>プロフィールで登録する →</button>
+                  <button onClick={() => { setShowRegionPanel(false); startFieldEdit('pref'); }} className="text-xs font-bold active:opacity-60" style={{ color: 'var(--accent-color)' }}>プロフィールで登録する →</button>
                 </div>
               )}
               {homePref && !(filterMode === 'pref' && filterValue === homePref) && (
                 <button onClick={() => { setFilterMode('pref'); setFilterValue(homePref); setIncludeAdjacent(false); saveRegionFilter({ filterMode: 'pref', filterValue: homePref, includeAdjacent: false }); setShowRegionPanel(false); }}
-                  className="w-full text-center py-3 rounded-xl text-sm font-medium active:opacity-70 mb-3"
+                  className="w-full text-center py-3 rounded-xl text-sm font-normal active:opacity-70 mb-3"
                   style={{ background: 'var(--accent-color)', color: 'var(--accent-on)' }}>
                   ホーム県（{homePref}）で絞り込む
                 </button>

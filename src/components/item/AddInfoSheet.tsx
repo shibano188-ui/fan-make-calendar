@@ -23,12 +23,15 @@ const TABS: { key: AddInfoTab; label: string }[] = [
   { key: 'note', label: '詳細' },
 ];
 
-const inputCls = 'flex-1 min-w-0 h-11 rounded-[12px] px-3 text-[14px] outline-none';
+const inputCls = 'flex-1 min-w-0 h-11 rounded-[12px] px-3 text-[15px] outline-none';
 const inputStyle = { backgroundColor: 'var(--fill-tertiary)', color: 'var(--input-text)' };
 
 interface Props {
   /** 編集パッチを重ねた実効値（日時フォームの初期値に使う） */
   event: CalendarEvent;
+  /** 開いたときのタブ。priceFirst は、値段の欄をリンクより上に出す（値段を入れに来た人） */
+  initialTab?: AddInfoTab;
+  priceFirst?: boolean;
   onClose: () => void;
   /** それぞれ false を返したら失敗＝パネルは開いたままにする（在庫の簡易チェックなど） */
   /** evidence: 同じ送信で貼られたURL（ボットが修正を確かめるときの裏付けに使う） */
@@ -38,8 +41,8 @@ interface Props {
   onAddNote: (text: string) => boolean | void | Promise<boolean | void>;
 }
 
-export default function AddInfoSheet({ event, onClose, onSaveEdit, onAddLink, onAddStock, onAddNote }: Props) {
-  const [tab, setTab] = useState<AddInfoTab>('date');
+export default function AddInfoSheet({ event, initialTab = 'date', priceFirst = false, onClose, onSaveEdit, onAddLink, onAddStock, onAddNote }: Props) {
+  const [tab, setTab] = useState<AddInfoTab>(initialTab);
   const [datePatch, setDatePatch] = useState<EventPatch | null>(null); // 触られたときだけ入る
   // リンクと在庫は1回で何件も足せる（店ごとに在庫を書く・販路を何件も貼る）
   const [urls, setUrls] = useState<string[]>(['']);
@@ -129,7 +132,7 @@ export default function AddInfoSheet({ event, onClose, onSaveEdit, onAddLink, on
       {TABS.map((t) => (
         <button key={t.key} role="tab" aria-selected={tab === t.key}
           onClick={() => { haptic.select(); setTab(t.key); }}
-          className="pressable relative pb-2 pt-1 text-[14px] font-extrabold whitespace-nowrap"
+          className="pressable relative pb-2 pt-1 text-[15px] font-extrabold whitespace-nowrap"
           style={{ color: tab === t.key ? 'var(--label-primary)' : 'var(--label-tertiary)' }}>
           {t.key === 'link' && !isGoods ? 'リンク' : t.label}
           {hasInput(t.key) && (
@@ -150,7 +153,7 @@ export default function AddInfoSheet({ event, onClose, onSaveEdit, onAddLink, on
             {/* 発売状況。日付から出す状態が店の実際と違うとき（前倒しで予約終了・再販で発売中など）に直す。横に1行で並べる */}
             <div className="mt-3 flex items-baseline gap-2">
               <span className="text-[13px] font-extrabold">{isGoods ? '発売状況' : '開催状況'}</span>
-              <span className="text-[12px] text-label-secondary">今は「{STATUS[current][isGoods ? 'goodsLabel' : 'eventLabel']}」</span>
+              <span className="text-[13px] text-label-secondary">今は「{STATUS[current][isGoods ? 'goodsLabel' : 'eventLabel']}」</span>
             </div>
             <div className="flex gap-1.5 mt-2 -mx-4 px-4 overflow-x-auto no-scrollbar">
               {/* グッズは「発売済み」（在庫が分からない）を選ばせず「売り切れ」を出す。イベントは逆 */}
@@ -170,32 +173,34 @@ export default function AddInfoSheet({ event, onClose, onSaveEdit, onAddLink, on
         )}
 
         {tab === 'link' && (
-          <>
+          <div className={`flex ${priceFirst ? 'flex-col-reverse' : 'flex-col'}`}>
+            <div>
             {/* 買えるページとソース（Xのポスト・公式サイト・記事）を同じ欄で受ける。
                 どちらとして扱うかは貼られたURLで振り分ける（ItemDetail の addLink） */}
-            <p className="text-[12px] text-label-secondary mt-3">販売先、Xのポスト、公式サイトなど</p>
+            <p className="text-[13px] text-label-secondary mt-3">販売先、Xのポスト、公式サイトなど</p>
             {rowsField(urls, setUrls, 'リンク（URL）', true)}
+            </div>
             {isGoods && (
-              <>
-                <p className="text-[12px] text-label-secondary mt-5">
-                  値段が違う・出ていないとき（税込）{now && <span className="ml-1.5">今は <span className="num font-bold text-label-primary">¥{now.min.toLocaleString()}{now.max > now.min ? `〜¥${now.max.toLocaleString()}` : ''}</span></span>}
+              <div>
+                <p className="text-[13px] text-label-secondary mt-5">
+                  値段（税込）{now && <span className="ml-1.5">今は <span className="num font-bold text-label-primary">¥{now.min.toLocaleString()}{now.max > now.min ? `〜¥${now.max.toLocaleString()}` : ''}</span></span>}
                 </p>
                 <div className="flex items-center gap-2 mt-2">
                   <input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="numeric" aria-label="値段"
                     placeholder="例: 1650" className={`num font-bold ${inputCls}`} style={inputStyle} />
-                  <span className="text-[14px] text-label-tertiary flex-shrink-0">〜</span>
+                  <span className="text-[15px] text-label-tertiary flex-shrink-0">〜</span>
                   <input value={priceTo} onChange={(e) => setPriceTo(e.target.value)} inputMode="numeric" aria-label="値段の上限（種類で違うとき）"
                     placeholder="種類で違えば" className={`num font-bold ${inputCls}`} style={inputStyle} />
-                  <span className="text-[14px] text-label-secondary flex-shrink-0">円</span>
+                  <span className="text-[15px] text-label-secondary flex-shrink-0">円</span>
                 </div>
-              </>
+              </div>
             )}
-          </>
+          </div>
         )}
 
         {tab === 'stock' && (
           <>
-            <p className="text-[12px] text-label-secondary mt-3">店舗ごとに入力してください</p>
+            <p className="text-[13px] text-label-secondary mt-3">店舗ごとに入力してください</p>
             {rowsField(stocks, setStocks, '在庫情報を追加')}
           </>
         )}
@@ -206,7 +211,7 @@ export default function AddInfoSheet({ event, onClose, onSaveEdit, onAddLink, on
                 自由に書ける公開の場所は作らない方針なので、ここに書いたものは他の人には出さない */}
             <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={4}
               placeholder="詳細を追加"
-              className="w-full mt-3 rounded-[12px] px-3 py-2.5 text-[14px] outline-none resize-none" style={inputStyle} />
+              className="w-full mt-3 rounded-[12px] px-3 py-2.5 text-[15px] outline-none resize-none" style={inputStyle} />
           </>
         )}
       </div>
@@ -216,7 +221,7 @@ export default function AddInfoSheet({ event, onClose, onSaveEdit, onAddLink, on
       <div className="sticky px-4 pt-2 material-sheet"
         style={{ bottom: 'calc(-1 * max(16px, var(--sab)))', marginBottom: 'calc(-1 * max(16px, var(--sab)))', paddingBottom: 'calc(max(16px, var(--sab)) + 4px)' }}>
         <button onClick={submit} disabled={!filled || busy}
-          className="pressable w-full h-12 rounded-[14px] text-[15px] font-bold"
+          className="pressable w-full h-12 rounded-[16px] text-[15px] font-bold"
           style={{ backgroundColor: filled ? 'var(--accent-color)' : 'var(--fill-tertiary)', color: filled ? 'var(--accent-on)' : 'var(--label-tertiary)' }}>
           追加
         </button>

@@ -10,6 +10,7 @@
 // 送ってから捨てることになり通知が漏れる／二重になる。
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
+import { LocalNotifications } from '@capacitor/local-notifications';
 import { supabase } from './supabase';
 
 // iOS だけ別のプラグインを使う理由:
@@ -27,6 +28,10 @@ export const pushSupported = (): boolean =>
   Capacitor.isPluginAvailable(isIOS() ? 'FirebaseMessaging' : 'PushNotifications');
 
 const TOKEN_KEY = 'fan_push_token';
+/** 宛先をサーバーに登録できた時刻。これがある端末だけ、サーバーが送る通知を端末から出さない（notifications.ts） */
+const READY_KEY = 'fan_push_ready_at';
+/** 起動のたびに登録し直すので、これより古ければ届かないものとして扱う */
+const READY_TTL_MS = 14 * 86400000;
 
 // リスナーの二重登録を防ぐフラグ（同じ通知で2回遷移させない）
 let registered = false;
@@ -39,8 +44,15 @@ const CHANNEL_ID = 'fanhive_default';
 function rememberToken(token: string | null): void {
   try {
     if (token) localStorage.setItem(TOKEN_KEY, token);
-    else localStorage.removeItem(TOKEN_KEY);
+    else { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(READY_KEY); }
   } catch { /* noop */ }
+}
+
+/** この端末に、サーバーからのプッシュが届く見込みがあるか（宛先を最近サーバーに登録できた）。
+ *  届かない端末（通知の宛先が取れない・登録に失敗した）では、プレミアムでも端末の通知を全部出す。
+ *  前は「プレミアムならサーバーが送る」として端末から出さず、宛先の無い人には何も届かなかった（2026-12-05） */
+export function pushReady(): boolean {
+  try { return Date.now() - Number(localStorage.getItem(READY_KEY) ?? 0) < READY_TTL_MS; } catch { return false; }
 }
 
 function lastToken(): string | null {
@@ -48,11 +60,45 @@ function lastToken(): string | null {
 }
 
 async function saveToken(userId: string, token: string): Promise<void> {
-  await supabase.from('push_tokens').upsert(
+  const { error } = await supabase.from('push_tokens').upsert(
     { user_id: userId, token, platform: Capacitor.getPlatform() === 'ios' ? 'ios' : 'android', updated_at: new Date().toISOString() },
     { onConflict: 'user_id,token' },
   );
   rememberToken(token);
+  try {
+    if (error) localStorage.removeItem(READY_KEY);
+    else localStorage.setItem(READY_KEY, String(Date.now()));
+  } catch { /* noop */ }
+}
+
+/** アプリを開いている間に届いたプッシュの通知ID（予定の通知・お試しの終わりの通知と重ならない範囲。Java の int に収まる） */
+const FOREGROUND_ID_BASE = 2_100_000_000;
+
+/** アプリを開いている間に届いたプッシュを、端末の通知として出す（Android・2026-12-05）。
+ *  Android はアプリが前にあるとき FCM の通知を表示せず、アプリに渡すだけ（受け口は registerPush を参照）。
+ *  アプリの中で「テスト通知」を押しても何も出ず、受付開始などもアプリを開いている間に届くと消えていた。
+ *  押したときの行き先は data（eventId・path）をそのまま渡す（useNotificationScheduler のタップの処理）。
+ *  iOS と、Android で push-notifications 側の受け口が受けたときは、capacitor.config の
+ *  PushNotifications.presentationOptions でプラグインが自分で出す。ここで出すのは Firebase 側が受けた Android だけ */
+let lastShown = { key: '', at: 0 };
+async function showWhileOpen(title?: string, body?: string, data?: Record<string, unknown>): Promise<void> {
+  if (!title && !body) return;
+  // 受け口が2つある（下の registerPush）。同じものが両方から来ても1回だけ出す
+  const key = `${title ?? ''}\n${body ?? ''}`;
+  if (key === lastShown.key && Date.now() - lastShown.at < 3000) return;
+  lastShown = { key, at: Date.now() };
+  try {
+    await LocalNotifications.schedule({
+      notifications: [{
+        id: FOREGROUND_ID_BASE + (Date.now() % 1_000_000),
+        title: title ?? 'FanHive',
+        body: body ?? '',
+        extra: { ...(data ?? {}) },
+        // サーバーからの通知と同じチャンネル（重要度が高い＝画面の上に出る）。registerPush で先に作ってある
+        channelId: CHANNEL_ID,
+      }],
+    });
+  } catch { /* 出せなくてもアプリは動く */ }
 }
 
 /** 宛先を登録する。起動時とログイン直後、通知が許可された直後に呼ぶ（同じトークンでも upsert で updated_at が延びる）。
@@ -103,6 +149,18 @@ export async function registerPush(userId: string): Promise<void> {
     if (!registered) {
       registered = true;
       await PushNotifications.addListener('registration', (t) => { void saveToken(userId, t.value); });
+      // ⚠️ Android のアプリには @capacitor-firebase/messaging も入っていて、FCM の受け口が2つある。
+      // Android は先に書かれた方（Firebase 側）にしか渡さないので、前にいるときの通知はこちらに来る。
+      // push-notifications の pushNotificationReceived だけ聞いていたら何も出なかった（2026-12-05 柴野「やっぱり届かない」）。
+      // push-notifications 側が受けたときは capacitor.config の presentationOptions でプラグインが出すので、ここでは聞かない（二重になる）
+      try {
+        if (Capacitor.isPluginAvailable('FirebaseMessaging')) {
+          const { FirebaseMessaging } = await import('@capacitor-firebase/messaging');
+          await FirebaseMessaging.addListener('notificationReceived', (e) => {
+            void showWhileOpen(e.notification.title, e.notification.body, e.notification.data as Record<string, unknown> | undefined);
+          });
+        }
+      } catch { /* Firebase の入っていない古いアプリ。上の受け口だけで動く */ }
       // 失敗しても再試行はしない（次の起動でまた register される）
       await PushNotifications.addListener('registrationError', () => { /* noop */ });
     }
@@ -123,19 +181,23 @@ export async function onPushOpened(go: (path: string) => void): Promise<void> {
   openerBound = true;
   const toPath = (data: { eventId?: string; path?: string } | undefined): string | null =>
     data?.path ?? (data?.eventId ? `/item/${data.eventId}` : null);
+  // 押したときの知らせは、受け手になったプラグインからしか来ない。iOS は push-notifications 側が受け手になる
+  // （capacitor.config の PushNotifications を参照）ので、Firebase 側だけ聞いていると押しても予定が開かなかった。
+  // 両方で聞き、同じ行き先が続けて来たら1回だけ開く（2026-12-05）
+  let last = { path: '', at: 0 };
+  const open = (data: unknown) => {
+    const path = toPath(data as { eventId?: string; path?: string } | undefined);
+    if (!path || (path === last.path && Date.now() - last.at < 3000)) return;
+    last = { path, at: Date.now() };
+    go(path);
+  };
   try {
-    if (isIOS()) {
-      const { FirebaseMessaging } = await import('@capacitor-firebase/messaging');
-      await FirebaseMessaging.addListener('notificationActionPerformed', (a) => {
-        const path = toPath(a.notification.data as { eventId?: string; path?: string } | undefined);
-        if (path) go(path);
-      });
-      return;
-    }
-    await PushNotifications.addListener('pushNotificationActionPerformed', (a) => {
-      const path = toPath(a.notification.data as { eventId?: string; path?: string } | undefined);
-      if (path) go(path);
-    });
+    await PushNotifications.addListener('pushNotificationActionPerformed', (a) => open(a.notification.data));
+  } catch { /* noop */ }
+  if (!isIOS()) return;
+  try {
+    const { FirebaseMessaging } = await import('@capacitor-firebase/messaging');
+    await FirebaseMessaging.addListener('notificationActionPerformed', (a) => open(a.notification.data));
   } catch { /* noop */ }
 }
 
@@ -163,15 +225,16 @@ export async function setDigestOn(userId: string, on: boolean): Promise<void> {
 }
 
 // 届き方（課金の人だけが選べる・2026-10-04）。サーバーの api/notify-new-events.ts が読む。
-// instant … 30分ごとにまとめて ／ thrice … 9・13・19時 ／ daily … 9時（既定）
+// instant … 30分ごとにまとめて（プレミアムの既定・2026-12-19）／ thrice … 9・13・19時 ／ daily … 9時（無料はこれだけ）
 export type NotifyMode = 'instant' | 'thrice' | 'daily';
 const NOTIFY_MODE_KEY = 'fan_new_events_notify';
 
-export function getNotifyMode(): NotifyMode {
+export function getNotifyMode(premium = false): NotifyMode {
   try {
     const v = localStorage.getItem(NOTIFY_MODE_KEY);
-    return v === 'instant' || v === 'thrice' ? v : 'daily';
-  } catch { return 'daily'; }
+    if (v === 'instant' || v === 'thrice' || v === 'daily') return v;
+  } catch { /* 下の既定 */ }
+  return premium ? 'instant' : 'daily';
 }
 
 /** 止める設定と同じく、端末間同期には乗せずに直接書く（必ずサーバーに届かないと意味がない）。

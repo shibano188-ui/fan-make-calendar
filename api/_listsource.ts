@@ -18,7 +18,8 @@ export interface ListProduct {
   image: string; images: string[];
   release?: { date: string; dateLabel: string | null };
 }
-export interface ProductList { title: string; shop: string; retailer: string; products: ListProduct[]; nextPage: number | null }
+// complete: 店の全商品を最後まで読めた（_crawl.ts の syncShopStock が「一覧に無い＝売り切れ」とみなしてよいか）
+export interface ProductList { title: string; shop: string; retailer: string; products: ListProduct[]; nextPage: number | null; complete?: boolean }
 
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36';
 
@@ -100,6 +101,10 @@ export function productKey(raw: string): string {
   if (animate) return `animate:${animate}`;
   const movic = u.pathname.match(/^\/shop\/g\/g([^/]+)/)?.[1];
   if (movic) return `movic:${movic}`;
+  // EC-CUBE の店（eeo Store）は /products/detail/<番号>。前は「detail」を商品名として読み、eeo の商品が全部同じ扱いになって
+  // 11/1 に1件入ったあと、どの商品も「登録済み」として外されていた（2026-12-12）
+  const ecCube = u.pathname.match(/\/products\/detail\/(\d+)/)?.[1];
+  if (ecCube) return `${host}:detail:${ecCube}`;
   const handle = u.pathname.match(/\/products\/([^/?#]+)/)?.[1];
   if (handle) return `${host}:products:${decodeURIComponent(handle)}`;
   return `${host}${u.pathname.replace(/\/$/, '')}`;

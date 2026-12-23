@@ -43,16 +43,18 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       {opts && createPortal(
         <div
           className="fixed inset-0 z-[500] flex items-center justify-center px-8"
-          style={{ backgroundColor: 'rgba(0,0,0,0.4)', animation: 'fadeIn 0.2s ease both' }}
           onClick={() => { if (!opts.hideCancel) close(false); }}
         >
+          {/* 暗い幕は別の層で薄く出す。幕ごと opacity で出すと、Chrome（Android の WebView）では中の磨りガラスが
+              幕より下をぼかせず、後ろの予定の字がそのまま透けて読みにくかった */}
+          <div aria-hidden className="absolute inset-0" style={{ backgroundColor: 'rgba(0,0,0,0.4)', animation: 'fadeIn 0.2s ease both' }} />
           <div
-            className="material-thick w-[270px] rounded-[16px] overflow-hidden"
+            className="material-thick relative w-[270px] rounded-[16px] overflow-hidden"
             style={{ animation: 'confirmIn 0.24s cubic-bezier(0.34,1.2,0.64,1) both' }}
             onClick={e => e.stopPropagation()}
           >
             <div className="px-4 pt-5 pb-4 text-center">
-              <p className="text-[17px] font-semibold text-label-primary leading-snug">{opts.title}</p>
+              <p className="text-[17px] font-bold text-label-primary leading-snug">{opts.title}</p>
               {opts.message && (
                 <p className="text-[13px] text-label-secondary mt-1.5 leading-relaxed whitespace-pre-line">{opts.message}</p>
               )}
@@ -62,7 +64,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                 <>
                   <button
                     onClick={() => close(false)}
-                    className="flex-1 py-3 text-[17px] pressable"
+                    className="flex-1 py-3 text-[15px] pressable"
                     style={{ color: 'var(--accent-text)' }}
                   >
                     {opts.cancelLabel ?? 'キャンセル'}
@@ -72,7 +74,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
               )}
               <button
                 onClick={() => close(true)}
-                className="flex-1 py-3 text-[17px] font-semibold pressable"
+                className="flex-1 py-3 text-[15px] font-bold pressable"
                 style={{ color: opts.destructive ? 'var(--color-destructive)' : 'var(--accent-text)' }}
               >
                 {opts.confirmLabel ?? 'OK'}

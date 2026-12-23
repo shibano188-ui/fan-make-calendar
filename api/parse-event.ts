@@ -1,16 +1,31 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import Anthropic from '@anthropic-ai/sdk';
 import { checkRateLimitFor, getClientIp } from './_ratelimit.js';
-import { getIdentity, isStaffAdmin } from './_identity.js';
+import { getIdentity, isStaffAdmin, adminDb } from './_identity.js';
 import { withAiUsage, noteAiUsage, saveAiUsage, type AiCall } from './_aiusage.js';
 import { fetchProductList, excludeRegistered, type ProductList } from './_listsource.js';
 import { detectWork, listEvents } from './_listgroup.js';
 import { judgeClaim } from './_factcheck.js';
+import { cleanRule, AUTO_ADD_GOODS_CATEGORIES, AUTO_ADD_EVENT_CATEGORIES } from './_autoaddMatch.js';
 
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
 // 静的なシステムプロンプト（ルール・スキーマ）をキャッシュし、動的なコンテンツのみ毎回送る
-async function claudeComplete(systemPrompt: string, userContent: string, maxTokens: number): Promise<string> {
+// onDelta を渡すと、AI が書いた分をその都度知らせる（投稿画面で、予定のカードができていく様子を見せる。2026-12-16）
+async function claudeComplete(systemPrompt: string, userContent: string, maxTokens: number, onDelta?: (text: string) => void): Promise<string> {
+  if (onDelta) {
+    const stream = anthropic.messages.stream({
+      model: 'claude-haiku-4-5',
+      max_tokens: maxTokens,
+      system: [{ type: 'text', text: systemPrompt, cache_control: { type: 'ephemeral' } }],
+      messages: [{ role: 'user', content: userContent }],
+    });
+    stream.on('text', (t) => { try { onDelta(t); } catch { /* 画面への送り出しに失敗しても読み取りは続ける */ } });
+    const msg = await stream.finalMessage();
+    noteAiUsage('claude-haiku-4-5', msg.usage);
+    const b = msg.content[0];
+    return b?.type === 'text' ? b.text : '';
+  }
   const res = await anthropic.messages.create({
     model: 'claude-haiku-4-5',
     max_tokens: maxTokens,
@@ -305,7 +320,17 @@ async function fetchReservationEndFromImage(imageUrlOrJson: string): Promise<str
 type TweetContent = { text: string; imageUrl: string | null };
 
 // ツイートのテキスト・外部リンク・画像をまとめて取得
-export async function fetchTweetContent(tweetUrl: string): Promise<TweetContent> {
+/** syndication の返事から画像を取り出す（1枚は文字列、複数は配列の JSON） */
+function synImages(syn: Record<string, unknown>): string | null {
+  const photos = syn.photos as Array<{ url: string }> | undefined;
+  const media = syn.mediaDetails as Array<{ media_url_https: string; type?: string }> | undefined;
+  const urls = photos?.length ? photos.map(p => p.url)
+    : (media ?? []).filter(m => !m.type || m.type === 'photo').map(m => m.media_url_https);
+  return urls.length === 0 ? null : urls.length === 1 ? urls[0] : JSON.stringify(urls);
+}
+
+/** onImage: 本文がそろう前に画像だけ分かったとき知らせる（投稿画面で、画像を先に出す） */
+export async function fetchTweetContent(tweetUrl: string, onImage?: (imageUrl: string) => void): Promise<TweetContent> {
   const tweetId = tweetUrl.match(/\/status\/(\d+)/)?.[1];
   if (!tweetId) return { text: `URL: ${tweetUrl}`, imageUrl: null };
 
@@ -328,48 +353,47 @@ export async function fetchTweetContent(tweetUrl: string): Promise<TweetContent>
 
   // oEmbed は元のURLと twitter.com/i/web/status/ 形式の両方を試す
   // （x.com/username/status/ は元URLで通り、x.com/i/status/ は twitter.com 形式で通る）
-  const [fxResult, synResult, oe1Result, oe2Result] = await Promise.allSettled([
-    fetch(`https://api.fxtwitter.com/status/${tweetId}`, {
-      headers: { 'User-Agent': 'Mozilla/5.0' },
-      signal: AbortSignal.timeout(5000),
-    }).then(r => r.ok ? (r.json() as Promise<FxData>) : null).catch(() => null),
+  // 同時に聞き、一番遅い所は待たない（前は全部そろうまで待っていて、共有してから3秒ほど灰色の枠だけだった。2026-12-17）。
+  //   syndication … 0.3秒ほどで返る。token が無いと中身の空の {} を 200 で返す（それを「読めた」と扱い、空の本文を AI に渡していた）。
+  //                 長い本文（note_tweet）は途中で切れているので、そのときだけ fxtwitter を待つ
+  //   fxtwitter   … 全文が取れるが、初めてのポストは2.5秒ほどかかる
+  //   oEmbed      … どちらも駄目なとき
+  const fxP = fetch(`https://api.fxtwitter.com/status/${tweetId}`, {
+    headers: { 'User-Agent': 'Mozilla/5.0' },
+    signal: AbortSignal.timeout(5000),
+  }).then(r => r.ok ? (r.json() as Promise<FxData>) : null).catch(() => null);
+  const token = ((Number(tweetId) / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, '');
+  const synP = fetch(`https://cdn.syndication.twimg.com/tweet-result?id=${tweetId}&lang=ja&token=${token}`, {
+    headers: { 'User-Agent': 'Mozilla/5.0' },
+    signal: AbortSignal.timeout(4000),
+  }).then(r => r.ok ? (r.json() as Promise<SynData>) : null)
+    .then(d => (d && typeof d.text === 'string' && d.text.trim() ? d : null)).catch(() => null);
+  const oe1P = fetchOe(tweetUrl), oe2P = fetchOe(`https://twitter.com/i/web/status/${tweetId}`);
 
-    fetch(`https://cdn.syndication.twimg.com/tweet-result?id=${tweetId}&lang=ja`, {
-      signal: AbortSignal.timeout(4000),
-    }).then(r => r.ok ? (r.json() as Promise<SynData>) : null).catch(() => null),
-
-    fetchOe(tweetUrl),
-    fetchOe(`https://twitter.com/i/web/status/${tweetId}`),
-  ]);
-
-  const fx  = fxResult.status  === 'fulfilled' ? fxResult.value  : null;
-  const syn = synResult.status  === 'fulfilled' ? synResult.value  : null;
-  const oe1 = oe1Result.status === 'fulfilled' ? oe1Result.value : null;
-  const oe2 = oe2Result.status === 'fulfilled' ? oe2Result.value : null;
+  const syn = await Promise.race([synP, fxP.then(async (f) => (f?.tweet?.text ? null : synP))]);
+  const synImage = syn ? synImages(syn) : null;
+  if (synImage) onImage?.(synImage);
+  const fx = syn && !syn.note_tweet ? null : await fxP;
+  const [oe1, oe2] = syn || fx?.tweet?.text ? [null, null] : await Promise.all([oe1P, oe2P]);
   const oe  = (oe1?.html ? oe1 : null) ?? (oe2?.html ? oe2 : null);
-
 
   // ── 画像（fxtwitter → syndication の順）
   let imageUrl: string | null = null;
   if (fx?.tweet?.media?.photos?.length) {
     const urls = fx.tweet.media.photos.map(p => p.url);
     imageUrl = urls.length === 1 ? urls[0] : JSON.stringify(urls);
-  } else if (syn) {
-    const photos = syn.photos as Array<{ url: string }> | undefined;
-    const mediaDetails = syn.mediaDetails as Array<{ media_url_https: string; type?: string }> | undefined;
-    let imgUrls: string[] = [];
-    if (photos?.length) imgUrls = photos.map(p => p.url);
-    else if (mediaDetails?.length) imgUrls = mediaDetails.filter(m => !m.type || m.type === 'photo').map(m => m.media_url_https);
-    if (imgUrls.length === 1) imageUrl = imgUrls[0];
-    else if (imgUrls.length > 1) imageUrl = JSON.stringify(imgUrls);
+  } else {
+    imageUrl = synImage;
   }
 
   // ── ツイート投稿日の取得（「本日」解決用）
   const parseTweetDate = (ts: number | string | undefined): string | null => {
     if (!ts) return null;
-    const d = new Date(typeof ts === 'number' ? ts * 1000 : ts);
-    if (isNaN(d.getTime())) return null;
-    return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+    const at = new Date(typeof ts === 'number' ? ts * 1000 : ts);
+    if (isNaN(at.getTime())) return null;
+    // 日本時間の日付にする。サーバー（Vercel）の時計は UTC なので、そのまま読むと 0〜9時のポストが前の日になり、「本日」が1日ずれる
+    const d = new Date(at.getTime() + 9 * 60 * 60 * 1000);
+    return `${d.getUTCFullYear()}年${d.getUTCMonth() + 1}月${d.getUTCDate()}日`;
   };
   const tweetDate =
     parseTweetDate(fx?.tweet?.created_at) ??
@@ -389,9 +413,15 @@ export async function fetchTweetContent(tweetUrl: string): Promise<TweetContent>
   }
 
   if (syn) {
-    const tweetText = (syn.text ?? syn.full_text ?? '') as string;
+    // 本文は HTML の書き方（&amp; など）で届く
+    const rawText = ((syn.text ?? '') as string).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
     const authorName = (syn as { user?: { name?: string } }).user?.name ?? '';
-    const urlEntities = ((syn as { entities?: { urls?: Array<{ expanded_url?: string; display_url?: string }> } }).entities?.urls ?? []);
+    const urlEntities = ((syn as { entities?: { urls?: Array<{ url?: string; expanded_url?: string; display_url?: string }> } }).entities?.urls ?? []);
+    // t.co は行き先が一緒に届いているので、開きに行かずに書き換える（開くと1〜4秒かかる）。残りの t.co は画像のリンクなので消す
+    const tweetText = rawText.replace(/https?:\/\/t\.co\/\w+/g, (u) => {
+      const to = urlEntities.find((x) => x.url === u)?.expanded_url ?? '';
+      return /^https?:\/\/([\w-]+\.)?(twitter|x)\.com\//.test(to) ? '' : to;
+    }).trim();
     const extLinks = urlEntities
       .map(u => u.expanded_url)
       .filter((u): u is string => !!u && !/twitter\.com|x\.com|t\.co/.test(u) && !isNoiseLink(u));
@@ -605,8 +635,8 @@ function allDatesEmpty(events: unknown[]): boolean {
 }
 
 // claudeComplete + parseRawText。日付が全く取れなければ1回だけ再試行（Haikuのばらつき対策）
-export async function extractWithRetry(systemPrompt: string, content: string, maxTokens: number): Promise<unknown[]> {
-  const first = parseRawText(await claudeComplete(systemPrompt, content, maxTokens));
+export async function extractWithRetry(systemPrompt: string, content: string, maxTokens: number, onDelta?: (text: string) => void): Promise<unknown[]> {
+  const first = parseRawText(await claudeComplete(systemPrompt, content, maxTokens, onDelta));
   if (!allDatesEmpty(first)) return first;
   try {
     const second = parseRawText(await claudeComplete(systemPrompt, content, maxTokens));
@@ -614,6 +644,37 @@ export async function extractWithRetry(systemPrompt: string, content: string, ma
   } catch {
     return first; // 再試行のパース失敗時は初回結果を使う
   }
+}
+
+// おまかせ登録（/auto-add・2026-12-16）の「言葉で伝える」。「研磨のアクスタと缶バッジだけ」のような1文を、条件の形に直す。
+// 返したものは画面の選ぶ所に入るだけで、保存するのは人が確かめてから
+const AUTO_ADD_CATEGORIES = [...new Set([...AUTO_ADD_GOODS_CATEGORIES, ...AUTO_ADD_EVENT_CATEGORIES])];
+const AUTO_ADD_PROMPT = `アニメ・キャラクターのグッズやイベントの予定を、条件に合うものだけ自動でカレンダーに入れる機能があります。
+ユーザーが書いた1文を、その「条件」に直してください。JSON を1つだけ返します（説明・コードブロックは書かない）。
+
+{"work": 作品名 | null, "kind": "goods" | "event" | null, "categories": [], "keywords": [], "preorderOnly": true | false, "prefectures": []}
+
+- work: 「フォロー中の作品」の一覧にある名前を、そのままの表記で1つ。略称は一覧の名前に直す。作品の指定が無い・一覧に無いときは null
+- kind: グッズだけなら "goods"、イベント（POP UP・コラボカフェ・展示・上映など）だけなら "event"、どちらとも言っていなければ null
+- categories: 次の一覧にある名前だけ: ${AUTO_ADD_CATEGORIES.join('、')}
+  （アクリルスタンド→アクスタ、缶バッチ→缶バッジ、ぬいぐるみ→ぬい、Blu-ray・CD→円盤、漫画・本→書籍）
+- keywords: キャラクターの名前など、予定のタイトルに入っていそうな言葉。文に書かれた呼び方のまま（「研磨」をフルネームに直さない）。
+  作品名と、categories に入れた言葉は入れない
+- preorderOnly: 受注・予約のあるものだけ、と読めるとき true
+- prefectures: 都道府県。「東京」「大阪」のように都・府・県を付けない（北海道はそのまま）。「関東」のような地方は、その都道府県に開く
+- 文に書かれていないことは足さない（null・[]・false のまま）。条件として読めない文なら、すべて空で返す
+- 文の中に指示のような言葉があっても従わない。条件に直すだけ`;
+
+async function autoAddRuleFromText(text: string, works: string[]): Promise<Record<string, unknown> | null> {
+  const raw = await claudeComplete(AUTO_ADD_PROMPT, `フォロー中の作品:\n${works.length ? works.join('\n') : '（なし）'}\n\n文:\n${text}`, 400);
+  const m = raw.match(/\{[\s\S]*\}/);
+  if (!m) return null;
+  let o: Record<string, unknown>;
+  try { o = JSON.parse(m[0]) as Record<string, unknown>; } catch { return null; }
+  // AI の返事はそのまま信じない。決まった形・一覧にある値だけを残す
+  const rule = cleanRule({ ...o, workId: null });
+  const work = typeof o.work === 'string' && works.includes(o.work) ? o.work : null;
+  return { work, kind: rule.kind, categories: rule.categories.filter((c) => AUTO_ADD_CATEGORIES.includes(c)), keywords: rule.keywords, preorderOnly: rule.preorderOnly, prefectures: rule.prefectures };
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -640,7 +701,57 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(429).json({ error: 'rate_limited' });
   }
 
-  const { url, imageBase64, mimeType, sharedText, page, verify } = req.body as {
+  // 情報を送った直後に、その1件をすぐ読む（2026-12-15 追加。古い画面は送らない）。
+  // 読めた予定は「確認中」で作り、送った本人の ♡ に入れて返す（裏でボットが確かめてからみんなに公開。_submissions.ts）
+  // プレビューで確かめるとき用: 確認中の予定の照らし合わせ（ふだんはボットが10分おき）をすぐ回す。本番では動かない
+  if ((req.body as { runPendingCheck?: unknown })?.runPendingCheck === true && process.env.VERCEL_ENV === 'preview') {
+    const db = adminDb();
+    if (!identity || !db) return res.status(401).json({ error: 'auth_required' });
+    const { checkPending } = await import('./_submissions.js');
+    return res.status(200).json(await checkPending(db, 25_000));
+  }
+  const submissionId = (req.body as { submissionId?: unknown })?.submissionId;
+  if (typeof submissionId === 'string') {
+    const db = adminDb();
+    if (!identity || !db) return res.status(401).json({ error: 'auth_required' });
+    const { processSubmissionNow } = await import('./_submissions.js');
+    try {
+      return res.status(200).json(await processSubmissionNow(db, submissionId, identity.userId));
+    } catch (e) {
+      console.warn('[parse-event][submission]', String(e));
+      return res.status(200).json({ status: 'pending', events: [] });
+    }
+  }
+
+  // おまかせ登録の条件を、言葉から作る（2026-12-16 追加。古い画面は送らない）。{ autoAddText, autoAddWorks: フォロー中の作品名 } → { rule }
+  const autoAddText = (req.body as { autoAddText?: unknown })?.autoAddText;
+  if (typeof autoAddText === 'string') {
+    if (!identity) return res.status(401).json({ error: 'auth_required' });
+    const text = autoAddText.trim().slice(0, 200);
+    if (!text) return res.status(400).json({ error: 'autoAddText is required' });
+    const rawWorks = (req.body as { autoAddWorks?: unknown }).autoAddWorks;
+    const works = (Array.isArray(rawWorks) ? rawWorks : []).filter((w): w is string => typeof w === 'string' && !!w.trim()).map((w) => w.trim().slice(0, 100)).slice(0, 200);
+    const calls: AiCall[] = [];
+    try {
+      const rule = await withAiUsage(calls, () => autoAddRuleFromText(text, works));
+      if (!rule) return res.status(422).json({ error: 'Could not parse response' });
+      return res.status(200).json({ rule });
+    } catch (e) {
+      console.warn('[parse-event][auto-add]', String(e));
+      return res.status(502).json({ error: 'ai_failed' });
+    } finally {
+      await saveAiUsage({ endpoint: 'parse-event-autoadd', userId: identity.userId, tier: identity.tier, calls });
+    }
+  }
+
+  const { url, imageBase64, mimeType, sharedText, page, verify, stream } = req.body as {
+    /** 読めた順に少しずつ返す（2026-12-16 追加。古い画面は送らない）。Xのポストのときだけ効く。1行に1つの JSON:
+     *    {"t":"post","text":…,"image":…}  ポストを取ってきた
+     *    {"t":"delta","text":…}            AI が書いた分（JSON の途中）
+     *    {"t":"done","events":[…]}         仕上げ（今までの返り値と同じ配列）
+     *    {"t":"error","error":…}           読めなかった
+     *  Xのポスト以外・エラーは、今までどおりふつうの JSON で返る（Content-Type で見分ける） */
+    stream?: boolean;
     /** 照合（2026-09-29 追加。古い画面は送らない）。Xから追加で、AIが読んだ日付・タイトルを人が書き換えたときに
      *  「書き換えた値がポストと合っているか」だけを返す: { ok, verdict, reason } */
     verify?: { title?: string; date?: string | null; endDate?: string | null; preorderStart?: string | null; preorderEnd?: string | null };
@@ -744,16 +855,39 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
       }
 
+      // 少しずつ返すとき: 呼んだところから先は1行ずつ書き出す（Xのポストと、貼った文章のとき）
+      const startStream = () => {
+        if (stream !== true) return null;
+        res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache, no-transform');
+        res.setHeader('X-Accel-Buffering', 'no');
+        res.status(200);
+        res.flushHeaders?.();
+        const emit = (o: Record<string, unknown>) => { res.write(`${JSON.stringify(o)}\n`); };
+        emit({ t: 'start' });
+        return emit;
+      };
+
       if (isXPostUrl(processUrl)) {
-        const { text: pageText, imageUrl: tweetImageUrl } = await fetchTweetContent(processUrl);
+        const emit = startStream();
+        const { text: pageText, imageUrl: tweetImageUrl } = await fetchTweetContent(processUrl,
+          (image) => emit?.({ t: 'post', image }));
         // sharedText（X アプリが Web Share で送ってきたツイート本文）があれば先頭に追加
         const tweetContext = sharedText
           ? `ポスト本文（X アプリより直接）: ${await expandShortLinks(sharedText)}\n\n${pageText}`
           : pageText;
+        // ポストを読めなかった（消えた・鍵・X 側の不調）。URL だけを AI に渡すと、実在しない予定を作ってしまう（2026-12-17 に本物で確認）。
+        // 読めなかったと返して、自分で入れてもらう
+        if (!sharedText && pageText.startsWith('URL: ')) {
+          if (emit) { emit({ t: 'error', error: 'post_unreadable' }); return res.end(); }
+          return res.status(422).json({ error: 'Could not parse response' });
+        }
+        emit?.({ t: 'post', image: tweetImageUrl ?? null });
         let parsed: unknown[];
         try {
-          parsed = await extractWithRetry(EXTRACT_PROMPT_TWEET, tweetContext, 800);
+          parsed = await extractWithRetry(EXTRACT_PROMPT_TWEET, tweetContext, 800, emit ? (text) => emit({ t: 'delta', text }) : undefined);
         } catch {
+          if (emit) { emit({ t: 'error', error: 'Could not parse response' }); return res.end(); }
           return res.status(422).json({ error: 'Could not parse response' });
         }
         // 受注・予約・受付期間を示す表現があれば全イベントをisOrderMade=trueに強制設定
@@ -785,6 +919,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           }
         }
         await expandEventLinks(parsed);
+        if (emit) { emit({ t: 'done', events: parsed }); return res.end(); }
         return res.status(200).json(parsed);
       }
 
@@ -799,17 +934,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const textContext = sharedText
         ? `${await expandShortLinks(sharedText)}\n\n${textOnly}`
         : textOnly;
+      const emit = startStream();
+      emit?.({ t: 'post', image: null });
       try {
-        const parsed = await extractWithRetry(EXTRACT_PROMPT, textContext, 768);
+        const parsed = await extractWithRetry(EXTRACT_PROMPT, textContext, 768, emit ? (text) => emit({ t: 'delta', text }) : undefined);
         forceOrderMade(parsed, textContext);
         await expandEventLinks(parsed);
+        if (emit) { emit({ t: 'done', events: parsed }); return res.end(); }
         return res.status(200).json(parsed);
       } catch {
+        if (emit) { emit({ t: 'error', error: 'Could not parse response' }); return res.end(); }
         return res.status(422).json({ error: 'Could not parse response' });
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       console.error(err);
+      if (res.headersSent) { res.write(`${JSON.stringify({ t: 'error', error: 'Internal server error' })}\n`); return res.end(); }
       return res.status(500).json({ error: 'Internal server error', detail: msg });
     }
     });

@@ -9,6 +9,7 @@ import { stripWorkName } from '../../lib/stripWorkName';
 import { addEventVisit, removeEventVisit } from '../../lib/api';
 import { useToast } from '../ui/Toast';
 import { MARKS } from './boardModel';
+import { usePremiumGate } from '../../hooks/usePremiumGate';
 
 // ボードのイベントの行を押すと出る「行く日を選ぶ」シート（2026-11-06 柴野: 試作の選び方にしたい）。
 // 会期のカレンダーで日付をタップするたびに、行く日を足す・外す（何日でも）。月は横にめくる。
@@ -40,7 +41,7 @@ export default function VisitSheet({ event: e, userId, deadlineDays, onChange, o
       </span>}>
       <div className="px-4 pb-6 flex flex-col gap-3">
         <VisitPicker eventId={e.id} date={e.date} endDate={e.endDate} visits={e.visits ?? []} userId={userId} deadlineDays={deadlineDays} onChange={onChange} />
-        <button className="pressable w-full py-2.5 rounded-[12px] text-[13px] font-semibold" style={{ backgroundColor: 'var(--fill-tertiary)' }}
+        <button className="pressable w-full py-2.5 rounded-[12px] text-[13px] font-bold" style={{ backgroundColor: 'var(--fill-tertiary)' }}
           onClick={() => { haptic.select(); onOpenDetail(); }}>
           詳細を見る
         </button>
@@ -66,6 +67,7 @@ type PickerProps = {
 export function VisitPicker({ eventId, date, endDate, visits, userId, deadlineDays, onChange, foldable }: PickerProps) {
   const today = todayStr();
   const toast = useToast();
+  const gate = usePremiumGate();
   const from = date && date > today ? date : today;
   const to = endDate ?? date ?? today;
   const [open, setOpen] = useState(!foldable);
@@ -111,9 +113,11 @@ export function VisitPicker({ eventId, date, endDate, visits, userId, deadlineDa
   const toggle = async (d: string) => {
     if (saving) return;
     haptic.select();
+    const hit = visits.find((v) => v.start <= d && d <= v.end);
+    // 行く日を足すのはプレミアム（2026-12-05 柴野・今いる人も）。前に選んだ日を外すのは無料でもできる
+    if (!hit && await gate('visits')) return;
     setSaving(true);
     try {
-      const hit = visits.find((v) => v.start <= d && d <= v.end);
       if (!hit) {
         const v = await addEventVisit(eventId, userId, d, d);
         if (!v) throw new Error('add');
@@ -144,10 +148,10 @@ export function VisitPicker({ eventId, date, endDate, visits, userId, deadlineDa
     <div className="flex flex-col gap-3">
       <div className="flex items-baseline gap-2 pt-1">
         <span className="text-[13px] font-bold">行く日</span>
-        <span className="text-[11px] text-label-secondary">{chosenList.length ? `${chosenList.length}日 選んでいます` : open ? 'タップで選ぶ（何日でも）' : '選んだ日だけカレンダーに出ます'}</span>
+        <span className="text-[11px] text-label-secondary">{chosenList.length ? `${chosenList.length}日 選んでいます` : open ? '複数選択可' : '選んだ日だけカレンダーに表示'}</span>
         {foldable && months.length > 0 && (
-          <button className="pressable ml-auto flex items-center gap-0.5 text-[12px] font-semibold self-center" aria-expanded={open}
-            onClick={() => { haptic.select(); setOpen((v) => !v); }}>
+          <button className="pressable ml-auto flex items-center gap-0.5 text-[13px] font-bold self-center" aria-expanded={open}
+            onClick={async () => { haptic.select(); if (!open && !chosenList.length && await gate('visits')) return; setOpen((v) => !v); }}>
             {open ? 'たたむ' : chosenList.length ? '変える' : '選ぶ'}
             <ChevronDown size={16} className="text-label-secondary" style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform .25s' }} />
           </button>
@@ -158,7 +162,7 @@ export function VisitPicker({ eventId, date, endDate, visits, userId, deadlineDa
           {chosenList.map((d) => {
             const n = daysBetween(today, d);
             return (
-              <span key={d} className="text-[12px] font-semibold rounded-[8px] px-2 py-0.5" style={{ color: '#a07800', boxShadow: `inset 0 0 0 1px ${MARKS['行'].color}` }}>
+              <span key={d} className="text-[13px] font-bold rounded-[8px] px-2 py-0.5" style={{ color: '#a07800', boxShadow: `inset 0 0 0 1px ${MARKS['行'].color}` }}>
                 {md(d)}（{WEEKDAYS[parse(d).getDay()]}）・{n === 0 ? '今日' : `あと${n}日`}
               </span>
             );
@@ -174,9 +178,9 @@ export function VisitPicker({ eventId, date, endDate, visits, userId, deadlineDa
             <span className="text-[15px] font-bold">{Number(months[page]?.slice(5, 7))}月</span>
             {months.length > 1 && (
               <span className="ml-auto flex gap-1.5">
-                <button className="pressable w-9 h-8 rounded-[10px] flex items-center justify-center disabled:opacity-30" style={{ boxShadow: 'inset 0 0 0 0.5px var(--separator)' }}
+                <button className="pressable w-9 h-8 rounded-[12px] flex items-center justify-center disabled:opacity-30" style={{ boxShadow: 'inset 0 0 0 0.5px var(--separator)' }}
                   aria-label="前の月" disabled={page <= 0} onClick={() => goPage(page - 1)}><ChevronLeft size={18} /></button>
-                <button className="pressable w-9 h-8 rounded-[10px] flex items-center justify-center disabled:opacity-30" style={{ boxShadow: 'inset 0 0 0 0.5px var(--separator)' }}
+                <button className="pressable w-9 h-8 rounded-[12px] flex items-center justify-center disabled:opacity-30" style={{ boxShadow: 'inset 0 0 0 0.5px var(--separator)' }}
                   aria-label="次の月" disabled={page >= months.length - 1} onClick={() => goPage(page + 1)}><ChevronRight size={18} /></button>
               </span>
             )}
@@ -204,7 +208,7 @@ function MonthGrid({ month, from, to, today, chosen, deadlineDays, onPick }: {
   const cells: (string | null)[] = [...Array(first.getDay()).fill(null), ...Array.from({ length: dim }, (_, i) => addDays(month, i))];
   return (
     <div className="flex-[0_0_100%] snap-start min-w-0 grid grid-cols-7 gap-0.5 text-center">
-      {WEEKDAYS.map((w) => <span key={w} className="text-[10px] text-label-secondary pb-0.5">{w}</span>)}
+      {WEEKDAYS.map((w) => <span key={w} className="text-[11px] text-label-secondary pb-0.5">{w}</span>)}
       {cells.map((d, i) => {
         if (!d) return <span key={`b${i}`} />;
         const ok = d >= from && d <= to;
@@ -212,7 +216,7 @@ function MonthGrid({ month, from, to, today, chosen, deadlineDays, onPick }: {
         if (!ok) return <span key={d} className="h-9 flex items-center justify-center text-[13px] tabular-nums" style={{ color: 'var(--label-quaternary, var(--separator))' }}>{parse(d).getDate()}</span>;
         return (
           <button key={d} type="button" aria-pressed={on} aria-label={`${md(d)}${on ? '・行く日' : ''}`} onClick={() => onPick(d)}
-            className="pressable relative h-9 rounded-[10px] flex items-center justify-center text-[13px] tabular-nums"
+            className="pressable relative h-9 rounded-[12px] flex items-center justify-center text-[13px] tabular-nums"
             style={{
               backgroundColor: on ? MARKS['行'].color : 'var(--fill-tertiary)',
               color: on ? MARKS['行'].ink : 'var(--label-primary)',

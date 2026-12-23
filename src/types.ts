@@ -22,6 +22,8 @@ export type CalendarEvent = {
   locationDetail?: string;
   locationMapLink?: string;
   authorId?: string;
+  /** 確認中（情報を送った本人にだけ出ている。ボットが確かめたらみんなに公開される） */
+  pending?: boolean;
   authorName?: string;
   endDate?: string;    // 'YYYY-MM-DD'
   endTime?: string;    // 'HH:mm'

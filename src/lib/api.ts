@@ -7,7 +7,8 @@ import { primaryOffer, getOffers, isSearchPageUrl } from './affiliate';
 import { unstretchImage } from './image';
 import { requestDeviceCalendarSync } from './deviceCalendar';
 import { requestGoogleSync } from './googleLink';
-import { noteLikeForReview } from './review';
+import { noteLiked } from './moments';
+import { noteArrival, dropArrival } from './calArrivals';
 import { todayStr } from '../design/tokens';
 import { loadCachedLarge, setCachedLarge, EXPLORE_EVENTS_KEY } from './swrCache';
 
@@ -222,6 +223,7 @@ function buildEvent(e: Record<string, unknown>): CalendarEvent {
     locationDetail: (e.location_detail as string | null) ?? undefined,
     locationMapLink: (e.location_map_link as string | null) ?? undefined,
     authorId: (e.author_id as string | null) ?? undefined,
+    ...(e.pool === -1 || e.pool === -2 ? { pending: true } : {}),
     workId: (e.work_id as string | null) ?? undefined,
     likes: (e.like_count as number) ?? 0,
     likedByMe: false,
@@ -272,6 +274,8 @@ async function listUndatedActivePreorders(workIds: string[]): Promise<CalendarEv
 }
 
 const byDateAsc = (a: CalendarEvent, b: CalendarEvent) => (a.date ?? '').localeCompare(b.date ?? '');
+// 日付（YYYY-MM-DD）と uuid は ASCII なので、localeCompare より速いふつうの比較で並べる（8千件で 60→19ms・12/19 軽量化）
+const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 // id 重複を除いて受注イベントを合流（メインクエリに既に含まれるものは足さない）
 function mergeDedup(main: CalendarEvent[], extra: CalendarEvent[]): CalendarEvent[] {
   const ids = new Set(main.map(e => e.id));
@@ -349,10 +353,13 @@ export async function createEvents(
   workId: string,
   events: Pick<CalendarEvent, 'title' | 'date' | 'dateLabel' | 'time' | 'endDate' | 'endTime' | 'category' | 'link' | 'memo' | 'prefecture' | 'locationDetail' | 'locationMapLink' | 'imageUrl' | 'sourceUrl' | 'isOrderMade' | 'preorderStart' | 'preorderEnd' | 'preorderStartTime' | 'preorderEndTime' | 'type' | 'price' | 'stockNote' | 'retailer' | 'affiliateUrl' | 'hasAffiliate' | 'offers' | 'relatedEventId'>[],
   authorId: string,
+  /** pending: 「確認中」で作る（pool = -1）。投稿した本人の保存にだけ出て、ボットがポストと照らし合わせてからみんなに公開する
+   *  （api/_submissions.ts の checkPending。同じ予定が公開済みならそちらへまとめる）。2026-12-16 */
+  opts?: { pending?: boolean },
 ): Promise<string[]> {
   const rows = await Promise.all(events.map(async e => {
-    let pool = 0;
-    if (e.date) {
+    let pool = opts?.pending ? -1 : 0;
+    if (e.date && !opts?.pending) {
       const { data: rows } = await supabase
         .from('events')
         .select('pool, prefecture')
@@ -852,6 +859,12 @@ export async function addLikeTap(eventId: string, _userId: string): Promise<numb
 }
 
 /** want を渡すとその状態にする（画面の表示が古くても、押した人の意図と逆にならない）。無ければ反転する */
+/** ♡ を押した予定を引くための控え（探すの一覧と、開いた詳細）。ヒントのきっかけ（lib/moments.ts）に使うだけ */
+const likeIndex = new Map<string, CalendarEvent>();
+function indexEvents(list: CalendarEvent[]): void {
+  for (const e of list) likeIndex.set(e.id, e);
+}
+
 export async function toggleLike(eventId: string, userId: string, want?: boolean): Promise<{ liked: boolean; count: number }> {
   const { data: existing } = await supabase
     .from('likes')
@@ -884,10 +897,15 @@ export async function toggleLike(eventId: string, userId: string, want?: boolean
   // Googleで連携していれば、FanHive カレンダーにも反映する
   requestGoogleSync();
 
+  // カレンダーを開いたときに、この予定の日の点を落とす（lib/calArrivals.ts。どの画面の ♡ でも）
+  if (liked && !existing) noteArrival(eventId); else if (!liked) dropArrival(eventId);
+
   // オンボーディングの案内は「いいねしたらカレンダーへ」なので、どの画面で押しても拾えるように知らせる
   if (!existing && liked) {
     window.dispatchEvent(new CustomEvent(LIKED_EVENT, { detail: { id: eventId } }));
-    noteLikeForReview();
+    // ヒントを出す瞬間を数える（components/Hints.tsx）
+    // 全員の ♡ が通る所なので、ここで何かあっても ♡ は成功のままにする
+    try { noteLiked(likeIndex.get(eventId) ?? null); } catch { /* 数えないだけ */ }
   }
 
   return { liked, count: count ?? 0 };
@@ -1309,6 +1327,7 @@ export async function getEventById(eventId: string, userId?: string, opts?: { ra
   if (error) return null;
   const row = data as Record<string, unknown>;
   const ev = opts?.raw ? buildEvent(row) : rowToEvent(row);
+  likeIndex.set(ev.id, ev);
   if (userId) {
     const { data: like } = await supabase
       .from('likes').select('id').eq('event_id', eventId).eq('user_id', userId).maybeSingle();
@@ -1404,7 +1423,8 @@ export async function listSavedEvents(userId: string): Promise<CalendarEvent[]> 
   const rows: Record<string, unknown>[] = [
     ...(likesRes.data ?? [])
       .map((r) => (r as Record<string, unknown>).events as Record<string, unknown> | null)
-      .filter((e): e is Record<string, unknown> => !!e && e.pool === 0),
+      // pool -1・-2 は「確認中」（情報を送った本人の分だけ ♡ が付いている。api/_submissions.ts）。本人のカレンダーにはすぐ出す
+      .filter((e): e is Record<string, unknown> => !!e && (e.pool === 0 || e.pool === -1 || e.pool === -2)),
   ];
   const map = new Map<string, CalendarEvent>();
   for (const r of rows) {
@@ -1421,15 +1441,20 @@ export async function listSavedEvents(userId: string): Promise<CalendarEvent[]> 
     if (!ev) continue;
     (ev.visits ??= []).push({ id: r.id as string, start: r.start_date as string, end: r.end_date as string });
   }
-  // 複数部・二次受付など。カレンダーと通知の両方で使う
-  for (const s of await listEventSchedules([...map.keys()])) {
-    const ev = map.get(s.eventId);
+  // 日程（複数部・二次受付など。カレンダーと通知の両方で使う）・投稿者の名前・自分用の予定は、互いを待たずに同時に取る
+  // （前は順番に待っていて、♡からカレンダーまでが重かった・12/19 軽量化）。
+  // 自分用の予定は、テーブルがまだ無い環境（SQL未適用）では黙って空にする
+  const [scheds, named, personal] = await Promise.all([
+    listEventSchedules([...map.keys()]),
+    resolveAuthorNames([...map.values()]),
+    listPersonalEvents(userId).catch(() => [] as CalendarEvent[]),
+  ]);
+  const byId = new Map(named.map((e) => [e.id, e]));
+  for (const s of scheds) {
+    const ev = byId.get(s.eventId);
     if (ev) (ev.schedules ??= []).push(s);
   }
-  // 自分用の予定も同じ一覧に混ぜる（カレンダーと通知の組み直しの両方がここを使う）。
-  // テーブルがまだ無い環境（SQL未適用）では黙って空にする
-  const personal = await listPersonalEvents(userId).catch(() => []);
-  return [...(await resolveAuthorNames([...map.values()])), ...personal];
+  return [...named, ...personal];
 }
 
 // ─── 予定の中の日程（event_schedules）──────────────────────────
@@ -1603,18 +1628,6 @@ export async function deletePersonalEvent(id: string): Promise<void> {
   requestGoogleSync();
 }
 
-// ─── 情報を送る（info_submissions）───────────────────────────────
-// 作品名・URL・一言を送るだけ。中身の読み取り・公開はボット（api/_submissions.ts）が10分おきに最優先でやる。
-
-export async function submitInfo(input: { workName: string; urls: string[]; comment?: string }): Promise<void> {
-  const { error } = await supabase.from('info_submissions').insert({
-    work_name: input.workName.trim(),
-    urls: input.urls.map((u) => u.trim()).filter(Boolean).slice(0, 10),
-    comment: input.comment?.trim() || null,
-  });
-  if (error) throw error;
-}
-
 // ─── ＋α の提案（edit_proposals）─────────────────────────────────
 // 日付・発売状況・値段・購入リンクの追加は、すぐには反映しない。ボットがリンクを読んで確かめてから反映する。
 // 確かめられなかったものは、ほかの人が同じ提案をしたら反映する（Waze 式）。投稿者と運営の修正は今までどおりすぐ反映。
@@ -1690,6 +1703,7 @@ export function listExploreEvents(from: string, to: string): Promise<CalendarEve
     return events;
   })();
   exploreLoads.set(key, { at: Date.now(), load });
+  load.then(indexEvents, () => {});
   // 失敗した回は覚えない（次に開いたときに取り直す）
   load.catch(() => { if (exploreLoads.get(key)?.load === load) exploreLoads.delete(key); });
   return load;
@@ -1776,7 +1790,7 @@ async function fetchExploreDiff(from: string, to: string, stored: CalendarEvent[
   if (!gone.size) return { events: stored, cursor: next };
   const d = (e: CalendarEvent) => e.date ?? '9999';
   const events = [...stored.filter((e) => !gone.has(e.id)), ...fresh]
-    .sort((a, b) => d(a).localeCompare(d(b)) || a.id.localeCompare(b.id));
+    .sort((a, b) => cmp(d(a), d(b)) || cmp(a.id, b.id));
   return { events, cursor: next };
 }
 
@@ -1824,7 +1838,7 @@ async function rowsToExploreEvents(groups: Record<string, unknown>[][]): Promise
   const seen = new Set<string>();
   const rows = groups.flat().filter((e) => !seen.has(e.id as string) && !!seen.add(e.id as string));
   const date = (r: Record<string, unknown>) => (r.event_date as string | null) ?? '9999';
-  rows.sort((a, b) => date(a).localeCompare(date(b)) || (a.id as string).localeCompare(b.id as string));
+  rows.sort((a, b) => cmp(date(a), date(b)) || cmp(a.id as string, b.id as string));
   const events = rows.map((e) => {
     const works = e.works as { name: string } | null;
     return { ...rowToEvent(e), workName: works?.name ?? '' };
@@ -2392,7 +2406,8 @@ export function icsWebcalUrl(token: string): string {
 // 端末の通知欄は消えるので、見返す場所をアプリの中に持つ。
 
 // support … 運営から個別に送るお知らせ（問い合わせへの返事など）。path が https:// なら外のページを開く
-export type NoticeKind = 'price_drop' | 'restock' | 'preorder_start' | 'preorder_end' | 'new_events' | 'support';
+// auto_add … おまかせ登録で入れた予定（api/_autoadd.ts・2026-12-16）
+export type NoticeKind = 'price_drop' | 'restock' | 'preorder_start' | 'preorder_end' | 'new_events' | 'support' | 'auto_add';
 export type Notice = {
   id: string;
   kind: NoticeKind;

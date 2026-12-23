@@ -43,7 +43,8 @@ export async function shareImage(blob: Blob, name: string, text: string): Promis
 }
 
 /** 画像を保存する（アプリでは共有シートの「画像を保存」から） */
-export async function saveImage(blob: Blob, name: string): Promise<void> {
-  if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('Filesystem') && Capacitor.isPluginAvailable('Share')) { await shareImage(blob, name, ''); return; }
+export async function saveImage(blob: Blob, name: string): Promise<'shared' | 'saved' | 'cancel'> {
+  if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('Filesystem') && Capacitor.isPluginAvailable('Share')) return shareImage(blob, name, '');
   download(blob, name);
+  return 'saved';
 }

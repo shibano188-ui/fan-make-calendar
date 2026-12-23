@@ -30,6 +30,8 @@ export type ThemeDraft = {
   nameLocked: boolean;
 };
 import { listUserThemes, loadActiveThemeId, saveActiveThemeId } from '../lib/userThemes';
+import { usePremium } from '../lib/premium';
+import { holdReload } from '../lib/appUpdate';
 
 export type ThemeMode = 'simple' | 'dark' | 'system';
 export type FontFamily = 'system' | 'serif' | 'rounded' | 'custom';
@@ -518,6 +520,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   // 保存前の下書き。**あるときは何より優先して当てる**（見ながら直せるようにするため）
   const [draft, setDraft] = useState<ThemeDraft | null>(null);
   const draftSpec = draft?.spec ?? null;
+  // 作りかけ（保存前）のテーマはメモリにしか無い。新しい版への切り替えで読み込み直されると消える。
+  // 無料の人は「最初の1回」を作った印だけ残って、もう作れなくなる（2026-12-17）。作りかけがある間は読み込み直さない
+  const hasDraft = !!draft;
+  useEffect(() => { if (!hasDraft) return; return holdReload(); }, [hasDraft]);
 
   const activeUserTheme = userThemeId ? userThemes.find(t => t.id === userThemeId) ?? null : null;
   const activeSpec: ThemeSpec = draftSpec ?? activeUserTheme?.spec ?? PRESET_SPECS[skin];
@@ -676,9 +682,17 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   // カレンダー（とカスタマイズ）では、選んでいる作品の上書きを重ねた値を使う。
   // ほかの画面はデフォルトのまま＝作品の見た目はカレンダーの中だけで効く。
-  const effective = lookActive && lookWorkId
+  const merged = lookActive && lookWorkId
     ? mergeWorkLook(settings, workLooks[lookWorkId])
     : settings;
+  // 背景画像・カレンダーの文字色はプレミアム（2026-12-05 柴野・今いる人も）。無料の人は当てない。
+  // 保存した値は消さない（加入すればそのまま戻る）。カスタマイズの画面も既定の値で見える
+  const premium = usePremium();
+  const effective = premium ? merged : {
+    ...merged,
+    backgroundImageUrl: '', bgImageOffsetX: 50, bgImageOffsetY: 50,
+    calWeekday: '', calSaturday: '', calSunday: '', calOtherMonth: '', calGridColor: '',
+  };
 
   // テーマカラーを CSS 変数に反映（theme='system' のときは OS 設定変更にも追従）
   useEffect(() => {

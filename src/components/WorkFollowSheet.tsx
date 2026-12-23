@@ -10,6 +10,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useToast } from './ui/Toast';
 import { useConfirm } from './ui/ConfirmDialog';
 import { haptic } from '../lib/haptics';
+import { followEffect } from '../lib/followEffect';
 import { useFollowGate } from '../hooks/useFollowGate';
 
 interface Props {
@@ -84,6 +85,8 @@ export default function WorkFollowSheet({ open, onClose, onChanged, onPick }: Pr
     setBusyId(w.id);
     const next = [w, ...follows.filter((x) => x.id !== w.id)];
     setFollows(next); syncCache(next);
+    // 「フォロー中」に変わったボタンに、その作品の色が満ちる
+    followEffect(w.id);
     try { await upsertParticipation(w.id, user.id); onChanged?.(); toast(`「${w.name}」をフォローしました`); }
     catch { setFollows(follows); syncCache(follows); toast('フォローに失敗しました'); }
     setBusyId(null);
@@ -133,19 +136,19 @@ export default function WorkFollowSheet({ open, onClose, onChanged, onPick }: Pr
   const row = (w: Work, isFollowed: boolean) => (
     <div key={w.id} className="flex items-center justify-between gap-2 px-1 py-2.5 border-b border-subtle">
       {onPick ? (
-        <button onClick={() => pick(w)} className="pressable flex-1 min-w-0 text-left text-[14px] font-medium truncate">{w.name}</button>
+        <button onClick={() => pick(w)} className="pressable flex-1 min-w-0 text-left text-[15px] font-normal truncate">{w.name}</button>
       ) : (
-        <span className="flex-1 min-w-0 text-[14px] font-medium truncate">{w.name}</span>
+        <span className="flex-1 min-w-0 text-[15px] font-normal truncate">{w.name}</span>
       )}
       {isFollowed ? (
-        <button onClick={() => unfollow(w)} disabled={busyId !== null}
-          className="pressable flex-shrink-0 flex items-center gap-1 text-[12px] px-3 py-1.5 rounded-full font-medium"
+        <button onClick={() => unfollow(w)} disabled={busyId !== null} data-follow-work={w.id}
+          className="pressable flex-shrink-0 flex items-center gap-1 text-[13px] px-3 py-1.5 rounded-full font-normal"
           style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }}>
           <Check size={13} /> フォロー中
         </button>
       ) : (
         <button onClick={() => follow(w)} disabled={busyId !== null}
-          className="pressable flex-shrink-0 text-[12px] px-3 py-1.5 rounded-full font-medium"
+          className="pressable flex-shrink-0 text-[13px] px-3 py-1.5 rounded-full font-normal"
           style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
           ＋フォロー
         </button>
@@ -162,10 +165,10 @@ export default function WorkFollowSheet({ open, onClose, onChanged, onPick }: Pr
       ariaLabel={onPick ? '作品を選ぶ' : '作品をフォロー'}
       fixed={
         <div className="px-4 pb-2">
-          <div className="flex items-center gap-2 rounded-[10px] px-3 py-2.5" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
+          <div className="flex items-center gap-2 rounded-[12px] px-3 py-2.5" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
             <Search size={16} className="text-label-tertiary flex-shrink-0" />
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="作品名で検索"
-              className="flex-1 bg-transparent text-[14px] outline-none" style={{ color: 'var(--input-text)' }} />
+              className="flex-1 bg-transparent text-[15px] outline-none" style={{ color: 'var(--input-text)' }} />
             {query && <button onClick={() => setQuery('')} aria-label="クリア" className="pressable text-label-tertiary flex-shrink-0"><X size={16} /></button>}
           </div>
         </div>
@@ -180,27 +183,27 @@ export default function WorkFollowSheet({ open, onClose, onChanged, onPick }: Pr
               {/* 表記ゆれの受け止め。新しく作らせる前に正式表記を出す */}
               {masterNames.filter((n) => !(results ?? []).some((w) => sameWorkName(w.name, n))).map((n) => (
                 <button key={n} onClick={() => createAndFollow(n)} disabled={busyId !== null}
-                  className="pressable w-full flex items-center justify-between gap-2 px-1 py-3 text-[14px]">
-                  <span className="truncate font-medium text-label-primary">{n}</span>
+                  className="pressable w-full flex items-center justify-between gap-2 px-1 py-3 text-[15px]">
+                  <span className="truncate font-normal text-label-primary">{n}</span>
                   <span className="text-[11px] text-label-tertiary flex-shrink-0">正式名</span>
                 </button>
               ))}
               <button onClick={() => createAndFollow()} disabled={busyId !== null}
-                className="pressable w-full flex items-center gap-2 px-1 py-3 text-[14px] font-medium"
+                className="pressable w-full flex items-center gap-2 px-1 py-3 text-[15px] font-normal"
                 style={{ color: 'var(--accent-text)' }}>
                 <Plus size={16} /> 「{query.trim()}」を作成してフォロー
               </button>
             </>
           )}
           {results !== null && results.length === 0 && (
-            <p className="px-1 pt-1 text-[12px] text-label-tertiary">見つかりません。表記ゆれ（略称・正式名）でも検索してみてください。</p>
+            <p className="px-1 pt-1 text-[13px] text-label-tertiary">見つかりません。略称か正式名で検索してください</p>
           )}
         </>
       ) : (
         <>
-          <p className="px-1 pb-1 text-[12px] text-label-secondary">フォロー中（{follows.length}）</p>
+          <p className="px-1 pb-1 text-[13px] text-label-secondary">フォロー中（{follows.length}）</p>
           {follows.length === 0 ? (
-            <p className="px-1 py-6 text-center text-[13px] text-label-tertiary">まだフォローしている作品がありません。<br />上の検索から作品を探してフォローすると、<br />ホームと探すタブに予定が表示されます。</p>
+            <p className="px-1 py-6 text-center text-[13px] text-label-tertiary">フォロー中の作品はありません</p>
           ) : follows.map((w) => row(w, true))}
         </>
       )}

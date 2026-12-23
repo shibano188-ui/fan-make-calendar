@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 選択画面の見本だけで使う、ステッカーの代わりの形（白いふち付き） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="#FBBF00" />
+    <stroke android:width="3dp" android:color="#FFFFFF" />
+</shape>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 写真を敷いたウィジェット。写真（角丸・暗がり込みの画像）の上に、widget_photo_* の中身を重ねる -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent">
+    <ImageView android:id="@+id/widget_photo" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:importantForAccessibility="no" android:scaleType="fitXY" />
+    <FrameLayout android:id="@+id/widget_photo_content" android:layout_width="match_parent" android:layout_height="match_parent" />
+</FrameLayout>

@@ -4,6 +4,7 @@ import { Capacitor } from '@capacitor/core';
 import { supabase } from '../lib/supabase';
 import { setAppStateUser, setAppStateSync, syncAppState } from '../lib/appState';
 import { setStampUser } from '../lib/stampStore';
+import { setImageViewer } from '../lib/image';
 import { refreshPremium, clearPremium, setFollowLimitAccount } from '../lib/premium';
 import { configureBilling } from '../lib/billing';
 import { IS_AUTOMATED, setScreenLogUser } from '../lib/screenLog';
@@ -48,6 +49,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       activatedId = u.id;
       setAppStateUser(u.id);
       setStampUser(u.id);
+      setImageViewer(u.id);
       setScreenLogUser(u.id);
       setAcquisitionUser(u.id);
       // 端末設定（通知ベル・ミュート・作品の色など）の同期は**全員**に開放している。
