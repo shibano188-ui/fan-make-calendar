@@ -21,9 +21,9 @@
 <!-- 体験ゲーム（2026-12-23）。元の試作は docs/design/guide-game.html。直し方は docs/WORKFLOW.md の「体験ゲーム」 -->
 <style>
 /* 書体はこのページで使う字だけのサブセット。文言を変えたら scripts/lp-fonts-zen.py を流して ?v= を直す（700 も 900 のファイルを使うのは LP と同じ） */
-@font-face{font-family:"Zen Maru Gothic";font-weight:500;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-500.woff2?v=c7faef1b") format("woff2")}
-@font-face{font-family:"Zen Maru Gothic";font-weight:700;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-900.woff2?v=dcf31556") format("woff2")}
-@font-face{font-family:"Zen Maru Gothic";font-weight:900;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-900.woff2?v=dcf31556") format("woff2")}
+@font-face{font-family:"Zen Maru Gothic";font-weight:500;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-500.woff2?v=5d3c9c5d") format("woff2")}
+@font-face{font-family:"Zen Maru Gothic";font-weight:700;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-900.woff2?v=fa476a6e") format("woff2")}
+@font-face{font-family:"Zen Maru Gothic";font-weight:900;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-900.woff2?v=fa476a6e") format("woff2")}
 :root{--bg:#ececec;--honey:#ef8f00;--ink:#5a1f3d;--soft:#dcd7d9;--out:#5a1f3d}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
@@ -160,6 +160,36 @@ h1,h2{font-weight:900;margin:0;line-height:1.2}
 #play .tm.hurry{animation:hurry .5s ease-in-out infinite alternate}
 @keyframes hurry{to{transform:scale(1.35)}}
 #play .tm{transform-origin:100% 50%}
+/* 連打で拡大したり、字が選ばれたりしないように */
+#play{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* 妨害: ニセ締切・サーバー混雑・広告（再販ラッシュは投稿だけ） */
+.post .tag{display:inline-block;background:var(--bg);border:1.5px solid var(--ink);border-radius:6px;padding:0 5px;margin-left:6px;font-size:11px;line-height:1.5}
+.post.bad{background:var(--soft)}
+.post.bad::after{content:"ニセ情報！";position:absolute;right:12px;top:-12px;background:var(--ink);color:var(--bg);font-size:12px;font-weight:900;padding:1px 12px;border-radius:999px;animation:pop .25s}
+#jam{position:absolute;inset:0;z-index:5;display:none;place-content:center;justify-items:center;gap:14px;background:rgba(220,215,217,.82);font-weight:900;font-size:22px}
+#jam.on{display:grid}
+#jam i{display:block;width:44px;height:44px;border-radius:50%;border:6px solid var(--ink);border-right-color:var(--honey);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+#ad{position:absolute;left:10px;right:10px;bottom:10px;height:46%;z-index:4;display:none;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;background:var(--bg);border:3px solid var(--ink);border-radius:20px;box-shadow:0 5px 0 var(--ink);animation:adin .25s ease-out}
+#ad.on{display:flex}
+@keyframes adin{from{transform:translateY(40px);opacity:0}}
+#ad .lb{position:absolute;left:12px;top:10px;font-size:11px;font-weight:900;border:1.5px solid var(--ink);border-radius:6px;padding:0 6px}
+#ad .x{position:absolute;right:4px;top:4px;width:44px;height:44px;padding:0;display:grid;place-items:center}
+#ad .x svg{width:22px;height:22px;stroke:var(--ink);stroke-width:3;stroke-linecap:round}
+#ad .fl{width:56px;height:56px}
+#ad b{font-weight:900;font-size:20px;line-height:1.3}#ad span{font-size:14px}#ad small{font-size:11px;opacity:.7}
+/* 最後の3秒の予約戦争 */
+#war{position:absolute;left:0;right:0;bottom:0;z-index:4;display:none;background:var(--bg);border-top:3px solid var(--ink);border-radius:24px 24px 0 0;padding:14px 18px calc(env(safe-area-inset-bottom) + 18px);text-align:center;animation:adin .2s ease-out}
+#war.on{display:block}
+#war .w1{font-size:13px;font-weight:700;line-height:1.4}
+#war .w2{font-size:22px;font-weight:900;line-height:1.3}
+#war .g{height:18px;border:3px solid var(--ink);border-radius:999px;overflow:hidden;margin:8px 0 12px}
+#war .g i{display:block;height:100%;background:var(--honey);transform:scaleX(0);transform-origin:left}
+#war .cta{min-height:72px;font-size:22px;line-height:1.2}
+#war .cta.push{animation:push .12s}
+@keyframes push{50%{transform:translateY(4px);box-shadow:0 1px 0 var(--ink)}}
+#war.win{background:var(--honey)}#war.win .g i{background:var(--ink)}#war.win .cta{background:var(--bg)}
+#war.lose .cta{background:var(--soft);opacity:.75}
 /* フィーバー: 5コンボから、コンボが切れるまで */
 #tl.fever::before{content:"";position:absolute;inset:0;background:var(--honey);animation:glow .6s ease-in-out infinite alternate}
 @keyframes glow{from{opacity:.45}}
@@ -174,7 +204,11 @@ h1,h2{font-weight:900;margin:0;line-height:1.2}
     <button class="snd" type="button" aria-label="音を消す" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#spk"/><path class="on" d="M14.5 9a4.2 4.2 0 0 1 0 6M17.3 6.3a8 8 0 0 1 0 11.4"/><path class="off" d="M15 9.5l5 5M20 9.5l-5 5"/></svg></button>
     <div id="flash"></div>
   </div>
-  <div id="tl"><div id="col"></div></div>
+  <div id="tl"><div id="col"></div>
+    <div id="ad"><span class="lb">広告</span><button class="x" id="adx" type="button" aria-label="広告を閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button><svg class="fl" aria-hidden="true"><use href="#flower"/></svg><b id="ad1"></b><span id="ad2"></span><small>この広告は架空のものです</small></div>
+    <div id="jam"><i></i>サーバー混雑中…</div>
+  </div>
+  <div id="war"><div class="w1">受注最終日 23:59</div><div class="w2">限定BOX</div><div class="g"><i id="wg"></i></div><button class="cta" id="buy" type="button">カートに入れる</button></div>
 </section>
 
 <!-- 結果 -->
@@ -189,6 +223,10 @@ h1,h2{font-weight:900;margin:0;line-height:1.2}
 #res .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}
 #res .stats div{border:2px solid var(--ink);border-radius:16px;padding:8px 4px;font-size:12px;font-weight:700}
 #res .stats b{display:block;font-size:24px;font-weight:900;line-height:1.2}
+#res .ex{display:grid;gap:8px;margin-top:-6px}
+#res .ex div{display:flex;justify-content:space-between;border:2px solid var(--ink);border-radius:14px;padding:6px 14px;font-size:14px;font-weight:700}
+#res .ex b{font-weight:900}
+#res .ex .win{background:var(--honey)}
 #res h2{font-size:20px}
 #res ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 #res li{border:2px dashed var(--ink);border-radius:14px;padding:8px 14px;font-size:14px;font-weight:700}
@@ -208,6 +246,7 @@ h1,h2{font-weight:900;margin:0;line-height:1.2}
       <div>最大コンボ<b id="r2"></b></div>
       <div>見逃し<b id="r3"></b></div>
     </div>
+    <div class="ex"><div id="rw"><span>予約戦争</span><b></b></div><div id="rf"><span>ニセ締切に引っかかった</span><b></b></div></div>
     <h2 id="rh"></h2>
     <p id="rx" style="margin:-6px 0 0"></p>
     <ul id="miss"></ul>
@@ -400,7 +439,7 @@ const DECOYS=[
  ['ふみ','fumi_fumi','締め切りって言葉がもう怖い'],
  ['くるみ','kurumi_n','ドアの締め忘れで引き返した'],
 ];
-// PC だけに足す分
+// PC だけに足す分。ふつうの投稿は NOISE と合わせて35件要る（妨害で入れ替わらないときの枚数）。減らすと足りなくなる
 const DECOYS_PC=[
  ['つばさ','tsubasa_t','締め切りの夢みて飛び起きた'],
  ['まめ','mame_mame','〆切前なのに部屋の掃除してる'],
@@ -410,12 +449,30 @@ const DECOYS_PC=[
  ['のあ','noa_noa','「受付終了」の文字、心臓に悪い'],
  ['ちか','chika_k','締めのラーメン食べて帰る'],
  ['うみ','umi_umi','締め切り前日にやる気が出るタイプ'],
+ ['さき','saki_saki','予約番号のメモ、どこやったっけ'],
  ['あずき','azuki_an','申し込み、間に合ったかな…'],
 ];
+// 再販ラッシュ（どれも締切ではない）
+const RUSH=[
+ ['ウサノコ公式','usanoko_pr','【再販決定！】ウサノコ アクリルスタンド'],
+ ['ツキノワ公式','tsukinowa','【再販決定！】ツキノワ 缶バッジ'],
+ ['ホシクズ公式','hoshikuzu','【再販決定！】ホシクズ ぬいぐるみ'],
+ ['ハチノコ公式','hachinoko','【再販決定！】ハチノコ 画集'],
+ ['ウサノコ公式','usanoko_pr','【再販決定！】ウサノコ クリアファイル'],
+];
+// ニセ締切。「締切」の字はあるが公式ではない転載。見分ける手がかりは「転載」の札とアカウント名
+const FAKES=[
+ ['ハチノコグッズ情報局','hachi_g00ds_x','【締切まもなく】ハチノコ アクスタ、急いで！！'],
+ ['限定グッズ速報bot','gentei_bot_777','ハチノコ 限定BOX、締切は今夜！？ 在庫わずか'],
+ ['推し活お得ナビ','oshi_otoku_2','【拡散】ハチノコのぬい、締切が早まったらしい'],
+];
+const ADS=[['ミツバチ不動産','グッズ部屋つき物件、あります'],['はちみつ銀行','推し貯金、はじめませんか'],['ハニーまくら','推しの夢が見られるかも']];
 // 点数で決まる称号。押し方で決まる称号（verdict の title）があるときは、そちらが先
-const TITLES=[[1100,'予約戦争の生き残り'],[700,'再販を待てる人'],[350,'気づいたら受注終わってた人'],[-1e9,'通販ページの前で泣く人']];
+const TITLES=[[2000,'予約戦争の生き残り'],[1200,'再販を待てる人'],[600,'気づいたら受注終わってた人'],[-1e9,'通販ページの前で泣く人']];
+const TOP=4000,WAR=1000,WAR_MS=3000; // 最高ランクの点（満点は4750）・予約戦争に勝った点・予約戦争の長さ
+const num=n=>n<0?'−'+-n:String(n);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const show=id=>{document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id))};
+const show=id=>{document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));$(id).scrollTop=0};
 const DUR=10000;
 let st,raf=0;
 
@@ -458,6 +515,12 @@ const SFX={
   roll:()=>Array.from({length:13},(_,i)=>({f:i%2?1250:980,at:i*.052,d:.028,v:.3,w:'triangle'})),
   end:()=>[523,659,784,1047].map((f,i)=>({f,at:i*.012,d:.75,v:.27,w:'triangle'})),
   card:()=>[{f:290,to:640,d:.1,v:.6}],
+  jam:()=>[{f:425,d:.26,v:.4},{f:425,at:.38,d:.26,v:.4}],
+  ad:()=>[{f:420,to:840,d:.32,v:.5},{f:1260,at:.05,d:.2,v:.12,w:'triangle'}],
+  fake:()=>[{f:140,d:.11,v:.42,w:'square'},{f:120,to:85,at:.14,d:.3,v:.42,w:'square'}],
+  gauge:r=>[{f:440*2**(r*1.5),d:.08,v:.45,w:'triangle'}], // r=たまった割合
+  win:()=>[784,784,1047,1319].map((f,i)=>({f,at:i*.1,d:i===3?.6:.12,v:.4,w:'triangle'})),
+  lose:()=>[392,330,247].map((f,i)=>({f,at:i*.17,d:i===2?.5:.2,v:.45,w:'triangle'})),
   notify:()=>[{f:1175,d:.14,v:.35},{f:1568,at:.11,d:.42,v:.4}],
 };
 function play(kind,arg){
@@ -497,30 +560,50 @@ document.addEventListener('visibilitychange',()=>{if(!ac)return;if(document.hidd
 
 // マウスで遊ぶ端末は PC として扱う。10秒で全部流すので、枚数を増やした分だけ速くなる（PC はスマホの約1.3倍）
 const isPC=()=>matchMedia('(pointer: fine)').matches;
-const shuffle=a=>a.slice().sort(()=>Math.random()-.5);
-function deck(pc){
-  const n=shuffle(pc?[...NOISE,...DECOYS,...DECOYS_PC]:[...shuffle(NOISE).slice(DECOYS.length),...DECOYS]);
-  const out=[n.shift(),n.shift()].map(x=>({x}));
-  const tg=shuffle(TARGETS.map((t,i)=>({t,i})));
-  while(tg.length||n.length){
-    const k=1+Math.floor(Math.random()*(pc?5:3));
-    for(let j=0;j<k&&n.length;j++)out.push({x:n.shift()});
-    if(tg.length)out.push(tg.shift());
+const rand=n=>Math.floor(Math.random()*n);
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=rand(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+// 1回に出す妨害。スマホは2個、PC は3〜4個。同じものは1回に1つまで
+const pickObstacles=pc=>shuffle(['jam','ad','rush','fake']).slice(0,pc?3+rand(2):2);
+// 並べ方: 締切7件のうち6件は予約戦争の前に取れる所へ、1件だけ最後の3秒に来る所へ置く。
+// 再販ラッシュとニセ締切はふつうの投稿と入れ替えるので、枚数（＝速さ）は変わらない
+function deck(pc,obs){
+  const N=pc?42:29,end=Math.floor(N*.62),lo=Math.ceil(N*.72),hi=Math.floor(N*.83);
+  const len=obs.includes('rush')?4+rand(2):0;
+  // 締切の間のすき間 g[0]〜g[6]。まん中の5つは1枚以上あける。ラッシュは g[r] に入れる
+  const g=[0,1,1,1,1,1,0],r=len?rand(6):-1;
+  if(len)g[r]=len;
+  for(let left=end-2-6-g.reduce((a,b)=>a+b,0);left>0;left--){let k;do k=rand(7);while(k===r);g[k]++}
+  const out=Array(N).fill(null),tg=shuffle(TARGETS.map((t,i)=>({t,i})));
+  let at=2,from=-9,to=-9;
+  for(let k=0;k<7;k++){
+    if(k===r){from=at;to=at+len-1;shuffle(RUSH).slice(0,len).forEach((x,j)=>{out[at+j]={x,rush:true}})}
+    at+=g[k];if(k<6)out[at++]=tg[k];
   }
-  return out;
+  out[lo+rand(hi-lo+1)]=tg[6];
+  if(obs.includes('fake')){
+    const free=[];for(let i=3;i<end;i++)if(!out[i])free.push(i);
+    const gap=i=>Math.min(Math.abs(i-from),Math.abs(i-to)),far=free.filter(i=>gap(i)>=4); // ラッシュから離す
+    out[far.length?far[rand(far.length)]:free.sort((a,b)=>gap(b)-gap(a))[0]]={fake:FAKES[rand(FAKES.length)]};
+  }
+  const rest=out.filter(x=>!x).length,must=pc?[...DECOYS,...DECOYS_PC]:DECOYS;
+  const n=shuffle([...must,...shuffle(NOISE).slice(0,rest-must.length)]);
+  return out.map(x=>x||{x:n.shift()});
 }
 const av=w=>`<div class="av">${esc(w[0])}</div>`;
 function postHTML(p){
   if(p.t){const t=p.t;return `<article class="post" data-tg="${p.i}">${av(t.who)}<div><div class="nm">${esc(t.who)}<small>@${esc(t.h)}</small></div><div class="tx">${esc(t.t.replace('{d}',t.md)).replace(/締切/g,'<b>締切</b>')}</div></div></article>`}
+  if(p.fake){const [w,h,tx]=p.fake;return `<article class="post" data-fake>${av(w)}<div><div class="nm">${esc(w)}<span class="tag">転載</span><small>@${esc(h)}</small></div><div class="tx">${esc(tx).replace(/締切/g,'<b>締切</b>')}</div></div></article>`}
   const [w,h,tx,im]=p.x;
-  return `<article class="post">${av(w)}<div style="flex:1"><div class="nm">${esc(w)}<small>@${esc(h)}</small></div><div class="tx">${esc(tx.replace('{d}',bookDay))}</div>${im?`<div class="im"><svg aria-hidden="true"><use href="#flower"/></svg></div>`:''}</div></article>`;
+  return `<article class="post"${p.rush?' data-rush':''}>${av(w)}<div style="flex:1"><div class="nm">${esc(w)}<small>@${esc(h)}</small></div><div class="tx">${esc(tx.replace('{d}',bookDay))}</div>${im?`<div class="im"><svg aria-hidden="true"><use href="#flower"/></svg></div>`:''}</div></article>`;
 }
 
 function start(){
-  st={sec:4,fever:false,best:false,score:0,combo:0,max:0,hit:new Set(),gone:new Set(),taps:0,wrong:0};
+  const pc=isPC();
+  st={pc,obs:pickObstacles(pc),ev:[],jam:0,ad:false,war:null,over:false,fake:0,sec:4,fever:false,best:false,score:0,combo:0,max:0,hit:new Set(),gone:new Set(),taps:0,wrong:0};
   setDates();
-  $('col').innerHTML=deck(isPC()).map(postHTML).join('');
   $('sc').textContent='0';$('sc').parentNode.className='sc';$('cb').className='';$('tl').className='';$('left').parentNode.className='tm';
+  $('jam').className=$('ad').className=$('war').className='';
+  $('buy').textContent='カートに入れる';$('wg').style.transform='';
   show('count');
   let n=3;const cn=$('cn');
   const tick=()=>{cn.style.animation='none';void cn.offsetWidth;cn.style.animation='';
@@ -536,28 +619,94 @@ function setCombo(){
   $('tl').classList.toggle('fever',st.fever);
   if(st.combo>1){c.textContent=st.fever?'フィーバー ×2':st.combo+' コンボ';replay(c,'on')}else c.className='';
 }
+// 進んだ割合 u（0〜1）になる時刻(ms)。run() の y の式の逆
+const timeAt=u=>DUR*(Math.sqrt(1+8*Math.max(0,u))-1)/2;
+// 投稿を並べる。画像つきの投稿が前に固まると6件目の締切が予約戦争にかかるので、
+// 実際の高さで測って、始まる1.3秒前までに見えてくる並びになるまで引き直す（だめなら一番ましなもの）
+function layDeck(col,H){
+  let best=-1e9,html='';
+  for(let i=0;i<15&&best<1300;i++){
+    const h=deck(st.pc,st.obs).map(postHTML).join('');col.innerHTML=h;
+    const a=[...col.querySelectorAll('[data-tg]')][5],room=DUR-WAR_MS-timeAt((a.offsetTop+a.offsetHeight/2)/(col.scrollHeight+H*.85));
+    if(room>best){best=room;html=h}
+  }
+  col.innerHTML=html;
+}
 function run(){
   show('play');step('g_play');
   const col=$('col'),tl=$('tl'),H=tl.clientHeight;
+  layDeck(col,H);
   const dist=col.scrollHeight-H*0.15;
   const tgs=[...col.querySelectorAll('[data-tg]')];
+  st.ev=schedule(col,H,dist+H);
   const t0=performance.now();
   const frame=now=>{
     const p=Math.min(1,(now-t0)/DUR);
     const y=H-(dist+H)*(0.5*p+0.5*p*p);
     col.style.transform=`translateY(${y}px)`;
     $('left').textContent=((1-p)*DUR/1000).toFixed(1);
-    const sec=Math.ceil((1-p)*DUR/1000);
+    const ms=now-t0,sec=Math.ceil((1-p)*DUR/1000);
+    if(st.jam&&ms>=st.jam){st.jam=0;$('jam').className=''}
+    if(!st.war&&ms>=DUR-WAR_MS)startWar();
+    if(!st.war)for(const e of st.ev)if(!e.done&&ms>=e.at&&!st.jam&&!st.ad){e.done=true;if(e.k==='jam')startJam(ms);else startAd()}
     if(sec<=3&&sec>0&&sec<st.sec){st.sec=sec;play('tick');$('left').parentNode.classList.add('hurry')}
     $('mt').style.transform=`scaleX(${1-p})`;
     for(const a of tgs){const i=+a.dataset.tg;
       if(!st.hit.has(i)&&!st.gone.has(i)&&y+a.offsetTop+a.offsetHeight<0){st.gone.add(i);if(st.combo){st.combo=0;setCombo()}flash('見逃し！')}}
-    if(p<1)raf=requestAnimationFrame(frame);else finish();
+    if(p<1)raf=requestAnimationFrame(frame);else endWar();
   };
   raf=requestAnimationFrame(frame);
 }
+
+// ---- 妨害 ----
+// 混雑と広告を出す時刻。ラッシュ・ニセ締切が画面のまん中を通る時と、お互いから離す
+function schedule(col,H,total){
+  const when=c=>timeAt((c+H/2)/total); // その高さの投稿がまん中に来る時刻
+  const busy=[],rush=[...col.querySelectorAll('[data-rush]')],fake=col.querySelector('[data-fake]');
+  if(rush.length){const l=rush[rush.length-1];busy.push([when(rush[0].offsetTop),when(l.offsetTop+l.offsetHeight)])}
+  if(fake){const t=when(fake.offsetTop+fake.offsetHeight/2);busy.push([t,t])}
+  const ev=[];
+  for(const k of st.obs.filter(k=>k==='jam'||k==='ad')){
+    // 始まりの1秒と最後の3秒には始めない（混雑は1秒続くので、その分も早く）
+    const c=[];for(let t=1000;t<=DUR-WAR_MS-1200;t+=100)c.push({t,gap:Math.min(9e9,...busy.map(([a,b])=>t<a?a-t:t>b?t-b:0))});
+    const ok=c.filter(x=>x.gap>=1200),best=ok.length?ok[rand(ok.length)]:c.sort((a,b)=>b.gap-a.gap)[0];
+    ev.push({k,at:best.t});busy.push([best.t,best.t+1000]);
+  }
+  return ev;
+}
+function startJam(ms){st.jam=ms+1000;$('jam').className='on';play('jam')}
+function startAd(){const a=ADS[rand(ADS.length)];st.ad=true;$('ad1').textContent=a[0];$('ad2').textContent=a[1];$('ad').className='on';play('ad')}
+function closeAd(){st.ad=false;$('ad').className=''}
+$('adx').addEventListener('click',closeAd);
+
+// ---- 予約戦争 ----
+// カートの連打は「ちがう投稿」にも「タップの回数」にも数えない
+function startWar(){
+  closeAd();st.jam=0;$('jam').className='';
+  st.war={n:0,need:st.pc?14:12,win:0};
+  $('war').className='on';
+}
+function buy(){
+  const w=st&&st.war;if(!w||w.win||st.over)return;
+  w.n++;const r=w.n/w.need;
+  $('wg').style.transform=`scaleX(${Math.min(1,r)})`;replay($('buy'),'push');
+  if(r<1){play('gauge',r);return}
+  w.win=performance.now();st.score+=WAR;
+  $('sc').textContent=num(st.score);replay($('sc').parentNode,'bump');
+  $('war').className='on win';$('buy').textContent=`予約できた！ +${WAR}`;play('win');
+  try{if(navigator.vibrate)navigator.vibrate(40)}catch(e){/* 震えなくても続ける */}
+}
+$('buy').addEventListener('pointerdown',buy);
+$('buy').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&!e.repeat)buy()});
+// 時間切れ。勝ち負けを少し見せてから結果へ
+function endWar(){
+  st.over=true;
+  if(!st.war.win){$('war').className='on lose';$('buy').textContent='売り切れ…';play('lose')}
+  setTimeout(finish,st.war.win?Math.max(300,800-(performance.now()-st.war.win)):900);
+}
+
 $('col').addEventListener('pointerdown',e=>{
-  const a=e.target.closest('.post');if(!a||a.classList.contains('hit'))return;
+  const a=e.target.closest('.post');if(!a||st.over||a.classList.contains('hit')||a.classList.contains('bad'))return;
   st.taps++;
   const r=$('tl').getBoundingClientRect(),f=document.createElement('div');
   f.className='plus';f.style.left=Math.max(8,Math.min(r.width-150,e.clientX-r.left-30))+'px';f.style.top=(e.clientY-r.top-24)+'px';
@@ -565,18 +714,23 @@ $('col').addEventListener('pointerdown',e=>{
     st.combo++;st.max=Math.max(st.max,st.combo);const was=st.fever;setCombo();
     play('hit',st.combo);if(st.fever&&!was)play('fever');
     const mult=Math.min(3,1+0.5*(st.combo-1))*(st.fever?2:1);
-    const early=Math.round(50*Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)));
+    // 早押し: 見えている所の下の方で取るほど高い（予約戦争の間は、窓の上だけが見えている）
+    const early=Math.round(50*Math.max(0,Math.min(1,(e.clientY-r.top)/(r.height-$('war').offsetHeight))));
     const pts=Math.round((100+early)*mult);
     st.score+=pts;st.hit.add(+a.dataset.tg);a.classList.add('hit');
     f.textContent='+'+pts+(mult>1?' ×'+mult:'');f.style.color='var(--ink)';
     replay($('tl'),'hitshake');replay($('sc').parentNode,'bump');
     try{if(navigator.vibrate)navigator.vibrate(20)}catch(e){/* 震えなくても続ける */}
+  }else if(a.dataset.fake!==undefined){
+    // ニセ締切は「ちがう投稿」の回数にも入れる
+    st.wrong++;st.fake++;st.score-=100;st.combo=0;setCombo();play('fake');flash('ニセ情報！');
+    a.classList.add('bad','no');f.textContent='−100';f.style.color='var(--ink)';
   }else{
-    st.wrong++;st.score=Math.max(0,st.score-50);st.combo=0;setCombo();play('miss');
+    st.wrong++;st.score-=50;st.combo=0;setCombo();play('miss');
     a.classList.remove('no');void a.offsetWidth;a.classList.add('no');
     f.textContent='−50';f.style.color='var(--ink)';f.style.opacity='.7';
   }
-  $('sc').textContent=st.score;
+  $('sc').textContent=num(st.score);
   $('tl').appendChild(f);setTimeout(()=>f.remove(),750);
 });
 // 自己ベストは端末の中だけに置く（送らない）。前の記録があって、それを超えたときだけ true
@@ -584,17 +738,19 @@ function updateBest(score){
   try{
     const k='fanhive.guide_best',v=localStorage.getItem(k),prev=v===null?NaN:Number(v);
     if(!(prev>=score))localStorage.setItem(k,String(score));
-    return prev<score;
+    return score>0&&prev<score;
   }catch(e){return false}
 }
 // 結果の文。どの結果も「FanHive なら」につなげる
 function verdict(got,miss){
   const w=st.wrong,t=st.taps;
-  if(t===0)return{title:'既読スルー勢',head:'…ずっと見てた？',sub:'1回も押さずに、締切が全部流れていきました。',bridge:'見てるだけでいい。FanHive ならそれで届く。',end:'何もしなくても、締切は朝に届きます。',share:'1回も押さずに見守った。FanHive なら見てるだけで締切が届く。'};
-  if(w>=8&&got>=5)return{title:'指が先に動くオタク',head:`全部押したね。<br>指、疲れない？`,sub:`${t}回タップして、そのうち${w}回はちがう投稿でした。`,bridge:'FanHive なら、押すのは推しの1回だけ。',end:`さっきは${t}回。FanHive なら1回。締切は朝に勝手に届きます。`,share:`連打で${t}回タップ。指が疲れた。FanHive なら1回で全部。`};
-  if(w>=5)return{title:'とりあえず押す人',head:'押しまくったのに、<br>ちがう投稿ばかり。',sub:`ちがう投稿を${w}回。似た投稿が多すぎる。`,bridge:'FanHive なら、締切だけが並びます。',end:'まぎらわしい投稿は、もう見なくていい。締切だけ朝に届きます。',share:`ちがう投稿を${w}回押した。FanHive なら締切だけが並ぶ。`};
-  if(got===7&&st.max===7&&w===0)return{title:'締切に愛されし者',head:'完璧。7コンボ！',sub:'1件も見逃さず、1回も間違えませんでした。',bridge:'でも、毎日これを続けられる？',end:'明日も明後日も、この集中力はいらない。締切は朝に勝手に届きます。',share:'7コンボで完璧。でも毎日は無理。FanHive なら毎朝勝手に届く。'};
-  if(got===7)return{title:null,head:'全部拾えた！',sub:`でも、ちがう投稿を${w}回押していました。`,bridge:'これを毎日やるのは、しんどくない？',end:'毎日タイムラインを追わなくていい。締切は朝に勝手に届きます。',share:'全部拾えたけど疲れた。FanHive なら推しを選ぶだけ。'};
+  if(t===0)return{title:'既読スルー勢',head:'マイペースって<br>言われない？',sub:(st.war.n?'カート以外は':'')+'1回も押さずに、締切が全部流れていきました。',bridge:'見てるだけでいい。FanHive ならそれで届く。',end:'何もしなくても、締切は朝に届きます。',share:(st.war.n?'カート以外は':'')+'1回も押さずに見守った。FanHive なら見てるだけで締切が届く。'};
+  if(st.score<0)return{title:'タイムラインに嫌われた人',head:'押すたびに、<br>遠ざかっていく…',sub:`ちがう投稿を${w}回。点がマイナスになりました。`,bridge:'FanHive なら、押しまちがいはありません。',end:'押さなくていい。締切だけが朝に届きます。',share:`まさかのマイナス${-st.score}点。FanHive なら押さなくても届く。`};
+  if(st.score>=TOP)return{title:'締切そのもの',head:'もはや、人間じゃない。',sub:`${st.score}点。ほぼ満点です。`,bridge:'その集中力、毎日は続かない。',end:'明日からは休んでいい。締切は朝に勝手に届きます。',share:`${st.score}点。人間をやめかけた。でも毎日は無理。FanHive なら推しを選ぶだけ。`};
+  if(w>=8&&got>=5)return{title:'指が先に動くオタク',head:'大丈夫？？<br>指、疲れない？',sub:`${t}回タップして、そのうち${w}回はちがう投稿でした。`,bridge:'FanHive なら、押すのは推しの1回だけ。',end:`さっきは${t}回。FanHive なら1回。締切は朝に勝手に届きます。`,share:`連打で${t}回タップ。指が疲れた。FanHive なら1回で全部。`};
+  if(w>=5)return{title:'とりあえず押す人',head:'押しまくったのに、<br>違う投稿ばっかり...',sub:`ちがう投稿を${w}回。似た投稿が多すぎる。`,bridge:'FanHive なら、締切だけが並びます。',end:'まぎらわしい投稿は、もう見なくていい。締切だけ朝に届きます。',share:`ちがう投稿を${w}回押した。FanHive なら締切だけが並ぶ。`};
+  if(got===7&&st.max===7&&w===0)return{title:'締切に愛されし者',head:'君は、もうそのままでも<br>生きていけるかも。',sub:'1件も見逃さず、1回も間違えませんでした。',bridge:'でも、毎日これを続けられる？',end:'明日も明後日も、この集中力はいらない。締切は朝に勝手に届きます。',share:'7コンボで完璧。でも毎日は無理。FanHive なら毎朝勝手に届く。'};
+  if(got===7)return{title:null,head:'全部拾えた！<br>でも無駄な情報も...',sub:`ちがう投稿を${w}回押していました。`,bridge:'これを毎日やるのは、しんどくない？',end:'毎日タイムラインを追わなくていい。締切は朝に勝手に届きます。',share:'全部拾えたけど疲れた。FanHive なら推しを選ぶだけ。'};
   if(got>=5)return{title:null,head:`おしい。<br>${miss}件、見逃しました。`,sub:'下の締切は、もう流れていってしまいました。',bridge:`その${miss}件、FanHive なら朝に届いてた。`,end:`見逃した${miss}件も、FanHive なら朝に届いていました。`,share:`あと${miss}件、見逃した。FanHive なら0件。`};
   if(got>=3)return{title:null,head:`半分くらい。<br>${miss}件、流れていきました。`,sub:'タイムラインは、追いかけるには速すぎる。',bridge:'追いかけなくていい方法があります。',end:'タイムラインを追いかけるのは、もうやめていい。締切は朝に勝手に届きます。',share:`${miss}件見逃した。タイムラインは速すぎる。FanHive なら0件。`};
   if(got>=1)return{title:null,head:'ほとんど、<br>流れていってしまった…',sub:`拾えたのは${got}件だけ。${miss}件を見逃しました。`,bridge:'大丈夫。FanHive なら全部拾えます。',end:`${miss}件見逃しても大丈夫。FanHive なら全部、朝に届きます。`,share:`${miss}件見逃した…。FanHive なら推しを選ぶだけで0件。`};
@@ -609,12 +765,15 @@ function finish(){
   $('rt').textContent=st.title;
   st.best=updateBest(st.score);$('rn').style.display=st.best?'':'none';
   $('r1').textContent=got+'/7';$('r2').textContent=st.max;$('r3').textContent=miss.length;
+  const won=!!st.war.win;
+  $('rw').className=won?'win':'';$('rw').lastChild.textContent=won?`勝ち +${WAR}`:'負け';
+  $('rf').style.display=st.fake?'':'none';$('rf').lastChild.textContent=st.fake+'回';
   $('rh').innerHTML=st.v.head;$('rx').textContent=st.v.sub;$('rb').textContent=st.v.bridge;
   $('miss').innerHTML=miss.map(t=>`<li>${esc(t.n)}<span>${esc(t.d)} 締切</span></li>`).join('');
   show('res');step('g_result');
   const el=$('rs'),T=performance.now(),me=st;
   if(st.score)play('roll');
-  const up=n=>{const p=Math.min(1,(n-T)/700);el.textContent=Math.round(st.score*(1-(1-p)**3));if(p<1)requestAnimationFrame(up);else if(st===me&&$('res').classList.contains('on'))play('end')};
+  const up=n=>{const p=Math.min(1,(n-T)/700);el.textContent=num(Math.round(st.score*(1-(1-p)**3)));if(p<1)requestAnimationFrame(up);else if(st===me&&$('res').classList.contains('on'))play('end')};
   requestAnimationFrame(up);
 }
 const WORKS=[['ハチノコ',1],['ウサノコ'],['ツキノワ'],['ホシクズ']];
@@ -644,10 +803,10 @@ $('next').onclick=()=>{
 };
 $('nt').onclick=()=>{
   const miss=7-st.hit.size;
-  $('et').textContent=st.title;$('es').textContent=st.score;
+  $('et').textContent=st.title;$('es').textContent=num(st.score);
   $('e1').textContent=miss?`見逃し ${miss}件`:`${st.taps}回タップ`;$('e2').textContent=miss?'見逃し 0件':'1回タップ';
   $('el').textContent=st.v.end;
-  const txt=`締切、拾えるかな？ ${st.score}点（${st.title}）\n${st.v.share}\n#締切拾えるかな #FanHive`;
+  const txt=`締切、拾えるかな？ ${num(st.score)}点（${st.title}）\n${st.v.share}\n#締切拾えるかな #FanHive`;
   $('share').href='https://x.com/intent/post?text='+encodeURIComponent(txt)+'&url='+encodeURIComponent('https://fanhive.jp/guide.html');
   show('end');step('g_end');
 };
