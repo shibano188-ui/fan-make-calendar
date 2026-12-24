@@ -93,6 +93,7 @@ LP は `public/lp.html`（`https://fanhive.jp/lp.html`）。アプリと同じ�
 
 - **フォント**は `public/guide/fonts/` に、このページの字だけのサブセットを置いてある（LP とは別のファイル）。
   文言を変えたら LP と同じ `python scripts/lp-fonts-zen.py <元のフォントのフォルダ>` を流し、表示された `?v=` を `@font-face` に書く
+- **日付**は遊び始めた日（端末の日付）が基準。締切は `TARGETS` の `left`（何日後か）から、通知の画面は翌日の日付と曜日を出す。文に日付を直に書かず `{d}` と書く
 - **計測**は LP と同じ `lp_track`。場面は指標 `page_views` に placement `g_start`・`g_play`・`g_result`・`g_fanhive`・`g_notify`・`g_end`（同じタブで1回）、
   「結果をポスト」は `g_post`（押すたび）、ストアのボタンは `download_clicks` の `guide_end`。
   `g_` か `guide` で始まる placement は、ダッシュボードで LP の数字から外して別の表に出す。LP のボタンにこの名前を使わない

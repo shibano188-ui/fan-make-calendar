@@ -21,9 +21,9 @@
 <!-- 体験ゲーム（2026-12-23）。元の試作は docs/design/guide-game.html。直し方は docs/WORKFLOW.md の「体験ゲーム」 -->
 <style>
 /* 書体はこのページで使う字だけのサブセット。文言を変えたら scripts/lp-fonts-zen.py を流して ?v= を直す（700 も 900 のファイルを使うのは LP と同じ） */
-@font-face{font-family:"Zen Maru Gothic";font-weight:500;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-500.woff2?v=0ee26d0a") format("woff2")}
-@font-face{font-family:"Zen Maru Gothic";font-weight:700;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-900.woff2?v=18a6963d") format("woff2")}
-@font-face{font-family:"Zen Maru Gothic";font-weight:900;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-900.woff2?v=18a6963d") format("woff2")}
+@font-face{font-family:"Zen Maru Gothic";font-weight:500;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-500.woff2?v=91f37a10") format("woff2")}
+@font-face{font-family:"Zen Maru Gothic";font-weight:700;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-900.woff2?v=ecc8094a") format("woff2")}
+@font-face{font-family:"Zen Maru Gothic";font-weight:900;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-900.woff2?v=ecc8094a") format("woff2")}
 :root{--bg:#ececec;--honey:#ef8f00;--ink:#5a1f3d;--soft:#dcd7d9;--out:#5a1f3d}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
@@ -227,7 +227,7 @@ h1,h2{font-weight:900;margin:0;line-height:1.2}
 #lock p{margin-top:auto;opacity:.75;font-size:14px}
 </style>
 <section id="lock" class="scr">
-  <div class="d">12月24日 水曜日</div>
+  <div class="d" id="ld"></div>
   <div class="t">9:00</div>
   <button id="nt"><span class="ic"><svg aria-hidden="true"><use href="#bee"/></svg></span><div style="flex:1"><small>今</small><b>ハチノコ｜今日・明日が予約締切</b><span>コラボカフェ ネット予約 ほか1件</span></div></button>
   <p>通知をタップ</p>
@@ -344,15 +344,23 @@ async function submitScore(score){
   }catch(e){return null}finally{clearTimeout(timer)}
 }
 
+// 締切は「遊んだ日＋left 日」。文の {d} と、一覧に出す日付 d は setDates() が入れる
 const TARGETS=[
- {who:'ハチノコ公式グッズ',h:'hachi_goods',t:'【予約締切】ハチノコ アクリルスタンド 全8種、12/26 23:59 までです！',n:'アクリルスタンド 全8種',d:'12/26 23:59',left:3},
- {who:'ハチノコカフェ',h:'hachi_cafe',t:'コラボカフェのネット予約、締切は明日の朝10時です。',n:'コラボカフェ ネット予約',d:'12/24 10:00',left:1},
- {who:'ハチノコ公式グッズ',h:'hachi_goods',t:'缶バッジBOXの受注、締切が12/28に延びました。',n:'缶バッジBOX 受注',d:'12/28 23:59',left:5},
- {who:'ポップアップ情報',h:'popup_info',t:'ハチノコ ポップアップの事前予約、締切は今日の18時まで。',n:'ポップアップ 事前予約',d:'12/23 18:00',left:0},
- {who:'ハチノコ公式グッズ',h:'hachi_goods',t:'ぬいぐるみ（大）の予約、締切まであと2日です。',n:'ぬいぐるみ（大）',d:'12/25 23:59',left:2},
- {who:'くじ情報まとめ',h:'kuji_matome',t:'ハチノコ オンラインくじ 第2弾は 12/30 23:59 締切。',n:'オンラインくじ 第2弾',d:'12/30 23:59',left:7},
- {who:'ホビー予約速報',h:'hobby_yoyaku',t:'【再告知】ハチノコ フィギュア 1/7、予約締切は1/5です。',n:'フィギュア 1/7',d:'1/5 23:59',left:13},
+ {who:'ハチノコ公式グッズ',h:'hachi_goods',t:'【予約締切】ハチノコ アクリルスタンド 全8種、{d} 23:59 までです！',n:'アクリルスタンド 全8種',time:'23:59',left:3},
+ {who:'ハチノコカフェ',h:'hachi_cafe',t:'コラボカフェのネット予約、締切は明日の朝10時です。',n:'コラボカフェ ネット予約',time:'10:00',left:1},
+ {who:'ハチノコ公式グッズ',h:'hachi_goods',t:'缶バッジBOXの受注、締切が{d}に延びました。',n:'缶バッジBOX 受注',time:'23:59',left:5},
+ {who:'ポップアップ情報',h:'popup_info',t:'ハチノコ ポップアップの事前予約、締切は今日の18時まで。',n:'ポップアップ 事前予約',time:'18:00',left:0},
+ {who:'ハチノコ公式グッズ',h:'hachi_goods',t:'ぬいぐるみ（大）の予約、締切まであと2日です。',n:'ぬいぐるみ（大）',time:'23:59',left:2},
+ {who:'くじ情報まとめ',h:'kuji_matome',t:'ハチノコ オンラインくじ 第2弾は {d} 23:59 締切。',n:'オンラインくじ 第2弾',time:'23:59',left:7},
+ {who:'ホビー予約速報',h:'hobby_yoyaku',t:'【再告知】ハチノコ フィギュア 1/7、予約締切は{d}です。',n:'フィギュア 1/7',time:'23:59',left:13},
 ];
+// 遊び始めた日（端末の日付）を基準に、締切の日付と通知の画面の日付（翌日）を決める
+function setDates(){
+  const now=new Date(),after=n=>new Date(now.getFullYear(),now.getMonth(),now.getDate()+n);
+  for(const t of TARGETS){const x=after(t.left);t.md=`${x.getMonth()+1}/${x.getDate()}`;t.d=`${t.md} ${t.time}`}
+  const x=after(1);
+  $('ld').textContent=`${x.getMonth()+1}月${x.getDate()}日 ${'日月火水木金土'[x.getDay()]}曜日`;
+}
 const NOISE=[
  ['みつば','mitsuba_88','ウサノコ最新話、作画すごすぎた…'],
  ['ねこ田','nekota','ハチノコのアクスタ届いた！かわいすぎる',1],
@@ -396,13 +404,14 @@ function deck(){
 }
 const av=w=>`<div class="av">${esc(w[0])}</div>`;
 function postHTML(p){
-  if(p.t){const t=p.t;return `<article class="post" data-tg="${p.i}">${av(t.who)}<div><div class="nm">${esc(t.who)}<small>@${esc(t.h)}</small></div><div class="tx">${esc(t.t)}</div></div></article>`}
+  if(p.t){const t=p.t;return `<article class="post" data-tg="${p.i}">${av(t.who)}<div><div class="nm">${esc(t.who)}<small>@${esc(t.h)}</small></div><div class="tx">${esc(t.t.replace('{d}',t.md))}</div></div></article>`}
   const [w,h,tx,im]=p.x;
   return `<article class="post">${av(w)}<div style="flex:1"><div class="nm">${esc(w)}<small>@${esc(h)}</small></div><div class="tx">${esc(tx)}</div>${im?`<div class="im"><svg aria-hidden="true"><use href="#flower"/></svg></div>`:''}</div></article>`;
 }
 
 function start(){
   st={score:0,combo:0,max:0,hit:new Set(),gone:new Set(),taps:0,wrong:0};
+  setDates();
   $('col').innerHTML=deck().map(postHTML).join('');
   $('sc').textContent='0';$('cb').className='';
   show('count');
