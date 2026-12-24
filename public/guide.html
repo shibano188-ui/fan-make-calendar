@@ -21,9 +21,9 @@
 <!-- 体験ゲーム（2026-12-23）。元の試作は docs/design/guide-game.html。直し方は docs/WORKFLOW.md の「体験ゲーム」 -->
 <style>
 /* 書体はこのページで使う字だけのサブセット。文言を変えたら scripts/lp-fonts-zen.py を流して ?v= を直す（700 も 900 のファイルを使うのは LP と同じ） */
-@font-face{font-family:"Zen Maru Gothic";font-weight:500;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-500.woff2?v=5d3c9c5d") format("woff2")}
-@font-face{font-family:"Zen Maru Gothic";font-weight:700;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-900.woff2?v=fa476a6e") format("woff2")}
-@font-face{font-family:"Zen Maru Gothic";font-weight:900;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-900.woff2?v=fa476a6e") format("woff2")}
+@font-face{font-family:"Zen Maru Gothic";font-weight:500;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-500.woff2?v=6419b2f5") format("woff2")}
+@font-face{font-family:"Zen Maru Gothic";font-weight:700;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-900.woff2?v=f3241ed0") format("woff2")}
+@font-face{font-family:"Zen Maru Gothic";font-weight:900;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-900.woff2?v=f3241ed0") format("woff2")}
 :root{--bg:#ececec;--honey:#ef8f00;--ink:#5a1f3d;--soft:#dcd7d9;--out:#5a1f3d}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
@@ -38,6 +38,7 @@ h1,h2{font-weight:900;margin:0;line-height:1.2}
 .cta{display:block;width:100%;min-height:58px;border-radius:999px;background:var(--honey);color:var(--ink);border:3px solid var(--ink);font-weight:900;font-size:18px;text-align:center;text-decoration:none;line-height:52px;box-shadow:0 5px 0 var(--ink);transition:transform .08s,box-shadow .08s}
 .cta:active{transform:translateY(4px);box-shadow:0 1px 0 var(--ink)}
 .cta.sub{background:var(--bg)}
+.cta:disabled{opacity:.5}
 .note{font-size:13px;color:var(--ink);opacity:.7}
 /* 音を消すボタン（はじめの画面と、あそぶ画面の時計の下） */
 .snd{position:absolute;width:44px;height:44px;padding:0;display:grid;place-items:center;z-index:3}
@@ -216,6 +217,7 @@ h1,h2{font-weight:900;margin:0;line-height:1.2}
 #res{overflow-y:auto}
 #res .top{background:var(--honey);padding:calc(env(safe-area-inset-top) + 24px) 24px 4px;text-align:center}
 #res .ttl{display:inline-block;background:var(--ink);color:var(--bg);font-weight:900;font-size:15px;border-radius:999px;padding:3px 16px}
+@media (max-width:359px){#res .ttl{font-size:13px;padding:3px 12px}}
 #res .score{font-weight:900;font-size:76px;line-height:1.05;margin-top:8px;font-variant-numeric:tabular-nums}
 #res .score small{font-size:24px}
 #rn{display:table;margin:10px auto 2px;background:var(--bg);border:3px solid var(--ink);border-radius:999px;padding:1px 16px;font-weight:900;font-size:16px;animation:pop .4s .7s ease-out both}
@@ -227,6 +229,8 @@ h1,h2{font-weight:900;margin:0;line-height:1.2}
 #res .ex div{display:flex;justify-content:space-between;border:2px solid var(--ink);border-radius:14px;padding:6px 14px;font-size:14px;font-weight:700}
 #res .ex b{font-weight:900}
 #res .ex .win{background:var(--honey)}
+#res .ex button{display:flex;justify-content:space-between;width:100%;min-height:44px;align-items:center;border:2px solid var(--ink);border-radius:14px;padding:6px 14px;font-size:14px;font-weight:700}
+.new{display:inline-block;background:var(--bg);color:var(--ink);border:2px solid var(--ink);border-radius:8px;padding:0 7px;font-size:12px;font-weight:900;line-height:1.6;vertical-align:middle}
 #res h2{font-size:20px}
 #res ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 #res li{border:2px dashed var(--ink);border-radius:14px;padding:8px 14px;font-size:14px;font-weight:700}
@@ -235,7 +239,7 @@ h1,h2{font-weight:900;margin:0;line-height:1.2}
 </style>
 <section id="res" class="scr">
   <div class="top">
-    <span class="ttl" id="rt"></span>
+    <span class="ttl" id="rt"></span> <span class="new" id="rnew">NEW</span>
     <div class="score"><span id="rs">0</span><small>点</small></div>
     <span id="rn" style="display:none">自己ベスト更新！</span>
   </div>
@@ -246,7 +250,7 @@ h1,h2{font-weight:900;margin:0;line-height:1.2}
       <div>最大コンボ<b id="r2"></b></div>
       <div>見逃し<b id="r3"></b></div>
     </div>
-    <div class="ex"><div id="rw"><span>予約戦争</span><b></b></div><div id="rf"><span>ニセ締切に引っかかった</span><b></b></div></div>
+    <div class="ex"><div id="rw"><span>予約戦争</span><b></b></div><div id="rf"><span>ニセ締切に引っかかった</span><b></b></div><button id="bkopen" type="button" aria-haspopup="dialog"><span>称号</span><b></b></button></div>
     <h2 id="rh"></h2>
     <p id="rx" style="margin:-6px 0 0"></p>
     <ul id="miss"></ul>
@@ -315,6 +319,7 @@ h1,h2{font-weight:900;margin:0;line-height:1.2}
 #shot .a{padding:16px 18px 6px;position:relative}
 #shot .a .bee{position:absolute;right:14px;top:12px;width:48px;height:40px}
 #shot .k{font-size:12px;font-weight:700}
+#shot .c{position:absolute;right:16px;bottom:10px}
 #shot .t{display:inline-block;background:var(--ink);color:var(--bg);font-weight:900;font-size:13px;border-radius:999px;padding:1px 12px;margin-top:4px}
 #shot .s{font-weight:900;font-size:52px;line-height:1.05;font-variant-numeric:tabular-nums}
 #shot .s small{font-size:18px}
@@ -333,6 +338,7 @@ h1,h2{font-weight:900;margin:0;line-height:1.2}
       <div class="k">締切、拾えるかな？</div>
       <span class="t" id="et"></span>
       <div class="s"><span id="es"></span><small>点</small></div>
+      <div class="k c" id="ec"></div>
     </div>
     <div class="b">
       <div>自分で探すと<b id="e1"></b></div>
@@ -344,11 +350,41 @@ h1,h2{font-weight:900;margin:0;line-height:1.2}
     <a class="cta" id="ios" href="https://apps.apple.com/jp/app/id6801161205" target="_blank" rel="noopener">App Store でダウンロード</a>
     <a class="cta" id="android" href="https://play.google.com/store/apps/details?id=jp.llp.fanhive" target="_blank" rel="noopener">Google Play でダウンロード</a>
     <div class="two">
-      <a class="cta sub" id="share" href="#" target="_blank" rel="noopener">結果をポスト</a>
+      <button class="cta sub" id="pic" type="button">結果をシェア</button>
       <button class="cta sub" id="again">もう一回</button>
     </div>
   </div>
 </section>
+
+<!-- 下から出る窓（称号図鑑・画像のシェア） -->
+<style>
+.sheet{position:absolute;inset:0;z-index:10;display:none;flex-direction:column;justify-content:flex-end}
+.sheet.on{display:flex}
+.sheet .bk{position:absolute;inset:0;background:var(--ink);opacity:.6}
+.sheet .in{position:relative;max-height:88%;display:flex;flex-direction:column;background:var(--bg);border-top:3px solid var(--ink);border-radius:26px 26px 0 0;animation:sheet .25s ease-out}
+@keyframes sheet{from{transform:translateY(60%)}}
+.sheet .hd{display:flex;align-items:center;gap:10px;padding:10px 10px 6px 22px}
+.sheet .hd h2{flex:1;font-size:20px}
+.sheet .hd b{font-weight:900;font-size:16px}
+.sheet .x{flex:none;width:44px;height:44px;padding:0;display:grid;place-items:center}
+.sheet .x svg{width:22px;height:22px;stroke:var(--ink);stroke-width:3;stroke-linecap:round}
+.sheet .sc{overflow-y:auto;padding:4px 20px calc(env(safe-area-inset-bottom) + 22px)}
+#bklist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+#bklist li{border:2px dashed var(--ink);border-radius:14px;padding:7px 14px;font-weight:900;font-size:15px;line-height:1.5}
+#bklist li small{display:block;font-weight:500;font-size:13px}
+#bklist li.got{border-style:solid;background:var(--honey);padding:12px 14px}
+#picw .sc{text-align:center}
+#picw img{display:block;margin:0 auto;height:min(52vh,460px);border:3px solid var(--ink);border-radius:18px}
+#picw p{margin:10px 0 14px;font-weight:700}
+</style>
+<div class="sheet" id="book" role="dialog" aria-modal="true" aria-labelledby="bkh"><div class="bk"></div><div class="in">
+  <div class="hd"><h2 id="bkh">称号図鑑</h2><b id="bkn"></b><button class="x" type="button" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
+  <div class="sc"><ul id="bklist"></ul></div>
+</div></div>
+<div class="sheet" id="picw" role="dialog" aria-modal="true" aria-labelledby="pich"><div class="bk"></div><div class="in">
+  <div class="hd"><h2 id="pich">結果をシェア</h2><button class="x" type="button" aria-label="閉じる"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
+  <div class="sc"><img id="pici" alt="ゲームの結果の画像"><p id="picp"></p><a class="cta sub" id="share" href="#" target="_blank" rel="noopener">結果をポスト</a></div>
+</div></div>
 
 </div>
 
@@ -472,7 +508,7 @@ const TITLES=[[2000,'予約戦争の生き残り'],[1200,'再販を待てる人'
 const TOP=4000,WAR=1000,WAR_MS=3000; // 最高ランクの点（満点は4750）・予約戦争に勝った点・予約戦争の長さ
 const num=n=>n<0?'−'+-n:String(n);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const show=id=>{document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));$(id).scrollTop=0};
+const show=id=>{closeSheet();document.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id===id));$(id).scrollTop=0};
 const DUR=10000;
 let st,raf=0;
 
@@ -733,6 +769,143 @@ $('col').addEventListener('pointerdown',e=>{
   $('sc').textContent=num(st.score);
   $('tl').appendChild(f);setTimeout(()=>f.remove(),750);
 });
+// ---- 称号図鑑 ----
+// [記録に使う印, 名前, まだ取っていないときのヒント]。印は端末に残るので変えない（名前は変えてよい）
+const BOOK=[
+ ['top','締切そのもの','人間をやめる覚悟はある？'],
+ ['perfect','締切に愛されし者','1つも落とさず、1つも間違えず'],
+ ['s2000','予約戦争の生き残り','多少のミスは、2000点でねじ伏せる'],
+ ['s1200','再販を待てる人','「次がある」と言える余裕'],
+ ['s600','気づいたら受注終わってた人','「あと一歩」が口ぐせ'],
+ ['s0','通販ページの前で泣く人','だれもが最初に通る道'],
+ ['mash','指が先に動くオタク','拾うのも速い。まちがえるのも速い'],
+ ['wrong5','とりあえず押す人','迷ったら、押す'],
+ ['lost','タイムラインの迷子','締切はひとつも拾えない。でもカートは…？'],
+ ['zero','既読スルー勢','何もしないのも、ひとつの才能'],
+ ['minus','タイムラインに嫌われた人','点数は、0より下にもある'],
+];
+const BOOK_KEY='fanhive.guide_titles';
+let owned=new Set(); // 保存できない端末では、このページを開いている間だけ
+try{
+  const v=JSON.parse(localStorage.getItem(BOOK_KEY));
+  if(Array.isArray(v))owned=new Set(v.filter(k=>BOOK.some(b=>b[0]===k)));
+}catch(e){/* 読めない・壊れているときは空から */}
+const ownedText=()=>`${owned.size} / ${BOOK.length}`;
+// 称号を記録する。初めて取ったものなら true
+function collect(title){
+  const b=BOOK.find(b=>b[1]===title);
+  if(!b||owned.has(b[0]))return false;
+  owned.add(b[0]);
+  try{localStorage.setItem(BOOK_KEY,JSON.stringify([...owned]))}catch(e){/* 残せなくても続ける */}
+  return true;
+}
+function openBook(){
+  $('bkn').textContent=ownedText();
+  $('bklist').innerHTML=BOOK.map(([k,n,h])=>owned.has(k)
+    ?`<li class="got">${esc(n)}${st.fresh&&st.title===n?' <span class="new">NEW</span>':''}</li>`
+    :`<li>？？？<small>${esc(h)}</small></li>`).join('');
+  openSheet('book','bkopen');
+}
+// 下から出る窓。×・窓の外・Esc で閉じ、開いたボタンに戻る
+let sheet=null,opener=null;
+function openSheet(id,from){
+  closeSheet();opener=$(from); // Safari は押したボタンに焦点が移らないので、戻り先は名指しする
+  sheet=$(id);
+  sheet.classList.add('on');sheet.querySelector('.sc').scrollTop=0;
+  document.querySelectorAll('.scr').forEach(x=>{x.inert=true});
+  sheet.querySelector('.x').focus({preventScroll:true});
+}
+function closeSheet(){
+  if(!sheet)return;
+  sheet.classList.remove('on');sheet=null;
+  document.querySelectorAll('.scr').forEach(x=>{x.inert=false});
+  if(opener&&opener.focus)opener.focus({preventScroll:true});
+}
+document.querySelectorAll('.sheet .x,.sheet .bk').forEach(x=>x.addEventListener('click',closeSheet));
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
+$('bkopen').addEventListener('click',openBook);
+
+// ---- 結果の画像（1080×1350） ----
+// 端末の中だけで作る（どこにも送らない）。色は --bg・--honey・--ink の3つだけ
+const DRIP=document.querySelector('.drip path').getAttribute('d');
+const FONT='"Zen Maru Gothic",sans-serif';
+async function makeCard(me){
+  const BG='#ececec',HONEY='#ef8f00',INK='#5a1f3d',W=1080,H=1350,L=84;
+  const left=$('e1').textContent,right=$('e2').textContent,score=num(me.score),count=`称号 ${ownedText()}`,url='fanhive.jp/guide.html';
+  // 字が読み込まれる前に描くと端末の字になるので待つ。つながらないときのために3秒であきらめる
+  await Promise.race([
+    document.fonts.load(`900 64px ${FONT}`,['締切、拾えるかな？',me.title,score,'点自分で探すとFanHive なら',left,right,count,url].join('')),
+    new Promise(r=>setTimeout(r,3000)),
+  ]).catch(()=>{});
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;
+  const c=cv.getContext('2d');
+  // max を超えるときは、入る大きさまで字を縮める
+  const text=(t,x,y,size,color,max,align)=>{
+    c.font=`900 ${size}px ${FONT}`;
+    const w=c.measureText(t).width;
+    if(max&&w>max)c.font=`900 ${Math.floor(size*max/w)}px ${FONT}`;
+    c.fillStyle=color;c.textAlign=align||'left';c.fillText(t,x,y);
+    return c.measureText(t).width;
+  };
+  const box=(x,y,w,h,r,fill,line)=>{
+    c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath();
+    if(fill){c.fillStyle=fill;c.fill()}
+    if(line){c.strokeStyle=INK;c.lineWidth=line;c.stroke()}
+  };
+  c.textBaseline='alphabetic';
+  c.fillStyle=BG;c.fillRect(0,0,W,H);
+  // はちみつと垂れ
+  c.fillStyle=HONEY;c.fillRect(0,0,W,642);
+  c.save();c.translate(0,640);c.scale(W/400,2.7);c.fill(new Path2D(DRIP));c.restore();
+  // 蜂（#bee と同じ形）
+  c.save();c.translate(812,62);c.scale(2.9,2.9);c.strokeStyle=INK;c.lineWidth=3;
+  for(const [x,y,rx,ry,f] of [[24,14,12,10,BG],[40,12,10,9,BG],[32,32,22,16,HONEY]]){c.beginPath();c.ellipse(x,y,rx,ry,0,0,7);c.fillStyle=f;c.fill();c.stroke()}
+  c.lineWidth=5;c.stroke(new Path2D('M26 17v30M38 17v30'));
+  c.beginPath();c.arc(49,29,2.6,0,7);c.fillStyle=INK;c.fill();c.restore();
+  text('締切、拾えるかな？',L,152,60,INK,700);
+  // 称号の札
+  c.font=`900 62px ${FONT}`;
+  const tw=Math.min(W-L*2,c.measureText(me.title).width+88);
+  box(L,244,tw,112,56,INK);text(me.title,L+tw/2,322,62,BG,tw-80,'center');
+  const sw=text(score,L-6,592,220,INK,760);text('点',L+sw+10,592,76,INK);
+  // 見逃しの比べ
+  const y=812,bw=(W-L*2-36)/2;
+  text('自分で探すと',L+8,y,40,INK);text('FanHive なら',L+bw+44,y,40,INK);
+  box(L,y+28,bw,132,34,BG,6);box(L+bw+36,y+28,bw,132,34,HONEY,6);
+  text(left,L+bw/2,y+117,62,INK,bw-56,'center');text(right,L+bw+36+bw/2,y+117,62,INK,bw-56,'center');
+  text(count,W/2,1108,54,INK,W-L*2,'center');
+  c.fillStyle=INK;c.fillRect(0,1192,W,158);
+  text(url,W/2,1290,58,BG,W-L*2,'center');
+  const blob=await new Promise(r=>cv.toBlob(r,'image/png'));
+  if(!blob)throw new Error('画像にできない');
+  return {file:new File([blob],'fanhive-shimekiri.png',{type:'image/png'}),src:cv.toDataURL('image/png')};
+}
+// 最後の画面が出たら先に作っておく（iPhone は、押してから作ると共有メニューを開けないことがある）
+function prepareCard(me){
+  const b=$('pic');me.card=null;b.disabled=true;
+  makeCard(me).then(x=>{me.card=x}).catch(()=>{}).then(()=>{if(st===me)b.disabled=false});
+}
+function openPic(){
+  const card=st.card;
+  $('pici').style.display=card?'':'none';if(card)$('pici').src=card.src;
+  $('picp').textContent=!card?'画像を作れませんでした':isIOS||isAndroid?'長押しで保存':'右クリックで保存';
+  openSheet('picw','pic');
+}
+let sharing=false;
+$('pic').addEventListener('click',()=>{
+  if(sharing)return;
+  track('page_views','g_share'); // 押すたびに数える
+  const card=st.card;let ok=false;
+  try{ok=!!(card&&navigator.share&&navigator.canShare&&navigator.canShare({files:[card.file]}))}catch(e){/* 送れない端末 */}
+  if(!ok){openPic();return}
+  sharing=true;
+  // URL は別に渡すと消えたり二重になったりするアプリがあるので、文の最後に入れてある
+  let p;try{p=navigator.share({files:[card.file],text:st.text})}catch(e){p=Promise.reject(e)}
+  p
+    .catch(e=>{if(!e||e.name!=='AbortError')openPic()}) // 本人がやめたときは何もしない
+    .then(()=>{sharing=false});
+});
+
 // 自己ベストは端末の中だけに置く（送らない）。前の記録があって、それを超えたときだけ true
 function updateBest(score){
   try{
@@ -763,6 +936,7 @@ function finish(){
   st.title=TITLES.find(([m])=>st.score>=m)[1];
   st.v=verdict(got,miss.length);if(st.v.title)st.title=st.v.title;
   $('rt').textContent=st.title;
+  st.fresh=collect(st.title);$('rnew').style.display=st.fresh?'':'none';$('bkopen').lastChild.textContent=ownedText()+' ›';
   st.best=updateBest(st.score);$('rn').style.display=st.best?'':'none';
   $('r1').textContent=got+'/7';$('r2').textContent=st.max;$('r3').textContent=miss.length;
   const won=!!st.war.win;
@@ -803,12 +977,13 @@ $('next').onclick=()=>{
 };
 $('nt').onclick=()=>{
   const miss=7-st.hit.size;
-  $('et').textContent=st.title;$('es').textContent=num(st.score);
+  $('et').textContent=st.title;$('ec').textContent=`称号 ${ownedText()}`;$('es').textContent=num(st.score);
   $('e1').textContent=miss?`見逃し ${miss}件`:`${st.taps}回タップ`;$('e2').textContent=miss?'見逃し 0件':'1回タップ';
   $('el').textContent=st.v.end;
   const txt=`締切、拾えるかな？ ${num(st.score)}点（${st.title}）\n${st.v.share}\n#締切拾えるかな #FanHive`;
   $('share').href='https://x.com/intent/post?text='+encodeURIComponent(txt)+'&url='+encodeURIComponent('https://fanhive.jp/guide.html');
-  show('end');step('g_end');
+  st.text=txt+'\nhttps://fanhive.jp/guide.html';
+  show('end');step('g_end');prepareCard(st);
 };
 $('go').onclick=$('again').onclick=()=>{audioOn();start()};
 $('share').addEventListener('click',()=>track('page_views','g_post')); // 押すたびに数える

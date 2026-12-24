@@ -238,7 +238,7 @@ var BOXES = [
 
   { title:'体験ゲームはどこまで進んだか',
     note:'表示している期間の合計。fanhive.jp/guide.html の「締切、拾えるかな？」。場面は同じタブで1回だけ、' +
-         '「結果をポスト」とストアのボタンは押すたびに数える。上の LP の数字には入っていない。',
+         'シェア・ポスト・ストアのボタンは押すたびに数える。上の LP の数字には入っていない。',
     kind:'table', render:guideTables },
 
   { title:'iPhoneはどこから入れたか',
@@ -331,7 +331,7 @@ function guideTables(days){
   var t1 = table(['場面', '回数', 'はじめからの割合'], GUIDE_STEPS.map(function(s){
     return [s[1], NUM(n[s[0]] || 0), pct(n[s[0]] || 0, n.g_start)];
   }));
-  var t2 = table(['ボタン', '押された回数'], [['結果をポスト', NUM(n.g_post || 0)],
+  var t2 = table(['ボタン', '押された回数'], [['結果をシェア（画像）', NUM(n.g_share || 0)], ['結果をポスト（文字だけ）', NUM(n.g_post || 0)],
     ['App Store', NUM(n.dl_app_store || 0)], ['Google Play', NUM(n.dl_google_play || 0)]]);
   return '<div class="tables"><div><h3>場面別</h3>' + t1 + '</div><div><h3>ボタン別</h3>' + t2 + '</div></div>';
 }
