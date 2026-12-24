@@ -39,7 +39,7 @@ h1,h2{font-weight:900;margin:0;line-height:1.2}
 .cta:active{transform:translateY(4px);box-shadow:0 1px 0 var(--ink)}
 .cta.sub{background:var(--bg)}
 .note{font-size:13px;color:var(--ink);opacity:.7}
-.drip{display:block;width:100%;height:auto;margin-top:-1px}
+.drip{flex:none;display:block;width:100%;height:auto;margin-top:-1px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -354,10 +354,12 @@ const TARGETS=[
  {who:'くじ情報まとめ',h:'kuji_matome',t:'ハチノコ オンラインくじ 第2弾は {d} 23:59 締切。',n:'オンラインくじ 第2弾',time:'23:59',left:7},
  {who:'ホビー予約速報',h:'hobby_yoyaku',t:'【再告知】ハチノコ フィギュア 1/7、予約締切は{d}です。',n:'フィギュア 1/7',time:'23:59',left:13},
 ];
-// 遊び始めた日（端末の日付）を基準に、締切の日付と通知の画面の日付（翌日）を決める
+// 遊び始めた日（端末の日付）を基準に、締切の日付・画集の発売日（50日後）・通知の画面の日付（翌日）を決める
+let bookDay='';
 function setDates(){
-  const now=new Date(),after=n=>new Date(now.getFullYear(),now.getMonth(),now.getDate()+n);
-  for(const t of TARGETS){const x=after(t.left);t.md=`${x.getMonth()+1}/${x.getDate()}`;t.d=`${t.md} ${t.time}`}
+  const now=new Date(),after=n=>new Date(now.getFullYear(),now.getMonth(),now.getDate()+n),md=x=>`${x.getMonth()+1}/${x.getDate()}`;
+  for(const t of TARGETS){t.md=md(after(t.left));t.d=`${t.md} ${t.time}`}
+  bookDay=md(after(50));
   const x=after(1);
   $('ld').textContent=`${x.getMonth()+1}月${x.getDate()}日 ${'日月火水木金土'[x.getDay()]}曜日`;
 }
@@ -375,7 +377,7 @@ const NOISE=[
  ['りん','rin_rin','推しの誕生日まであと5日'],
  ['ハチノコカフェ','hachi_cafe','コラボカフェのメニュー公開！',1],
  ['そら','sora_s','明日休みだからアニメ一気見する'],
- ['ハチノコ公式','hachinoko','【発売日決定】ハチノコ 画集 2/14 発売'],
+ ['ハチノコ公式','hachinoko','【発売日決定】ハチノコ 画集 {d} 発売'],
  ['いちご','ichigo15','誰かハチノコのアクスタ交換しませんか'],
  ['こはる','koharu','公式サイト重すぎる'],
  ['ツキノワ公式','tsukinowa','ツキノワ くじ、ラストワン賞の絵柄を公開'],
@@ -406,7 +408,7 @@ const av=w=>`<div class="av">${esc(w[0])}</div>`;
 function postHTML(p){
   if(p.t){const t=p.t;return `<article class="post" data-tg="${p.i}">${av(t.who)}<div><div class="nm">${esc(t.who)}<small>@${esc(t.h)}</small></div><div class="tx">${esc(t.t.replace('{d}',t.md))}</div></div></article>`}
   const [w,h,tx,im]=p.x;
-  return `<article class="post">${av(w)}<div style="flex:1"><div class="nm">${esc(w)}<small>@${esc(h)}</small></div><div class="tx">${esc(tx)}</div>${im?`<div class="im"><svg aria-hidden="true"><use href="#flower"/></svg></div>`:''}</div></article>`;
+  return `<article class="post">${av(w)}<div style="flex:1"><div class="nm">${esc(w)}<small>@${esc(h)}</small></div><div class="tx">${esc(tx.replace('{d}',bookDay))}</div>${im?`<div class="im"><svg aria-hidden="true"><use href="#flower"/></svg></div>`:''}</div></article>`;
 }
 
 function start(){
