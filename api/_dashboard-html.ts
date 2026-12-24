@@ -236,6 +236,11 @@ var BOXES = [
          '押された率＝ボタンを押した回数 ÷ 閲覧。',
     kind:'table', render:lpTables },
 
+  { title:'体験ゲームはどこまで進んだか',
+    note:'表示している期間の合計。fanhive.jp/guide.html の「締切、拾えるかな？」。場面は同じタブで1回だけ、' +
+         'シェア・ポスト・ストアのボタンは押すたびに数える。上の LP の数字には入っていない。',
+    kind:'table', render:guideTables },
+
   { title:'iPhoneはどこから入れたか',
     note:'縦軸＝初回ダウンロードの累計（App Store Connect の App Analytics）。横軸＝日付。' +
          '検索＝App Storeの検索から、ブラウズ＝App Storeのおすすめ・ランキングなどから、' +
@@ -313,9 +318,27 @@ var LP_STORE = { app_store:'App Store', google_play:'Google Play' };
 function esc(t){ return String(t).replace(/[&<>"]/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]; }); }
 function pct(a, b){ return b ? (a / b * 100).toFixed(1) + '%' : '—'; }
 
+// 体験ゲーム（guide.html）の分。lp_daily に同居しているので placement で見分ける
+function isGuide(r){ return /^(g_|guide)/.test(r.placement); }
+var GUIDE_STEPS = [['g_start','はじめ'], ['g_play','あそんだ'], ['g_result','結果'], ['g_fanhive','FanHive なら'], ['g_notify','通知'], ['g_end','おわり']];
+function guideTables(days){
+  var from = days[0], n = {};
+  (DATA.lp || []).filter(function(r){ return r.day >= from && isGuide(r); }).forEach(function(r){
+    var k = r.metric === 'download_clicks' ? 'dl_' + r.store : r.placement;
+    n[k] = (n[k] || 0) + r.value;
+  });
+  if(!Object.keys(n).length) return '<div class="note">この期間の記録はまだありません。</div>';
+  var t1 = table(['場面', '回数', 'はじめからの割合'], GUIDE_STEPS.map(function(s){
+    return [s[1], NUM(n[s[0]] || 0), pct(n[s[0]] || 0, n.g_start)];
+  }));
+  var t2 = table(['ボタン', '押された回数'], [['結果をシェア（画像）', NUM(n.g_share || 0)], ['結果をポスト（文字だけ）', NUM(n.g_post || 0)],
+    ['App Store', NUM(n.dl_app_store || 0)], ['Google Play', NUM(n.dl_google_play || 0)]]);
+  return '<div class="tables"><div><h3>場面別</h3>' + t1 + '</div><div><h3>ボタン別</h3>' + t2 + '</div></div>';
+}
+
 function lpTables(days){
   var from = days[0];
-  var rows = (DATA.lp || []).filter(function(r){ return r.day >= from; });
+  var rows = (DATA.lp || []).filter(function(r){ return r.day >= from && !isGuide(r); });
   if(!rows.length) return '<div class="note">この期間の記録はまだありません。</div>';
 
   var bySrc = {}, byBtn = {};

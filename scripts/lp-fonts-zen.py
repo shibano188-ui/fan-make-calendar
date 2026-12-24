@@ -3,16 +3,19 @@
 # なぜ要るか:
 #   Google Fonts から読むと、日本語は字の範囲ごとに分けた woff2 を何十本も取りに行く（測ったら約665KB・49本）。
 #   LP で使う字は数百字しかないので、その字だけにして自分で配る方がずっと軽い。
-#   自分で配るので Google Fonts には何も送らない（プライバシーポリシーの Google Fonts は「使い方ガイドのページで利用」のまま）。
+#   自分で配るので Google Fonts には何も送らない。
+#   体験ゲーム（public/guide.html）の字は public/guide/fonts/ に別に作る（2026-12-23）。
+#   LP のファイルに足すと2本の合計で約35KB増え、LP の表示が重くなるため。
 #
-# 使い方（LP の文言を変えたら、これを流してからコミットする）:
+# 使い方（LP・体験ゲームの文言を変えたら、これを流してからコミットする）:
 #   python -m pip install fonttools brotli      （初回だけ）
 #   元のフォント（ZenMaruGothic-Medium.ttf / -Black.ttf）を1つのフォルダに置く。
 #     https://github.com/google/fonts/tree/main/ofl/zenmarugothic （SIL Open Font License 1.1。サブセットにして配ってよい）
 #   python scripts/lp-fonts-zen.py <元のフォントのフォルダ>
-#   → public/lp/fonts/zen-maru-gothic-<太さ>.woff2 を書き、テンプレートの @font-face に書く ?v= の値を表示する
+#   → public/lp/fonts/ と public/guide/fonts/ に zen-maru-gothic-<太さ>.woff2 を書き、
+#     LP のテンプレートと guide.html の @font-face に書く ?v= の値を表示する
 #
-# 集める字: テンプレート（<script type="__bundler/template"> の JSON 文字列）の中の字。
+# 集める字: LP はテンプレート（<script type="__bundler/template"> の JSON 文字列）の中の字、体験ゲームは guide.html 全体の字。
 #   JS とテンプレートのコメント（// … と /* … */ と <!-- … -->）の字は数えない（画面に出ないので）。ASCII は全部入れる。
 import hashlib
 import json
@@ -24,7 +27,7 @@ from fontTools import subset
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 LP = os.path.join(ROOT, 'public', 'lp.html')
-OUT = os.path.join(ROOT, 'public', 'lp', 'fonts')
+GUIDE = os.path.join(ROOT, 'public', 'guide.html')
 WEIGHTS = {'500': 'Medium', '700': 'Bold', '900': 'Black'}
 # 使う太さ。2026-11-28 に測って 500 と 900 の2つにした（700 も入れた3つより、Lighthouse モバイルの LCP が約0.2秒・転送量が54KB 少ない）。
 # テンプレートの @font-face では 700 も 900 のファイルを指す（太字の指定が残っていても 900 で出る）
@@ -38,6 +41,11 @@ def template_text() -> str:
         if i > 0 and '<script type="__bundler/template">' in lines[i - 1]:
             return json.loads(line.rstrip('\r'))
     raise SystemExit('テンプレート（__bundler/template）が見つからない')
+
+
+def guide_text() -> str:
+    with open(GUIDE, encoding='utf-8') as f:
+        return f.read()
 
 
 def used_chars(t: str) -> str:
@@ -55,9 +63,14 @@ def main() -> None:
         raise SystemExit('使い方: python scripts/lp-fonts-zen.py <元のフォントのフォルダ> [太さ,太さ…]')
     src = sys.argv[1]
     weights = sys.argv[2].split(',') if len(sys.argv) > 2 else DEFAULT_WEIGHTS
-    text = used_chars(template_text())
-    print(f'字の数: {len(text)}')
-    os.makedirs(OUT, exist_ok=True)
+    for name, text in (('lp', used_chars(template_text())), ('guide', used_chars(guide_text()))):
+        write_fonts(src, weights, name, text)
+
+
+def write_fonts(src: str, weights: list, name: str, text: str) -> None:
+    out = os.path.join(ROOT, 'public', name, 'fonts')
+    print(f'{name} の字の数: {len(text)}')
+    os.makedirs(out, exist_ok=True)
     for w in weights:
         opts = subset.Options()
         opts.flavor = 'woff2'
@@ -68,11 +81,11 @@ def main() -> None:
         s = subset.Subsetter(opts)
         s.populate(text=text)
         s.subset(font)
-        path = os.path.join(OUT, f'zen-maru-gothic-{w}.woff2')
+        path = os.path.join(out, f'zen-maru-gothic-{w}.woff2')
         subset.save_font(font, path, opts)
         with open(path, 'rb') as f:
             h = hashlib.sha256(f.read()).hexdigest()[:8]
-        print(f'{w}: {os.path.getsize(path)} バイト  /lp/fonts/zen-maru-gothic-{w}.woff2?v={h}')
+        print(f'{w}: {os.path.getsize(path)} バイト  /{name}/fonts/zen-maru-gothic-{w}.woff2?v={h}')
 
 
 main()

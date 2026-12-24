@@ -251,6 +251,8 @@ async function series() {
     for (const r of data ?? []) {
       const v = Number(r.value);
       lp.push({ ...r, value: v });
+      // 体験ゲーム（guide.html）の分は LP の数字に混ぜない。画面側で別の表にする
+      if (/^(g_|guide)/.test(r.placement)) continue;
       const key = `lp_${r.metric}`;
       const row = byDay.get(r.day) ?? {};
       row[key] = (row[key] ?? 0) + v;

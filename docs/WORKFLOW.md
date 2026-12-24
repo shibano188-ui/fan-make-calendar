@@ -87,6 +87,29 @@ LP は `public/lp.html`（`https://fanhive.jp/lp.html`）。アプリと同じ�
 - 料金欄の「プレミアムでできること」の7枚は、アプリの `src/components/premium/PremiumSlides.tsx` の `base` の写し（並び・一言・補足・絵。色は LP の3色に置き換え、薄かった所は細い墨の線）。アプリの7枚を変えたら LP も直す
 - 料金・通知の説明は `src/lib/premium.ts` の実装に合わせる。料金欄の表は、アプリの `src/pages/Premium.tsx` の「無料と比べる」と同じ8行・同じ言い回しにしてある（アプリを変えたら LP も）
 
+## 体験ゲーム
+
+`public/guide.html`（`https://fanhive.jp/guide.html`）は、10秒ゲーム「締切、拾えるかな？」。ビルドを通さない1ファイルの HTML で、試作は `docs/design/guide-game.html`。
+
+- **フォント**は `public/guide/fonts/` に、このページの字だけのサブセットを置いてある（LP とは別のファイル）。
+  文言を変えたら LP と同じ `python scripts/lp-fonts-zen.py <元のフォントのフォルダ>` を流し、表示された `?v=` を `@font-face` に書く
+- **日付**は遊び始めた日（端末の日付）が基準。締切は `TARGETS` の `left`（何日後か）から、通知の画面は翌日の日付と曜日を出す。文に日付を直に書かず `{d}` と書く
+- **ルールは「『締切』をタップ！」の1行だけ**（説明を読まない人向け）。だから、まぎらわしい投稿（`DECOYS`・`RUSH`）に「締切」の2文字そのものは使わない（〆切・締め切りはよい）。
+  使ってよいのはニセ締切（`FAKES`）だけで、「転載」の札を必ず付ける
+- **速さは枚数で決まる**（10秒で全部流す）。スマホは29枚。PC（`pointer: fine`）は `DECOYS_PC` を足してスマホの約1.3倍。投稿を足すときは枚数を変えないように入れ替える
+- **点**: 1件100＋早押し0〜50、コンボで最大3倍、5コンボからコンボが切れるまでさらに2倍。予約戦争に勝つと +1000（満点4750）。ちがう投稿 −50・ニセ締切 −100 で、0より下にも下がる。自己ベストは端末の中だけ（localStorage の `fanhive.guide_best`）
+- **妨害**（`pickObstacles`）はサーバー混雑・広告・再販ラッシュ・ニセ締切から、スマホは2個、PC は3〜4個。混雑・広告・カートのタップはミスに数えない
+- **称号図鑑**は `BOOK`。取った称号は端末の中だけ（localStorage の `fanhive.guide_titles`）に、名前ではなく印（`top` など）で残す。**印は変えない**。
+  称号の名前を変えるときは、`BOOK` と、`TITLES` か `verdict` の名前を同じにそろえる
+- **結果の画像**は `makeCard`（1080×1350 の canvas）。端末の中だけで作る。画像に新しい字を足したときもフォントを作り直す
+- **予約戦争**は最後の3秒。締切7件のうち、ここに来るのは1件だけ（`deck` の並べ方）。枚数を変えたら、残り6件がその前に取れるか確かめる
+- **音**は Web Audio の発振器だけで作る（ファイルは無い。中身は `SFX`）。`AudioContext` は「スタート」で作り、同じ種類の音は前の音を消してから鳴らす。
+  iPhone のマナーモードは越えない（`audioSession` の `ambient`）。消音の設定は端末の中（localStorage の `fanhive.guide_mute`）
+- **計測**は LP と同じ `lp_track`。場面は指標 `page_views` に placement `g_start`・`g_play`・`g_result`・`g_fanhive`・`g_notify`・`g_end`（同じタブで1回）、
+  「結果をシェア」は `g_share`・「結果をポスト」は `g_post`（どちらも押すたび。ポストは画像を共有できない端末の窓にだけ出る）、ストアのボタンは `download_clicks` の `guide_end`。
+  `g_` か `guide` で始まる placement は、ダッシュボードで LP の数字から外して別の表に出す。LP のボタンにこの名前を使わない
+- **ストアのボタン**の移り方は LP の `storeClick` の写し。LP を変えたらここも直す
+
 ## 困ったら
 
 - 仕組みのハマりどころ → `docs/GOTCHAS.md`
