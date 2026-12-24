@@ -97,6 +97,8 @@ LP は `public/lp.html`（`https://fanhive.jp/lp.html`）。アプリと同じ�
 - **ルールは「『締切』をタップ！」の1行だけ**（説明を読まない人向け）。だから、まぎらわしい投稿（`DECOYS`）に「締切」の2文字そのものは使わない（〆切・締め切りはよい）
 - **速さは枚数で決まる**（10秒で全部流す）。スマホは29枚。PC（`pointer: fine`）は `DECOYS_PC` を足してスマホの約1.3倍。投稿を足すときは枚数を変えないように入れ替える
 - **点**: 1件100＋早押し0〜50、コンボで最大3倍、5コンボからコンボが切れるまでさらに2倍（満点3750）。自己ベストは端末の中だけ（localStorage の `fanhive.guide_best`）
+- **音**は Web Audio の発振器だけで作る（ファイルは無い。中身は `SFX`）。`AudioContext` は「スタート」で作り、同じ種類の音は前の音を消してから鳴らす。
+  iPhone のマナーモードは越えない（`audioSession` の `ambient`）。消音の設定は端末の中（localStorage の `fanhive.guide_mute`）
 - **計測**は LP と同じ `lp_track`。場面は指標 `page_views` に placement `g_start`・`g_play`・`g_result`・`g_fanhive`・`g_notify`・`g_end`（同じタブで1回）、
   「結果をポスト」は `g_post`（押すたび）、ストアのボタンは `download_clicks` の `guide_end`。
   `g_` か `guide` で始まる placement は、ダッシュボードで LP の数字から外して別の表に出す。LP のボタンにこの名前を使わない

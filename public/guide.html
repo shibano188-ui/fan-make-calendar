@@ -21,9 +21,9 @@
 <!-- 体験ゲーム（2026-12-23）。元の試作は docs/design/guide-game.html。直し方は docs/WORKFLOW.md の「体験ゲーム」 -->
 <style>
 /* 書体はこのページで使う字だけのサブセット。文言を変えたら scripts/lp-fonts-zen.py を流して ?v= を直す（700 も 900 のファイルを使うのは LP と同じ） */
-@font-face{font-family:"Zen Maru Gothic";font-weight:500;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-500.woff2?v=4236fa36") format("woff2")}
-@font-face{font-family:"Zen Maru Gothic";font-weight:700;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-900.woff2?v=56b3bfb0") format("woff2")}
-@font-face{font-family:"Zen Maru Gothic";font-weight:900;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-900.woff2?v=56b3bfb0") format("woff2")}
+@font-face{font-family:"Zen Maru Gothic";font-weight:500;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-500.woff2?v=c7faef1b") format("woff2")}
+@font-face{font-family:"Zen Maru Gothic";font-weight:700;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-900.woff2?v=dcf31556") format("woff2")}
+@font-face{font-family:"Zen Maru Gothic";font-weight:900;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-900.woff2?v=dcf31556") format("woff2")}
 :root{--bg:#ececec;--honey:#ef8f00;--ink:#5a1f3d;--soft:#dcd7d9;--out:#5a1f3d}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
@@ -39,6 +39,10 @@ h1,h2{font-weight:900;margin:0;line-height:1.2}
 .cta:active{transform:translateY(4px);box-shadow:0 1px 0 var(--ink)}
 .cta.sub{background:var(--bg)}
 .note{font-size:13px;color:var(--ink);opacity:.7}
+/* 音を消すボタン（はじめの画面と、あそぶ画面の時計の下） */
+.snd{position:absolute;width:44px;height:44px;padding:0;display:grid;place-items:center;z-index:3}
+.snd svg{width:24px;height:24px;fill:none;stroke:var(--ink);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.snd .off,.snd[aria-pressed=true] .on{display:none}.snd[aria-pressed=true] .off{display:inline}
 .drip{flex:none;display:block;width:100%;height:auto;margin-top:-1px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -60,6 +64,7 @@ h1,h2{font-weight:900;margin:0;line-height:1.2}
       </g>
       <circle cx="30" cy="30" r="10" fill="#ef8f00" stroke="#5a1f3d" stroke-width="3"/>
     </symbol>
+    <symbol id="spk" viewBox="0 0 24 24"><path d="M3 9.5v5h3.5L11 18.5v-13L6.5 9.5z" fill="#5a1f3d"/></symbol>
   </defs>
 </svg>
 
@@ -82,6 +87,7 @@ h1,h2{font-weight:900;margin:0;line-height:1.2}
 @keyframes d-got{0%,34%{opacity:0;transform:scale(1.7)}42%,94%{opacity:1;transform:none}100%{opacity:0}}
 @keyframes d-pt{0%,34%{opacity:0;transform:translateY(26px) scale(.7)}44%{opacity:1;transform:scale(1.25)}52%,86%{opacity:1;transform:none}96%,100%{opacity:0;transform:translateY(-14px)}}
 @keyframes d-hand{0%{transform:translate(26px,40px)}26%{transform:none}34%{transform:scale(.82)}44%,86%{transform:none}100%{transform:translate(26px,40px)}}
+#intro .snd{right:8px;bottom:calc(env(safe-area-inset-bottom) + 8px)}
 #intro .foot{padding:0 24px 26px}
 </style>
 <section id="intro" class="scr on">
@@ -105,6 +111,7 @@ h1,h2{font-weight:900;margin:0;line-height:1.2}
     <button class="cta" id="go">スタート</button>
     <p class="note" style="text-align:center;margin:12px 0 0">作品・商品・日付はすべて架空です</p>
   </div>
+  <button class="snd" type="button" aria-label="音を消す" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#spk"/><path class="on" d="M14.5 9a4.2 4.2 0 0 1 0 6M17.3 6.3a8 8 0 0 1 0 11.4"/><path class="off" d="M15 9.5l5 5M20 9.5l-5 5"/></svg></button>
 </section>
 
 <!-- カウントダウン -->
@@ -125,7 +132,8 @@ h1,h2{font-weight:900;margin:0;line-height:1.2}
 @media(max-width:359px){#cb{font-size:12px;padding:2px 8px}}
 #cb.on{visibility:visible;animation:pop .25s}
 #play .tm{font-weight:900;font-size:18px;font-variant-numeric:tabular-nums}
-#play .meter{height:10px;border-radius:5px;border:2px solid var(--ink);margin-top:10px;overflow:hidden;background:var(--bg)}
+#play .snd{right:7px;bottom:0;height:36px}
+#play .meter{margin-right:36px;height:10px;border-radius:5px;border:2px solid var(--ink);margin-top:10px;overflow:hidden;background:var(--bg)}
 #play .meter i{display:block;height:100%;background:var(--ink);transform-origin:left}
 #flash{position:absolute;left:50%;top:100%;transform:translate(-50%,8px);background:var(--ink);color:var(--bg);font-weight:900;font-size:14px;padding:3px 14px;border-radius:999px;opacity:0;pointer-events:none}
 #flash.on{animation:fl .8s ease-out}
@@ -163,6 +171,7 @@ h1,h2{font-weight:900;margin:0;line-height:1.2}
   <div class="bar">
     <div class="row"><span class="sc"><span id="sc">0</span><small>点</small></span><span id="cb"></span><span class="tm"><span id="left">10.0</span>秒</span></div>
     <div class="meter"><i id="mt"></i></div>
+    <button class="snd" type="button" aria-label="音を消す" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#spk"/><path class="on" d="M14.5 9a4.2 4.2 0 0 1 0 6M17.3 6.3a8 8 0 0 1 0 11.4"/><path class="off" d="M15 9.5l5 5M20 9.5l-5 5"/></svg></button>
     <div id="flash"></div>
   </div>
   <div id="tl"><div id="col"></div></div>
@@ -410,6 +419,82 @@ const show=id=>{document.querySelectorAll('.scr').forEach(s=>s.classList.toggle(
 const DUR=10000;
 let st,raf=0;
 
+/* ---- 音 ----
+   音のファイルは使わず、Web Audio の発振器だけでその場で作る。
+   AudioContext は「スタート」を押したときに作る（ページを開いただけでは作らない）。
+   「動きを減らす」設定とは別の話なので、その設定でも鳴らす */
+let ac=null,master=null,woke=0,muted=false;
+const voices={}; // 種類ごとに、いま鳴っている音
+try{muted=localStorage.getItem('fanhive.guide_mute')==='1'}catch(e){/* 読めなければ音あり */}
+function audioOn(){
+  if(muted)return;
+  try{
+    if(!ac){
+      const C=window.AudioContext||window.webkitAudioContext;
+      if(!C)return;
+      // iPhone のマナーモードでは鳴らない・聴いている音楽を止めない種類にする
+      try{if(navigator.audioSession)navigator.audioSession.type='ambient'}catch(e){/* 指定できない iOS はそのまま */}
+      ac=new C();connectOut();
+    }
+    if(ac.state!=='running'){woke=performance.now();ac.resume().catch(()=>{})}
+  }catch(e){ac=null}
+}
+// 全体の音量を控えめにし、重なっても割れないように最後で抑える
+function connectOut(){
+  const c=ac.createDynamicsCompressor();
+  c.threshold.value=-14;c.ratio.value=10;c.attack.value=.002;c.release.value=.12;
+  master=ac.createGain();master.gain.value=.32;
+  master.connect(c);c.connect(ac.destination);
+}
+// 音の中身。f=高さ(Hz) to=行き先の高さ at=鳴り始め(秒) d=長さ(秒) v=大きさ w=波の形
+const STEP=[0,2,4,7,9,12,14]; // コンボの高さ（半音の数）。どこで切れても外れて聞こえない音階
+const SFX={
+  count:()=>[{f:880,d:.09,v:.5,w:'triangle'}],
+  go:()=>[{f:1319,d:.5,v:.5,w:'triangle'},{f:659,d:.5,v:.25}],
+  hit:n=>{const f=523*2**(STEP[Math.min(n,7)-1]/12);return [{f:f*1.6,to:f,d:.17,v:.75},{f:f*2,d:.07,v:.18,w:'triangle'}]},
+  miss:()=>[{f:155,to:105,d:.17,v:.45,w:'square'}],
+  fever:()=>[1047,1319,1568,2093,2637].map((f,i)=>({f,at:.07+i*.055,d:.2,v:.24,w:'triangle'})),
+  tick:()=>[{f:2500,to:1900,d:.035,v:.4,w:'triangle'}],
+  roll:()=>Array.from({length:13},(_,i)=>({f:i%2?1250:980,at:i*.052,d:.028,v:.3,w:'triangle'})),
+  end:()=>[523,659,784,1047].map((f,i)=>({f,at:i*.012,d:.75,v:.27,w:'triangle'})),
+  card:()=>[{f:290,to:640,d:.1,v:.6}],
+  notify:()=>[{f:1175,d:.14,v:.35},{f:1568,at:.11,d:.42,v:.4}],
+};
+function play(kind,arg){
+  if(!ac||muted||(ac.state!=='running'&&performance.now()-woke>400))return; // 止まっている間の音をためない
+  try{
+    // Chrome は作った直後の一瞬、上の抑えが効きすぎて音が小さくなるので、最初の音だけ 0.08 秒待つ
+    const t0=Math.max(ac.currentTime+.005,.08),g=ac.createGain(),old=voices[kind];
+    // 同じ種類の音は、前の音をごく短く消してから鳴らす
+    if(old){old.g.gain.setValueAtTime(1,t0);old.g.gain.linearRampToValueAtTime(0,t0+.012);for(const o of old.os)o.stop(t0+.02)}
+    g.connect(master);
+    const os=SFX[kind](arg).map(n=>{
+      const o=ac.createOscillator(),e=ac.createGain(),t=t0+(n.at||0);
+      o.type=n.w||'sine';o.frequency.setValueAtTime(n.f,t);
+      if(n.to)o.frequency.exponentialRampToValueAtTime(n.to,t+Math.min(n.d,.08));
+      e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(n.v,t+.004);e.gain.exponentialRampToValueAtTime(.0001,t+n.d);
+      o.connect(e);e.connect(g);o.start(t);o.stop(t+n.d+.01);
+      return o;
+    });
+    const v=voices[kind]={g,os};let left=os.length;
+    for(const o of os)o.onended=()=>{if(--left===0){g.disconnect();if(voices[kind]===v)voices[kind]=null}};
+  }catch(e){/* 鳴らせなくても続ける */}
+}
+function showMute(){
+  document.querySelectorAll('.snd').forEach(b=>{b.setAttribute('aria-pressed',muted);b.setAttribute('aria-label',muted?'音を出す':'音を消す')});
+}
+document.querySelectorAll('.snd').forEach(b=>b.addEventListener('click',()=>{
+  muted=!muted;showMute();
+  try{localStorage.setItem('fanhive.guide_mute',muted?'1':'0')}catch(e){/* 残せなければこのページの間だけ */}
+  if(muted){if(ac)ac.suspend().catch(()=>{})}else if(st)audioOn(); // スタートの前なら、まだ作らない
+}));
+showMute();
+// 電話などで止まっていたら、次に押したときに戻す。ほかのタブやアプリに移ったら止める
+document.addEventListener('click',()=>{if(ac)audioOn()});
+document.addEventListener('visibilitychange',()=>{if(!ac)return;if(document.hidden)ac.suspend().catch(()=>{});else audioOn()});
+/* ---- 音ここまで ---- */
+
+
 // マウスで遊ぶ端末は PC として扱う。10秒で全部流すので、枚数を増やした分だけ速くなる（PC はスマホの約1.3倍）
 const isPC=()=>matchMedia('(pointer: fine)').matches;
 const shuffle=a=>a.slice().sort(()=>Math.random()-.5);
@@ -432,14 +517,14 @@ function postHTML(p){
 }
 
 function start(){
-  st={fever:false,best:false,score:0,combo:0,max:0,hit:new Set(),gone:new Set(),taps:0,wrong:0};
+  st={sec:4,fever:false,best:false,score:0,combo:0,max:0,hit:new Set(),gone:new Set(),taps:0,wrong:0};
   setDates();
   $('col').innerHTML=deck(isPC()).map(postHTML).join('');
   $('sc').textContent='0';$('sc').parentNode.className='sc';$('cb').className='';$('tl').className='';$('left').parentNode.className='tm';
   show('count');
   let n=3;const cn=$('cn');
   const tick=()=>{cn.style.animation='none';void cn.offsetWidth;cn.style.animation='';
-    if(n>0){cn.textContent=n--;setTimeout(tick,600)}else{cn.textContent='GO!';setTimeout(run,450)}};
+    if(n>0){play('count');cn.textContent=n--;setTimeout(tick,600)}else{play('go');cn.textContent='GO!';setTimeout(run,450)}};
   tick();
 }
 function flash(t){const f=$('flash');f.textContent=t;f.classList.remove('on');void f.offsetWidth;f.classList.add('on')}
@@ -462,7 +547,8 @@ function run(){
     const y=H-(dist+H)*(0.5*p+0.5*p*p);
     col.style.transform=`translateY(${y}px)`;
     $('left').textContent=((1-p)*DUR/1000).toFixed(1);
-    if((1-p)*DUR<=3000)$('left').parentNode.classList.add('hurry');
+    const sec=Math.ceil((1-p)*DUR/1000);
+    if(sec<=3&&sec>0&&sec<st.sec){st.sec=sec;play('tick');$('left').parentNode.classList.add('hurry')}
     $('mt').style.transform=`scaleX(${1-p})`;
     for(const a of tgs){const i=+a.dataset.tg;
       if(!st.hit.has(i)&&!st.gone.has(i)&&y+a.offsetTop+a.offsetHeight<0){st.gone.add(i);if(st.combo){st.combo=0;setCombo()}flash('見逃し！')}}
@@ -476,7 +562,8 @@ $('col').addEventListener('pointerdown',e=>{
   const r=$('tl').getBoundingClientRect(),f=document.createElement('div');
   f.className='plus';f.style.left=Math.max(8,Math.min(r.width-150,e.clientX-r.left-30))+'px';f.style.top=(e.clientY-r.top-24)+'px';
   if(a.dataset.tg!==undefined){
-    st.combo++;st.max=Math.max(st.max,st.combo);setCombo();
+    st.combo++;st.max=Math.max(st.max,st.combo);const was=st.fever;setCombo();
+    play('hit',st.combo);if(st.fever&&!was)play('fever');
     const mult=Math.min(3,1+0.5*(st.combo-1))*(st.fever?2:1);
     const early=Math.round(50*Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)));
     const pts=Math.round((100+early)*mult);
@@ -485,7 +572,7 @@ $('col').addEventListener('pointerdown',e=>{
     replay($('tl'),'hitshake');replay($('sc').parentNode,'bump');
     try{if(navigator.vibrate)navigator.vibrate(20)}catch(e){/* 震えなくても続ける */}
   }else{
-    st.wrong++;st.score=Math.max(0,st.score-50);st.combo=0;setCombo();
+    st.wrong++;st.score=Math.max(0,st.score-50);st.combo=0;setCombo();play('miss');
     a.classList.remove('no');void a.offsetWidth;a.classList.add('no');
     f.textContent='−50';f.style.color='var(--ink)';f.style.opacity='.7';
   }
@@ -525,8 +612,9 @@ function finish(){
   $('rh').innerHTML=st.v.head;$('rx').textContent=st.v.sub;$('rb').textContent=st.v.bridge;
   $('miss').innerHTML=miss.map(t=>`<li>${esc(t.n)}<span>${esc(t.d)} 締切</span></li>`).join('');
   show('res');step('g_result');
-  const el=$('rs'),T=performance.now();
-  const up=n=>{const p=Math.min(1,(n-T)/700);el.textContent=Math.round(st.score*(1-(1-p)**3));if(p<1)requestAnimationFrame(up)};
+  const el=$('rs'),T=performance.now(),me=st;
+  if(st.score)play('roll');
+  const up=n=>{const p=Math.min(1,(n-T)/700);el.textContent=Math.round(st.score*(1-(1-p)**3));if(p<1)requestAnimationFrame(up);else if(st===me&&$('res').classList.contains('on'))play('end')};
   requestAnimationFrame(up);
 }
 const WORKS=[['ハチノコ',1],['ウサノコ'],['ツキノワ'],['ホシクズ']];
@@ -543,12 +631,17 @@ $('chips').addEventListener('click',e=>{
   $('fhh').textContent='これで準備完了。';
   const L=TARGETS.slice().sort((a,b)=>a.left-b.left);
   L.forEach((t,i)=>setTimeout(()=>{
+    play('card');
     $('list').insertAdjacentHTML('beforeend',`<div class="card"><div class="tx">${esc(t.n)}<small>${esc(t.d)} 締切</small></div><span class="pill${t.left?'':' now'}">${t.left?'あと'+t.left+'日':'今日まで'}</span></div>`);
     $('fhc').textContent=`勝手に集まった締切 ${i+1} / 7 件`;
     if(i===L.length-1)$('next').style.visibility='visible';
   },450+i*260));
 });
-$('next').onclick=()=>{show('lock');step('g_notify')};
+$('next').onclick=()=>{
+  show('lock');step('g_notify');
+  // 通知が降りてくるのに合わせる（動きを減らす設定では、すぐ出ているので待たない）
+  setTimeout(()=>{if($('lock').classList.contains('on'))play('notify')},matchMedia('(prefers-reduced-motion:reduce)').matches?0:500);
+};
 $('nt').onclick=()=>{
   const miss=7-st.hit.size;
   $('et').textContent=st.title;$('es').textContent=st.score;
@@ -558,8 +651,7 @@ $('nt').onclick=()=>{
   $('share').href='https://x.com/intent/post?text='+encodeURIComponent(txt)+'&url='+encodeURIComponent('https://fanhive.jp/guide.html');
   show('end');step('g_end');
 };
-$('go').onclick=start;
-$('again').onclick=start;
+$('go').onclick=$('again').onclick=()=>{audioOn();start()};
 $('share').addEventListener('click',()=>track('page_views','g_post')); // 押すたびに数える
 
 // ストアのボタン。iPhone には App Store、Android には Google Play だけ、PC には両方。
