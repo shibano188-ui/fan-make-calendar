@@ -21,9 +21,9 @@
 <!-- 体験ゲーム（2026-12-23）。元の試作は docs/design/guide-game.html。直し方は docs/WORKFLOW.md の「体験ゲーム」 -->
 <style>
 /* 書体はこのページで使う字だけのサブセット。文言を変えたら scripts/lp-fonts-zen.py を流して ?v= を直す（700 も 900 のファイルを使うのは LP と同じ） */
-@font-face{font-family:"Zen Maru Gothic";font-weight:500;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-500.woff2?v=f006230f") format("woff2")}
-@font-face{font-family:"Zen Maru Gothic";font-weight:700;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-900.woff2?v=280aacd8") format("woff2")}
-@font-face{font-family:"Zen Maru Gothic";font-weight:900;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-900.woff2?v=280aacd8") format("woff2")}
+@font-face{font-family:"Zen Maru Gothic";font-weight:500;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-500.woff2?v=4236fa36") format("woff2")}
+@font-face{font-family:"Zen Maru Gothic";font-weight:700;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-900.woff2?v=56b3bfb0") format("woff2")}
+@font-face{font-family:"Zen Maru Gothic";font-weight:900;font-display:swap;src:url("/guide/fonts/zen-maru-gothic-900.woff2?v=56b3bfb0") format("woff2")}
 :root{--bg:#ececec;--honey:#ef8f00;--ink:#5a1f3d;--soft:#dcd7d9;--out:#5a1f3d}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
@@ -176,7 +176,6 @@ h1,h2{font-weight:900;margin:0;line-height:1.2}
 #res .score{font-weight:900;font-size:76px;line-height:1.05;margin-top:8px;font-variant-numeric:tabular-nums}
 #res .score small{font-size:24px}
 #rn{display:table;margin:10px auto 2px;background:var(--bg);border:3px solid var(--ink);border-radius:999px;padding:1px 16px;font-weight:900;font-size:16px;animation:pop .4s .7s ease-out both}
-#res .rank{font-weight:700;margin:0}
 #res .body{padding:8px 24px 24px;display:grid;gap:14px;flex:1;align-content:start}
 #res .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}
 #res .stats div{border:2px solid var(--ink);border-radius:16px;padding:8px 4px;font-size:12px;font-weight:700}
@@ -191,7 +190,6 @@ h1,h2{font-weight:900;margin:0;line-height:1.2}
   <div class="top">
     <span class="ttl" id="rt"></span>
     <div class="score"><span id="rs">0</span><small>点</small></div>
-    <p class="rank" id="rr"></p>
     <span id="rn" style="display:none">自己ベスト更新！</span>
   </div>
   <svg class="drip" viewBox="0 0 400 46" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0h400v10c-10 0-12 8-14 18s-14 10-14 0-4-18-18-18H300c-12 0-14 6-15 22s-16 16-17 0-4-22-18-22H160c-14 0-14 10-15 26s-17 16-18 0-2-26-16-26H60c-12 0-13 8-14 16s-14 8-14 0S28 10 16 10H0z" fill="#ef8f00"/></svg>
@@ -272,7 +270,6 @@ h1,h2{font-weight:900;margin:0;line-height:1.2}
 #shot .t{display:inline-block;background:var(--ink);color:var(--bg);font-weight:900;font-size:13px;border-radius:999px;padding:1px 12px;margin-top:4px}
 #shot .s{font-weight:900;font-size:52px;line-height:1.05;font-variant-numeric:tabular-nums}
 #shot .s small{font-size:18px}
-#shot .r{font-weight:700;font-size:14px}
 #shot .b{background:var(--bg);padding:12px 18px 14px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
 #shot .b div{font-size:12px;font-weight:700}
 #shot .b b{display:block;font-size:18px;font-weight:900;line-height:1.3}
@@ -288,7 +285,6 @@ h1,h2{font-weight:900;margin:0;line-height:1.2}
       <div class="k">締切、拾えるかな？</div>
       <span class="t" id="et"></span>
       <div class="s"><span id="es"></span><small>点</small></div>
-      <div class="r" id="er"></div>
     </div>
     <div class="b">
       <div>自分で探すと<b id="e1"></b></div>
@@ -312,19 +308,12 @@ h1,h2{font-weight:900;margin:0;line-height:1.2}
 {
 const $=id=>document.getElementById(id);
 
-/* ---- 計測とスコアの送り先 ----
+/* ---- 計測の送り先 ----
    fanhive.jp と www.fanhive.jp は本番、それ以外（Vercel のプレビュー・localhost）は開発用（fanhive-dev）。
    key は公開前提の値。LP（public/lp.html の LP_SUPABASE）と同じものなので、変えるときは両方直す */
 const SUPABASE=['fanhive.jp','www.fanhive.jp'].includes(location.hostname)
   ?{url:'https://jsgidtwxhueqgtvshdku.supabase.co',key:'sb_publishable_LrqixF2NR51n00kWn6cxZg_vE3T_uhl',bearer:false}
   :{url:'https://srlxgpodxdvfunyqejav.supabase.co',key:'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNybHhncG9keGR2ZnVueXFlamF2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk3MzE0OTgsImV4cCI6MjEwNTMwNzQ5OH0.qr0cJpDbH_No1KYatybEaPkJgSCf6H4dIVbWU4ZIJMc',bearer:true};
-function rpc(name,body,opt){
-  return fetch(SUPABASE.url+'/rest/v1/rpc/'+name,Object.assign({
-    method:'POST',
-    headers:Object.assign({'Content-Type':'application/json',apikey:SUPABASE.key},SUPABASE.bearer?{Authorization:'Bearer '+SUPABASE.key}:{}),
-    body:JSON.stringify(body)
-  },opt));
-}
 // ?src= はLPと同じ鍵で覚える（LP から来た人は LP の流入元のまま数える）
 function resolveSrc(){
   try{
@@ -337,7 +326,11 @@ function track(metric,placement,store){
   if(navigator.webdriver)return; // 自動操作のブラウザは数えない（LP と同じ）
   try{
     // keepalive: ストアや X へ移る直前に呼んでも送り切る
-    rpc('lp_track',{p_metric:metric,p_src:resolveSrc(),p_placement:placement,p_store:store||''},{keepalive:true}).catch(()=>{});
+    fetch(SUPABASE.url+'/rest/v1/rpc/lp_track',{
+      method:'POST',keepalive:true,
+      headers:Object.assign({'Content-Type':'application/json',apikey:SUPABASE.key},SUPABASE.bearer?{Authorization:'Bearer '+SUPABASE.key}:{}),
+      body:JSON.stringify({p_metric:metric,p_src:resolveSrc(),p_placement:placement,p_store:store||''})
+    }).catch(()=>{});
   }catch(e){/* 計測の失敗で画面を止めない */}
 }
 // どこまで進んだか。同じタブでは場面ごとに1回だけ（「もう一回」で遊び直しても増えない）。
@@ -347,29 +340,6 @@ function step(p){
   if(sent.has(p))return;sent.add(p);
   try{if(sessionStorage.getItem('fanhive.'+p))return;sessionStorage.setItem('fanhive.'+p,'1')}catch(e){/* 印を残せなくても送る */}
   track('page_views',p);
-}
-
-// スコアを送って「上位◯%」をもらう。送るのは点数・部門（スマホか PC か）と、1日の回数を数えるためのランダムな印だけ。
-// つながらない・まだ30件たまっていないときは null（画面は「上位◯%」の行を出さない）
-let device='';
-function deviceId(){
-  if(device)return device;
-  try{device=localStorage.getItem('fanhive.guide_device')||''}catch(e){/* 読めなければ作る */}
-  if(!/^[a-z0-9-]{16,64}$/.test(device)){
-    device=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
-    try{localStorage.setItem('fanhive.guide_device',device)}catch(e){/* 残せなければこのタブの間だけ */}
-  }
-  return device;
-}
-async function submitScore(score,kind){
-  if(navigator.webdriver)return null;
-  const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),6000);
-  try{
-    const r=await rpc('guide_score_submit',{p_score:score,p_device:deviceId(),p_kind:kind},{signal:ac.signal});
-    if(!r.ok)return null;
-    const p=await r.json();
-    return Number.isInteger(p)&&p>=1&&p<=100?p:null;
-  }catch(e){return null}finally{clearTimeout(timer)}
 }
 
 // 締切は「遊んだ日＋left 日」。文の {d} と、一覧に出す日付 d は setDates() が入れる
@@ -440,7 +410,7 @@ const show=id=>{document.querySelectorAll('.scr').forEach(s=>s.classList.toggle(
 const DUR=10000;
 let st,raf=0;
 
-// マウスで遊ぶ端末は PC 部門。10秒で全部流すので、枚数を増やした分だけ速くなる（PC はスマホの約1.3倍）
+// マウスで遊ぶ端末は PC として扱う。10秒で全部流すので、枚数を増やした分だけ速くなる（PC はスマホの約1.3倍）
 const isPC=()=>matchMedia('(pointer: fine)').matches;
 const shuffle=a=>a.slice().sort(()=>Math.random()-.5);
 function deck(pc){
@@ -462,9 +432,9 @@ function postHTML(p){
 }
 
 function start(){
-  st={kind:isPC()?'pc':'phone',fever:false,best:false,score:0,combo:0,max:0,hit:new Set(),gone:new Set(),taps:0,wrong:0};
+  st={fever:false,best:false,score:0,combo:0,max:0,hit:new Set(),gone:new Set(),taps:0,wrong:0};
   setDates();
-  $('col').innerHTML=deck(st.kind==='pc').map(postHTML).join('');
+  $('col').innerHTML=deck(isPC()).map(postHTML).join('');
   $('sc').textContent='0';$('sc').parentNode.className='sc';$('cb').className='';$('tl').className='';$('left').parentNode.className='tm';
   show('count');
   let n=3;const cn=$('cn');
@@ -530,14 +500,6 @@ function updateBest(score){
     return prev<score;
   }catch(e){return false}
 }
-// 「上位◯%」の行とポストの文。数字が無いときは行ごと出さない
-function showPct(){
-  const div=st.kind==='pc'?'PC部門':'スマホ部門',t=st.pct===null?'':`${div} 上位 ${st.pct}%`;
-  for(const id of ['rr','er']){$(id).textContent=t;$(id).style.display=t?'':'none'}
-  const txt=`締切、拾えるかな？ ${st.score}点（${st.title}${st.pct===null?'':`・${div} 上位${st.pct}%`}）\n${st.v.share}\n#締切拾えるかな #FanHive`;
-  $('share').href='https://x.com/intent/post?text='+encodeURIComponent(txt)+'&url='+encodeURIComponent('https://fanhive.jp/guide.html');
-}
-
 // 結果の文。どの結果も「FanHive なら」につなげる
 function verdict(got,miss){
   const w=st.wrong,t=st.taps;
@@ -555,12 +517,10 @@ function finish(){
   cancelAnimationFrame(raf);
   document.querySelectorAll('#tl .plus').forEach(x=>x.remove());
   const got=st.hit.size,miss=TARGETS.filter((_,i)=>!st.hit.has(i));
-  st.title=TITLES.find(([m])=>st.score>=m)[1];st.pct=null;
+  st.title=TITLES.find(([m])=>st.score>=m)[1];
   st.v=verdict(got,miss.length);if(st.v.title)st.title=st.v.title;
   $('rt').textContent=st.title;
   st.best=updateBest(st.score);$('rn').style.display=st.best?'':'none';
-  showPct();
-  const me=st;submitScore(me.score,me.kind).then(p=>{me.pct=p;if(st===me)showPct()}); // 返事の前に遊び直していたら出さない
   $('r1').textContent=got+'/7';$('r2').textContent=st.max;$('r3').textContent=miss.length;
   $('rh').innerHTML=st.v.head;$('rx').textContent=st.v.sub;$('rb').textContent=st.v.bridge;
   $('miss').innerHTML=miss.map(t=>`<li>${esc(t.n)}<span>${esc(t.d)} 締切</span></li>`).join('');
@@ -594,6 +554,8 @@ $('nt').onclick=()=>{
   $('et').textContent=st.title;$('es').textContent=st.score;
   $('e1').textContent=miss?`見逃し ${miss}件`:`${st.taps}回タップ`;$('e2').textContent=miss?'見逃し 0件':'1回タップ';
   $('el').textContent=st.v.end;
+  const txt=`締切、拾えるかな？ ${st.score}点（${st.title}）\n${st.v.share}\n#締切拾えるかな #FanHive`;
+  $('share').href='https://x.com/intent/post?text='+encodeURIComponent(txt)+'&url='+encodeURIComponent('https://fanhive.jp/guide.html');
   show('end');step('g_end');
 };
 $('go').onclick=start;

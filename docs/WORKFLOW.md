@@ -101,8 +101,6 @@ LP は `public/lp.html`（`https://fanhive.jp/lp.html`）。アプリと同じ�
   「結果をポスト」は `g_post`（押すたび）、ストアのボタンは `download_clicks` の `guide_end`。
   `g_` か `guide` で始まる placement は、ダッシュボードで LP の数字から外して別の表に出す。LP のボタンにこの名前を使わない
 - **ストアのボタン**の移り方は LP の `storeClick` の写し。LP を変えたらここも直す
-- **「上位◯%」**は `guide_score_submit`（`sql/2026-12-23-guide-scores.sql`）が返す。スマホ部門と PC 部門で別に数える。その部門に30件たまるまで・つながらないときは行を出さない。
-  点の付け方を変えるときは、SQL の点数の上限（3750）と、それまでに貯めたスコアの扱いも見直す
 
 ## 困ったら
 
