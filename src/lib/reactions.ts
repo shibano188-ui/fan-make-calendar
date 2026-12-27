@@ -1,6 +1,5 @@
-// スタンプ。2026-11-07 から「投稿した人へのお礼」ではなく、♡（カレンダーに入れる）ほどではないけど
-// 「とっておく」ための印にした（柴野）。押した予定は探すの「スタンプ」で見返せる。
-// 押せるのはこの4つ。並びはこの順（ボタンに出す1つ・一覧の絞り込みもこの順）
+// 予定のスタンプ。2026-12-27 に画面から全部外した（柴野）。ここを読むのは、今は出していない古い画面だけ。
+// 表（event_stamps・reactions）は残す。古い iOS アプリからは今も押される。誕生日のスタンプは別（lib/birthday.ts）
 export const REACTIONS = [
   { type: 'want',    label: '欲しい',   image: '/reactions/want.png' },
   { type: 'want_go', label: '行きたい', image: '/reactions/want_go.png' },
@@ -9,7 +8,7 @@ export const REACTIONS = [
 ] as const;
 export type ReactionType = typeof REACTIONS[number]['type'];
 
-/** 前に押せたスタンプ。もう押せないが、押してあるものは「スタンプ」の一覧に出す（古い iOS アプリからは今も押される） */
+/** さらに前に押せたスタンプ（表には残っている） */
 export const LEGACY_REACTIONS = [
   { type: 'excited',    label: '楽しみ',     image: '/reactions/excited.png' },
   { type: 'congrats',   label: 'おめでとう', image: '/reactions/congrats.png' },

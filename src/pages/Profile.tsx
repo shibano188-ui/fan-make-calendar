@@ -26,8 +26,11 @@ import { REGIONS, ADJACENT } from '../lib/prefectures';
 
 const BOTTOM_TAB_H = 56;
 
-import { type AchievementStats, calcTitle, calcRadarData, calcGrade } from '../lib/achievements';
+import { type AchievementStats as BaseStats, calcTitle, calcRadarData, calcGrade } from '../lib/achievements';
 import { useBackToClose } from '../lib/backStack';
+
+// スタンプの数は lib/achievements.ts から外した（2026-12-27）。この画面は今は出していないので、型だけ足して残す
+type AchievementStats = BaseStats & { reactionsGiven: number };
 
 const BADGES = [
   // 投稿系
@@ -61,7 +64,7 @@ const STAR_CY = 150;
 const STAR_MAX_R = 85;
 const STAR_INNER_RATIO = 0.42;
 const STAR_LABEL_R = STAR_MAX_R * 1.42;
-const N_AXES = 5;
+const N_AXES = 4;
 
 function toRad(deg: number) { return (deg * Math.PI) / 180; }
 function axisAngle(i: number) { return toRad(-90 + (360 / N_AXES) * i); }
@@ -446,7 +449,7 @@ export default function Profile() {
                   <div className="text-right flex-shrink-0">
                     <p className="text-label-tertiary" style={{ fontSize: 10 }}>グレード</p>
                     <p className="text-label-primary font-bold" style={{ fontSize: 18, lineHeight: 1.1 }}>
-                      {grade}<span className="text-label-tertiary font-normal" style={{ fontSize: 11 }}>/500</span>
+                      {grade}<span className="text-label-tertiary font-normal" style={{ fontSize: 11 }}>/400</span>
                     </p>
                   </div>
                 )}

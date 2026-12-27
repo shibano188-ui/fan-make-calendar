@@ -118,7 +118,7 @@ export default function MyPage() {
     let alive = true;
     getUserPublicProfile(user.id).then((p) => {
       if (!alive) return;
-      setStats({ posted: p.postedCount, received: p.receivedLikes, likesGiven: p.likesGiven, reactionsGiven: p.reactionsGiven, works: p.works, birthdayPosts: p.birthdayPosts });
+      setStats({ posted: p.postedCount, received: p.receivedLikes, likesGiven: p.likesGiven, works: p.works, birthdayPosts: p.birthdayPosts });
       setAvatar(p.avatarEmoji);
       setName(p.displayName ?? '');
     }).catch(() => {});

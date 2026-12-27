@@ -430,7 +430,7 @@ export default function Saved() {
                     今日
                   </button>
                 )}
-                {/* その月のまとめ画像（「買った」「行った」を押した物をコラージュに・2026-11-28 全員に） */}
+                {/* その月のまとめ画像（♡した予定を時刻表のように並べた1枚） */}
                 <button data-hint="cal-matome" onClick={() => { haptic.select(); navigate(`/matome?m=${year}-${month}`); }}
                   className="pressable flex-shrink-0 flex items-center gap-1 text-[13px] font-bold px-3 h-[30px] rounded-full"
                   style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>
