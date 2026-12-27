@@ -24,7 +24,7 @@ export function unstretchImage<T extends string | null | undefined>(v: T): T {
 // DB の image_url は消さない（提携が増えたらここに足せば、また出る）。
 //   - Yahoo!ショッピング（バリューコマース・提携済み）
 //   - 楽天市場（楽天アフィリエイト）
-//   - アニメイト（A8・2026-10-20 承認。縦横比は変えない → unstretchImage）
+//   - アニメイト（A8・2026-10-20 承認。縦横比は変えない → unstretchImage。加工は不可 → まとめのステッカーには使わない）
 //   - Anime Store.JP（バリューコマース・2026-12-12 提携。画像の使用は可）。画像は cdn.shopify.com なので、店の番号の付いた住所だけ
 //   - eeo Store（バリューコマース・2026-12-12 提携。画像の使用・縮小は可、加工は不可 → まとめのステッカーには使わない）
 //   - METALBOX（バリューコマース・2026-12-12 提携。MyLink の画像の使用・縮小は可）
@@ -56,7 +56,17 @@ const NO_EDIT_IMAGE_PREFIXES: string[] = [
   'https://makeshop-multi-images.akamaized.net/pricafe/itemimages/', // プリンセスカフェ（縮小だけの約束）
   'https://makeshop-multi-images.akamaized.net/gokurakuyu/itemimages/', // GK Store（同上）
 ];
-export const isNoEditImage = (url: string) => NO_EDIT_IMAGE_PREFIXES.some((p) => url.startsWith(p));
+// 同じ約束の先のうち、置き場がその店だけのもの（ホストで見る）
+const NO_EDIT_IMAGE_HOSTS: RegExp[] = [
+  /^tc-animate\.techorus-cdn\.com$/, /(^|\.)animate-onlineshop\.jp$/, // アニメイト（A8。縦横比を変えない縮小のみの約束）
+];
+export function isNoEditImage(url: string): boolean {
+  if (NO_EDIT_IMAGE_PREFIXES.some((p) => url.startsWith(p))) return true;
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return NO_EDIT_IMAGE_HOSTS.some((re) => re.test(host));
+  } catch { return false; }
+}
 
 /** 画面に出してよい画像か。http(s) で上のどれでもない画像は出さない（アプリの中の画像・data: はそのまま） */
 export function isLicensedImage(url: string): boolean {
