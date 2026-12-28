@@ -310,7 +310,7 @@ export function drawNifuda(art: OshiArt | WorksArt | DayArt, c: NifudaInk, photo
     rs.forEach((r, i) => {
       const h = hs[i], hy = y + 6, hh = h - 12;
       if (tn.boxes && r.i % 2) { B.rect(50, hy, 980, hh); fit(B, r.s, 66, hy + hh * .13, 948, hh * .74, 'txt', { ref: '国', hi: 2, lo: .6, ax: .5, cut: true }); }
-      else fit(B, r.s, 50, hy + (tn.boxes ? 0 : 8), 980, hh - (tn.boxes ? 0 : 18), 'txt', { ref: '国', hi: 2, lo: latin(r.s) ? .5 : .8 });
+      else fit(B, r.s, 50, hy + (tn.boxes ? 0 : 8), 980, hh - (tn.boxes ? 0 : 18), 'txt', { ref: '国', hi: 2, lo: latin(r.s) ? .5 : tn.boxes ? .8 : .68 });
       y += h; if (!tn.boxes && r.last && i < rs.length - 1) B.rect(50, y - 3, 980, 3);
     });
     search(B, 50, 1274);

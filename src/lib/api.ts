@@ -1027,8 +1027,9 @@ export async function getProfileExtras(userId: string): Promise<ProfileExtras> {
   const empty: ProfileExtras = { bio: null, oshi: null, favWorks: null, points: [], since: null };
   const read = (columns: string) => supabase.from('user_settings').select(columns).eq('user_id', userId).maybeSingle();
   try {
-    let res = await read(noCardColumns ? 'bio, oshi, fav_works' : 'bio, oshi, fav_works, oshi_points, oshi_since');
-    if (res.error && !noCardColumns) { noCardColumns = res.error.code === '42703'; res = await read('bio, oshi, fav_works'); }
+    const all = !noCardColumns; // 同時に2つ呼ばれた時に、先に失敗した方の印で、もう片方の読み直しを飛ばさない
+    let res = await read(all ? 'bio, oshi, fav_works, oshi_points, oshi_since' : 'bio, oshi, fav_works');
+    if (res.error && all) { noCardColumns = noCardColumns || res.error.code === '42703'; res = await read('bio, oshi, fav_works'); }
     const data = res.data as unknown as Record<string, unknown> | null;
     if (res.error || !data) return empty;
     return {

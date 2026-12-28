@@ -20,6 +20,8 @@ type Loaded = { fonts: Font[]; absent: Set<string>; bytes: number };
 const faces = new Map<Face, Promise<Loaded>>();
 /** 読んだ大きさ（確かめ用） */
 export const fontBytes = { base: 0, extra: 0 };
+/** 通信が無くて書体を取れなかった回数。増えていたら、その絵は端末の書体で代えた仮の物なので、ためない */
+export const netMiss = { n: 0 };
 
 const EMOJI = /\p{Extended_Pictographic}|[\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\uFE0F\u200D]/u;
 const SKIP = /[\s\u1100-\u11ff\uac00-\ud7af]/; // 空白と、どの書体にも無いハングル
@@ -66,7 +68,7 @@ function base(face: Face): Promise<Loaded> {
       const [buf, parts] = await Promise.all([get(FACES[face].url, 15000).catch(() => null), savedParts(face)]);
       if (buf) fontBytes.base += buf.byteLength;
       const fonts = [buf && open(buf), ...parts.map((q) => open(q.buf))].filter((f): f is Font => !!f);
-      if (!buf) faces.delete(face); // 通信が無くて読めなかった。次に開いた時にもう一度
+      if (!buf) { faces.delete(face); netMiss.n++; } // 通信が無くて読めなかった。次に開いた時にもう一度
       return { fonts, absent: new Set<string>(), bytes: buf?.byteLength ?? 0 };
     })();
     faces.set(face, p);
@@ -86,7 +88,7 @@ export async function ready(face: Face, text: string): Promise<void> {
     fontBytes.extra += buf.byteLength; l.fonts.push(f);
     need.forEach((c) => { if (!covers([f], c)) l.absent.add(c); });
     if (need.some((c) => covers([f], c))) void keepPart({ id: `${face}:${need.join('')}`, face, buf });
-  } catch { /* 通信が無い。端末の書体で代える */ }
+  } catch { netMiss.n++; /* 通信が無い。端末の書体で代える */ }
 }
 const fontFor = (face: Face, ch: string): Font | null => { const cp = ch.codePointAt(0)!; return live.get(face)?.find((f) => f.hasGlyphForCodePoint(cp)) ?? null; };
 export const hasGlyph = (face: Face, ch: string): boolean => !!fontFor(face, ch);

@@ -1,5 +1,5 @@
 import type { Paths } from 'clipper-lib';
-import { fontBytes, hasGlyph, missing, outline, ready, tidy, type Face } from './fonts';
+import { fontBytes, hasGlyph, missing, netMiss, outline, ready, tidy } from './fonts';
 import { S, union } from './geom';
 import { makeLetters, PAUSE } from './letters';
 import { drawNifuda, forgetChars, LOUD, NIFUDA_CHARS, NIFUDA_TONE, type Tone } from './nifuda';
@@ -82,4 +82,4 @@ export async function drawCard(art: Art, style: CardStyle, ink: number, photo: C
   if (style === 'tokudai') return paint(await tokudaiSheet(a, !!photo && a.kind !== 'works'), TOKUDAI_INKS[ink] ?? TOKUDAI_INKS[0], photo);
   await nifudaReady(a); return drawNifuda(a, NIFUDA_INKS[ink] ?? NIFUDA_INKS[0], a.kind === 'works' ? null : photo, tone, a.kind === 'day' ? a.no : 0);
 }
-export { fontBytes, LOUD, type Face };
+export { fontBytes, LOUD, netMiss };

@@ -39,6 +39,8 @@ export default function OshiCardEdit() {
   const saved = cards.find((c) => c.id === card?.id) ?? null;
   // 開いた時の中身。ここから変わっていれば、戻る前に確かめる
   const base = useRef(JSON.stringify(card));
+  // 読めたプロフィール。読めなかった時（圏外など）に、前に書いた推し・作品を空で上書きしないため
+  const known = useRef({ oshi: false, favWorks: false });
   const [name, setName] = useState(cardName);
   const [works, setWorks] = useState<string[]>([]);
   const [events, setEvents] = useState<CalendarEvent[] | null>(null);
@@ -57,6 +59,7 @@ export default function OshiCardEdit() {
       if (!alive) return;
       if (n) { setName(n); saveCardName(n); }
       setWorks(w);
+      known.current = { oshi: !!x.oshi, favWorks: !!x.favWorks };
       setCard((c) => { if (c) return c; const made = newCard({ oshi: x.oshi ?? '', favWorks: x.favWorks ?? '', works: w }, cards); base.current = JSON.stringify(made); return made; });
     });
     return () => { alive = false; };
@@ -66,6 +69,8 @@ export default function OshiCardEdit() {
   const art = useMemo(() => (card && !isBlank(card) ? artOf(card, name, events) : null), [card, name, events]);
   const first = !!card && (cards.length === 0 || cards[0].id === card.id);
   const dirty = !!card && JSON.stringify(card) !== base.current;
+  // リンクから直接開いた時は戻り先が無いので、マイページへ
+  const back = () => { if (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) navigate(-1); else navigate('/mypage', { replace: true }); };
   const set = (p: Partial<OshiCard>) => setCard((c) => (c ? { ...c, ...p } : c));
 
   const writing = useRef<Promise<void>>(Promise.resolve());
@@ -75,7 +80,12 @@ export default function OshiCardEdit() {
     if (saved?.photo && saved.photo !== card.photo) removePhoto(saved.photo);
     if (!saved) logMoment(`/card/new/${card.kind}`);
     // プロフィールに写せなくても（圏外など）、カードの保存は出来ている
-    if (first && user) writing.current = saveProfileExtras(user.id, profileOf(card)).catch(() => {});
+    if (first && user) {
+      const p = profileOf(card);
+      if (!p.oshi && !known.current.oshi) delete p.oshi;
+      if (!p.favWorks && !known.current.favWorks) delete p.favWorks;
+      writing.current = saveProfileExtras(user.id, p).catch(() => {});
+    }
     base.current = JSON.stringify(card);
     setCards(loadCards());
     return true;
@@ -85,12 +95,12 @@ export default function OshiCardEdit() {
     if (!save()) return;
     // 戻った先のマイページが書く前のプロフィールを読まないように、少しだけ待つ
     await Promise.race([writing.current, new Promise((r) => setTimeout(r, 1200))]);
-    navigate(-1);
+    back();
   };
   const leave = async () => {
     if (dirty && !(await confirm({ title: '保存せずに戻りますか？', confirmLabel: '戻る' }))) return;
     if (card?.photo && card.photo !== saved?.photo) removePhoto(card.photo);
-    navigate(-1);
+    back();
   };
   useBackToClose(dirty, () => void leave());
   const remove = async () => {
@@ -99,7 +109,7 @@ export default function OshiCardEdit() {
     for (const p of new Set([saved.photo, card?.photo])) if (p) removePhoto(p);
     // 1枚目を消したら、窓には次の1枚目を出す。もう無ければ、推しカードで足した分だけを消す
     if (first && user) void saveProfileExtras(user.id, rest[0] ? profileOf(rest[0]) : { points: [], since: null }).catch(() => {});
-    navigate(-1);
+    back();
   };
 
   if (!saved && cards.length >= CARD_MAX) return (

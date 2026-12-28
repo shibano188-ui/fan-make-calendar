@@ -56,10 +56,12 @@ async function make(art: Art, l: CardLook, key: string, keep: boolean): Promise<
     const old = await tx<{ blob: Blob } | undefined>('images', 'readonly', (s) => s.get(key)).catch(() => undefined);
     if (old?.blob?.size) return old.blob;
   }
-  const [{ drawCard }, image] = await Promise.all([import('./cardEngine'), l.photo ? loadPhoto(l.photo) : null]);
+  const [{ drawCard, netMiss }, image] = await Promise.all([import('./cardEngine'), l.photo ? loadPhoto(l.photo) : null]);
+  const miss = netMiss.n;
   const c = await drawCard(art, l.style, inkIndex(l.style, l.ink), image && { image, at: l.at });
   const blob = await new Promise<Blob>((ok, ng) => c.toBlob((b) => (b ? ok(b) : ng(new Error('card'))), 'image/png'));
-  if (keep) void (async () => {
+  if (netMiss.n > miss) mem.delete(key); // 書体を取れずに描いた仮の絵。次は描き直す
+  else if (keep) void (async () => {
     await tx('images', 'readwrite', (s) => s.put({ key, blob, at: Date.now() }));
     const all = await tx<{ key: string; at: number }[]>('images', 'readonly', (s) => s.getAll());
     for (const o of all.sort((a, b) => b.at - a.at).slice(KEEP)) await tx('images', 'readwrite', (s) => s.delete(o.key));

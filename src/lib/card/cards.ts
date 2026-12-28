@@ -21,7 +21,7 @@ export type OshiCard = {
   since: string;
   /** 「作品をならべる」の作品 */
   works: string[];
-  /** ♡ した今月の予定を載せるか。ids は選んだ物（今月に1つも残っていなければ、早い順の3つ） */
+  /** ♡ した今月の予定を載せるか。ids は選んだ物（今月に1つも残っていなければ、こちらで3つ選ぶ） */
   goods: { on: boolean; ids: string[] };
   style: CardStyle; ink: string; photo: string | null; at: number;
 };
@@ -85,9 +85,11 @@ export function monthGoods(events: CalendarEvent[], today = todayStr()): { e: Ca
   }
   return out.sort((a, b) => Number(a.day < today) - Number(b.day < today) || a.day.localeCompare(b.day));
 }
-/** 今どれが載るか（選んだ物が今月に残っていなければ、早い順の3つ） */
+/** 今どれが載るか（選んだ物が今月に残っていなければ、カードの作品の物から早い順に3つ） */
 export const pickedGoods = (c: OshiCard, list: { e: CalendarEvent }[]): string[] => {
-  const mine = c.goods.ids.filter((id) => list.some((g) => g.e.id === id)); return mine.length ? mine : list.slice(0, GOODS_MAX).map((g) => g.e.id);
+  const mine = c.goods.ids.filter((id) => list.some((g) => g.e.id === id)); if (mine.length) return mine;
+  const same = (g: { e: CalendarEvent }) => g.e.workName === c.work;
+  return [...list.filter(same), ...list.filter((g) => !same(g))].slice(0, GOODS_MAX).map((g) => g.e.id);
 };
 
 export function artOf(c: OshiCard, name: string, saved: CalendarEvent[] | null, today = todayStr()): Art {
