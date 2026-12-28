@@ -11,7 +11,7 @@ import { openInApp } from './openExternal';
 // LINE など X 以外へは OS の共有シートから送る
 
 /** X のハッシュタグにできない文字（記号・空白）を落とす。「ハイキュー!!」→「#ハイキュー」 */
-function toHashtag(name: string): string {
+export function toHashtag(name: string): string {
   const body = name.replace(/[^\p{L}\p{N}_ー]/gu, '');
   return body ? `#${body}` : '';
 }
