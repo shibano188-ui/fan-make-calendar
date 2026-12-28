@@ -5,7 +5,7 @@
 --   照らし方は src/lib/autoAddMatch.ts と api/_autoaddMatch.ts の isExcluded（2つは同じ中身）
 -- 流す前でもアプリとボットは動く（読むときは列を名指ししない・書くときは列なしで書き直す）。「入れない？」を聞かないだけ。
 -- 古い iOS の画面はこの2つの列を送らないので、条件を保存し直しても除外は残る。
--- 本番・開発用とも、まだ流していない
+-- 適用: 開発・本番とも 2026-12-29 Claude（柴野の指示）
 
 alter table public.auto_add_rules
   add column if not exists exclude_categories text[] not null default '{}' check (cardinality(exclude_categories) <= 30),
