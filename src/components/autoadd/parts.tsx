@@ -50,9 +50,11 @@ export function whatText(rule: AutoAddRule): string {
   return [rule.keywords.join('・'), cats || whole].filter(Boolean).join(' ');
 }
 
-/** 条件に添える小さな字（受注・予約だけ・地域） */
+/** 条件に添える小さな字（受注・予約だけ・地域・入れない物） */
 export function tailText(rule: AutoAddRule): string {
-  return [rule.preorderOnly ? '受注・予約のみ' : '', areaText(rule.prefectures)].filter(Boolean).join('・');
+  // 種類・名前を並べている条件では、並べた物がそのまま見えているので書かない
+  const no = [...(rule.categories.length ? [] : rule.excludeCategories ?? []), ...(rule.keywords.length ? [] : rule.excludeKeywords ?? [])];
+  return [no.length ? `${no.length > 3 ? `${no.slice(0, 2).join('・')}など` : no.join('・')}以外` : '', rule.preorderOnly ? '受注・予約のみ' : '', areaText(rule.prefectures)].filter(Boolean).join('・');
 }
 
 /** 条件の文。「◯◯の」と「アクスタ・缶バッジ」の間で折り返す */

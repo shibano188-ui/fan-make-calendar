@@ -19,6 +19,10 @@ export type AutoAddRule = {
   preorderOnly: boolean;
   /** 地域（都道府県）。イベントにだけ効く。グッズは場所で絞らない */
   prefectures: string[];
+  /** 次から入れない種類・名前（2026-12-28。続けて外すと聞く。sql/2026-12-28-autoadd-exclude.sql）。無ければ何も外さない。
+   *  種類・言葉を並べている条件では、並べた物が先（ここにあっても効かない）。除外を知らない古い画面で選び直しても、選んだとおりに入る */
+  excludeCategories?: string[];
+  excludeKeywords?: string[];
 };
 
 /** 照らす予定。DB の行（fromEventRow）でも、画面の CalendarEvent でも渡せる形 */
@@ -48,6 +52,8 @@ export const AUTO_ADD_EVENT_CATEGORIES = ['アニメ・映画', 'キャンペー
 /** 1つの条件に入れられる数（DB の check と同じ。sql/2026-12-16-auto-add-rules.sql） */
 export const AUTO_ADD_MAX_KEYWORDS = 10;
 export const AUTO_ADD_MAX_KEYWORD_LENGTH = 30;
+/** 1つの条件で外せる名前の数（DB の check と同じ。sql/2026-12-28-autoadd-exclude.sql） */
+export const AUTO_ADD_MAX_EXCLUDE_KEYWORDS = 30;
 /** 1人が持てる条件の数 */
 export const AUTO_ADD_MAX_RULES = 20;
 
@@ -82,6 +88,27 @@ export function eventKind(e: AutoAddEvent): 'goods' | 'event' {
   if (cats.includes('グルメ') && e.date && e.endDate && e.endDate > e.date) return 'event';
   if (cats.some((c) => GOODS_PARENT.includes(c) || GOODS_SUB.includes(c))) return 'goods';
   return e.type === 'goods' ? 'goods' : 'event';
+}
+
+/** 「缶バッジ」のように、外すときの単位になる種類。まとめの名前（グッズ。ほかの種類もあるときのイベント）は数えない */
+export function specificCategories(category: string | null | undefined): string[] {
+  const cats = eventCategories(category).filter((c) => c !== 'グッズ');
+  return cats.length > 1 ? cats.filter((c) => c !== 'イベント') : cats;
+}
+
+/** 次から入れない物か。種類は、その予定の種類がぜんぶ外した物のときだけ（アクスタと缶バッジのセットは、缶バッジを外していても入る。
+ *  種類を並べた条件から缶バッジを抜いたときと同じ）。名前は、題に入っていれば外す */
+function isExcluded(rule: AutoAddRule, e: AutoAddEvent): boolean {
+  if (!rule.categories.length && rule.excludeCategories?.length) {
+    const no = new Set(rule.excludeCategories.map(normCategory));
+    const cats = specificCategories(e.category);
+    if (cats.length && cats.every((c) => no.has(c))) return true;
+  }
+  if (!rule.keywords.length && rule.excludeKeywords?.length) {
+    const title = normText(e.title ?? '');
+    if (rule.excludeKeywords.map(normText).some((w) => w && title.includes(w))) return true;
+  }
+  return false;
 }
 
 /** 言葉を比べる前にそろえる: 全角半角・大文字小文字・ひらがなとカタカナ・空白と中黒の有無 */
@@ -145,7 +172,7 @@ export function matchesRule(rule: AutoAddRule, e: AutoAddEvent, today: string): 
     const pref = normPrefecture(e.prefecture);
     if (!pref || !rule.prefectures.map(normPrefecture).includes(pref)) return false;
   }
-  return true;
+  return !isExcluded(rule, e);
 }
 
 function strings(v: unknown, max: number, maxLength: number): string[] {
@@ -163,7 +190,10 @@ function strings(v: unknown, max: number, maxLength: number): string[] {
 /** 外から来た値（DB の行・AI の返事・画面の入力）を、決まった形の条件にする。知らない値は捨てる */
 export function cleanRule(raw: {
   workId?: unknown; kind?: unknown; categories?: unknown; keywords?: unknown; preorderOnly?: unknown; prefectures?: unknown;
+  excludeCategories?: unknown; excludeKeywords?: unknown;
 }): AutoAddRule {
+  const noCategories = strings(raw.excludeCategories, 30, 20).map(normCategory);
+  const noKeywords = strings(raw.excludeKeywords, AUTO_ADD_MAX_EXCLUDE_KEYWORDS, AUTO_ADD_MAX_KEYWORD_LENGTH);
   return {
     workId: typeof raw.workId === 'string' && raw.workId ? raw.workId : null,
     kind: raw.kind === 'goods' || raw.kind === 'event' ? raw.kind : null,
@@ -171,12 +201,15 @@ export function cleanRule(raw: {
     keywords: strings(raw.keywords, AUTO_ADD_MAX_KEYWORDS, AUTO_ADD_MAX_KEYWORD_LENGTH),
     preorderOnly: raw.preorderOnly === true,
     prefectures: strings(raw.prefectures, 47, 4).map(normPrefecture),
+    // 空のときは付けない（除外の無い条件は、これまでと同じ形のまま）
+    ...(noCategories.length ? { excludeCategories: noCategories } : {}),
+    ...(noKeywords.length ? { excludeKeywords: noKeywords } : {}),
   };
 }
 
-/** auto_add_rules の行 → 条件 */
+/** auto_add_rules の行 → 条件。除外の列がまだ無い DB の行でも読める（除外なしになる） */
 export function ruleFromRow(r: Record<string, unknown>): AutoAddRule {
-  return cleanRule({ workId: r.work_id, kind: r.kind, categories: r.categories, keywords: r.keywords, preorderOnly: r.preorder_only, prefectures: r.prefectures });
+  return cleanRule({ workId: r.work_id, kind: r.kind, categories: r.categories, keywords: r.keywords, preorderOnly: r.preorder_only, prefectures: r.prefectures, excludeCategories: r.exclude_categories, excludeKeywords: r.exclude_keywords });
 }
 
 /** events の行 → 照らす予定 */

@@ -22,6 +22,9 @@ export type RuleDraft = {
   preorderOnly: boolean;
   keywords: string[];
   prefectures: string[];
+  /** 次から入れない種類・名前（NextTimeAsk で外した物） */
+  excludeCategories?: string[];
+  excludeKeywords?: string[];
   mode: AutoAddMode;
 };
 
@@ -43,14 +46,15 @@ export function draftFromRule(rule: AutoAddRule, mode: AutoAddMode, id?: string)
     whole: rule.categories.length ? null : rule.kind ?? 'all',
     categories: rule.categories, kind: rule.categories.length ? rule.kind : null,
     preorderOnly: rule.preorderOnly, keywords: rule.keywords, prefectures: rule.prefectures,
+    excludeCategories: rule.excludeCategories, excludeKeywords: rule.excludeKeywords,
   };
 }
 
 export const hasWork = (d: RuleDraft) => d.allWorks || d.works.length > 0;
 export const hasWhat = (d: RuleDraft) => d.whole !== null || d.categories.length > 0;
 
-/** 「だれの」を聞くか。グッズを含むとき（言葉が入っている条件では、いつでも直せるように出す） */
-const asksWho = (d: RuleDraft) => d.whole === 'all' || d.whole === 'goods' || d.categories.some((c) => GOODS_CHOICES.includes(c)) || d.keywords.length > 0;
+/** 「だれの」を聞くか。グッズを含むとき（言葉・外した名前が入っている条件では、いつでも直せるように出す） */
+const asksWho = (d: RuleDraft) => d.whole === 'all' || d.whole === 'goods' || d.categories.some((c) => GOODS_CHOICES.includes(c)) || d.keywords.length > 0 || !!d.excludeKeywords?.length;
 /** 「どこで」を聞くか。イベントを含むとき */
 const asksWhere = (d: RuleDraft) => d.whole === 'all' || d.whole === 'event' || d.categories.some((c) => EVENT_CHOICES.includes(c) && c !== '誕生日')
   || (d.prefectures.length > 0 && d.categories.some((c) => EVENT_CHOICES.includes(c) || c === 'グルメ'));
@@ -67,6 +71,8 @@ export function toRules(d: RuleDraft): AutoAddRule[] {
     kind: d.whole === 'goods' || d.whole === 'event' ? d.whole : fits ? d.kind : null,
     categories: d.whole ? [] : [...d.categories].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)),
     keywords: d.keywords, preorderOnly: d.preorderOnly, prefectures: asksWhere(d) ? d.prefectures : [],
+    ...(d.excludeCategories?.length ? { excludeCategories: d.excludeCategories } : {}),
+    ...(d.excludeKeywords?.length ? { excludeKeywords: d.excludeKeywords } : {}),
   };
   return (d.allWorks ? [null] : d.works.length ? d.works : [null]).map((workId) => ({ workId, ...base }));
 }
@@ -103,9 +109,9 @@ export function countKinds(events: CalendarEvent[]): { count: Map<string, number
 
 const MAX_NAMES = 30;
 /** 「だれの」に並べる名前。キャラの誕生日の予定から名前を取り、いまの予定の題に出てくる物だけを多い順に */
-export function namesFor(all: CalendarEvent[], hits: CalendarEvent[], d: RuleDraft): { name: string; count: number }[] {
+export function namesFor(all: CalendarEvent[], hits: { title: string; category?: string | null }[], d: RuleDraft): { name: string; count: number }[] {
   const works = new Set(d.works);
-  const titles = hits.map((e) => ({ title: normText(e.title), birthday: isBirthdayEvent(e) }));
+  const titles = hits.map((e) => ({ title: normText(e.title), birthday: isBirthdayEvent({ category: e.category ?? undefined }) }));
   const seen = new Map<string, { name: string; count: number }>();
   for (const e of all) {
     if (!isBirthdayEvent(e) || !e.workId || (!d.allWorks && !works.has(e.workId))) continue;
