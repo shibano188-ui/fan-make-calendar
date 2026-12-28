@@ -224,6 +224,8 @@ export interface UrlLookup {
   preorderStart?: string; preorderEnd?: string;
   /** 商品の画像（予定に画像が無いとき、手直しで足す） */
   image?: string;
+  /** アフィリエイトで包んだURL（楽天の商品ページだけ。ほかの店は表示時に affiliate.ts が包む） */
+  affiliateUrl?: string;
   /** JANコード（13桁）。店が違っても同じ商品かを見分ける（巡回ボットの二重登録を防ぐ） */
   jan?: string;
 }
@@ -265,6 +267,20 @@ export function unwrapProductUrl(u: string): string {
   } catch { return u; }
 }
 
+/** 楽天の商品ページ・楽天ブックス・楽天トラベルのURLを、自分のアフィリエイトで包む。
+ *  形は楽天ウェブサービスの公式の決まり「hgc/[アフィリエイトID]/?pc=[URL]&m=[URL]」（商品検索・施設検索のAPIの説明にある）。
+ *  商品検索APIが返す affiliateUrl も同じ形。IDが無い・対象外のURL（包み済みの hb.afl も）は null */
+export function rakutenAffiliateUrl(url: string): string | null {
+  const id = (process.env.RAKUTEN_AFFILIATE_ID || '').trim();
+  if (!id) return null;
+  try {
+    const u = new URL(url);
+    if (!/^https?:$/.test(u.protocol) || !/^((item|books|(search\.)?travel)\.rakuten\.co\.jp)$/.test(u.hostname)) return null;
+    const to = encodeURIComponent(u.toString());
+    return `https://hb.afl.rakuten.co.jp/hgc/${id}/?pc=${to}&m=${to}`;
+  } catch { return null; }
+}
+
 /** 楽天の商品ページ（item.rakuten.co.jp/{shop}/{item}/）。ページ本体はBot遮断されるのでAPIで引く。
  *  新API(20260401)の itemCode は数字の商品ID（shop:10565429）しか受けず、URLの商品管理番号では
  *  "itemCode is not valid" になる。店を shopCode で絞って管理番号をキーワードに検索し、
@@ -291,7 +307,9 @@ async function lookupRakuten(u: URL): Promise<UrlLookup | null> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const it = ((await r.json()) as { Items?: any[] }).Items?.find((x) => String(x.itemUrl ?? '').includes(`/${shop}/${item}/`));
   if (!it || typeof it.itemPrice !== 'number') return null;
+  const affiliateUrl = rakutenAffiliateUrl(u.toString());
   return {
+    ...(affiliateUrl ? { affiliateUrl } : {}),
     title: it.itemName as string, price: it.itemPrice as number, shop: it.shopName as string, retailer: '楽天',
     official: !!RAKUTEN_OFFICIAL_SHOPS[(it.shopCode as string) ?? ''], inStock: it.availability !== 0,
     // 商品画像（API の画像は規約で表示してよい）。小さい画像なので 600px にする（_enrich の JAN の差し替えと同じ）
