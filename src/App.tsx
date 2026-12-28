@@ -10,6 +10,8 @@ import Onboarding from './components/Onboarding';
 import OnboardingTour, { useTourStep, tourBusy, TOUR_FINISHED_EVENT } from './components/OnboardingTour';
 import HintLayer from './components/Hints';
 import AppNews from './components/AppNews';
+import BirthdayHint from './components/birthday/BirthdayHint';
+import { todaysBirthdayPeople } from './lib/birthdayMemo';
 import LaunchSplash, { markPageLoading } from './components/LaunchSplash';
 import { Capacitor } from '@capacitor/core';
 import { initAdMob, showBanner, hideBanner, removeLeftoverBanner } from './lib/admob';
@@ -60,12 +62,17 @@ const NotFound        = lazy(() => import('./pages/NotFound'));
 function PageLoader() {
   // 起動画面は、これが出ている間は消えずに待つ（グルグルを見せない）
   useEffect(() => markPageLoading(), []);
+  const [people] = useState(todaysBirthdayPeople);
   return (
-    <div className="flex items-center justify-center min-h-screen" style={{ backgroundColor: 'var(--bg-primary)' }}>
+    <div className="relative flex items-center justify-center min-h-screen" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <div
         className="w-6 h-6 rounded-full border-2 animate-spin"
         style={{ borderColor: 'var(--label-tertiary)', borderTopColor: 'var(--label-primary)' }}
       />
+      {/* 今日の誕生日。すぐ終わる読み込みでは一瞬だけ光って見えるので、少し待ってから出す */}
+      <div className="absolute left-1/2 -translate-x-1/2" style={{ top: 'calc(50vh + 52px)' }}>
+        <BirthdayHint people={people} delayMs={300} />
+      </div>
     </div>
   );
 }
