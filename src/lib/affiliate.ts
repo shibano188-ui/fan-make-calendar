@@ -20,9 +20,7 @@ export const VC = {
     animestore: '892773194', // Anime Store.JP（コラボカフェ・2026-12-12 提携。MyLink の pid）
     eeo: '892773503',        // eeo Store（A3・2026-12-12 提携。MyLink の pid）
     metalbox: '892773505',   // METALBOX（2026-12-12 提携。MyLink の pid）
-    // SuperGroupies（2026-12-18 提携）。pid はまだ取っていない。バリューコマースの MyLink で出る pid を入れると包み始める
-    // （空の間は素のURLのまま）
-    supergroupies: '' as string,
+    supergroupies: '892791875', // SuperGroupies（2026-12-18 提携。MyLink の pid。広告ID は 2918186）
   },
 } as const;
 
