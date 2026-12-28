@@ -939,6 +939,16 @@ export async function updateUserSettings(userId: string, s: SupabaseUserSettings
   if (error) throw error;
 }
 
+// 行が無い人の行を、テーマと色を空にして先に作る。空にしないと列の既定値（ライト・黒 #2C2C2A）が入り、
+// 名前や推しカードを保存した次の起動で、アプリの色が黒に変わる（2026-12-29）。もう行がある人には何も書かない
+const settingsRowReady = new Set<string>();
+async function ensureSettingsRow(userId: string): Promise<void> {
+  if (settingsRowReady.has(userId)) return;
+  const { error } = await supabase.from('user_settings')
+    .upsert({ user_id: userId, theme: null, font: null, accent_color: null }, { onConflict: 'user_id', ignoreDuplicates: true });
+  if (!error) settingsRowReady.add(userId);
+}
+
 export async function getDisplayName(userId: string): Promise<string | null> {
   const { data } = await supabase
     .from('user_settings')
@@ -951,6 +961,7 @@ export async function getDisplayName(userId: string): Promise<string | null> {
 export async function saveDisplayName(userId: string, name: string): Promise<void> {
   // 「FanHive」「公式」「運営」は公式アカウントと見分けがつかなくなるので使えない（constants.ts）
   if (!isOfficialUser(userId) && isReservedDisplayName(name)) throw new Error('reserved_name');
+  await ensureSettingsRow(userId);
   await supabase
     .from('user_settings')
     .upsert(
@@ -989,6 +1000,7 @@ export async function getAvatarEmoji(userId: string): Promise<string | null> {
 }
 
 export async function saveAvatarEmoji(userId: string, emoji: string | null): Promise<void> {
+  await ensureSettingsRow(userId);
   await supabase
     .from('user_settings')
     .upsert(
@@ -1007,6 +1019,7 @@ export async function getXUrl(userId: string): Promise<string | null> {
 }
 
 export async function saveXUrl(userId: string, xUrl: string | null): Promise<void> {
+  await ensureSettingsRow(userId);
   await supabase
     .from('user_settings')
     .upsert(
@@ -1043,6 +1056,7 @@ export async function getProfileExtras(userId: string): Promise<ProfileExtras> {
 }
 
 export async function saveProfileExtras(userId: string, extras: Partial<ProfileExtras>): Promise<void> {
+  await ensureSettingsRow(userId);
   const row: Record<string, unknown> = { user_id: userId, updated_at: new Date().toISOString() };
   if ('bio' in extras) row.bio = extras.bio?.trim() || null;
   if ('oshi' in extras) row.oshi = extras.oshi?.trim() || null;
