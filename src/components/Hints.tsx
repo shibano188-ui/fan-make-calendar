@@ -130,7 +130,8 @@ const FREE: Hint[] = [
 const PREMIUM: Hint[] = [
   { id: 'p-filters', premium: 'filters', path: '/explore', find: visible('button[aria-label="絞り込み"]'),
     when: (m) => !!m.flags.exploreDeep || m.searches.length >= 2, text: () => '受付中・カテゴリ・地域で絞り込み' },
-  { id: 'p-autoadd', premium: 'autoAdd', path: LIKE_PLACES,
+  // おまかせの画面には、同じことを言う箱（AutoAddDemo）がいつもあるので出さない
+  { id: 'p-autoadd', premium: 'autoAdd', path: LIKE_PLACES.filter((p) => p !== '/auto-add'),
     // おまかせ登録（PR #130）が入るまでは出さない（機能が無いのにすすめない）
     when: (m) => 'autoAdd' in PREMIUM_FEATURES && recent(m, 'sameKind'), text: () => '同じ種類の新しい予定を、自動でカレンダーに' },
   { id: 'p-instant', premium: 'instantAlerts', path: LIKE_PLACES,
