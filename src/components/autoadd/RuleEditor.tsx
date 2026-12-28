@@ -19,6 +19,7 @@ import type { Work } from '../../lib/api';
 import type { CalendarEvent } from '../../types';
 import { CrownBadge, RuleSentence, RuleThumb, Thumb, howText, inkOf, tailText, tintOf } from './parts';
 import { AREAS } from './areas';
+import { ExcludedRows } from './NextTimeAsk';
 import { blankDraft, countKinds, draftFromRule, eventsInWorks, hasWhat, hasWork, namesFor, pagesOf, toRules, EVENT_CHOICES, GOODS_CHOICES, type EditorPage, type RuleDraft } from './ruleDraft';
 
 // 条件を追加・直す所（2026-12-28 作り直し）。1ページに問いは1つ:
@@ -364,13 +365,16 @@ export function WhatPage({ d, color, inWorks, set, kindsOnly }: { d: RuleDraft; 
   const none = [...GOODS_CHOICES, ...EVENT_CHOICES].filter((c) => !n(c));
   const open = more || (!kindsOnly && !goodsHave.length && !eventHave.length) || d.categories.some((c) => none.includes(c));
   const whole = (w: RuleDraft['whole']) => { haptic.select(); set({ whole: d.whole === w ? null : w, categories: [] }); };
-  const flip = (c: string) => { haptic.select(); set({ whole: null, categories: d.categories.includes(c) ? d.categories.filter((x) => x !== c) : [...d.categories, c] }); };
+  const allow = (c: string) => d.excludeCategories?.filter((x) => x !== c);
+  const flip = (c: string) => { haptic.select(); set({ whole: null, categories: d.categories.includes(c) ? d.categories.filter((x) => x !== c) : [...d.categories, c], excludeCategories: allow(c) }); };
   const pick = (c: string) => <Pick key={c} on={d.categories.includes(c)} color={color} icon={c} count={n(c)} onClick={() => flip(c)}>{c}</Pick>;
   const showGoodsAll = goodsHave.length > 1 || d.whole === 'goods', showEventAll = eventHave.length > 1 || d.whole === 'event';
   return (
     <>
       <Question title="何を" sub="複数選択可" />
       <Pick on={d.whole === 'all'} color={color} count={inWorks.length} onClick={() => whole('all')}>ぜんぶ</Pick>
+      {/* 種類を並べている条件では、戻すとまた並びに入る */}
+      <ExcludedRows names={d.excludeCategories} onBack={(c) => set({ excludeCategories: allow(c), ...(d.categories.length ? { categories: [...d.categories, c] } : {}) })} />
       {(goodsHave.length > 0 || showGoodsAll) && (
         <>
           <Label>グッズ</Label>
@@ -407,14 +411,15 @@ function WhoPage({ d, color, events, pool, today, set }: { d: RuleDraft; color?:
   const names = useMemo(() => {
     const rules = toRules({ ...d, keywords: [] });
     return namesFor(events, pool.filter((e) => rules.some((r) => matchesRule(r, e, today))), d);
-  }, [events, pool, today, d.works, d.allWorks, d.whole, d.categories, d.preorderOnly, d.prefectures]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [events, pool, today, d.works, d.allWorks, d.whole, d.categories, d.preorderOnly, d.prefectures, d.excludeCategories, d.excludeKeywords]); // eslint-disable-line react-hooks/exhaustive-deps
   const added = d.keywords.filter((k) => !names.some((x) => x.name === k));
   const full = d.keywords.length >= AUTO_ADD_MAX_KEYWORDS;
+  const allow = (k: string) => d.excludeKeywords?.filter((x) => x !== k);
   const flip = (k: string) => {
     const on = d.keywords.includes(k);
     if (!on && full) return;
     haptic.select();
-    set({ keywords: on ? d.keywords.filter((x) => x !== k) : [...d.keywords, k] });
+    set({ keywords: on ? d.keywords.filter((x) => x !== k) : [...d.keywords, k], excludeKeywords: allow(k) });
   };
   const add = () => {
     const w = word.normalize('NFKC').trim().slice(0, AUTO_ADD_MAX_KEYWORD_LENGTH);
@@ -429,6 +434,7 @@ function WhoPage({ d, color, events, pool, today, set }: { d: RuleDraft; color?:
         {names.map((x) => <Pick key={x.name} on={d.keywords.includes(x.name)} color={color} count={x.count} onClick={() => flip(x.name)}>{x.name}</Pick>)}
         {added.map((k) => <Pick key={k} on color={color} onClick={() => flip(k)}>{k}</Pick>)}
       </div>
+      <ExcludedRows names={d.excludeKeywords} onBack={(k) => set({ excludeKeywords: allow(k), ...(d.keywords.length && !full ? { keywords: [...d.keywords, k] } : {}) })} />
       {!full && (
         <div className={`mt-2 flex items-center ${cardRadius} pl-3.5 pr-1.5 h-[52px]`} style={{ backgroundColor: 'var(--bg-secondary)' }}>
           <input value={word} onChange={(e) => setWord(e.target.value)} maxLength={AUTO_ADD_MAX_KEYWORD_LENGTH} enterKeyHint="done" autoComplete="off" aria-label="名前を足す"

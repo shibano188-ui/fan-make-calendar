@@ -27,6 +27,8 @@ import WorkFollowSheet from '../components/WorkFollowSheet';
 import AutoAddDemo from '../components/autoadd/AutoAddDemo';
 import CandidateDeck from '../components/autoadd/CandidateDeck';
 import RuleEditor from '../components/autoadd/RuleEditor';
+import NextTimeAsk from '../components/autoadd/NextTimeAsk';
+import { noteDecided, dropDecided } from '../lib/autoAddLearn';
 import { blankDraft, draftFromRule, poolOf, type EditorPage, type RuleDraft } from '../components/autoadd/ruleDraft';
 import { CrownBadge, EventRow, GoldLine, RuleSentence, RuleThumb, Thumb, UndoPill, howText, tailText } from '../components/autoadd/parts';
 import { SkeletonList } from '../components/ui/Skeleton';
@@ -211,6 +213,7 @@ export default function AutoAdd() {
     // 最初の案内は、保存の通信を待たずに進める（予定のカード ItemCard と同じ）
     if (dir > 0) window.dispatchEvent(new CustomEvent(LIKED_EVENT, { detail: { id: e.id, event: e } }));
     if (dir > 0) like(e, true, () => setHistory((h) => h.filter((x) => x.e.id !== e.id))); else passEvent(e.id);
+    noteDecided(e, dir > 0);
     // 決めた予定は見たことにする（ホームの新着に残さない）
     addSeenEventId(seenKeyOf(e));
     setSeen(loadSeenEventIds());
@@ -220,6 +223,7 @@ export default function AutoAdd() {
     const last = history[history.length - 1];
     if (!last) return;
     if (last.dir > 0) like(last.e, false); else restorePassed(last.e.id);
+    dropDecided(last.e.id);
     setHistory((h) => h.slice(0, -1));
   };
   // 最後のカードが飛んでいくのを待ってから、払い終えたあとの形にする
@@ -346,6 +350,7 @@ export default function AutoAdd() {
               ) : <GoldLine className="mt-4" text={['プレミアムなら、', '出るたびに自動で入ります']} onClick={toPremium} />
             )}
             {premium && added}
+            {user && <NextTimeAsk userId={user.id} premium={premium} rules={active} events={events} likedIds={likedIds} decided={history.length} workName={workName} onSaved={putRules} onPremium={toPremium} />}
 
             <p className={`${active.length || (premium && added) ? 'mt-6' : 'mt-1'} mb-2 text-[13px] font-bold text-label-secondary`}>条件</p>
             <div className="flex flex-col gap-2">

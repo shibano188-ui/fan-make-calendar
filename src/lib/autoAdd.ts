@@ -5,6 +5,7 @@ import { setLike } from './likeStore';
 import { requestDeviceCalendarSync } from './deviceCalendar';
 import { requestGoogleSync } from './googleLink';
 import { cleanRule, ruleFromRow, AUTO_ADD_GOODS_CATEGORIES, AUTO_ADD_EVENT_CATEGORIES, type AutoAddRule } from './autoAddMatch';
+import { isListed, ruleWithout, type AskDir, type LearnEntry } from './autoAddLearn';
 import { PREFECTURES } from './prefectures';
 import type { CalendarEvent } from '../types';
 
@@ -17,7 +18,11 @@ import type { CalendarEvent } from '../types';
 
 /** 入れ方。add＝自動でカレンダーに入れる／suggest＝候補として知らせるだけ（2026-12-17。sql/2026-12-16-auto-add-rules.sql の mode） */
 export type AutoAddMode = 'add' | 'suggest';
-export type SavedRule = { id: string; enabled: boolean; rule: AutoAddRule; mode: AutoAddMode };
+export type SavedRule = {
+  id: string; enabled: boolean; rule: AutoAddRule; mode: AutoAddMode;
+  /** 直した・オンにし直した時刻（サーバーの時計） */
+  updatedAt?: string;
+};
 
 /** 無料の人が持てる条件の数（2026-12-17 柴野）。画面で守る。DB は1人20件まで（直接足しても、無料の人の画面は1つ目しか使わず、ボットは入れない） */
 export const AUTO_ADD_FREE_RULES = 1;
@@ -28,13 +33,26 @@ const HAS_KEY = 'fan_auto_add_has';
 /** 条件を持っているか（最後に読んだときの控え。案内を出すかどうかだけに使う） */
 export const hasAutoAddRules = (): boolean => { try { return localStorage.getItem(HAS_KEY) === '1'; } catch { return false; } };
 
+// 除外の列（exclude_categories / exclude_keywords。sql/2026-12-28-autoadd-exclude.sql）があるか。条件を読んだときに分かる。
+// 流れる前の DB では false のままで、「ぜんぶ」の条件から外すこと（＝列が要ること）は聞かない
+let excludeColumns = false;
+export const canExclude = (): boolean => excludeColumns;
+/** 列が無くて書けなかった（42703 は DB、PGRST204 は PostgREST の返し方） */
+const noColumn = (error: { code?: string } | null) => error?.code === '42703' || error?.code === 'PGRST204';
+const excludeRow = (r: AutoAddRule) => ({ exclude_categories: r.excludeCategories ?? [], exclude_keywords: r.excludeKeywords ?? [] });
+
 export async function listAutoAddRules(userId: string): Promise<SavedRule[]> {
+  // 列は名指ししない（除外の列がまだ無い DB でも読めるように）
   const { data, error } = await supabase.from('auto_add_rules')
-    .select('id, work_id, kind, categories, keywords, preorder_only, prefectures, mode, enabled')
+    .select('*')
     .eq('user_id', userId).order('created_at', { ascending: true });
   if (error) return [];
   try { localStorage.setItem(HAS_KEY, data?.length ? '1' : '0'); } catch { /* noop */ }
-  return (data ?? []).map((r) => ({ id: r.id as string, enabled: r.enabled === true, rule: ruleFromRow(r as Record<string, unknown>), mode: r.mode === 'suggest' ? 'suggest' : 'add' }));
+  if (data?.length) excludeColumns = 'exclude_categories' in data[0] && 'exclude_keywords' in data[0];
+  return (data ?? []).map((r) => ({
+    id: r.id as string, enabled: r.enabled === true, rule: ruleFromRow(r as Record<string, unknown>), mode: r.mode === 'suggest' ? 'suggest' : 'add',
+    updatedAt: (r.updated_at as string | null) ?? undefined,
+  }));
 }
 
 /** 条件を保存する（id があれば直す）。保存した時刻より後に投稿された予定から効く */
@@ -46,10 +64,54 @@ export async function saveAutoAddRule(userId: string, rule: AutoAddRule, mode: A
     user_id: userId, work_id: r.workId, kind: r.kind, categories: r.categories, keywords: r.keywords,
     preorder_only: r.preorderOnly, prefectures: r.prefectures, mode, enabled: true, updated_at: new Date().toISOString(),
   };
-  const q = id ? supabase.from('auto_add_rules').update(row).eq('id', id) : supabase.from('auto_add_rules').insert(row);
-  const { data, error } = await q.select('id').maybeSingle();
+  const write = (row: Record<string, unknown>) => (id ? supabase.from('auto_add_rules').update(row).eq('id', id) : supabase.from('auto_add_rules').insert(row))
+    .select('id, updated_at').maybeSingle();
+  // 除外は、外した物があるときと、前からある条件（戻したら空で上書きする）だけ書く。列がまだ無ければ、除外なしで書き直す
+  const withExclude = !!r.excludeCategories || !!r.excludeKeywords || (!!id && excludeColumns);
+  let { data, error } = await write(withExclude ? { ...row, ...excludeRow(r) } : row);
+  if (withExclude && noColumn(error)) { excludeColumns = false; ({ data, error } = await write(row)); }
   if (error || !data) return null;
-  return { id: data.id as string, enabled: true, rule: r, mode };
+  return { id: data.id as string, enabled: true, rule: r, mode, updatedAt: (data.updated_at as string | null) ?? undefined };
+}
+
+/** 「入れない」。その向きを条件から外す。書くのは変わる列だけ。
+ *  並べている中の最後の1つなら、抜くと「ぜんぶ」になってしまうので、条件をオフにする */
+export async function excludeFromRule(saved: SavedRule, dir: AskDir): Promise<SavedRule | null> {
+  const next = ruleWithout(saved.rule, dir);
+  if (!next) return (await setAutoAddRuleEnabled(saved.id, false)) ? { ...saved, enabled: false } : null;
+  const write = (row: Record<string, unknown>) => supabase.from('auto_add_rules').update(row).eq('id', saved.id).select('id, updated_at').maybeSingle();
+  const lists = { categories: next.categories, keywords: next.keywords, updated_at: new Date().toISOString() };
+  let { data, error } = await write(excludeColumns ? { ...lists, ...excludeRow(next) } : lists);
+  // 並べた中から抜くだけなら、除外の列が無くても足りる
+  if (excludeColumns && noColumn(error) && isListed(saved.rule, dir)) { excludeColumns = false; ({ data, error } = await write(lists)); }
+  if (error || !data) return null;
+  return { ...saved, rule: next, updatedAt: (data.updated_at as string | null) ?? undefined };
+}
+
+/** おまかせで入った予定と、いまカレンダーに残っているか（新しい順）。続けて外したかを見る（autoAddLearn.ts）。
+ *  片方でも読めなければ空（読めないだけの予定を「外した」と数えない） */
+export async function listAutoAddHistory(userId: string): Promise<LearnEntry[]> {
+  const { data, error } = await supabase.from('auto_add_log')
+    .select('event_id, rule_id, added_at, mode, events(title, category, work_id, pool, works(name))')
+    .eq('user_id', userId).eq('mode', 'add').order('added_at', { ascending: false }).limit(200);
+  if (error || !data?.length) return [];
+  const liked = new Set<string>();
+  const ids = data.map((r) => r.event_id as string);
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data: likes, error: likeError } = await supabase.from('likes').select('event_id').eq('user_id', userId).in('event_id', ids.slice(i, i + 100));
+    if (likeError) return [];
+    for (const l of likes ?? []) liked.add(l.event_id as string);
+  }
+  return data.flatMap((r) => {
+    const e = (r as Record<string, unknown>).events as Record<string, unknown> | null;
+    // 取り下げられた予定は数えない（本人が外したとは限らない）
+    if (!e || e.pool !== 0 || !r.rule_id || r.mode === 'suggest') return [];
+    return [{
+      id: r.event_id as string, ruleId: r.rule_id as string, at: r.added_at as string, kept: liked.has(r.event_id as string),
+      title: String(e.title ?? ''), category: (e.category as string | null) ?? null,
+      workId: (e.work_id as string | null) ?? null, workName: (e.works as { name?: string } | null)?.name ?? '',
+    }];
+  });
 }
 
 export async function setAutoAddRuleEnabled(id: string, enabled: boolean): Promise<boolean> {
