@@ -79,7 +79,7 @@ const LIKE_PLACES = ['/', '/auto-add', '/explore', '/item/', '/saved'];
 const REST_FROM = 4;
 
 /** 推しカードを1枚でも作ったか。
- *  TODO: 推しカードが入ったら、lib/card/cards.ts の loadCards().length > 0 に差し替える（同じ所を読んでいる） */
+ *  lib/card/cards.ts と同じ所を読む（カードの部品をここで読み込まないよう、じかに見る） */
 const hasOshiCards = (): boolean => {
   try { return ((JSON.parse(localStorage.getItem('fan_oshi_cards_v1') ?? '{}') as { cards?: unknown[] }).cards?.length ?? 0) > 0; } catch { return false; }
 };

@@ -70,7 +70,7 @@ export default function OshiCards({ userId, name, oshi, favWorks, works }: { use
       {/* ＋ の時も高さを残す（下が動かないように） */}
       <div className="mt-1 min-h-[40px]" style={{ visibility: card ? 'visible' : 'hidden' }}>
         <CardActions art={arts[at] ?? null} blob={card ? blobs[card.id] ?? null : null} from="mypage">
-          <button onClick={() => { if (!card) return; haptic.select(); navigate(`/card?id=${card.id}`); }} className="pressable tap-44 py-2 text-[15px] font-bold text-label-secondary">変える</button>
+          <button data-hint="my-card-edit" onClick={() => { if (!card) return; haptic.select(); navigate(`/card?id=${card.id}`); }} className="pressable tap-44 py-2 text-[15px] font-bold text-label-secondary">変える</button>
         </CardActions>
       </div>
     </div>

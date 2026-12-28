@@ -707,7 +707,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                 <NotifyBell event={eff} liked={liked} onSave={onLike} variant="labeled" />
                 {/* 「X で共有もできます」は、場面ごとのヒント（Hints.tsx の item-share）で、このボタンが画面に見えたときに出す。
                     前はいいねした予定を開いた瞬間に出ていて、ボタンが画面の下に隠れていても出ていた（2026-11-07 柴野） */}
-                <button data-hint="item-share" onClick={onShare} className="pressable tap-44 flex flex-col items-center gap-0.5" aria-label="共有">
+                <button data-hint={canHimekuri && liked ? 'item-himekuri' : 'item-share'} onClick={onShare} className="pressable tap-44 flex flex-col items-center gap-0.5" aria-label="共有">
                   <Share2 size={22} className="text-label-secondary" />
                   <span className="text-[11px] text-label-tertiary leading-none">共有</span>
                 </button>
