@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BANNER_ADS } from '../../lib/ads';
 import { useNavigate } from 'react-router-dom';
 import { haptic } from '../../lib/haptics';
+import { hasAutoAddRules } from '../../lib/autoAdd';
 
 // 課金の案内の本体（2026-11-26 柴野「文字だけで説明していて、文字が多すぎる。オンボーディングの最後に急に出ると読む気が失せる」）。
 // 1枚に一言だけ。何が起きるかは絵の動きで見せる。自動で送り、指でも払える。
@@ -265,8 +266,8 @@ export function PremiumSlides({ from }: { from?: string | null }) {
   // 並び・一言（line）・補足（note）・絵を変えたら、LP も直す（docs/WORKFLOW.md の「LP」）
   const base: Slide[] = [
     // 目玉なので先頭（2026-12-16 柴野。アンケートで「条件を決めて自動で入れてほしい」が35%）。無料の人も条件を作って、当たる予定まで見られる。
-    // その画面の保存から来た人（from=autoAdd）には、戻るリンクは出さない
-    { key: 'autoAdd', art: <AutoAddArt />, line: '条件に合う予定が自動で入る', to: from === 'autoAdd' ? undefined : { path: '/auto-add', label: '条件を作ってみる' } },
+    // その画面の保存から来た人（from=autoAdd）と、もう条件がある人（最初の案内で作った人も）には、リンクは出さない
+    { key: 'autoAdd', art: <AutoAddArt />, line: '条件に合う予定が自動で入る', to: from === 'autoAdd' || hasAutoAddRules() ? undefined : { path: '/auto-add', label: '条件を作ってみる' } },
     { key: 'follow', art: <FollowArt />, line: 'フォローは無制限' },
     ...(BANNER_ADS ? [{ key: 'noads', art: <NoAdsArt />, line: '広告なし' }] : []),
     { key: 'alert', art: <AlertArt />, line: '受付開始の瞬間に通知' },

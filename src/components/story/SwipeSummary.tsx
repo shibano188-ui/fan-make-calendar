@@ -130,7 +130,7 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
               className="pressable mt-3 w-full flex items-center gap-2 pl-3.5 pr-2.5 py-2.5 rounded-[16px] text-left"
               style={{ backgroundColor: 'var(--bg-secondary)', animation: 'fadeIn .25s ease both' }}>
               <span className="min-w-0 flex-1">
-                <span className="block text-[11px] font-bold" style={{ color: 'var(--accent-text)' }}>おまかせ登録</span>
+                <span className="block text-[11px] font-bold" style={{ color: 'var(--accent-text)' }}>おまかせ</span>
                 <span className="block text-[15px] font-bold leading-snug">{ruleSummary(suggested.rule, suggested.workName)}{autoAdd ? 'は、次から自動で入れる' : 'を、候補にまとめる'}</span>
               </span>
               <ChevronRight size={18} className="text-label-tertiary flex-shrink-0" />

@@ -32,6 +32,8 @@ export const EMPTY_RULE: AutoAddRule = { workId: null, kind: null, categories: [
 const HAS_KEY = 'fan_auto_add_has';
 /** 条件を持っているか（最後に読んだときの控え。案内を出すかどうかだけに使う） */
 export const hasAutoAddRules = (): boolean => { try { return localStorage.getItem(HAS_KEY) === '1'; } catch { return false; } };
+/** 条件が無いと分かっているか（まだ読んでいない端末では false。持っている人にすすめない） */
+export const noAutoAddRules = (): boolean => { try { return localStorage.getItem(HAS_KEY) === '0'; } catch { return false; } };
 
 // 除外の列（exclude_categories / exclude_keywords。sql/2026-12-28-autoadd-exclude.sql）があるか。条件を読んだときに分かる。
 // 流れる前の DB では false のままで、「ぜんぶ」の条件から外すこと（＝列が要ること）は聞かない
@@ -71,6 +73,7 @@ export async function saveAutoAddRule(userId: string, rule: AutoAddRule, mode: A
   let { data, error } = await write(withExclude ? { ...row, ...excludeRow(r) } : row);
   if (withExclude && noColumn(error)) { excludeColumns = false; ({ data, error } = await write(row)); }
   if (error || !data) return null;
+  try { localStorage.setItem(HAS_KEY, '1'); } catch { /* noop */ }
   return { id: data.id as string, enabled: true, rule: r, mode, updatedAt: (data.updated_at as string | null) ?? undefined };
 }
 

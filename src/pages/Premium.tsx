@@ -133,12 +133,13 @@ export default function Premium() {
 
   const table: [string, string, string][] = [
     // 無料でも、ベルを押した予定の受付開始は前もって・当日の朝に届く。再入荷は朝のまとめに件数が入る（12/19 に今の動きに合わせた）
-    // おまかせ登録（2026-12-16）。条件に合う新しい予定が自動でカレンダーに入る
-    ['おまかせ登録', '条件1つ', '無制限・自動'],
+    // おまかせ（2026-12-16）。無料は、合う予定が候補に並ぶので自分で ♡
+    ['おまかせの条件', '1つ', '無制限'],
+    ['条件に合う予定', '自分で ♡', '自動で入る'],
     ['フォローできる作品', `${limit}作品まで`, '無制限'],
     ...(BANNER_ADS ? [['広告', '表示', '非表示'] as [string, string, string]] : []),
     ['受付開始の通知', '前もって・当日', '始まった瞬間'],
-    ['新着の通知', '毎朝9時', 'すぐ・選べる'],
+    ['新着', '毎朝9時', 'すぐ・選べる'],
     ['値下げ・再入荷の通知', '再入荷を朝に', 'すぐ'],
     // 2026-12-05 柴野: 自分の好みに合わせる機能は課金者向けに（今いる人も）
     ['絞り込み', 'なし', 'あり'],
@@ -172,7 +173,7 @@ export default function Premium() {
               <button onClick={() => { haptic.select(); navigate('/auto-add'); }}
                 className="pressable w-full flex items-center gap-2 mt-4 px-3 py-2.5 rounded-[12px] text-left"
                 style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                <span className="text-[15px] flex-1">おまかせ登録</span>
+                <span className="text-[15px] flex-1">おまかせ</span>
                 <span className="text-[11px] text-label-tertiary">開く</span>
               </button>
               {/* 加入直後の設定を飛ばした人の受け皿。ここから何度でも開ける */}

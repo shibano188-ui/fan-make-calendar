@@ -4,15 +4,17 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Crown, X } from 'lucide-react';
 import { useTourStep } from './OnboardingTour';
 import { newsPending } from './AppNews';
+import { postNudgeDue } from './post/PostNudge';
 import { haptic } from '../lib/haptics';
 import { ONBOARDING_KEY } from '../lib/constants';
 import { usePremium, PREMIUM_FEATURES } from '../lib/premium';
-import { loadHintsSeen, markHintsSeen, hintShownToday, markHintShownToday, tourDoneToday, usedBeforeOmakase, searchHintFirst } from '../lib/hintsSeen';
+import { loadHintsSeen, markHintsSeen, hintShownToday, markHintShownToday, tourDoneToday, usedBeforeOmakase, daysSinceOmakase } from '../lib/hintsSeen';
 import { loadMoments, noteAppDay, noteExploreDeep, recent, type Moments } from '../lib/moments';
 import { todayStr } from '../design/tokens';
-import { hasAutoAddRules } from '../lib/autoAdd';
+import { hasAutoAddRules, noAutoAddRules } from '../lib/autoAdd';
 import { widgetSupported } from '../lib/widget';
-import { logMoment } from '../lib/screenLog';
+import { IS_AUTOMATED, logMoment } from '../lib/screenLog';
+import { shouldAskSurvey, surveyShownThisLaunch } from '../lib/survey';
 import { useAuth } from '../contexts/AuthContext';
 import { accountState } from '../lib/account';
 
@@ -30,6 +32,11 @@ import { accountState } from '../lib/account';
 //   ・見たものは端末に覚える（lib/hintsSeen.ts）。今使っている人にも出す
 //   ・2026-12-28 触ってほしい2つ（おまかせ・推しカード）を先に出す（メンバーのメモ「1つ、2つに絞って確実に使わせる」）。
 //     ほかの無料のヒントは、きっかけが来ても使い始めて REST_FROM 日目からにし、日数（day）も後ろへずらした
+//   ・2026-12-29 初めの1週間の順を決め直した。アプリはカレンダーから開くので、カレンダーに出せる物が毎日その日の1つを使い、
+//     ホームや予定の詳細でしか出せない物（探す・日めくり・誕生日）が何日も出なかった
+//     - 2〜3日目 … おまかせに条件を作る（無い人）・推しカード。前から使っている人は、2日目だけ「探すのは、ここから」に空けておく
+//     - 4〜6日目 … カレンダーでは出さずに、場所の決まった物を待つ（HOLD_UNTIL）。投稿の声かけ（PostNudge）もここから。その日の1つに数える
+//     - 7日目から … ほかの物を順に
 //   ・2026-12-17 外した: 探すの「右へ払うと追加、左へ払うと非表示」（ホームの新着のカードで同じ操作を覚えるので）
 
 type Hint = {
@@ -47,16 +54,20 @@ type Hint = {
   premium?: string;
   /** プレミアムの案内のボタンの名前 */
   action?: string;
-  /** 無料の機能で、その画面へ送るボタンを付けるときの行き先（名前は action） */
-  go?: string;
+  /** 無料の機能で、その画面へ送るボタンを付けるときの行き先（名前は action）。今の画面のパスから決めるものは関数 */
+  go?: string | ((pathname: string) => string);
   /** 同じことを教えるヒント。これを出したら、そちらも見たことにする（2回言わない） */
   also?: string[];
   /** メールを登録済みの人には出さない */
   guestOnly?: boolean;
-  /** 先に出すヒント（おまかせ・推しカードと、場所が替わった探す）。REST_FROM を待たない */
+  /** 先に出すヒント（おまかせ・推しカード・日めくりと、場所が替わった探す）。REST_FROM を待たない */
   first?: boolean;
   /** プレミアムの人にだけ出す（使えるのに気づかれていない機能。2026-12-16） */
   memberOnly?: boolean;
+  /** 無料の人にだけ出す */
+  freeOnly?: boolean;
+  /** 教えた事をやった、その続き。今日の1つを使っていても出す */
+  follow?: boolean;
 };
 
 /** 画面に実際に見えている（真ん中がほかの物に隠れていない・下のナビより上にある）最初の要素 */
@@ -75,8 +86,13 @@ const thisMonth = () => todayStr().slice(0, 7);
 // ♡ した予定のある画面（きっかけのすぐあとに、その場で出す）
 const LIKE_PLACES = ['/', '/auto-add', '/explore', '/item/', '/saved'];
 
-/** 先に出す物（first）以外の無料のヒントを、使い始めて何日目から出すか */
+/** 先に出す物（first）以外のヒントを、使い始めて（前からの人は、おまかせの版にして）何日目から出すか */
 const REST_FROM = 4;
+/** カレンダーでほかのヒントを出すのは、場所の決まった物（探す・日めくり・誕生日）を見てから。見ないままでもこの日からは出す */
+const HOLD_UNTIL = 7;
+const PLACED = ['home-search', 'item-himekuri', 'ex-birthday'];
+/** 何日目か。前から使っている人は、使った日数ではなく、おまかせの版にしてから数える */
+const age = (m: Moments): number => (usedBeforeOmakase() ? daysSinceOmakase() + 1 : m.days);
 
 /** 推しカードを1枚でも作ったか。
  *  lib/card/cards.ts と同じ所を読む（カードの部品をここで読み込まないよう、じかに見る） */
@@ -86,17 +102,26 @@ const hasOshiCards = (): boolean => {
 
 // 無料で使えるのに気づかれていない機能（上から順に。きっかけの来た物 → day の来た物、を1日に1つずつ）
 const FREE: Hint[] = [
+  // 作った推しカードを見ている、その場で続けて言う
+  { id: 'my-card-share', path: '/mypage', find: visible('[data-hint="my-card-share"]'), first: true, follow: true, when: hasOshiCards, text: () => '推しカードを X で共有' },
   // 探すが下のバーから無くなった人へ。場所が替わった話なので、いちばん先
   { id: 'home-search', path: '/', find: visible('[data-hint="home-search"]'), first: true, when: usedBeforeOmakase, text: () => '探すのは、ここから' },
   { id: 'oma-add', path: '/auto-add', find: visible('[data-hint="oma-add"]'), first: true, when: () => !hasAutoAddRules(), text: () => '作品と種類を選ぶだけ' },
+  // おまかせの画面を開かない人にも届くように、条件が無い人へカレンダー・ホームで言う（2026-12-29）。
+  // カレンダーの「はじめる」の行（AutoAddNudge）が見えているときは、そちらに任せる
+  { id: 'm-autoadd', path: ['/', '/saved', '/explore'], memberOnly: true, go: '/auto-add', action: '選ぶ', first: true, also: ['oma-add'],
+    when: () => noAutoAddRules() && !visible('[data-autoadd-nudge]')(), text: () => '新しい予定を、自動でカレンダーに入れられます' },
+  { id: 'oma-go', path: ['/', '/saved'], freeOnly: true, go: '/auto-add', action: '選ぶ', first: true, also: ['oma-add'],
+    when: () => noAutoAddRules() && !visible('[data-autoadd-nudge]')(), text: () => '作品と種類を選ぶと、新しい予定が届く' },
   { id: 'card-go', path: ['/', '/saved'], go: '/mypage', action: 'つくる', first: true,
-    when: (m) => m.likes >= 3 && m.days >= 2 && !hasOshiCards(), text: () => '推しカードをつくれます' },
-  // 推しカードの3つ。指す部品が無い間（推しカードがまだ入っていない版・画像を渡せない古いアプリ）は出ない
-  { id: 'my-card-share', path: '/mypage', find: visible('[data-hint="my-card-share"]'), first: true, when: hasOshiCards, text: () => '推しカードを X で共有' },
+    when: (m) => m.days >= 2 && !hasOshiCards(), text: () => '推しカードをつくれます' },
   { id: 'my-card', path: '/mypage', find: visible('[data-hint="my-card-edit"]'), first: true,
     when: () => hasOshiCards() && loadHintsSeen().has('my-card-share'), text: () => 'デザインや色を変えられます' },
   // 目印は、発売・締切の前の予定を ♡ しているときにだけ付く
-  { id: 'item-himekuri', path: '/item/', find: visible('[data-hint="item-himekuri"]'), first: true, when: () => true, text: () => '日めくりカレンダーにして X で共有' },
+  { id: 'item-himekuri', path: '/item/', find: visible('[data-hint="item-himekuri"]'), first: true, also: ['himekuri-go'], when: () => true, text: () => '日めくりカレンダーにして X で共有' },
+  // 絵が大きい予定では、共有のボタンが画面の下に隠れている。開いただけで伝わるように、そのときは下に浮かせて出す（2026-12-29）
+  { id: 'himekuri-go', path: '/item/', first: true, also: ['item-himekuri'], action: 'つくる', go: (p) => p.replace('/item/', '/himekuri/'),
+    when: () => !loadHintsSeen().has('item-himekuri') && !!document.querySelector('[data-hint="item-himekuri"]'), text: () => '日めくりカレンダーをつくれます' },
   { id: 'cal-personal', path: '/saved', find: visible('[data-tour="personal"]'), day: 5, text: () => '自分だけの予定も入れられます' },
   { id: 'cal-custom', path: '/saved', find: visible('button[aria-label="その他"]'), day: 6, text: () => 'テーマや作品の色を変えられます' },
   // 予定の詳細の右下「＋α」（日付・リンク・在庫・詳細を、だれでも足したり直したりできる）。丸いボタンだけで言葉が無く、
@@ -104,13 +129,9 @@ const FREE: Hint[] = [
   { id: 'item-alpha', path: '/item/', find: () => document.querySelector('button[aria-label="情報を追加・修正"]'), day: 5,
     text: () => '日付やリンクが違っていたら、ここから直せます' },
   // 前は探すの「誕生日」を指していた。ホームに誕生日のパネルができたので、そちらへ（id はそのまま。前に見た人には出さない）
-  { id: 'ex-birthday', path: '/', find: visible('[data-hint="home-birthday"]'), day: 7, text: () => '推しの誕生日はここに' },
+  { id: 'ex-birthday', path: '/', find: visible('[data-hint="home-birthday"]'), when: () => true, text: () => '推しの誕生日はここに' },
   { id: 'cal-matome', path: '/saved', find: visible('[data-hint="cal-matome"]'), day: 8,
     when: (m) => (m.byMonth[thisMonth()] ?? 0) >= 3, text: () => 'その月の予定を1枚の画像にできます' },
-  // おまかせ登録。上の p-autoadd は無料の人にだけ出るので、すでにプレミアムの人には一度も知らせていなかった（2026-12-16 柴野）。
-  // カレンダーに「はじめる」の行が出ている間は、そちらに任せる。行き先がおまかせなので、おまかせの画面では出さない（oma-add が言う）
-  { id: 'm-autoadd', path: ['/', '/saved', '/explore'], memberOnly: true, go: '/auto-add', action: '選ぶ',
-    when: () => !hasAutoAddRules() && !document.querySelector('[data-autoadd-nudge]'), text: () => '新しい予定を、自動でカレンダーに入れられます' },
   { id: 'widget', path: ['/', '/saved'], go: '/widgets', action: '見る', when: (m) => widgetSupported() && m.likes >= 3, text: () => 'ホーム画面に締切を置けます' },
   // カレンダー連携の行はプレミアムの人にだけある（無料の人には下の p-sync）
   { id: 'my-sync', path: '/mypage', find: visible('[data-hint="my-sync"]'), day: 9,
@@ -176,6 +197,7 @@ function useExploreDepth(on: boolean) {
 }
 
 type Shown = { h: Hint; el: Element | null };
+const SEEN_AFTER_MS = 2500;
 
 export default function HintLayer() {
   const { pathname } = useLocation();
@@ -195,43 +217,53 @@ export default function HintLayer() {
   }, [hint]);
   useExploreDepth(pathname === '/explore' && !premiumUser);
 
+  // 少し見えていたら、今日の1つに数える。出てすぐアンケートなどが上に開いた・ほかの画面へ移った回は数えない（見ないまま今日の分が終わっていた）
+  const count = (h: Hint) => { markHintShownToday(); if (h.premium) markPremiumShown(); };
+  useEffect(() => {
+    if (!hint) return;
+    const t = setTimeout(() => count(hint.h), SEEN_AFTER_MS);
+    return () => clearTimeout(t);
+  }, [hint]);
+
   // 出せるヒントを探す（画面に部品が見えるまで・きっかけが来るまで待つ）。今日もう出していたら探さない
   useEffect(() => {
     if (tour || hint) return;
     let onboarded = false;
     try { onboarded = localStorage.getItem(ONBOARDING_KEY) === '1'; } catch { /* 出さない */ }
-    // おまかせの画面のヒント（oma-add）だけは、1日1つの数に入れない。アプリはカレンダーから開くので、
-    // 数に入れると別のヒントが先に今日の1つを使い、いちばん使ってほしい所のヒントが何日も出ない
-    const omaOnly = (): boolean => hintShownToday();
-    if (!onboarded || tourDoneToday() || (hintShownToday() && pathname !== '/auto-add')) return;
+    const blocked = (): boolean => hintShownToday() && pathname !== '/mypage'; // マイページは、続きのヒント（follow）だけ見る
+    if (!onboarded || tourDoneToday() || blocked()) return;
     let timer: ReturnType<typeof setTimeout>;
     const look = () => {
       // シート・ダイアログ・検索の候補・案内・投稿の声かけが出ている間は待つ
       // （起動画面が覆っている間も。部品が隠れて見えず、あとの順のヒントが先に今日の1つを使ってしまう）
-      if (document.querySelector('[role="dialog"], [data-search-suggest], [data-post-nudge], [data-launch-splash]') || document.body.dataset.tourStep || newsPending()) { timer = setTimeout(look, 1000); return; }
+      // アンケートが開く前にも出さない（一瞬だけ見えて隠れる）。下のバーの画面で開いた時だけ出るので、ほかの画面では待たない
+      const survey = !!user && !IS_AUTOMATED && !!document.querySelector('[data-bottom-nav]') && !surveyShownThisLaunch() && shouldAskSurvey(user.created_at);
+      if (survey || document.querySelector('[role="dialog"], [data-search-suggest], [data-post-nudge], [data-launch-splash]') || document.body.dataset.tourStep || newsPending()) { timer = setTimeout(look, 1000); return; }
       // 待っている間に、知らせを閉じたなどで今日の1つを使っていたら、もう探さない
-      if (hintShownToday() && pathname !== '/auto-add') return;
+      if (blocked()) return;
+      const used = hintShownToday();
       const seen = loadHintsSeen();
-      // アプリはカレンダーから開くので、そのままだと別のヒントが先にその日の1つを使い、「探すのは、ここから」がなかなか出ない。
-      // 替わってすぐの間は、カレンダーでは出さずにホームへ来るのを待つ
-      if (pathname === '/saved' && searchHintFirst() && !seen.has('home-search')) return;
       const m = loadMoments();
+      const days = age(m);
+      // 前から使っている人の2日目は、カレンダーでは出さずに「探すのは、ここから」（ホーム）に空けておく
+      if (pathname === '/saved' && usedBeforeOmakase() && days <= 2 && !seen.has('home-search')) return;
       const onPath = (h: Hint) => (Array.isArray(h.path) ? h.path : [h.path])
         .some((p) => (p.length > 1 && p.endsWith('/') ? pathname.startsWith(p) : p === pathname));
       const ready = (h: Hint): Shown | null => {
-        if (seen.has(h.id) || !onPath(h) || (h.guestOnly && !guest) || (h.memberOnly && !premiumUser)) return null;
+        if (seen.has(h.id) || !onPath(h) || (h.guestOnly && !guest) || (h.memberOnly && !premiumUser) || (h.freeOnly && premiumUser)) return null;
         if (!h.find) return { h, el: null };
         const el = h.find();
         return el ? { h, el } : null;
       };
       const pick = (list: Hint[]) => list.map(ready).find((x): x is Shown => !!x);
-      const free = FREE.filter((h) => (omaOnly() ? h.id === 'oma-add' : h.first || m.days >= REST_FROM));
+      const hold = pathname === '/saved' && days < HOLD_UNTIL && PLACED.some((id) => !seen.has(id) && (id !== 'home-search' || usedBeforeOmakase()));
+      // 投稿の声かけが出る日は、そちらが今日の1つ
+      const rest = !used && days >= REST_FROM && !postNudgeDue();
+      const free = FREE.filter((h) => (used ? h.follow : h.first || (rest && !hold)));
       const found = pick(free.filter((h) => h.when?.(m)))
-        ?? (!omaOnly() && !premiumUser && premiumRested() ? pick(PREMIUM.filter((h) => h.when?.(m))) : undefined)
+        ?? (rest && !hold && !premiumUser && premiumRested() ? pick(PREMIUM.filter((h) => h.when?.(m))) : undefined)
         ?? pick(free.filter((h) => h.day != null && h.day <= m.days));
       if (found) {
-        if (found.h.id !== 'oma-add') markHintShownToday();
-        if (found.h.premium) markPremiumShown();
         logMoment(`/hint/${found.h.id}`);
         setHint(found);
         return;
@@ -241,11 +273,11 @@ export default function HintLayer() {
     // 開いてすぐは少し待つ（画面を見る間）
     timer = setTimeout(look, 900);
     return () => clearTimeout(timer);
-  }, [pathname, tour, hint, premiumUser, guest]);
+  }, [pathname, tour, hint, premiumUser, guest, user]);
 
   if (!hint || tour) return null;
-  const close = () => { haptic.select(); markHintsSeen(hint.h.id, ...(hint.h.also ?? [])); setHint(null); };
-  const dest = hint.h.premium ? `/premium?from=${hint.h.premium}` : hint.h.go;
+  const close = () => { haptic.select(); count(hint.h); markHintsSeen(hint.h.id, ...(hint.h.also ?? [])); setHint(null); };
+  const dest = hint.h.premium ? `/premium?from=${hint.h.premium}` : typeof hint.h.go === 'function' ? hint.h.go(pathname) : hint.h.go;
   const open = dest ? () => { close(); logMoment(`/hint/${hint.h.id}/go`); navigate(dest); } : undefined;
   const text = hint.h.text(loadMoments());
   return hint.el
