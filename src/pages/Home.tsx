@@ -12,7 +12,7 @@ import { listExploreEvents, listAllParticipatedWorks, listFollowDates, toggleLik
 import { useFeature, usePremium, isPremiumCached, freeFollowLimit } from '../lib/premium';
 import { unseenChanges } from '../lib/priceAlerts';
 import { getCached, setCached, loadCachedLarge, setCachedLarge, EXPLORE_EVENTS_KEY } from '../lib/swrCache';
-import { buildWorkColorMap } from '../lib/workColors';
+import { buildWorkColorMap, workColorOf } from '../lib/workColors';
 import { useAuth } from '../contexts/AuthContext';
 import { noteLateNew } from '../lib/moments';
 import { nextFreeDelivery } from '../lib/story';
@@ -41,7 +41,7 @@ import HomeBirthday from '../components/home/HomeBirthday';
 import HomeEvents from '../components/home/HomeEvents';
 import { upcomingBirthdays } from '../lib/birthday';
 import { saveBirthdayMemo } from '../lib/birthdayMemo';
-import { nearEvents } from '../lib/homeEvents';
+import { homeEvents } from '../lib/homeEvents';
 
 // ホーム（2026-10-04 作り直し・柴野）。仕様 → Obsidian: Decisions/2026-10-04-fanhive-home-story-premium.md
 //   上: プロフィール（アイコン・名前・称号・ヌシ・連続記録・追加した予定）
@@ -213,14 +213,15 @@ export default function Home() {
   // 検索の候補（打っている途中から出す）。探すと同じく、フォロー中の作品の予定から
   const followedItems = useMemo(() => (items ?? []).filter((e) => e.workId && followIds.has(e.workId) && !isHidden(e)), [items, followIds, isHidden]);
   const suggest = useSearchSuggest(query, followedItems);
-  // 作品カードの下: 誕生日とイベント（どちらもフォロー中の作品だけ）
-  const birthdays = useMemo(() => upcomingBirthdays(followedItems, today), [followedItems, today]);
-  const events = useMemo(() => nearEvents(followedItems, today), [followedItems, today]);
-  const colorOf = (e: CalendarEvent) => (e.workId && workColorMap.get(e.workId)) || 'var(--accent-color)';
-  // 次のロード画面に出す「今日の誕生日」を端末に控えておく（全作品から。lib/birthdayMemo.ts）
+  // 作品カードの下: 誕生日とイベント。フォロー中の作品が先で、無ければほかの作品から（必ず見えるように。2026-12-28 柴野）
+  const shownItems = useMemo(() => (items ?? []).filter((e) => !isHidden(e)), [items, isHidden]);
+  const birthdays = useMemo(() => upcomingBirthdays(shownItems, today).filter((e) => !!e.workId), [shownItems, today]);
+  const events = useMemo(() => homeEvents(shownItems, followIds, today), [shownItems, followIds, today]);
+  const colorOf = (e: CalendarEvent) => (e.workId ? workColorOf(workColorMap, e.workId) : 'var(--accent-color)');
+  // 次のロード画面に出す誕生日を端末に控えておく（フォローを変えた時も、ここで作り直す。lib/birthdayMemo.ts）
   useEffect(() => {
-    if (items?.length && followsReady) saveBirthdayMemo(items.filter((e) => !isHidden(e)), followIds, workColorMap);
-  }, [items, followsReady, followIds, workColorMap, isHidden]);
+    if (items?.length && followsReady) saveBirthdayMemo(shownItems, followIds, workColorMap);
+  }, [items, shownItems, followsReady, followIds, workColorMap]);
   const allGroups = useMemo(() => [weekGroup, ...workGroups], [weekGroup, workGroups]);
   const weekCounts = useMemo(() => ({
     deadline: weekGroup.pages.filter((p) => p.badge?.includes('締切')).length,
@@ -483,8 +484,8 @@ export default function Home() {
       )}
       {!loading && (
         <>
-          <HomeBirthday people={birthdays} today={today} colorOf={colorOf} onOpen={() => navigate('/explore?tab=birthday')} />
-          <HomeEvents events={events} today={today} colorOf={colorOf} onOpen={openEvent} onMore={() => navigate('/explore?mode=event')} />
+          <HomeBirthday people={birthdays} followIds={followIds} today={today} colorOf={colorOf} onList={() => navigate('/explore?tab=birthday')} onOpen={openEvent} />
+          <HomeEvents events={events.shown} rest={events.rest} today={today} colorOf={colorOf} onOpen={openEvent} onMore={() => navigate('/explore?mode=event&birthday=0')} />
         </>
       )}
 

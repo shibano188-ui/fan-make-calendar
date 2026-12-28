@@ -8,18 +8,16 @@ import type { CalendarEvent } from '../../types';
 
 // ホームのイベント（2026-12-27 柴野「2件見えれば足りる。ここでスクロールさせたくない。残りは +10件 のように書いて、押してもらう」）
 
-const SHOWN = 2;
-
-export default function HomeEvents({ events, today, colorOf, onOpen, onMore }: {
-  /** 近い順に並んだイベント（lib/homeEvents の nearEvents） */
+export default function HomeEvents({ events, rest, today, colorOf, onOpen, onMore }: {
+  /** 出すイベントと、残りの数（lib/homeEvents の homeEvents） */
   events: CalendarEvent[];
+  rest: number;
   today: string;
   colorOf: (e: CalendarEvent) => string;
   onOpen: (e: CalendarEvent) => void;
   onMore: () => void;
 }) {
   if (!events.length) return null;
-  const rest = events.length - SHOWN;
   return (
     <section className="mx-4 mt-2.5">
       <div className="flex items-center justify-between h-8 mb-0.5">
@@ -32,7 +30,7 @@ export default function HomeEvents({ events, today, colorOf, onOpen, onMore }: {
           </button>
         )}
       </div>
-      {events.slice(0, SHOWN).map((e) => {
+      {events.map((e) => {
         const color = colorOf(e);
         const w = eventWhen(e, today);
         return (

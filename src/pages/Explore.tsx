@@ -37,6 +37,7 @@ import SwipeRow from '../components/ui/SwipeRow';
 import Sheet from '../components/ui/Sheet';
 import { useDismissed, dismissEvent, restoreEvent } from '../lib/dismissed';
 import BirthdayShelf from '../components/birthday/BirthdayShelf';
+import { isBirthdayEvent } from '../lib/birthday';
 import EmptyWorkNudge from '../components/EmptyWorkNudge';
 import { getLike, setLike } from '../lib/likeStore';
 import { syncNotifyWithLike } from '../lib/notifications';
@@ -86,6 +87,8 @@ export default function Explore() {
   const [newOnly, setNewOnly] = useState(searchParams.get('new') === '1');
   const [except] = useState(() => new Set<string>(((location.state as { except?: string[] } | null)?.except) ?? []));
   const paramMode = searchParams.get('mode');
+  // ホームのイベントの「+◯件」から来た時は ?birthday=0。ホームの数に誕生日は入っていないので、ここでも外してそろえる（誕生日はタブで見られる）
+  const noBirthday = searchParams.get('birthday') === '0';
   const [mode, setMode] = useState<ItemType>(paramMode === 'goods' || paramMode === 'event' ? paramMode : (_ss.mode ?? 'goods'));
   const [baseItems, setItems] = useState<CalendarEvent[] | null>(null);
   // 終わった予定。「過去」を押したときだけ取って、これからの一覧に足す（2026-11-13 転送量を減らすため）
@@ -353,9 +356,9 @@ export default function Explore() {
       // 案内の間はグッズだけ（「グッズあり」のイベントは出さない）。イベントは会期・行く日の考えがあり、最初の案内には向かない
       // ので、イベントの欄が見えたときのヒント（cal-visit）で説明する（2026-11-07 柴野）
       if (mode === 'goods') return deriveItemType(e) === 'goods' || (!touring && parseCategories(e.category).includes(GOODS_TAG));
-      return deriveItemType(e) === 'event';
+      return deriveItemType(e) === 'event' && !(noBirthday && isBirthdayEvent(e));
     }),
-    [items, mode, followed, isHidden, tourFallbackWorkId, newOnly, touring],
+    [items, mode, followed, isHidden, tourFallbackWorkId, newOnly, touring, noBirthday],
   );
 
   // 案内の間、今の表示（グッズ／イベント）にこれからの予定が無くて、もう片方にはあるなら切り替える
@@ -753,7 +756,7 @@ export default function Explore() {
       <div ref={headerRef} className="px-4 pb-2 sticky top-0 z-20" data-skin-bar="main" style={{ paddingTop: adPad, backgroundColor: 'var(--bg-primary)' }}>
         {/* 上段: 見出し・検索（虫眼鏡から広がる）・絞り込み。2026-11-07 デザインの一新でボタンを2つに絞った */}
         <div className="flex items-center gap-1 h-11">
-          <ExpandingSearch value={query} onChange={setQuery} placeholder={mode === 'goods' ? 'グッズを検索' : 'イベントを検索'}
+          <ExpandingSearch value={query} onChange={setQuery} placeholder={newOnly ? 'グッズ・イベントを検索' : mode === 'goods' ? 'グッズを検索' : 'イベントを検索'}
             title={<h1 className="text-[24px] font-extrabold">探す</h1>} sideRef={sideRef}
             suggest={<SuggestList query={query} works={suggest.works} events={suggest.events}
               onWork={(w) => { setQuery(w.name); (document.activeElement as HTMLElement | null)?.blur(); }}
@@ -776,8 +779,9 @@ export default function Explore() {
         </div>
 
         {/* グッズ｜イベント｜誕生日。右に未読・過去 */}
-        {/* 狭い画面でも折り返さない（入らないときは横に流す） */}
-        <div className="flex items-end gap-3.5 mt-1 overflow-x-auto" role="tablist" style={{ borderBottom: '0.5px solid var(--separator)', scrollbarWidth: 'none' }}>
+        {/* 狭い画面でも折り返さない（入らないときは横に流す）。
+            新着だけの間は種類・未読・過去で分けずに全部出すので、押しても変わらないこの段は出さない（2026-12-28） */}
+        {!newOnly && <div className="flex items-end gap-3.5 mt-1 overflow-x-auto" role="tablist" style={{ borderBottom: '0.5px solid var(--separator)', scrollbarWidth: 'none' }}>
           {([['goods', 'グッズ'], ['event', 'イベント'], ['birthday', '誕生日']] as const).map(([k, label]) => {
             const on = k === 'birthday' ? tab === k : tab === 'list' && mode === k;
             // 案内の間はグッズで案内するので、ほかへは切り替えさせない
@@ -805,7 +809,7 @@ export default function Explore() {
               <TextToggle active={showEnded} label="過去" onClick={toggleEnded} />
             </span>
           )}
-        </div>
+        </div>}
 
         {/* 下段: 作品の並び（カレンダーと同じ。押すとその作品を隠す）＋ 作品を足す */}
         <WorkChipsRow works={followedWorks} colors={workColorMap} images={workImages} excluded={excludedWorks}
@@ -898,7 +902,7 @@ export default function Explore() {
             </div>
           ) : (
             <div className="text-center py-16">
-              <p className="text-label-secondary text-[13px]">該当する{mode === 'goods' ? 'グッズ' : 'イベント'}がありません</p>
+              <p className="text-label-secondary text-[13px]">{newOnly && !query ? '新着はまだありません' : `該当する${newOnly ? '予定' : mode === 'goods' ? 'グッズ' : 'イベント'}がありません`}</p>
               {/* 案内の途中で、いいねできる予定がどこにも無いときの逃げ道（スキップの無い案内で閉じ込めないため） */}
               {touring && !tourFallbackWorkId && (
                 <button onClick={() => { haptic.select(); finishTourNow(); }}

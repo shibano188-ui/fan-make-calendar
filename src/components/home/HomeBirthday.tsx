@@ -2,27 +2,32 @@ import { ChevronRight } from 'lucide-react';
 import BirthdayArt from '../birthday/BirthdayArt';
 import TurnDots from '../birthday/TurnDots';
 import { useTurns } from '../birthday/useTurns';
-import { birthdayName } from '../../lib/birthday';
+import { birthdayName, pickBirthday } from '../../lib/birthday';
 import { daysBetween } from '../../lib/relativeDay';
 import { haptic } from '../../lib/haptics';
 import type { CalendarEvent } from '../../types';
 
-// ホームの誕生日のパネル（2026-12-28 柴野）。フォロー中の作品のキャラだけ。
+// ホームの誕生日のパネル（2026-12-28 柴野）。フォロー中の作品のキャラを先に。
 // 今日の人がいればその人（何人かいれば順に）、いない日はいちばん近い人。押すと誕生日の一覧（探すの「誕生日」）。
+// フォロー中に1人もいなければ、全作品から同じように出す（決まりは lib/birthday の pickBirthday）。
+// 誕生日の一覧はフォロー中の作品だけなので、その時は人数を出さず、押すとその人のページへ
 // 試作: Obsidian Projects/fanhive-idea-mock-2026-12-27/home.html の ①
 
-export default function HomeBirthday({ people, today, colorOf, onOpen }: {
-  /** これからの誕生日を近い順に（lib/birthday の upcomingBirthdays） */
+export default function HomeBirthday({ people: all, followIds, today, colorOf, onList, onOpen }: {
+  /** 全作品の、これからの誕生日を近い順に（lib/birthday の upcomingBirthdays） */
   people: CalendarEvent[];
+  followIds: Set<string>;
   today: string;
   colorOf: (e: CalendarEvent) => string;
-  onOpen: () => void;
+  onList: () => void;
+  onOpen: (e: CalendarEvent) => void;
 }) {
-  const now = people.filter((e) => e.date === today);
-  const at = useTurns(now.length, 4000);
-  const e = now[at] ?? people[0];
+  const isMine = (e: CalendarEvent) => !!e.workId && followIds.has(e.workId);
+  const { people, mine } = pickBirthday(all, isMine, today);
+  const at = useTurns(people.length, 4000);
+  const e = people[at];
   if (!e?.date) return null;
-  const isToday = now.length > 0;
+  const isToday = e.date === today;
   const color = colorOf(e);
   const ink = isToday ? `color-mix(in srgb, ${color} 72%, var(--label-primary))` : 'var(--label-secondary)';
   const days = daysBetween(today, e.date);
@@ -30,9 +35,9 @@ export default function HomeBirthday({ people, today, colorOf, onOpen }: {
   // 長い名前は小さくして、切れるのをなるべく避ける
   const nameSize = [...name].length > 9 ? 15 : [...name].length > 7 ? 17 : 20;
   // 押した先の一覧（BirthdayShelf）の「12月 4人」と同じ数え方
-  const month = people.filter((x) => x.date!.slice(0, 7) === today.slice(0, 7)).length;
+  const month = mine ? all.filter((x) => isMine(x) && x.date!.slice(0, 7) === today.slice(0, 7)).length : 0;
   return (
-    <button data-hint="home-birthday" onClick={() => { haptic.select(); onOpen(); }}
+    <button data-hint="home-birthday" onClick={() => { haptic.select(); if (mine) onList(); else onOpen(e); }}
       className="pressable mx-4 mt-2.5 w-[calc(100%-32px)] h-[70px] flex items-center gap-3 pl-2.5 pr-2.5 rounded-[16px] text-left"
       style={isToday
         ? { backgroundColor: `color-mix(in srgb, ${color} 20%, var(--bg-primary))`, transition: 'background-color 0.3s' }
@@ -53,7 +58,7 @@ export default function HomeBirthday({ people, today, colorOf, onOpen }: {
         <span className="flex-1 min-w-0 flex flex-col gap-1">
           <span className="flex items-center gap-2 text-[11px] font-bold leading-none" style={{ color: ink }}>
             {isToday ? '今日の誕生日' : '次の誕生日'}
-            {now.length > 1 && now.length <= 6 && <TurnDots count={now.length} at={at} color={ink} size={4} />}
+            {people.length > 1 && people.length <= 6 && <TurnDots count={people.length} at={at} color={ink} size={4} />}
           </span>
           <span className="block truncate font-extrabold leading-[25px]" style={{ fontSize: nameSize }}>{name}</span>
           <span className="flex items-center gap-1.5 text-[13px] leading-none" style={{ color: ink }}>

@@ -3,7 +3,11 @@ import { datePeriod, deriveItemType, deriveStatus, formatDateLabel } from '../de
 import { isBirthdayEvent } from './birthday';
 import { daysBetween } from './relativeDay';
 
-// ホームの「イベント」（2026-12-28 柴野）。フォロー中の作品のイベントを近い順に。誕生日は別のパネルに出すので外す
+// ホームの「イベント」（2026-12-28 柴野）。フォロー中の作品のイベントを近い順に。誕生日は別のパネルに出すので外す。
+// フォロー中だけで足りない分は、ほかの作品のイベントで埋める（イベントのある作品は少なく、出ない人が多かった）
+
+/** ホームに並べる数 */
+export const HOME_EVENTS = 2;
 
 /** 終わりまでがこの日数以内なら、これから始まるものより先に出す（行ける日が残り少ない） */
 const CLOSING_DAYS = 14;
@@ -31,6 +35,14 @@ export function nearEvents(events: CalendarEvent[], today: string): CalendarEven
     })
     .sort((a, b) => Number(b.first) - Number(a.first) || a.days - b.days)
     .map((x) => x.e);
+}
+
+/** ホームに出すイベント。rest は「+◯件」の数。押した先の探すはフォロー中の作品だけなので、ほかの作品の残りは数えない */
+export function homeEvents(events: CalendarEvent[], followIds: Set<string>, today: string): { shown: CalendarEvent[]; rest: number } {
+  const isMine = (e: CalendarEvent) => !!e.workId && followIds.has(e.workId);
+  const own = nearEvents(events.filter(isMine), today);
+  const others = own.length < HOME_EVENTS ? nearEvents(events.filter((e) => !!e.workId && !isMine(e)), today) : [];
+  return { shown: [...own, ...others].slice(0, HOME_EVENTS), rest: Math.max(0, own.length - HOME_EVENTS) };
 }
 
 /** 行の右に出す日付。main が大きい字・sub がその下。days があれば「あと◯日」の数字を大きく出す */

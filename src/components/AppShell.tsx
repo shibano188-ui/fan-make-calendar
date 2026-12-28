@@ -6,6 +6,9 @@ import SurveySheet from './SurveySheet';
 import { useNotificationScheduler } from '../hooks/useNotificationScheduler';
 import { loadExploreRange } from '../lib/onboardingPreload';
 import { loadCachedLarge, EXPLORE_EVENTS_KEY } from '../lib/swrCache';
+import { refreshBirthdayMemo } from '../lib/birthdayMemoRefresh';
+import { FOLLOWS_EVENT } from '../lib/constants';
+import { useAuth } from '../contexts/AuthContext';
 
 // ホーム・探すの全予定の一覧を、起動して少ししたら裏で読んでおく（2026-10-04 柴野「カレンダーを開いている間に読み込んでおく」）。
 // アプリはカレンダーで起動するので、今まではホーム・探すを開いた時点で初めて数秒の取得が始まっていた。
@@ -25,6 +28,16 @@ export default function AppShell() {
     }, PREFETCH_DELAY_MS);
     return () => clearTimeout(t);
   }, []);
+  // ロード画面の誕生日の控え。どのタブから始めても1日1回作る。最初の案内で作品を選んだら、その作品で作り直す
+  const { user, loading: authLoading } = useAuth();
+  const userId = user?.id ?? null;
+  useEffect(() => {
+    if (authLoading) return;
+    const make = () => { void refreshBirthdayMemo(userId).catch(() => { /* 次の起動でまた */ }); };
+    const t = setTimeout(make, PREFETCH_DELAY_MS + 200);
+    window.addEventListener(FOLLOWS_EVENT, make);
+    return () => { clearTimeout(t); window.removeEventListener(FOLLOWS_EVENT, make); };
+  }, [authLoading, userId]);
   return (
     <div className="min-h-[100dvh]" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <div className="mx-auto w-full max-w-app min-h-[100dvh] flex flex-col">
