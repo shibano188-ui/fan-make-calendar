@@ -28,6 +28,13 @@ export default function CardActions({ art, look, ready, from, onBefore, children
   };
   // 画像を渡す部品が無い古いアプリでは出さない（Matome と同じ）
   if (!canShareImage()) return <div className="text-center">{children}<p className="pt-1 text-[13px] text-label-secondary">アプリを最新にすると、ここから共有・保存できます</p></div>;
+  // マイページでは字だけ（2026-12-27 柴野「ボタンが目立ちすぎる」）。作る画面はボタン
+  if (from === 'mypage') return (
+    <div className="flex items-center justify-center gap-7">
+      {children}
+      <button data-hint="my-card-share" onClick={run(shareCard)} disabled={!ready || busy} className="pressable tap-44 py-2 text-[15px] font-bold disabled:opacity-40">X で共有</button>
+    </div>
+  );
   return (
     <div className="flex items-center justify-center gap-2">
       <button data-hint={from === 'mypage' ? 'my-card-share' : undefined} onClick={run(shareCard)} disabled={!ready || busy} className={PILL}

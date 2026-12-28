@@ -3,7 +3,7 @@ import { useToast } from '../ui/Toast';
 import { FEATURE_PREMIUM } from '../../lib/constants';
 import { haptic } from '../../lib/haptics';
 import { getLike } from '../../lib/likeStore';
-import { canExclude, excludeFromRule, listAutoAddHistory, type SavedRule } from '../../lib/autoAdd';
+import { canExclude, excludeFromRule, listAutoAddHistory, saveAutoAddRule, setAutoAddRuleEnabled, type SavedRule } from '../../lib/autoAdd';
 import { ASK_AFTER, askedOf, dirKey, findAsk, listDecided, markAsked, streakOf, type AskDir, type LearnEntry } from '../../lib/autoAddLearn';
 import type { CalendarEvent } from '../../types';
 import { CrownBadge, UndoPill } from './parts';
@@ -59,7 +59,7 @@ export default function NextTimeAsk({ userId, premium, rules, events, likedIds, 
       const asked = askedOf(premium ? 'ask' : 'skip', rule.id);
       const dir = findAsk(rule.rule, entries, {
         names: namesFor(events, entries, draftFromRule(rule.rule, rule.mode)).map((x) => x.name),
-        canExclude: canExclude(), allowOff: premium, asked: asked.dirs, since: [rule.updatedAt, asked.after],
+        canExclude: canExclude(), allowOff: premium, asked: premium ? [] : asked.dirs, since: [rule.updatedAt, asked.after],
       });
       if (dir) return { rule, dir, entries };
     }
@@ -99,7 +99,13 @@ export default function NextTimeAsk({ userId, premium, rules, events, likedIds, 
     if (!saved) { toast('変更できませんでした。時間をおいてお試しください', 'error'); return; }
     setAnswered(true);
     onSaved([saved]);
-    toast('保存しました');
+    // 押し間違えた時に、その場で取り消せるように
+    toast('保存しました', 'success', { label: '戻す', onClick: () => {
+      const back = saved.enabled === false && rule.enabled !== false
+        ? setAutoAddRuleEnabled(rule.id, true).then((ok) => (ok ? rule : null))
+        : saveAutoAddRule(userId, rule.rule, rule.mode, rule.id);
+      void back.catch(() => null).then((r) => { if (r) onSaved([r]); else toast('変更できませんでした。時間をおいてお試しください', 'error'); });
+    } });
   };
   const onKeep = () => { haptic.select(); markAsked('ask', rule.id, dir, ask.entries); setAnswered(true); };
   const pill = 'pressable tap-44 flex-shrink-0 h-9 px-3.5 rounded-full text-[13px] font-bold disabled:opacity-50';

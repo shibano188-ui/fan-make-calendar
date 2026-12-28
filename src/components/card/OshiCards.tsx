@@ -6,7 +6,7 @@ import type { Art } from '../../lib/card/types';
 import { haptic } from '../../lib/haptics';
 import { loadSaved } from '../../lib/savedStore';
 import type { CalendarEvent } from '../../types';
-import CardActions, { SubButton } from './CardActions';
+import CardActions from './CardActions';
 import CardImage from './CardImage';
 
 // 最後に見ていた札。「変える」「＋」から戻った時に、1枚目ではなくその札を出す
@@ -76,7 +76,7 @@ export default function OshiCards({ userId, name, oshi, favWorks, works }: { use
       {/* ＋ の時も高さを残す（下が動かないように） */}
       <div className="mt-3 min-h-[44px]" style={{ visibility: card ? 'visible' : 'hidden' }}>
         <CardActions art={arts[at] ?? null} look={lookOf(card ?? cards[0])} ready={!!card && !!blobs[card.id]} from="mypage">
-          <SubButton data-hint="my-card-edit" onClick={() => { if (!card) return; haptic.select(); navigate(`/card?id=${card.id}`); }}>変える</SubButton>
+          <button data-hint="my-card-edit" onClick={() => { if (!card) return; haptic.select(); navigate(`/card?id=${card.id}`); }} className="pressable tap-44 py-2 text-[15px] font-bold text-label-secondary">変える</button>
         </CardActions>
       </div>
     </div>
