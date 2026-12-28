@@ -1,13 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useNavigationType } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { artOf, CARD_MAX, cardName, loadCards, lookOf, newCard, isBlank, saveCardName, type OshiCard } from '../../lib/card/cards';
 import type { Art } from '../../lib/card/types';
 import { haptic } from '../../lib/haptics';
 import { loadSaved } from '../../lib/savedStore';
 import type { CalendarEvent } from '../../types';
-import CardActions from './CardActions';
+import CardActions, { SubButton } from './CardActions';
 import CardImage from './CardImage';
+
+// 最後に見ていた札。「変える」「＋」から戻った時に、1枚目ではなくその札を出す
+let lastAt = 0;
 
 /** マイページのいちばん上の推しカード。1枚ずつ横に送って見る。最後は「＋」（10枚まで）。
  *  name・works は届くまで null（届く前に描くと、名前の無い絵が一瞬出る） */
@@ -15,9 +18,12 @@ export default function OshiCards({ userId, name, oshi, favWorks, works }: { use
   const navigate = useNavigate();
   const [cards] = useState(loadCards);
   const [events, setEvents] = useState<CalendarEvent[] | null>(null);
-  const [at, setAt] = useState(0);
+  const back = useNavigationType() === 'POP';
+  const [at, setAt] = useState(() => (back ? Math.min(lastAt, cards.length) : 0));
   const [blobs, setBlobs] = useState<Record<string, Blob | null>>({});
   const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { const el = ref.current; if (el && at) el.scrollLeft = el.clientWidth * at; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { lastAt = at; }, [at]);
   const goods = cards.some((c) => c.kind === 'oshi' && c.goods.on);
   useEffect(() => {
     if (!goods || !userId) return;
@@ -68,9 +74,9 @@ export default function OshiCards({ userId, name, oshi, favWorks, works }: { use
         {Array.from({ length: slides }, (_, i) => <span key={i} className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: i === at ? 'var(--label-primary)' : 'var(--fill-primary)' }} />)}
       </div>
       {/* ＋ の時も高さを残す（下が動かないように） */}
-      <div className="mt-1 min-h-[40px]" style={{ visibility: card ? 'visible' : 'hidden' }}>
-        <CardActions art={arts[at] ?? null} blob={card ? blobs[card.id] ?? null : null} from="mypage">
-          <button data-hint="my-card-edit" onClick={() => { if (!card) return; haptic.select(); navigate(`/card?id=${card.id}`); }} className="pressable tap-44 py-2 text-[15px] font-bold text-label-secondary">変える</button>
+      <div className="mt-3 min-h-[44px]" style={{ visibility: card ? 'visible' : 'hidden' }}>
+        <CardActions art={arts[at] ?? null} look={lookOf(card ?? cards[0])} ready={!!card && !!blobs[card.id]} from="mypage">
+          <SubButton data-hint="my-card-edit" onClick={() => { if (!card) return; haptic.select(); navigate(`/card?id=${card.id}`); }}>変える</SubButton>
         </CardActions>
       </div>
     </div>

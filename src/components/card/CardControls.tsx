@@ -1,27 +1,47 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { swatches, STYLE_NAME } from '../../lib/card/palettes';
-import { removePhoto, savePhoto } from '../../lib/card';
-import type { CardStyle } from '../../lib/card/types';
+import { cardImage, removePhoto, savePhoto, type CardLook } from '../../lib/card';
+import type { Art, CardStyle } from '../../lib/card/types';
 import { hasNativePhotoPicker, pickPhoto } from '../../lib/pickPhoto';
+import Chip from '../ui/Chip';
 import { useToast } from '../ui/Toast';
 import { haptic } from '../../lib/haptics';
 
 // 推しカードと日めくりで同じ、絵の下の操作（刷り方・色・写真）
 
-export function StylePicker({ style, ink, onChange }: { style: CardStyle; ink: string; onChange: (style: CardStyle, ink: string) => void }) {
-  const list = swatches(style), now = list.some((s) => s.id === ink) ? ink : list[0].id;
+/** 今の中身で描いた、刷り方ごとの小さな絵。見れば分かるので名前は書かない（2026-12-28 柴野）。描くのは手が止まってから（打っている間に2枚分を描いて重くしない）。
+ *  選んでいる方は上の絵と同じ物なので描き直さず、もう片方は先に出来ているので、押すとすぐ替わる */
+function StyleThumb({ art, look }: { art: Art | null; look: CardLook }) {
+  const [url, setUrl] = useState('');
+  const key = art && JSON.stringify([art, look]);
+  useEffect(() => {
+    if (!art) return;
+    let alive = true, t = 0;
+    const draw = () => {
+      if (document.activeElement instanceof HTMLInputElement) { t = window.setTimeout(draw, 500); return; }
+      cardImage(art, look).then((b) => { if (alive) setUrl(URL.createObjectURL(b)); }).catch(() => { /* 紙の形だけ残る */ });
+    };
+    t = window.setTimeout(draw, 500);
+    return () => { alive = false; clearTimeout(t); };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+  return url ? <img src={url} alt="" draggable={false} className="block h-full w-full" /> : null;
+}
+
+export function StylePicker({ art, look, onChange }: { art: Art | null; look: CardLook; onChange: (style: CardStyle, ink: string) => void }) {
+  const { style, ink } = look, list = swatches(style), now = list.some((s) => s.id === ink) ? ink : list[0].id;
   return (
     <>
-      <div role="radiogroup" aria-label="刷り方" className="flex justify-center gap-7">
+      <div role="radiogroup" aria-label="刷り方" className="flex justify-center gap-5">
         {(Object.keys(STYLE_NAME) as CardStyle[]).map((s) => (
-          <button key={s} role="radio" aria-checked={s === style} onClick={() => { haptic.select(); onChange(s, ink); }}
-            className="pressable tap-44 relative py-2 text-[15px] font-bold" style={{ color: s === style ? 'var(--label-primary)' : 'var(--label-tertiary)' }}>
-            {STYLE_NAME[s]}
-            {s === style && <span aria-hidden className="absolute inset-x-0 bottom-0.5 h-[2px] rounded-full" style={{ backgroundColor: 'var(--label-primary)' }} />}
+          <button key={s} role="radio" aria-checked={s === style} aria-label={STYLE_NAME[s]} onClick={() => { haptic.select(); onChange(s, ink); }} className="pressable">
+            <span className="block w-[64px] overflow-hidden rounded-[4px]" style={{ aspectRatio: '4 / 5', backgroundColor: 'var(--fill-tertiary)', boxShadow: s === style ? '0 0 0 2px var(--bg-primary), 0 0 0 4px var(--label-primary)' : '0 0 0 1px var(--border-default)' }}>
+              <StyleThumb art={art} look={{ ...look, style: s }} />
+            </span>
           </button>
         ))}
       </div>
-      <div role="radiogroup" aria-label="色" className="mt-2 flex justify-between max-w-[340px] mx-auto">
+      <div role="radiogroup" aria-label="色" className="mt-4 flex justify-between max-w-[340px] mx-auto">
         {list.map((s) => (
           <button key={s.id} role="radio" aria-checked={s.id === now} aria-label={s.name} onClick={() => { haptic.select(); onChange(style, s.id); }}
             className="pressable flex h-11 w-[38px] items-center justify-center">
@@ -65,14 +85,13 @@ export function PhotoField({ photo, at, keepOld, onChange }: {
       <div className="flex items-center gap-4">
         <span className="flex-1 min-w-0"><span className="block text-[15px]">写真</span><span className="block text-[11px] text-label-secondary">自分で撮った写真</span></span>
         {photo && <button onClick={() => { haptic.select(); drop(); onChange(null, .5); }} className="pressable tap-44 text-[13px] text-label-secondary">外す</button>}
-        <button onClick={pick} disabled={busy} className="pressable tap-44 text-[13px] font-bold disabled:opacity-50">{photo ? '変える' : '写真を入れる'}</button>
+        <Chip onClick={() => void pick()}>{photo ? '変える' : '写真を入れる'}</Chip>
       </div>
       {photo && (
-        <div role="radiogroup" aria-label="写真の見せる所" className="mt-2 flex items-center gap-5">
+        <div role="radiogroup" aria-label="写真の見せる所" className="mt-2 flex items-center gap-2">
           <span className="flex-1 text-[13px] text-label-secondary">見せる所</span>
           {AT.map(([label, v]) => (
-            <button key={label} role="radio" aria-checked={at === v} onClick={() => { haptic.select(); onChange(photo, v); }} className="pressable tap-44 text-[13px] font-bold"
-              style={{ color: at === v ? 'var(--label-primary)' : 'var(--label-tertiary)' }}>{label}</button>
+            <Chip key={label} active={at === v} onClick={() => { haptic.select(); onChange(photo, v); }}>{label}</Chip>
           ))}
         </div>
       )}
@@ -87,12 +106,20 @@ export function PhotoField({ photo, at, keepOld, onChange }: {
 export function Row({ children }: { children: React.ReactNode }) {
   return <div className="py-3" style={{ borderTop: '0.5px solid var(--separator)' }}>{children}</div>;
 }
-/** 見出しが左、書く所が右の1行 */
-export function TextRow({ label, value, max, onChange }: { label: string; value: string; max: number; onChange: (v: string) => void }) {
+/** 書く欄。形はほかの画面の入力欄と同じ。改行（完了）を押したらキーボードを閉じる */
+export function Field({ onChange, onEnter, ...p }: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange'> & { onChange: (v: string) => void; onEnter?: () => void }) {
   return (
-    <label className="flex items-center gap-3 min-h-[48px]" style={{ borderTop: '0.5px solid var(--separator)' }}>
-      <span className="w-[92px] flex-shrink-0 text-[15px]">{label}</span>
-      <input value={value} maxLength={max} onChange={(e) => onChange(e.target.value)} className="min-w-0 flex-1 bg-transparent py-3 text-[16px] font-bold outline-none" style={{ color: 'var(--input-text)' }} />
+    <input type="text" enterKeyHint="done" {...p} onChange={(e) => onChange(e.target.value)}
+      onKeyDown={(e) => { if (e.key !== 'Enter' || e.nativeEvent.isComposing) return; if (onEnter) onEnter(); else e.currentTarget.blur(); }}
+      className="h-11 w-full min-w-0 flex-1 rounded-[12px] px-3 text-[16px] outline-none placeholder:text-label-tertiary" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--input-text)' }} />
+  );
+}
+/** 見出しが左、書く所が右の1行 */
+export function TextRow({ label, value, max, placeholder, onChange }: { label: string; value: string; max: number; placeholder?: string; onChange: (v: string) => void }) {
+  return (
+    <label className="flex items-center gap-3 py-2" style={{ borderTop: '0.5px solid var(--separator)' }}>
+      <span className="w-[72px] flex-shrink-0 text-[15px]">{label}</span>
+      <Field value={value} maxLength={max} placeholder={placeholder} onChange={onChange} />
     </label>
   );
 }

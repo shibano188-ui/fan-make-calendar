@@ -7,6 +7,7 @@ import LineLoader from '../components/ui/LineLoader';
 import Toggle from '../components/ui/Toggle';
 import CardActions from '../components/card/CardActions';
 import CardImage from '../components/card/CardImage';
+import CardTop from '../components/card/CardTop';
 import { PhotoField, Row, StylePicker, TextRow } from '../components/card/CardControls';
 import { useAuth } from '../contexts/AuthContext';
 import { getEventById, getWorkById, listEventSchedules, listEventVisits } from '../lib/api';
@@ -95,15 +96,16 @@ function Make({ id }: { id: string }) {
   const days = useMemo(() => (ev ? daysOf(ev) : []), [ev]);
   const day = days.find((d) => d.verb === verb) ?? days[0];
   const art = useMemo(() => (ev && day ? dayArt(ev, work, day, { word, price }) : null), [ev, work, day, word, price]);
+  const full = { ...look, photo: photo.id, at: photo.at };
   if (ev === undefined) return <div className="flex justify-center pt-16"><LineLoader /></div>;
   if (!ev) return <Message>見つかりませんでした</Message>;
   if (!day) return <Message>これからの日付がありません</Message>;
   return (
     <>
-      <div className="mx-auto mt-2 w-[64%] max-w-[280px]"><CardImage art={art} look={{ ...look, photo: photo.id, at: photo.at }} alt="日めくりカレンダー" onDraw={setBlob} /></div>
-      <div className="mt-2"><CardActions art={art} blob={blob} from="item" /></div>
-      <div className="mt-3 px-4">
-        <StylePicker style={look.style} ink={look.ink} onChange={(style, ink) => { const v = { style, ink }; setLook(v); try { localStorage.setItem(LOOK_KEY, JSON.stringify(v)); } catch { /* 次も最初の組で開くだけ */ } }} />
+      <CardTop><CardImage art={art} look={full} alt="日めくりカレンダー" onDraw={setBlob} /></CardTop>
+      <div className="mt-2"><CardActions art={art} look={full} ready={!!blob} from="item" /></div>
+      <div className="mt-5 px-4">
+        <StylePicker art={art} look={full} onChange={(style, ink) => { const v = { style, ink }; setLook(v); try { localStorage.setItem(LOOK_KEY, JSON.stringify(v)); } catch { /* 次も最初の組で開くだけ */ } }} />
       </div>
       <div className="mt-5 px-4">
         {days.length > 1 && (

@@ -8,7 +8,8 @@ import { useConfirm } from '../components/ui/ConfirmDialog';
 import { useToast } from '../components/ui/Toast';
 import CardActions from '../components/card/CardActions';
 import CardImage from '../components/card/CardImage';
-import { PhotoField, Row, StylePicker, TextRow } from '../components/card/CardControls';
+import CardTop from '../components/card/CardTop';
+import { Field, PhotoField, Row, StylePicker, TextRow } from '../components/card/CardControls';
 import { useAuth } from '../contexts/AuthContext';
 import { getProfileExtras, getUserPublicProfile, listAllParticipatedWorks, saveProfileExtras } from '../lib/api';
 import { useBackToClose } from '../lib/backStack';
@@ -25,7 +26,8 @@ import type { CalendarEvent } from '../types';
 
 const YEAR = new Date().getFullYear();
 const YEARS = Array.from({ length: YEAR - 1979 }, (_, i) => String(YEAR - i));
-const selectStyle = { backgroundColor: 'transparent', color: 'var(--input-text)' };
+const POINT_HINT = ['声', '笑い方', '髪型'];
+const selectStyle = { backgroundColor: 'var(--fill-tertiary)', color: 'var(--input-text)' };
 
 export default function OshiCardEdit() {
   const { user } = useAuth();
@@ -37,7 +39,7 @@ export default function OshiCardEdit() {
   const id = params.get('id');
   const [card, setCard] = useState<OshiCard | null>(() => cards.find((c) => c.id === id) ?? null);
   const saved = cards.find((c) => c.id === card?.id) ?? null;
-  // 開いた時の中身。ここから変わっていれば、戻る前に確かめる
+  // 開いた時・最後に保存した時の中身。ここから変わっていれば、出る時に保存する
   const base = useRef(JSON.stringify(card));
   // 読めたプロフィール。読めなかった時（圏外など）に、前に書いた推し・作品を空で上書きしないため
   const known = useRef({ oshi: false, favWorks: false });
@@ -73,6 +75,7 @@ export default function OshiCardEdit() {
   const back = () => { if (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) navigate(-1); else navigate('/mypage', { replace: true }); };
   const set = (p: Partial<OshiCard>) => setCard((c) => (c ? { ...c, ...p } : c));
 
+  const gone = useRef(false);
   const writing = useRef<Promise<void>>(Promise.resolve());
   const save = (): boolean => {
     if (!card || isBlank(card)) return false;
@@ -90,21 +93,31 @@ export default function OshiCardEdit() {
     setCards(loadCards());
     return true;
   };
-  const done = async () => {
-    haptic.select();
-    if (!save()) return;
+  // 「完了」。戻る矢印も同じで、直した中身は保存して出る（見ただけの新しい札は足さない）
+  const leave = async (add = false) => {
+    if ((dirty || (add && !saved)) && !save()) {
+      // 作品も推しも空にした時・端末がいっぱいの時だけ、保存できずに出る事になる
+      if (!(await confirm({ title: '保存せずに戻りますか？', confirmLabel: '戻る' }))) return;
+      gone.current = true;
+      if (card?.photo && card.photo !== saved?.photo) removePhoto(card.photo);
+    }
     // 戻った先のマイページが書く前のプロフィールを読まないように、少しだけ待つ
     await Promise.race([writing.current, new Promise((r) => setTimeout(r, 1200))]);
     back();
   };
-  const leave = async () => {
-    if (dirty && !(await confirm({ title: '保存せずに戻りますか？', confirmLabel: '戻る' }))) return;
-    if (card?.photo && card.photo !== saved?.photo) removePhoto(card.photo);
-    back();
-  };
+  // 矢印を通らずに出る時（ブラウザの戻る・通知から別の画面・アプリを閉じる）も保存する
+  const flush = useRef(() => {});
+  flush.current = () => { if (dirty && !gone.current) save(); };
+  useEffect(() => {
+    const now = () => flush.current(), hide = () => { if (document.visibilityState === 'hidden') now(); };
+    // 戻った先が読む前に書けるよう、ルーターより先に受ける
+    window.addEventListener('popstate', now, true); document.addEventListener('visibilitychange', hide);
+    return () => { window.removeEventListener('popstate', now, true); document.removeEventListener('visibilitychange', hide); now(); };
+  }, []);
   useBackToClose(dirty, () => void leave());
   const remove = async () => {
     if (!saved || !(await confirm({ title: 'この推しカードを消しますか？', confirmLabel: '消す', destructive: true }))) return;
+    gone.current = true;
     const rest = removeCard(saved.id);
     for (const p of new Set([saved.photo, card?.photo])) if (p) removePhoto(p);
     // 1枚目を消したら、窓には次の1枚目を出す。もう無ければ、推しカードで足した分だけを消す
@@ -122,16 +135,14 @@ export default function OshiCardEdit() {
   return (
     <div className="min-h-[100dvh] pb-12" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <SubPageHeader title="推しカード" onBack={() => void leave()} right={
-        <button onClick={() => void done()} disabled={!card || isBlank(card)} className="pressable mr-2 rounded-full px-4 h-[34px] text-[13px] font-bold disabled:opacity-40"
-          style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>保存</button>
+        <button onClick={() => { haptic.select(); void leave(true); }} disabled={!card || isBlank(card)} className="pressable mr-2 rounded-full px-4 h-[34px] text-[13px] font-bold disabled:opacity-40"
+          style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>完了</button>
       } />
-      <div className="mx-auto mt-2 w-[64%] max-w-[280px]">
-        <CardImage art={art} look={card ? lookOf(card) : { style: 'nifuda', ink: 'kinari' }} alt="推しカード" onDraw={setBlob} />
-      </div>
+      <CardTop><CardImage art={art} look={card ? lookOf(card) : { style: 'nifuda', ink: 'kinari' }} alt="推しカード" onDraw={setBlob} /></CardTop>
       {card && (
         <>
-          <div className="mt-2"><CardActions art={art} blob={blob} from="edit" onBefore={save} /></div>
-          <div className="mt-3 px-4"><StylePicker style={card.style} ink={card.ink} onChange={(style, ink) => set({ style, ink })} /></div>
+          <div className="mt-2"><CardActions art={art} look={lookOf(card)} ready={!!art && !!blob} from="edit" onBefore={save} /></div>
+          <div className="mt-5 px-4"><StylePicker art={art} look={lookOf(card)} onChange={(style, ink) => set({ style, ink })} /></div>
           {first && <p className="mt-4 px-4 text-[11px] text-label-secondary">プロフィールに表示されます</p>}
 
           <div className="px-4 mt-3">
@@ -142,23 +153,24 @@ export default function OshiCardEdit() {
 
             {card.kind === 'oshi' ? (
               <>
-                <TextRow label="作品" value={card.work} max={LEN.work} onChange={(work) => set({ work })} />
+                <TextRow label="作品" value={card.work} max={LEN.work} placeholder="作品名" onChange={(work) => set({ work })} />
                 {works.length > 0 && (
                   <div className="-mx-4 px-4 pb-3 flex gap-1.5 overflow-x-auto no-scrollbar">
                     {works.map((w) => <Chip key={w} active={w === card.work} onClick={() => { haptic.select(); set({ work: w.slice(0, LEN.work) }); }}>{w}</Chip>)}
                   </div>
                 )}
-                <TextRow label="推し" value={card.oshi} max={LEN.oshi} onChange={(oshi) => set({ oshi })} />
-                <div className="flex items-center gap-3 min-h-[48px]" style={{ borderTop: '0.5px solid var(--separator)' }}>
-                  <span className="w-[92px] flex-shrink-0 text-[15px]">推しポイント</span>
-                  <div className="flex min-w-0 flex-1 gap-3">
-                    {Array.from({ length: POINT_MAX }, (_, i) => (
-                      <input key={i} aria-label={`推しポイント${i + 1}`} value={card.points[i] ?? ''} maxLength={LEN.point}
-                        onChange={(e) => set({ points: Array.from({ length: POINT_MAX }, (_x, n) => (n === i ? e.target.value : card.points[n] ?? '')) })}
-                        className="min-w-0 flex-1 bg-transparent py-1.5 text-[16px] font-bold outline-none" style={{ color: 'var(--input-text)', borderBottom: '1px solid var(--border-default)', borderRadius: 0 }} />
-                    ))}
+                <TextRow label="推し" value={card.oshi} max={LEN.oshi} placeholder="名前" onChange={(oshi) => set({ oshi })} />
+                <Row>
+                  <div data-field>
+                    <span className="block text-[15px]">推しポイント</span>
+                    <div className="mt-2 flex gap-2">
+                      {Array.from({ length: POINT_MAX }, (_, i) => (
+                        <Field key={i} aria-label={`推しポイント${i + 1}`} value={card.points[i] ?? ''} maxLength={LEN.point} placeholder={POINT_HINT[i]}
+                          onChange={(v) => set({ points: Array.from({ length: POINT_MAX }, (_x, n) => (n === i ? v : card.points[n] ?? '')) })} />
+                      ))}
+                    </div>
                   </div>
-                </div>
+                </Row>
               </>
             ) : (
               <Row>
@@ -167,21 +179,20 @@ export default function OshiCardEdit() {
                   {[...new Set([...card.works, ...works])].map((w) => <Chip key={w} active={card.works.includes(w)} onClick={() => { haptic.select(); toggleWork(w); }}><span className="max-w-[280px] truncate leading-tight">{w}</span></Chip>)}
                 </div>
                 <div className="mt-2 flex items-center gap-3">
-                  <input aria-label="ほかの作品" value={other} maxLength={LEN.work} onChange={(e) => setOther(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) addOther(); }}
-                    className="min-w-0 flex-1 bg-transparent py-1.5 text-[16px] font-bold outline-none" style={{ color: 'var(--input-text)', borderBottom: '1px solid var(--border-default)', borderRadius: 0 }} />
-                  <button onClick={addOther} disabled={!other.trim() || card.works.length >= WORKS_MAX} className="pressable tap-44 text-[13px] font-bold disabled:opacity-40">足す</button>
+                  <Field aria-label="ほかの作品" value={other} maxLength={LEN.work} placeholder="ほかの作品" enterKeyHint="enter" onChange={setOther} onEnter={addOther} />
+                  <button onClick={addOther} disabled={!other.trim() || card.works.length >= WORKS_MAX} className="pressable flex-shrink-0 rounded-full px-3.5 h-[34px] text-[13px] font-bold disabled:opacity-40" style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>足す</button>
                 </div>
               </Row>
             )}
 
-            <div className="flex items-center gap-3 min-h-[48px]" style={{ borderTop: '0.5px solid var(--separator)' }}>
-              <span className="w-[92px] flex-shrink-0 text-[15px]">いつから</span>
-              <select aria-label="年" value={card.since.slice(0, 4)} onChange={(e) => set({ since: e.target.value ? `${e.target.value}-${card.since.slice(5) || '01'}` : '' })} className="py-2 text-[16px] font-bold outline-none" style={selectStyle}>
+            <div className="flex items-center gap-3 py-2" style={{ borderTop: '0.5px solid var(--separator)' }}>
+              <span className="w-[72px] flex-shrink-0 text-[15px]">いつから</span>
+              <select aria-label="年" value={card.since.slice(0, 4)} onChange={(e) => set({ since: e.target.value ? `${e.target.value}-${card.since.slice(5) || '01'}` : '' })} className="h-11 rounded-[12px] px-3 text-[16px] outline-none" style={selectStyle}>
                 <option value="">なし</option>
                 {YEARS.map((y) => <option key={y} value={y}>{y}年</option>)}
               </select>
               {card.since && (
-                <select aria-label="月" value={card.since.slice(5)} onChange={(e) => set({ since: `${card.since.slice(0, 4)}-${e.target.value}` })} className="py-2 text-[16px] font-bold outline-none" style={selectStyle}>
+                <select aria-label="月" value={card.since.slice(5)} onChange={(e) => set({ since: `${card.since.slice(0, 4)}-${e.target.value}` })} className="h-11 rounded-[12px] px-3 text-[16px] outline-none" style={selectStyle}>
                   {Array.from({ length: 12 }, (_, i) => <option key={i} value={String(i + 1).padStart(2, '0')}>{i + 1}月</option>)}
                 </select>
               )}
