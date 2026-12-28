@@ -28,6 +28,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { useHiddenContent } from '../hooks/useHiddenContent';
 import { useToast } from '../components/ui/Toast';
 import { REGIONS, ADJACENT } from '../lib/prefectures';
+import { loadCards } from '../lib/card/cards';
+import { useActionSheet } from '../components/ui/ActionSheet';
 import { haptic } from '../lib/haptics';
 import { usePremium, isPremiumCached } from '../lib/premium';
 import AutoAddNudge from '../components/autoadd/AutoAddNudge';
@@ -52,6 +54,7 @@ function loadSavedSession() {
 
 export default function Saved() {
   const navigate = useNavigate();
+  const actionSheet = useActionSheet();
   const { user } = useAuth();
   const { isHidden } = useHiddenContent(user?.id);
   const toast = useToast();
@@ -401,6 +404,14 @@ export default function Saved() {
   if (!typing) screenH.current = window.innerHeight;
 
   const year = anchor.slice(0, 4), month = Number(anchor.slice(5, 7));
+  // つくれる画像は3つ。その月の予定（まとめ）は、前からのボタンの行き先
+  const makeImage = async () => {
+    const picked = await actionSheet({ title: '画像をつくる', options: [{ id: 'matome', label: `${month}月の予定` }, { id: 'himekuri', label: '日めくりカレンダー' }, { id: 'card', label: '推しカード' }] });
+    if (picked === 'matome') navigate(`/matome?m=${year}-${month}`);
+    else if (picked === 'himekuri') navigate('/himekuri');
+    else if (picked === 'card') navigate(loadCards().length ? '/mypage' : '/card');
+  };
+
   return (
     // ⚠️ ルートに上の余白を付けないこと。上部バーは自分で var(--sat) を持っているので、
     // ここに余白を足すと**帯の外側に地の色の帯**ができる（外皮で帯の色が変わると目立つ）
@@ -430,11 +441,11 @@ export default function Saved() {
                     今日
                   </button>
                 )}
-                {/* その月のまとめ画像（♡した予定を時刻表のように並べた1枚） */}
-                <button data-hint="cal-matome" onClick={() => { haptic.select(); navigate(`/matome?m=${year}-${month}`); }}
+                {/* 画像をつくる: その月の予定（♡した予定を時刻表のように並べた1枚）・日めくりカレンダー・推しカード（2026-12-28） */}
+                <button data-hint="cal-matome" onClick={() => { haptic.select(); void makeImage(); }}
                   className="pressable flex-shrink-0 flex items-center gap-1 text-[13px] font-bold px-3 h-[30px] rounded-full"
                   style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>
-                  <Images size={14} aria-hidden />まとめ画像
+                  <Images size={14} aria-hidden />画像をつくる
                 </button>
               </div>
             } />

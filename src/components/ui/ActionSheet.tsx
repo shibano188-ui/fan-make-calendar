@@ -9,6 +9,8 @@ export interface ActionSheetOption {
   label: string;
   /** true なら赤（破壊的アクション） */
   destructive?: boolean;
+  /** 案内（ヒント）から指すための印（data-hint） */
+  hint?: string;
 }
 export interface ActionSheetOptions {
   title?: string;
@@ -65,6 +67,7 @@ export function ActionSheetProvider({ children }: { children: ReactNode }) {
               {opts.options.map((o, i) => (
                 <button
                   key={o.id}
+                  data-hint={o.hint}
                   onClick={() => close(o.id)}
                   className="w-full py-3.5 text-[17px] pressable"
                   style={{ color: o.destructive ? 'var(--color-destructive)' : 'var(--accent-text)', borderTop: i > 0 ? '1px solid var(--separator)' : undefined }}

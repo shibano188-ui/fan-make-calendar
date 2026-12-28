@@ -3,6 +3,8 @@ import { X, ExternalLink, Crown, Ban } from 'lucide-react';
 import { getUserPublicProfile, getProfileExtras, type ProfileExtras } from '../lib/api';
 import { calcTitle, calcGrade, calcRadarData, type AchievementStats } from '../lib/achievements';
 import FanStarChart from './FanStarChart';
+import CardImage from './card/CardImage';
+import { profileArt } from '../lib/card/cards';
 import { safeHref } from '../lib/url';
 import { useAuth } from '../contexts/AuthContext';
 import { useHiddenContent } from '../hooks/useHiddenContent';
@@ -44,6 +46,8 @@ export default function UserProfileModal({
   useBackToClose(true, onClose);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [extras, setExtras] = useState<ProfileExtras | null>(null);
+  // 推しカードの絵が作れなかった時（圏外など）は、前からある字だけの札とファンスターに戻す
+  const [cardFailed, setCardFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const { user } = useAuth();
   const { isBlocked, block, unblock } = useHiddenContent(user?.id);
@@ -55,11 +59,11 @@ export default function UserProfileModal({
   const blocked = isBlocked(userId);
 
   useEffect(() => {
-    getUserPublicProfile(userId)
-      .then(setProfile)
-      .catch(() => setProfile(null))
-      .finally(() => setLoading(false));
-    getProfileExtras(userId).then(setExtras).catch(() => {});
+    // 推しカードかファンスターかは extras で決まる。両方そろってから出す（途中で入れ替わらないように）
+    Promise.all([
+      getUserPublicProfile(userId).then(setProfile).catch(() => setProfile(null)),
+      getProfileExtras(userId).then(setExtras).catch(() => {}),
+    ]).finally(() => setLoading(false));
     if (workId) {
       listWorkNushi(workId)
         .then((ns) => setIsNushi(ns.some((n) => n.userId === userId)))
@@ -68,6 +72,8 @@ export default function UserProfileModal({
   }, [userId, workId]);
 
   const name = profile?.displayName ?? ANON_NAME;
+  // 推しか好きな作品を書いている人は、推しカードで見せる（荷札・最初の色）。買う物・値段・写真は端末の中だけなので出ない
+  const card = cardFailed ? null : profileArt(extras, profile?.displayName ?? '');
   const initials = name.slice(0, 2).toUpperCase();
 
   const achStats: AchievementStats | null = profile
@@ -116,7 +122,7 @@ export default function UserProfileModal({
     <div className="fixed inset-0 z-[500] flex items-center justify-center px-6">
       <div className="absolute inset-0 bg-black/50" onClick={onClose} style={{ animation: 'fadeIn 0.2s ease both' }} />
       <div
-        className="relative w-full max-w-sm rounded-[16px] overflow-hidden shadow-xl"
+        className="relative w-full max-w-sm max-h-[calc(100dvh-48px)] rounded-[16px] overflow-y-auto overscroll-contain shadow-xl"
         style={{
           backgroundColor: 'var(--bg-primary)',
           animation: 'confirmIn 0.24s cubic-bezier(0.34,1.2,0.64,1) both',
@@ -185,7 +191,7 @@ export default function UserProfileModal({
               )}
 
               {/* 推し・好きな作品 */}
-              {(extras?.oshi || extras?.favWorks) && (
+              {!card && (extras?.oshi || extras?.favWorks) && (
                 <div className="flex flex-wrap justify-center gap-1.5">
                   {extras?.oshi && <span className="px-2 py-0.5 rounded-full text-[11px]" style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 16%, transparent)', color: 'var(--accent-text)' }}>推し: {extras.oshi}</span>}
                   {extras?.favWorks && <span className="px-2 py-0.5 rounded-full text-[11px]" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }}>好きな作品: {extras.favWorks}</span>}
@@ -205,8 +211,13 @@ export default function UserProfileModal({
               )}
             </div>
 
-            {/* ファンスター */}
-            {radar && (
+            {card && (
+              <div className="mx-auto mb-4 w-[68%]">
+                <CardImage art={card} look={{ style: 'nifuda', ink: 'kinari' }} alt="推しカード" onDraw={(b) => { if (!b) setCardFailed(true); }} />
+              </div>
+            )}
+            {/* ファンスター（推しカードの無い人） */}
+            {!card && radar && (
               <div className="rounded-[16px] mb-3 px-1 mx-auto w-full" style={{ backgroundColor: 'var(--bg-secondary)', maxWidth: 220 }}>
                 <FanStarChart data={radar} size={190} />
               </div>

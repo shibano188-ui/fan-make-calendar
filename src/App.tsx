@@ -37,6 +37,8 @@ const PostNew         = lazy(() => import('./pages/PostNew'));
 const BirthdayPost    = lazy(() => import('./pages/BirthdayPost'));
 const Feedback        = lazy(() => import('./pages/Feedback'));
 const Matome          = lazy(() => import('./pages/Matome'));
+const OshiCardEdit    = lazy(() => import('./pages/OshiCardEdit'));
+const Himekuri        = lazy(() => import('./pages/Himekuri'));
 const Survey          = lazy(() => import('./pages/Survey'));
 const ItemDetail      = lazy(() => import('./pages/ItemDetail'));
 const Customize       = lazy(() => import('./pages/Customize'));
@@ -445,6 +447,10 @@ export default function App() {
                     <Route path="/personal/:id" element={<PostNew personal />} />
                     <Route path="/item/:id" element={<ItemDetail />} />
                     <Route path="/matome" element={<Matome />} />
+                    {/* 推しカード（?id= で直す・無ければ新しく作る）と日めくりカレンダー（2026-12-28） */}
+                    <Route path="/card" element={<OshiCardEdit />} />
+                    <Route path="/himekuri" element={<Himekuri />} />
+                    <Route path="/himekuri/:id" element={<Himekuri />} />
                     <Route path="/customize" element={<Customize />} />
                     {/* AIテーマを作る画面は 2026-12-19 に外した（メンバーと相談）。古いリンクから来たらカスタマイズへ */}
                     <Route path="/customize/theme" element={<Navigate to="/customize" replace />} />

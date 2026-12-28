@@ -23,8 +23,9 @@ import { useConfirm } from '../components/ui/ConfirmDialog';
 import CalendarSubscribe from '../components/CalendarSubscribe';
 import AccountSheet from '../components/AccountSheet';
 import { accountState, accountEmail, signOutAccount, deleteAccount } from '../lib/account';
-import FanStarChart from '../components/FanStarChart';
-import { calcTitle, calcRadarData, calcGrade, type AchievementStats } from '../lib/achievements';
+import OshiCards from '../components/card/OshiCards';
+import { saveCardName } from '../lib/card/cards';
+import { calcTitle, calcGrade, type AchievementStats } from '../lib/achievements';
 import { listMyNushi, shortWorkName, NUSHI_BADGE_LIMIT, type WorkNushi } from '../lib/ranking';
 import { REGIONS } from '../lib/prefectures';
 import { clearAccountScopedCache, FEATURE_GOOGLE_CALENDAR, FEATURE_PREMIUM, ANON_NAME, DEFAULT_AVATAR } from '../lib/constants';
@@ -69,6 +70,9 @@ export default function MyPage() {
   const [oshi, setOshi] = useState('');
   const [favWorks, setFavWorks] = useState('');
   const [works, setWorks] = useState<Work[]>([]);
+  // 推しカードに出す名前（打っている途中の字ではなく、保存してある名前）と、材料がそろったか
+  const [shownName, setShownName] = useState('');
+  const [cardReady, setCardReady] = useState(false);
   // 通知の許可（マイページの「通知」の行に、届かない状態のときだけ OFF を出す）
   const [notifPerm, setNotifPerm] = useState<'granted' | 'denied' | 'prompt' | 'unsupported' | null>(null);
   useEffect(() => { notificationPermission().then(setNotifPerm).catch(() => {}); }, []);
@@ -116,16 +120,19 @@ export default function MyPage() {
   useEffect(() => {
     if (!user) return;
     let alive = true;
-    getUserPublicProfile(user.id).then((p) => {
+    const profile = getUserPublicProfile(user.id).then((p) => {
       if (!alive) return;
+      setShownName(p.displayName ?? '');
       setStats({ posted: p.postedCount, received: p.receivedLikes, likesGiven: p.likesGiven, works: p.works, birthdayPosts: p.birthdayPosts });
       setAvatar(p.avatarEmoji);
       setName(p.displayName ?? '');
-    }).catch(() => {});
+    });
     getHomePrefecture(user.id).then((p) => alive && setHomePref(p ?? '')).catch(() => {});
-    listAllParticipatedWorks(user.id).then((ws) => alive && setWorks(ws)).catch(() => {});
+    const follows = listAllParticipatedWorks(user.id).then((ws) => { if (alive) setWorks(ws); });
     listBlockedUsers(user.id).then((bs) => alive && setBlockedUsers(bs)).catch(() => {});
-    getProfileExtras(user.id).then((x) => { if (!alive) return; setBio(x.bio ?? ''); setOshi(x.oshi ?? ''); setFavWorks(x.favWorks ?? ''); }).catch(() => {});
+    const extras = getProfileExtras(user.id).then((x) => { if (!alive) return; setBio(x.bio ?? ''); setOshi(x.oshi ?? ''); setFavWorks(x.favWorks ?? ''); });
+    // 読めなかった時（圏外など）は、推しカードは前の名前の控えで描く
+    Promise.all([profile, follows, extras]).then(() => { if (alive) setCardReady(true); }).catch(() => {});
     // ランキングとヌシ。落ちてもプロフィールは出す（順位が出ないだけ）
     listMyNushi(user.id).then((ns) => alive && setNushi(ns)).catch(() => {});
     return () => { alive = false; };
@@ -138,7 +145,7 @@ export default function MyPage() {
     const field = editingField;
     setEditingField(null);
     try {
-      if (field === 'name') { await saveDisplayName(user.id, name.trim()); toast('表示名を保存しました'); }
+      if (field === 'name') { await saveDisplayName(user.id, name.trim()); setShownName(name.trim()); saveCardName(name.trim()); toast('表示名を保存しました'); }
       else if (field === 'pref') { await saveHomePrefecture(user.id, homePref || null); toast('ホーム県を保存しました'); }
       else { await saveProfileExtras(user.id, { bio, oshi, favWorks }); toast('プロフィールを保存しました'); }
     } catch (e) {
@@ -146,7 +153,6 @@ export default function MyPage() {
     }
   };
 
-  const radar = stats ? calcRadarData(stats) : [];
   const title = stats ? calcTitle(stats) : '';
   const grade = stats ? calcGrade(stats) : 0;
 
@@ -297,13 +303,8 @@ export default function MyPage() {
         </div>
       )}
 
-      {/* ファンスター（星形チャート: 実績が育つと星が大きくなる） */}
-      <div data-hint="my-fanstar" className="mt-4 px-2 py-1.5 mx-auto" style={{ maxWidth: 240 }}>
-        <div className="text-[13px] font-bold text-label-secondary text-center">ファンスター</div>
-        {radar.length > 0
-          ? <FanStarChart data={radar} size={190} />
-          : <div className="h-[150px]" />}
-      </div>
+      {/* 推しカード（2026-12-28）。前はここにファンスターの星形のグラフがあった（components/FanStarChart.tsx に残してある） */}
+      <OshiCards userId={user?.id} name={cardReady ? shownName : null} oshi={oshi} favWorks={favWorks} works={cardReady ? works.map((w) => w.name) : null} />
 
       {/* 統計 */}
       {stats && (
