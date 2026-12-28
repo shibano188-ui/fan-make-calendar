@@ -7,20 +7,18 @@ import OnboardingIntro from './OnboardingIntro';
 import { startTour } from './OnboardingTour';
 import { logScreen } from '../lib/screenLog';
 import { loadExploreRange } from '../lib/onboardingPreload';
-import { displayImageUrls, optimizedImage } from '../lib/image';
 import { todayStr } from '../design/tokens';
 import { useAuth } from '../contexts/AuthContext';
 import { useHiddenContent } from '../hooks/useHiddenContent';
 import RollNumber from './ui/RollNumber';
 import { blankDraft, eventsInWorks, poolOf } from './autoadd/ruleDraft';
-import { buildTourDeck } from './autoadd/tourDeck';
 import type { Work } from '../lib/api';
 import type { CalendarEvent } from '../types';
 
 // 初回オンボーディング: ようこそ（OnboardingIntro）→ 推しの作品を選ぶ（2026-09-29 柴野の方針で作り直し）。
 //  - **スキップは無い**。1つ選ぶか、見つからない作品の追加を依頼するまで「次へ」を押せない。既定の作品を勝手に入れることもしない
 //  - 「次へ」のあとは説明のカードではなく、本物の画面で案内する（OnboardingTour）:
-//    選んだ作品の予定をカードで1枚ずつ → おまかせの条件を1つ → カレンダーに入ったのを見る → ベルで通知をON（2026-12-28）
+//    おまかせの条件を1つ → 合う予定をカードで1枚ずつ → カレンダーに入ったのを見る → ベルで通知をON（2026-12-28）
 //  - 1つだけだと、そのあとに出る予定が少なくてがっかりさせる。選ぶたびに今ある予定の数が増えるのを見せて、3つまで誘う
 //    （1つでも進める）
 //  - 前にあった説明カード3枚とAI入力の体験は外した。AI入力の体験は投稿の入口を作り替えてから戻す
@@ -72,18 +70,6 @@ export default function Onboarding() {
   const count = useMemo(() => eventsInWorks(pool, blankDraft({ allWorks: true }), today).length, [pool, today]);
   // 選んだ順（picked は新しく選んだ作品が先頭）
   const inOrder = useMemo(() => [...picked].reverse(), [picked]);
-  // 次に出るカードの絵を先に読んでおく
-  useEffect(() => {
-    if (!pool.length) return;
-    const t = setTimeout(() => {
-      for (const e of buildTourDeck(pool, inOrder, new Set(), today).slice(0, 2)) {
-        const src = displayImageUrls(e.imageUrl, e.authorId)[0];
-        if (src) { const im = new Image(); im.src = optimizedImage(src, 828); }
-      }
-    }, 300);
-    return () => clearTimeout(t);
-  }, [pool, inOrder, today]);
-
   const onChange = (works: Work[]) => {
     if (prevCount.current === 0 && works.length > 0) setNudge((k) => k + 1);
     prevCount.current = works.length;

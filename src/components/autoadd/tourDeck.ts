@@ -1,11 +1,10 @@
-import { eventCategories, eventKind } from '../../lib/autoAddMatch';
+import { eventCategories, eventKind, matchesRule, type AutoAddRule } from '../../lib/autoAddMatch';
 import { buildCatchUpGroup } from '../../lib/story';
 import { displayImageUrls } from '../../lib/image';
-import { blankDraft, eventsInWorks, EVENT_CHOICES, GOODS_CHOICES, type RuleDraft } from './ruleDraft';
+import { blankDraft, eventsInWorks, EVENT_CHOICES, GOODS_CHOICES } from './ruleDraft';
 import type { CalendarEvent } from '../../types';
 
-// 最初の案内のカード（OnboardingCards）と、そのあとの条件の提案（OnboardingRule）の中身（2026-12-28）。
-// カードを並べる順と、♡ から条件を作る所。画面は触らない
+// 最初の案内のカード（OnboardingCards）を並べる順（2026-12-28）。画面は触らない
 
 /** 並べるカードの上限。♡ を3つで次へ進むので、選り好みしても足りて、全部払っても長くない数 */
 export const DECK_MAX = 12;
@@ -44,19 +43,15 @@ export function buildTourDeck(pool: CalendarEvent[], works: { id: string }[], li
   return out;
 }
 
-/** ♡ した予定から条件を1つ作る。作品は ♡ がいちばん多い作品（同じなら先に ♡ した方）、種類はその作品で ♡ した種類。
- *  ♡ が無ければ、1つ目に選んだ作品の「ぜんぶ」 */
-export function draftFromLikes(likes: CalendarEvent[], works: { id: string }[]): RuleDraft {
-  const count = new Map<string, number>();
-  for (const e of likes) if (e.workId && works.some((w) => w.id === e.workId)) count.set(e.workId, (count.get(e.workId) ?? 0) + 1);
-  let id = works[0]?.id;
-  let most = 0;
-  for (const [w, n] of count) if (n > most) { id = w; most = n; }
-  const mine = likes.filter((e) => e.workId === id);
-  const base = { works: id ? [id] : [], allWorks: !id };
-  if (!mine.length) return blankDraft({ ...base, whole: 'all' });
-  const categories = [...new Set(mine.flatMap(kindsOf))];
-  if (categories.length) return blankDraft({ ...base, categories });
-  const goods = mine.filter((e) => eventKind(e) === 'goods').length;
-  return blankDraft({ ...base, whole: goods === mine.length ? 'goods' : goods === 0 ? 'event' : 'all' });
+/** 条件に合う予定がこれより少なければ、選んだ作品のほかの予定も足す */
+const FEW = 3;
+
+/** 決めた条件に合う今ある予定を並べる。少なければ、選んだ作品のほかの予定で埋める（1〜2枚で終わって、がっかりさせない）。
+ *  filled は埋めたか、matched は条件に合う予定の数（条件のページの「今ある予定」と同じ数え方） */
+export function buildRuleDeck(pool: CalendarEvent[], works: { id: string }[], rule: AutoAddRule | undefined, liked: Set<string>, today: string): { list: CalendarEvent[]; matched: number; filled: boolean } {
+  const hits = rule ? pool.filter((e) => matchesRule(rule, e, today)) : [];
+  const first = buildTourDeck(hits, works, liked, today);
+  if (first.length >= FEW) return { list: first, matched: hits.length, filled: false };
+  const rest = buildTourDeck(pool.filter((e) => !first.includes(e)), works, liked, today);
+  return { list: [...first, ...rest].slice(0, DECK_MAX), matched: hits.length, filled: rest.length > 0 };
 }
