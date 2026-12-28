@@ -31,6 +31,8 @@ export const ONBOARDING_FEATURED_WORKS = ['葬送のフリーレン', '呪術廻
 export const TOUR_STEP_KEY = 'fan_tour_step_v1';
 /** 案内の中でいいねした予定の id。カレンダーでその日を開いて見せるために使う */
 export const TOUR_EVENT_KEY = 'fan_tour_event_v1';
+/** 案内のカード（OnboardingCards）の途中の覚え書き。並べたカードと、どこまで決めたか */
+export const TOUR_CARDS_KEY = 'fan_tour_cards_v1';
 /** 案内の段階が変わったことを知らせる window のイベント名 */
 export const TOUR_EVENT = 'fan-tour';
 /** いいねした（外したときは出さない）ことを知らせる window のイベント名。detail は予定の id */

@@ -15,9 +15,21 @@ import type { CalendarEvent } from '../../types';
 //   右へ払う＝♡（カレンダーに入る）／左へ払う＝スキップ／押す＝詳細へ。下のボタンでも同じことができる
 // 見た目と手ごたえはホームのカード（story/SwipeCards）とそろえる。あちらは全画面なので、ここはページの中に置く分だけを持つ
 // （縦に払ったときはページのスクロールに渡す・お店や共有は詳細にまかせる）
+// 最初の案内（OnboardingCards）では、同じカードを画面いっぱいに使う（full）。
+// 払い方は字で教えず、1枚目のカードが自分で左右へ傾いて見せる（coach）
 
 type Pose = { x: number; r: number };
 type Role = 'under' | 'top' | 'leaving';
+
+/** 手本の動き。右へ傾いて ♡ の印を見せ、戻って左へ、また戻る。u は 0〜1、返すのは -1〜1 */
+function coachAt(u: number): number {
+  const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t));
+  const part = (a: number, b: number) => ease(Math.min(1, Math.max(0, (u - a) / (b - a))));
+  return part(0, 0.24) - part(0.34, 0.6) * 1.8 + part(0.7, 1) * 0.8;
+}
+/** 1回目ははっきり、そのあとは触るまで数秒おきに小さく。amp は「離すと決まる」所までの何割まで引くか */
+const COACH_FIRST = { delay: 650, ms: 1800, amp: 0.8 };
+const COACH_AGAIN = { delay: 3600, ms: 1400, amp: 0.4 };
 
 /** カードの高さ。下の「条件」までが1画面に入るくらい */
 const CARD_H = 252;
@@ -29,14 +41,19 @@ function badgeOf(e: CalendarEvent): string | null {
   return n.days === 0 ? '今日締切' : `締切まであと${n.days}日`;
 }
 
-export default function CandidateDeck({ events, colors, canUndo, onDecide, onUndo, onOpen }: {
+export default function CandidateDeck({ events, colors, canUndo, onDecide, onUndo, onOpen, full, coach }: {
   /** まだ決めていない候補（先頭が一番上のカード） */
   events: CalendarEvent[];
   colors: Map<string, string>;
   canUndo: boolean;
   onDecide: (e: CalendarEvent, dir: 1 | -1) => void;
   onUndo: () => void;
-  onOpen: (e: CalendarEvent) => void;
+  /** 無ければ、押しても開かない */
+  onOpen?: (e: CalendarEvent) => void;
+  /** 親の高さいっぱいに広げる（親は flex の縦並び） */
+  full?: boolean;
+  /** 指の動きの手本を見せる。人が触ったら、呼ぶ側が false にする */
+  coach?: boolean;
 }) {
   const [top, under] = events;
   // 飛んでいく途中のカード。次のカードはすぐ触れるように、別に描いておく
@@ -166,6 +183,40 @@ export default function CandidateDeck({ events, colors, canUndo, onDecide, onUnd
     slide(id, 0, { damping: 0.86, response: 0.42 });
   }, [top?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ─── 手本 ───
+  const buttonsRef = useRef<HTMLDivElement>(null);
+  const coachId = coach ? top?.id : undefined;
+  useEffect(() => {
+    if (!coachId) return;
+    // 動きを減らす端末では動かさず、♡ と × のボタンを1度光らせるだけ（CSS のアニメーションは止めてあるので直に）
+    if (prefersReducedMotion()) {
+      const t = setTimeout(() => {
+        const ring = (on: boolean) => ({ boxShadow: `0 0 0 6px color-mix(in srgb, var(--accent-color) ${on ? 60 : 0}%, transparent)` });
+        buttonsRef.current?.querySelectorAll('button:not(:disabled)').forEach((b) => b.animate([ring(false), ring(true), ring(true), ring(false)], { duration: 1600 }));
+      }, COACH_FIRST.delay);
+      return () => clearTimeout(t);
+    }
+    let raf = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const play = (c: typeof COACH_FIRST) => {
+      timer = setTimeout(() => {
+        const from = performance.now();
+        const tick = () => {
+          const p = poses.current.get(coachId);
+          if (!p) return;
+          const u = Math.min(1, (performance.now() - from) / c.ms);
+          p.x = u < 1 ? coachAt(u) * c.amp * threshold() : 0;
+          paint(coachId);
+          if (u < 1) raf = requestAnimationFrame(tick); else play(COACH_AGAIN);
+        };
+        raf = requestAnimationFrame(tick);
+      }, c.delay);
+    };
+    play(COACH_FIRST);
+    // 途中で触られたら、その位置から戻す（つかんだなら、その位置からついていく）
+    return () => { clearTimeout(timer); cancelAnimationFrame(raf); if (!springs.current.has(coachId)) settle(coachId); };
+  }, [coachId]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // ─── 指の動き ───
   const drag = useRef<{ pointer: number; id: string; sx: number; sy: number; px: number; on: boolean; past: boolean; at: number; v: ReturnType<typeof createVelocityTracker> } | null>(null);
   const dragged = useRef(false);
@@ -220,52 +271,53 @@ export default function CandidateDeck({ events, colors, canUndo, onDecide, onUnd
   ];
   return (
     // 飛んでいくカードで横のスクロールが出ないよう、画面の幅で切る
-    <div data-tour="oma-deck" className="-mx-4 px-4 pt-1 overflow-x-clip select-none" style={{ WebkitTouchCallout: 'none' }}>
-      <div ref={areaRef} data-tour="oma-card" className="relative mb-6" style={{ height: CARD_H, touchAction: 'pan-y' }}
+    <div data-tour="oma-deck" className={full ? 'flex-1 min-h-0 flex flex-col px-4 overflow-x-clip select-none' : '-mx-4 px-4 pt-1 overflow-x-clip select-none'} style={{ WebkitTouchCallout: 'none' }}>
+      <div ref={areaRef} data-tour="oma-card" className={full ? 'relative flex-1 min-h-0 mb-7' : 'relative mb-6'} style={full ? { touchAction: 'none' } : { height: CARD_H, touchAction: 'pan-y' }}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={(ev) => release(ev, false)} onPointerCancel={(ev) => release(ev, true)}
         onClickCapture={(ev) => { if (dragged.current) { dragged.current = false; ev.preventDefault(); ev.stopPropagation(); } }}
         onDragStart={(ev) => ev.preventDefault()}>
         {cards.map(({ e, role }) => (
-          <Card key={e.id} e={e} role={role} color={(e.workId && colors.get(e.workId)) || 'var(--accent-color)'} cardRef={register(e.id, role)}
-            onOpen={() => { haptic.select(); onOpen(e); }} />
+          <Card key={e.id} e={e} role={role} color={(e.workId && colors.get(e.workId)) || 'var(--accent-color)'} cardRef={register(e.id, role)} full={full}
+            onOpen={onOpen && (() => { haptic.select(); onOpen(e); })} />
         ))}
       </div>
-      <div className="flex items-center justify-center gap-7">
+      <div ref={buttonsRef} className="flex items-center justify-center gap-7">
         <DeckButtons onPass={() => decide(-1)} onUndo={undo} onLike={() => decide(1)} canUndo={canUndo} liked={false} pulse={pulse} heartRef={heartRef} tour="oma-like" />
       </div>
     </div>
   );
 }
 
-function Card({ e, role, color, cardRef, onOpen }: { e: CalendarEvent; role: Role; color: string; cardRef: (el: HTMLDivElement | null) => void; onOpen: () => void }) {
+function Card({ e, role, color, cardRef, onOpen, full }: { e: CalendarEvent; role: Role; color: string; cardRef: (el: HTMLDivElement | null) => void; onOpen?: () => void; full?: boolean }) {
   const img = displayImageUrls(e.imageUrl, e.authorId)[0];
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const isTop = role === 'top';
+  const button = isTop && !!onOpen;
   const span = priceSpan(e);
   const badge = badgeOf(e);
   return (
-    <div ref={cardRef} role={isTop ? 'button' : undefined} tabIndex={isTop ? 0 : undefined} aria-hidden={!isTop} onClick={isTop ? onOpen : undefined}
-      onKeyDown={isTop ? (ev) => { if (ev.key === 'Enter') onOpen(); } : undefined}
+    <div ref={cardRef} role={button ? 'button' : undefined} tabIndex={button ? 0 : undefined} aria-hidden={!isTop} onClick={button ? onOpen : undefined}
+      onKeyDown={button ? (ev) => { if (ev.key === 'Enter') onOpen!(); } : undefined}
       className="absolute inset-0 rounded-[24px] border border-subtle overflow-hidden flex flex-col shadow-card text-left"
       style={{ backgroundColor: 'var(--bg-primary)', transformOrigin: '50% 100%', willChange: 'transform', zIndex: role === 'under' ? 1 : isTop ? 2 : 3, pointerEvents: isTop ? undefined : 'none' }}>
       {/* data-fly-art は一番上だけ（♡ したとき、この絵がカレンダーへ飛ぶ。2枚あると選べない） */}
       <div data-fly-art={isTop ? '' : undefined} className="relative flex-1 min-h-0 bg-fill-3 flex items-center justify-center overflow-hidden">
         {img && !failed
-          ? <OptImg src={img} w={640} alt="" draggable={false} className="w-full h-full object-contain"
+          ? <OptImg src={img} w={full ? 828 : 640} alt="" draggable={false} className="w-full h-full object-contain"
               style={{ opacity: loaded ? 1 : 0, transition: 'opacity 0.15s' }} onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />
-          : <NoImageArt category={e.category} color={color} size="sm" />}
+          : <NoImageArt category={e.category} color={color} size={full ? 'lg' : 'sm'} event={full ? e : undefined} />}
         {badge && (
           <span className="absolute left-3 top-3 text-[13px] font-bold rounded-full px-2.5 py-1" style={{ backgroundColor: 'var(--color-destructive)', color: '#fff' }}>{badge}</span>
         )}
         <SwipeMarks />
       </div>
-      <div className="flex-shrink-0 px-4 pt-2.5 pb-3">
+      <div className={full ? 'flex-shrink-0 px-5 pt-3.5 pb-4' : 'flex-shrink-0 px-4 pt-2.5 pb-3'}>
         <div className="flex items-center gap-1.5 text-[13px] text-label-secondary">
           <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: color }} />
           <span className="truncate">{e.workName}</span>
         </div>
-        <div className="mt-0.5 text-[17px] font-bold leading-snug line-clamp-2">{e.title}</div>
+        <div className={`mt-0.5 font-bold leading-snug line-clamp-2 ${full ? 'text-[20px]' : 'text-[17px]'}`}>{e.title}</div>
         <div className="mt-0.5 flex items-baseline gap-2">
           <span className="flex-1 min-w-0 truncate text-[13px] text-label-secondary">{itemDateLines(e)[0]}</span>
           {span && <span className="flex-shrink-0 text-[17px] font-bold" style={{ color: 'var(--accent-text)' }}>¥{span.min.toLocaleString()}{span.max > span.min ? '〜' : ''}</span>}

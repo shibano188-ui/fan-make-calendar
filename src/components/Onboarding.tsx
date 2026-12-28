@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { setAdsSuppressed } from '../lib/adSuppress';
 import { ONBOARDING_KEY, TOUR_STEP_KEY } from '../lib/constants';
@@ -6,16 +6,30 @@ import OnboardingWorkPicker from './OnboardingWorkPicker';
 import OnboardingIntro from './OnboardingIntro';
 import { startTour } from './OnboardingTour';
 import { logScreen } from '../lib/screenLog';
+import { loadExploreRange } from '../lib/onboardingPreload';
+import { displayImageUrls, optimizedImage } from '../lib/image';
+import { todayStr } from '../design/tokens';
+import { useAuth } from '../contexts/AuthContext';
+import { useHiddenContent } from '../hooks/useHiddenContent';
+import RollNumber from './ui/RollNumber';
+import { blankDraft, eventsInWorks, poolOf } from './autoadd/ruleDraft';
+import { buildTourDeck } from './autoadd/tourDeck';
 import type { Work } from '../lib/api';
+import type { CalendarEvent } from '../types';
 
 // 初回オンボーディング: ようこそ（OnboardingIntro）→ 推しの作品を選ぶ（2026-09-29 柴野の方針で作り直し）。
 //  - **スキップは無い**。1つ選ぶか、見つからない作品の追加を依頼するまで「次へ」を押せない。既定の作品を勝手に入れることもしない
 //  - 「次へ」のあとは説明のカードではなく、本物の画面で案内する（OnboardingTour）:
-//    おまかせの条件を1つ → 候補のカードにいいね → カレンダーに入ったのを見る → ベルで通知をON（2026-12-28 おまかせに替えた）
+//    選んだ作品の予定をカードで1枚ずつ → おまかせの条件を1つ → カレンダーに入ったのを見る → ベルで通知をON（2026-12-28）
+//  - 1つだけだと、そのあとに出る予定が少なくてがっかりさせる。選ぶたびに今ある予定の数が増えるのを見せて、3つまで誘う
+//    （1つでも進める）
 //  - 前にあった説明カード3枚とAI入力の体験は外した。AI入力の体験は投稿の入口を作り替えてから戻す
 //
 // 表示条件: 案内を見終えていない（ONBOARDING_KEY が無い）かつ、案内の続き（TOUR_STEP_KEY）にまだ入っていない。
 // ホームの上にだけ出す（予定詳細などをリンクから開いた人は、ホームに来たときに出る）。
+
+/** ここまで選んでもらえると、予定がたくさんある感じになる */
+const PICK_GOAL = 3;
 
 export default function Onboarding() {
   const [show, setShow] = useState(() => {
@@ -30,6 +44,8 @@ export default function Onboarding() {
   const [requested, setRequested] = useState(false);
   const prevCount = useRef(0);
   const { pathname } = useLocation();
+  const { user } = useAuth();
+  const { isHidden } = useHiddenContent(user?.id);
 
   const visible = show && pathname === '/';
 
@@ -42,6 +58,31 @@ export default function Onboarding() {
   useEffect(() => {
     if (visible) logScreen(intro ? '/onboarding/intro' : '/onboarding/works');
   }, [visible, intro]);
+
+  // 今ある予定。ようこその画面が先読みを始めている（同じ物を受け取るだけ）。次のカードにもそのまま渡す
+  const [events, setEvents] = useState<CalendarEvent[] | null>(null);
+  useEffect(() => {
+    if (!visible) return;
+    let alive = true;
+    void loadExploreRange().then((es) => { if (alive) setEvents(es); });
+    return () => { alive = false; };
+  }, [visible]);
+  const today = todayStr();
+  const pool = useMemo(() => (events && picked.length ? poolOf(events, picked, user?.id, isHidden) : []), [events, picked, user?.id, isHidden]);
+  const count = useMemo(() => eventsInWorks(pool, blankDraft({ allWorks: true }), today).length, [pool, today]);
+  // 選んだ順（picked は新しく選んだ作品が先頭）
+  const inOrder = useMemo(() => [...picked].reverse(), [picked]);
+  // 次に出るカードの絵を先に読んでおく
+  useEffect(() => {
+    if (!pool.length) return;
+    const t = setTimeout(() => {
+      for (const e of buildTourDeck(pool, inOrder, new Set(), today).slice(0, 2)) {
+        const src = displayImageUrls(e.imageUrl, e.authorId)[0];
+        if (src) { const im = new Image(); im.src = optimizedImage(src, 828); }
+      }
+    }, 300);
+    return () => clearTimeout(t);
+  }, [pool, inOrder, today]);
 
   const onChange = (works: Work[]) => {
     if (prevCount.current === 0 && works.length > 0) setNudge((k) => k + 1);
@@ -61,7 +102,7 @@ export default function Onboarding() {
   const next = () => {
     if (!canNext) return;
     setShow(false);
-    startTour(picked);
+    startTour(inOrder, events?.length ? events : null);
   };
 
   return (
@@ -70,7 +111,16 @@ export default function Onboarding() {
         <OnboardingWorkPicker onChange={onChange} onRequested={onRequested} />
       </div>
 
-      <div className="px-8 pt-4" style={{ paddingBottom: 'max(40px, var(--sab))' }}>
+      {/* 高さはいつも空けておく（数が出たときに、上の作品の並びがずれないように） */}
+      <div className="flex-shrink-0 px-8 pt-3 h-[52px] flex items-end justify-between">
+        {count > 0 ? (
+          <p className="flex items-baseline gap-1 text-[15px] font-bold">予定
+            <b key={count} className="num text-[32px] leading-none font-extrabold inline-block origin-bottom" style={{ animation: 'countGrow .36s ease' }}><RollNumber value={count} rollKey="onboarding-count" from="up" /></b>件
+          </p>
+        ) : <span />}
+        {picked.length < PICK_GOAL && <p className="text-[15px] font-bold text-label-secondary">あと<span className="num">{PICK_GOAL - picked.length}</span>つ</p>}
+      </div>
+      <div className="px-8 pt-3" style={{ paddingBottom: 'max(40px, var(--sab))' }}>
         {/* 選ぶ前は薄く、選んだら濃くなって1回揺れる（文字で「次へを押して」とは書かない） */}
         <button
           key={nudge}
