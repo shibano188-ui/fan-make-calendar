@@ -342,7 +342,8 @@ function HintBubble({ hint, text, el, onClose, onOpen }: { hint: Hint; text: str
   useEffect(() => {
     let raf = 0;
     const tick = () => {
-      const r = el.isConnected ? el.getBoundingClientRect() : null;
+      // 部品が隠れている間（推しカードを横へ送って「＋」のページにした時など）は、何も無い所を指さない
+      const r = el.isConnected && getComputedStyle(el).visibility !== 'hidden' ? el.getBoundingClientRect() : null;
       setRect((prev) => (r && prev && Math.abs(prev.top - r.top) < 0.5 && Math.abs(prev.left - r.left) < 0.5 ? prev : r));
       raf = requestAnimationFrame(tick);
     };
