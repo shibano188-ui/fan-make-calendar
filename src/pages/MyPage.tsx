@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronRight, Bell, Crown, CalendarSync, CalendarPlus, Palette, Pencil, Check, MessageCircle, MessageSquareText, MapPin, UserRound, Star, Trash2, Lightbulb, Images, PenLine, LayoutGrid, Sticker } from 'lucide-react';
+import { ChevronRight, Bell, Crown, CalendarSync, Palette, Pencil, Check, MessageCircle, MessageSquareText, MapPin, UserRound, Star, Trash2, Lightbulb, Images, PenLine, LayoutGrid, Sticker } from 'lucide-react';
+import TrayIcon from '../components/nav/TrayIcon';
 import { Capacitor } from '@capacitor/core';
 
 // マイページ下部の規約類。iOS は画面を同梱していて住所が capacitor://localhost になるので、
@@ -345,11 +346,12 @@ export default function MyPage() {
             </div>
             {/* 日本語は単語の区切りが無いので、CSSは文字数で機械的に折り返す＝句の途中で切れる。
                 2文に分けて <br> で確実に切り、各行の中は inline-block で句のまとまりを守る。 */}
+            {/* 2026-12-29 おまかせは無料でも使えるので「自動で入る」と書き、プレミアムの画面と同じ順に */}
             {/* 2026-12-05 今の中身に合わせて短く（前の「新着は毎朝まとめて」は無料と同じになっていた） */}
             <p className="text-[11px] text-label-secondary mt-1 ml-6 leading-relaxed">
+              <span className="inline-block">予定が自動で入る・</span>
               <span className="inline-block">フォロー無制限・</span>
-              <span className="inline-block">受付開始をすぐ通知・</span>
-              <span className="inline-block">おまかせ登録 など</span>
+              <span className="inline-block">受付をすぐ通知 など</span>
             </p>
           </button>
         )
@@ -410,8 +412,8 @@ export default function MyPage() {
         {/* おまかせ登録（2026-12-16）。無料の人は条件1つ・合う予定が候補に並ぶ。プレミアムは自動でカレンダーに入る（2026-12-17 に形を決めた）。
             無料でも使えるので、プレミアムの印は付けない。下のバーにおまかせが入ったので、いちばん下へ（2026-12-28） */}
         <button onClick={() => { haptic.select(); navigate('/auto-add'); }} className="w-full flex items-center gap-3 px-1 min-h-[52px] pressable text-left">
-          <CalendarPlus size={20} className="text-label-secondary" />
-          <span className="text-[15px] flex-1">おまかせ登録</span>
+          <TrayIcon size={20} className="text-label-secondary" />
+          <span className="text-[15px] flex-1">おまかせ</span>
           {/* 今どうなっているか。0件の人には、まだ始めていないことが分かるように */}
           {autoAdd.rules && (autoAdd.rules.some((r) => r.enabled)
             ? <span className="text-[13px] text-label-tertiary">{premium ? `${autoAdd.rules.filter((r) => r.enabled).length}つ動作中` : '条件1つ'}</span>

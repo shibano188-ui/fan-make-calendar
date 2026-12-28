@@ -34,7 +34,7 @@ export const FREE_SUBSCRIPTION: Subscription = { status: 'free', plan: null, exp
 /** 有料ゲートをかける機能。増やすときはここに足してから使う（散らばった文字列判定にしない）。 */
 export const PREMIUM_FEATURES = {
   /** おまかせ登録: 先に決めた条件に合う新しい予定が、自動でカレンダーに入る（2026-12-16 追加。/auto-add・api/_autoadd.ts） */
-  autoAdd: 'おまかせ登録',
+  autoAdd: 'おまかせ',
   /** 受付開始を検知した時点で即プッシュ */
   instantAlerts: '受付開始の瞬間に通知',
   /** フォロー作品の新着を、朝を待たずに知る（2026-10-04 見直し。毎朝9時のまとめは無料にも送るようにしたので、

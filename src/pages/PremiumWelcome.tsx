@@ -76,7 +76,7 @@ export default function PremiumWelcome() {
   // 1枚目は、買ってすぐ体で分かる3つだけ（11項目の一覧で「次へ」が画面の外に出ていた・12/19 点検）
   const gains = [
     ...(BANNER_ADS ? ['広告が消えました'] : []),
-    'おまかせ登録で、予定が自動で入ります',
+    'おまかせで、予定が自動で入ります',
     'フォローは無制限です',
   ];
 
@@ -111,7 +111,7 @@ export default function PremiumWelcome() {
               {/* 一番上は、買ってすぐ体で分かるもの（2026-12-17）。無料は5作品までだったのが、ここから上限なく足せる。
                   引き継ぎのメールは**購入画面には入口を置かない**（5.1.1(v)）ので、加入した人にはここが入口 */}
               {row('作品を足す', { first: true, onClick: () => { haptic.select(); setFollowOpen(true); } })}
-              {row('おまかせ登録', { onClick: () => { haptic.select(); navigate('/auto-add'); } })}
+              {row('おまかせ', { onClick: () => { haptic.select(); navigate('/auto-add'); } })}
               {row('メールアドレスを登録', linked
                 ? { state: accountEmail(user) ?? '済み' }
                 : { onClick: () => { haptic.select(); setLinkOpen(true); } })}

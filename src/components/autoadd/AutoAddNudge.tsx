@@ -63,7 +63,7 @@ export default function AutoAddNudge({ events, fallback, workIds, userId, premiu
       ) : (
         <>
           <div className="flex-1 min-w-0">
-            <p className="text-[11px] font-bold text-label-secondary truncate">おまかせ登録・{pick.workName}</p>
+            <p className="text-[11px] font-bold text-label-secondary truncate">おまかせ・{pick.workName}</p>
             <p className="mt-0.5 text-[15px] font-bold leading-snug">{premium ? `新しい${pick.category}を自動で入れる` : `新しい${pick.category}を集めておく`}</p>
           </div>
           <button onClick={() => void start()} disabled={busy} className="pressable flex-shrink-0 h-9 px-4 rounded-full text-[13px] font-bold disabled:opacity-50"
