@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import FanHiveMark from '../FanHiveMark';
 import Burst from './Burst';
+import { markPostGuideSeen } from '../../lib/postNudge';
 import StageStepper from '../item/StageStepper';
 import { MARKS } from '../board/boardModel';
 import type { CalendarEvent } from '../../types';
@@ -21,14 +22,6 @@ import { setStoryAdsSuppressed } from '../../lib/adSuppress';
 // 押す所は2か所（共有・FanHive）。押さなくても数秒で指が出てきて先へ進む。
 // 詳細ページは本物（pages/ItemDetail.tsx）と同じ並び・同じ見た目の絵。通信はしない。画像は FanHive 自前の絵（権利の心配が無い）。
 // 見たかどうかは端末に覚える。閉じても「見た」にする（もう一度は出さない）。
-
-const SEEN_KEY = 'fan_post_guide_seen';
-export function postGuideSeen(): boolean {
-  try { return localStorage.getItem(SEEN_KEY) === '1'; } catch { return true; }
-}
-function markSeen(): void {
-  try { localStorage.setItem(SEEN_KEY, '1'); } catch { /* 覚えられなければ次も出る */ }
-}
 
 // 例の予定（架空の作品・架空のグッズ）。日付はいつ見ても先になるように、今日から数える
 const WORK = 'ハニカムスターズ';
@@ -70,7 +63,7 @@ export default function PostGuide({ onStart, onClose }: { onStart: () => void; o
   const later = (ms: number, fn: () => void) => { timers.current.push(setTimeout(fn, ms)); };
   const clearTimers = () => { timers.current.forEach(clearTimeout); timers.current = []; };
   useEffect(() => () => clearTimers(), []);
-  useEffect(() => { markSeen(); }, []);
+  useEffect(() => { markPostGuideSeen(); }, []);
   // 開いている間はバナーを伏せる（バナーは WebView の外に出るので、見出しと × がその下に隠れる。iOS は戻るが無く閉じられなくなる）
   useEffect(() => { setStoryAdsSuppressed(true); return () => setStoryAdsSuppressed(false); }, []);
   useBackToClose(true, onClose);

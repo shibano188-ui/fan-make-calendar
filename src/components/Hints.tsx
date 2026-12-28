@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Crown, X } from 'lucide-react';
 import { useTourStep } from './OnboardingTour';
 import { newsPending } from './AppNews';
-import { postNudgeDue } from './post/PostNudge';
+import { postNudgeDue } from '../lib/postNudge';
 import { haptic } from '../lib/haptics';
 import { ONBOARDING_KEY } from '../lib/constants';
 import { usePremium, PREMIUM_FEATURES } from '../lib/premium';

@@ -6,7 +6,8 @@ import { haptic } from '../../lib/haptics';
 import { prefersReducedMotion } from '../../lib/fluid';
 import { useTyping } from '../../hooks/useTyping';
 import PostChooser from '../PostChooser';
-import PostGuide, { postGuideSeen } from '../post/PostGuide';
+import PostGuide from '../post/PostGuide';
+import { postGuideSeen } from '../../lib/postNudge';
 import PostNudge from '../post/PostNudge';
 import { canShareToApp } from '../../lib/appShare';
 

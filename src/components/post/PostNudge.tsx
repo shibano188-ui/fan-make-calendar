@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Plus } from 'lucide-react';
-import { postGuideSeen } from './PostGuide';
 import { useTourStep } from '../OnboardingTour';
 import { useAuth } from '../../contexts/AuthContext';
 import { countUserPostedEvents } from '../../lib/api';
-import { hintShownToday, markHintShownToday, newsShownToday, tourDoneToday, usedBeforeOmakase, daysSinceOmakase } from '../../lib/hintsSeen';
-import { loadMoments } from '../../lib/moments';
-import { ONBOARDING_KEY } from '../../lib/constants';
+import { markHintShownToday } from '../../lib/hintsSeen';
+import { loadPostNudge as loadState, savePostNudge as saveState, postNudgeDue, POST_NUDGE_MAX as MAX_TIMES } from '../../lib/postNudge';
 import { haptic } from '../../lib/haptics';
 
 // 「予定を投稿してみませんか？」の声かけ（2026-12-17 柴野「＋を知らない人が多そう。全員に出したい」）。
@@ -21,35 +19,11 @@ import { haptic } from '../../lib/haptics';
 //   ・回数は、実際に画面に出てから数える。出すと決めた時点で数えると、確かめている間に別の画面へ移った・
 //     入力中で下のバーごと隠れていた回も「出した」ことになり、見ないまま2回を使い切る（2026-12-16）
 
-const STATE_KEY = 'fan_post_nudge';
 const SHOW_AFTER_SEC = 3;
 const GAP_MS = 3 * 86400000;
-const MAX_TIMES = 2;
-const FROM_DAY = 4;
 // 出てから数えるまで（出てくる動きが終わるころ）
 const SEEN_AFTER_MS = 600;
 const PATHS = ['/', '/auto-add', '/explore', '/saved', '/mypage'];
-
-type NudgeState = { n: number; next: number };
-function loadState(): NudgeState {
-  try {
-    const v = JSON.parse(localStorage.getItem(STATE_KEY) ?? 'null') as NudgeState | null;
-    if (v && typeof v.n === 'number' && typeof v.next === 'number') return v;
-  } catch { /* 初めて */ }
-  return { n: 0, next: 0 };
-}
-function saveState(s: NudgeState): void {
-  try { localStorage.setItem(STATE_KEY, JSON.stringify(s)); } catch { /* この起動の間だけ */ }
-}
-
-/** 今日、声をかける番か。この間は、急がないヒント（Hints.tsx）が待つ */
-export function postNudgeDue(): boolean {
-  let onboarded = false;
-  try { onboarded = localStorage.getItem(ONBOARDING_KEY) === '1'; } catch { /* 出さない */ }
-  const s = loadState();
-  return onboarded && !postGuideSeen() && s.n < MAX_TIMES && Date.now() >= s.next && !tourDoneToday() && !newsShownToday()
-    && !hintShownToday() && (usedBeforeOmakase() ? daysSinceOmakase() + 1 : loadMoments().days) >= FROM_DAY;
-}
 
 // 前に出していた秒数（この起動の間）。画面を切り替えても数え直さないよう、部品の外に持つ
 let foregroundSec = 0;
