@@ -55,6 +55,7 @@ if (
   const p = window.location.pathname;
   if (p === '/saved') void import('./pages/Saved');
   else if (p === '/') void import('./pages/Home');
+  else if (p === '/auto-add') void import('./pages/AutoAdd');
   else if (p === '/explore') void import('./pages/Explore');
 }
 

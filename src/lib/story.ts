@@ -61,6 +61,12 @@ function upcoming(e: CalendarEvent, today: string): boolean {
   return true;
 }
 
+/** 新着か（まだ見ていない・数え始めたあとの投稿・無料の人は締めの時刻まで）。探すの「新着だけ」と、おまかせの「ほかの新着」の数で使う */
+export function isStoryNew(e: CalendarEvent, seen: Set<string>, since: string, cutoff: string | null): boolean {
+  const at = e.createdAt ?? '';
+  return !seen.has(seenKeyOf(e)) && at >= since && !(cutoff && at > cutoff);
+}
+
 /** フォロー中の作品ごとの新着。見た新着も直近7日ぶんは前に残す（左を押して見返せるように） */
 export function buildWorkGroups(
   items: CalendarEvent[],

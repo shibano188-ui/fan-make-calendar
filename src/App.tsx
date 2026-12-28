@@ -207,7 +207,8 @@ function firstUseOfLaunchUrl(url: string, who: string): boolean {
 // 共有ページ（fanhive.jp/e/<id>）のリンク・Android のストアから来た予定を開く（lib/deepLink.ts）。
 // 案内（オンボーディング）を終えた人はすぐ開く。途中の人は覚えておき、終わってタブの画面に戻ってから開く
 // （案内のあとの課金の案内などを飛ばさないように）
-const TAB_ROOTS = ['/', '/explore', '/saved', '/mypage'];
+// /explore は下のタブではなくなった（2026-12-28）が、下のバーの出る画面なので残す
+const TAB_ROOTS = ['/', '/auto-add', '/explore', '/saved', '/mypage'];
 function onboardingDone(): boolean {
   if (!SHOW_ONBOARDING) return true;
   try { return !!localStorage.getItem(ONBOARDING_KEY); } catch { return false; }
@@ -272,14 +273,14 @@ function ExternalLinkHandler() {
   return null;
 }
 
-// バナー広告を出す画面はホームと探すの2つだけ。
+// バナー広告を出す画面はホーム・おまかせ・探すだけ（2つ目のタブが探すからおまかせに替わったので足した。2026-12-28）。
 //
 // ⚠️ 表示の可否は**ここ1か所**で決める。以前は各ページの useAdBanner が出し入れしていたが、
 // バナーはWebViewの外側に出るネイティブのビューなので、制御していない画面
 // （/premium など）に持ち越される。実際、オンボーディング終了時に
 // 「広告抑制の解除」と「ホームの離脱」が同時に起きて show が hide を追い越し、
 // プレミアムの案内画面にバナーが残って**×ボタンが押せなく**なっていた。
-const AD_PATHS = ['/', '/explore'];
+const AD_PATHS = ['/', '/auto-add', '/explore'];
 
 /**
  * バナーを出さない画面へ移る**その瞬間**に消す（Reactの描画を待たない）。
@@ -340,9 +341,10 @@ function AdBannerController() {
 }
 
 // Androidの戻る（エッジスワイプ／ハードウェアキー）を購読し、
-// 履歴があれば前の画面へ戻る。ルートタブ（ホーム/探す/いいね/マイページ）では
+// 履歴があれば前の画面へ戻る。ルートタブ（ホーム/おまかせ/カレンダー/マイページ）では
 // 戻り先が無いのでアプリを終了する。未購読だと既定で即終了してしまうため必須。
-const ROOT_PATHS = ['/', '/explore', '/saved', '/mypage'];
+// 探すはおまかせ・ホームから開く画面になったので、戻るで前の画面へ（2026-12-28）
+const ROOT_PATHS = ['/', '/auto-add', '/saved', '/mypage'];
 function BackButtonHandler() {
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
@@ -427,7 +429,7 @@ export default function App() {
               {/* 前のデモ画面。どこからもリンクしていないので閉じた（12/19 点検） */}
               <Route path="/web"                      element={<Navigate to="/" replace />} />
 
-              {/* メインアプリ（新IA: ホーム/探す/いいね/マイページ ＋ 中央＋） */}
+              {/* メインアプリ（新IA: ホーム/おまかせ/カレンダー/マイページ ＋ 中央＋） */}
               <Route path="/*" element={
                 <PhoneFrame>
                   {SHOW_ONBOARDING && <Onboarding />}
@@ -439,6 +441,8 @@ export default function App() {
                   <Routes>
                     <Route element={<AppShell />}>
                       <Route path="/"        element={<Home />} />
+                      <Route path="/auto-add" element={<AutoAdd />} />
+                      {/* 下のタブからは外したが、画面はそのまま（ホームのリンク・最初の案内・古いリンクが開く） */}
                       <Route path="/explore" element={<Explore />} />
                       <Route path="/saved"   element={<Saved />} />
                       <Route path="/mypage"  element={<MyPage />} />
@@ -461,7 +465,6 @@ export default function App() {
                     <Route path="/ranking" element={<Navigate to="/mypage" replace />} />
                     <Route path="/notifications" element={<NotificationSettings />} />
                     <Route path="/notices" element={<Notices />} />
-                    <Route path="/auto-add" element={<AutoAdd />} />
                     <Route path="/widgets" element={<Widgets />} />
                     <Route path="/stickers" element={<Stickers />} />
                     <Route path="/premium" element={<Premium />} />

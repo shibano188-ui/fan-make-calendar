@@ -20,7 +20,7 @@ const NEWS_ID = '2026-12-big';
 const NEWS_KEY = 'fan_news_seen';
 const UPDATE_KEY = 'fan_update_asked';
 const DAY = 24 * 60 * 60 * 1000;
-const TAB_ROOTS = ['/', '/explore', '/saved', '/mypage'];
+const TAB_ROOTS = ['/', '/auto-add', '/explore', '/saved', '/mypage'];
 
 const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const set = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* 出しすぎるだけ */ } };

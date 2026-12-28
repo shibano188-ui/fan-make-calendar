@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Home, Search, CalendarDays, User, Plus, type LucideIcon } from 'lucide-react';
+import { Home, CalendarDays, User, Plus, type LucideIcon } from 'lucide-react';
+import TrayIcon from './TrayIcon';
 import { haptic } from '../../lib/haptics';
 import { prefersReducedMotion } from '../../lib/fluid';
 import { useTyping } from '../../hooks/useTyping';
@@ -9,18 +10,20 @@ import PostGuide, { postGuideSeen } from '../post/PostGuide';
 import PostNudge from '../post/PostNudge';
 import { canShareToApp } from '../../lib/appShare';
 
+// 2つ目は 2026-12-28 に「探す」から「おまかせ」に替えた（柴野）。探す（/explore）は、おまかせの虫めがね・ホームのリンクから開く。
+// 探すを開いている間は、どのタブも選ばれていない
 const tabs: { label: string; icon: LucideIcon; path: string }[] = [
   { label: 'ホーム', icon: Home,     path: '/' },
-  { label: '探す',   icon: Search,   path: '/explore' },
+  { label: 'おまかせ', icon: TrayIcon as LucideIcon, path: '/auto-add' },
   { label: 'カレンダー', icon: CalendarDays, path: '/saved' },
   { label: 'マイページ', icon: User,  path: '/mypage' },
 ];
 
 // 押したタブのアイコンが、その絵らしく小さく動く（2026-12-17 柴野「使いたくなる仕掛け」。前は色と太さが変わるだけ）。
-// 家は跳ねる・虫めがねは振れる・カレンダーは上の留め具から揺れる・人はうなずく。0.3 秒・数 px だけ
+// 家は跳ねる・受け皿は ♡ を受けて沈む・カレンダーは上の留め具から揺れる・人はうなずく。0.3 秒・数 px だけ
 const TAB_MOVES: Record<string, { frames: Keyframe[]; origin?: string }> = {
   '/': { frames: [{ transform: 'translateY(0) scale(1)' }, { transform: 'translateY(1px) scale(1.06, 0.9)', offset: 0.2 }, { transform: 'translateY(-4px) scale(0.97, 1.05)', offset: 0.55 }, { transform: 'translateY(0) scale(1)' }], origin: '50% 100%' },
-  '/explore': { frames: [{ transform: 'rotate(0)' }, { transform: 'rotate(-16deg) scale(1.06)', offset: 0.35 }, { transform: 'rotate(7deg)', offset: 0.7 }, { transform: 'rotate(0)' }], origin: '45% 45%' },
+  '/auto-add': { frames: [{ transform: 'translateY(0) scale(1)' }, { transform: 'translateY(-2px) scale(0.98, 1.04)', offset: 0.25 }, { transform: 'translateY(2.5px) scale(1.07, 0.9)', offset: 0.55 }, { transform: 'translateY(-0.5px) scale(0.99, 1.02)', offset: 0.8 }, { transform: 'translateY(0) scale(1)' }], origin: '50% 100%' },
   '/saved': { frames: [{ transform: 'rotate(0)' }, { transform: 'rotate(-11deg)', offset: 0.3 }, { transform: 'rotate(7deg)', offset: 0.62 }, { transform: 'rotate(-2deg)', offset: 0.84 }, { transform: 'rotate(0)' }], origin: '50% 8%' },
   '/mypage': { frames: [{ transform: 'translateY(0) scale(1)' }, { transform: 'translateY(2.5px) scale(0.94)', offset: 0.35 }, { transform: 'translateY(-1.5px) scale(1.04)', offset: 0.7 }, { transform: 'translateY(0) scale(1)' }], origin: '50% 100%' },
 };
@@ -30,7 +33,7 @@ function isActive(path: string, pathname: string): boolean {
 }
 
 /**
- * ホーム / 探す / ＋(投稿) / カレンダー / マイページ。
+ * ホーム / おまかせ / ＋(投稿) / カレンダー / マイページ。
  * 2026-11-07 デザインの一新（時刻表）: 浮いたガラスの丸バーをやめ、画面の下に貼り付いた平らなバーにした。
  * 上に細い線を1本引くだけ。今いるタブは文字色を濃くするだけで、色は＋（アクセント）にしか使わない。
  */

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { X, Heart, Share2, ChevronRight, ChevronDown, Undo2, BellRing } from 'lucide-react';
+import { X, Heart, Share2, ChevronRight, ChevronDown, BellRing } from 'lucide-react';
 import type { CalendarEvent, Offer } from '../../types';
 import { WEEK_KEY, CATCHUP_KEY, type StoryGroup, type StoryPage } from '../../lib/story';
 import { deriveStatus, deriveItemType, itemDateLines, todayStr } from '../../design/tokens';
@@ -28,6 +28,7 @@ import PrBadge from '../PrBadge';
 import NoImageArt from '../item/NoImageArt';
 import WorkBadge from './WorkBadge';
 import { SwipeSummary, PassedSheet } from './SwipeSummary';
+import { DeckButtons, SwipeMarks, swipeThreshold, UNDER_DROP, UNDER_SCALE } from './deckParts';
 import type { AutoAddRule } from '../../lib/autoAddMatch';
 
 // ホームの新着を、1枚ずつ「いる・いらない」で決めていくカード（2026-12-16 柴野）。
@@ -45,9 +46,6 @@ export type SwipeChoice = 'like' | 'pass';
 export type DeckState = { group: StoryGroup; page: number; choices?: Map<string, SwipeChoice> };
 
 const HINT_ID = 'swipe-cards';
-/** 下に見えている次のカードの大きさと、下へずらす量 */
-const UNDER_SCALE = 0.94;
-const UNDER_DROP = 14;
 /** ばねは 0〜K で動かす（lib/fluid は 0.1 より近づいたら止めるので、0〜1 だと手前で止まって飛ぶ） */
 const K = 1000;
 
@@ -197,7 +195,7 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
 
   const width = () => areaRef.current?.offsetWidth || 320;
   /** ここまで引いたら、離すと決まる */
-  const threshold = () => Math.min(width() * 0.32, 130);
+  const threshold = () => swipeThreshold(width());
 
   const paint = (id: string) => {
     const el = els.current.get(id), p = poses.current.get(id);
@@ -617,29 +615,7 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
 
         {/* 払う代わりに押せるボタン。♡ だけ目立たせる */}
         <div className="flex items-center justify-center gap-7 px-4" style={{ paddingBottom: 'calc(var(--sab) + 12px)', visibility: ended ? 'hidden' : undefined }}>
-          <div className="flex flex-col items-center gap-1.5">
-            <button onClick={() => decide(-1)} aria-label="スキップ"
-              className="pressable w-[60px] h-[60px] rounded-full flex items-center justify-center border border-subtle" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-              <span key={pulse?.dir === -1 ? pulse.n : 0} className="flex" style={pulse?.dir === -1 ? { animation: 'countPop .3s ease' } : undefined}><X size={28} /></span>
-            </button>
-            <span className="text-[11px] text-label-secondary leading-none">スキップ</span>
-          </div>
-          <div className="flex flex-col items-center gap-1.5">
-            <button onClick={undo} disabled={idx === 0} aria-label="戻す"
-              className="pressable w-11 h-11 rounded-full flex items-center justify-center border border-subtle disabled:opacity-[0.35]" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-              <Undo2 size={20} />
-            </button>
-            <span className="text-[11px] text-label-secondary leading-none" style={idx === 0 ? { opacity: 0.35 } : undefined}>戻す</span>
-          </div>
-          <div className="flex flex-col items-center gap-1.5">
-            <button ref={heartRef} onClick={() => decide(1)} aria-label="いいね" aria-pressed={topLiked}
-              className="pressable w-[60px] h-[60px] rounded-full flex items-center justify-center" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
-              <span key={pulse?.dir === 1 ? pulse.n : 0} className="flex" style={pulse?.dir === 1 ? { animation: 'countPop .3s ease' } : undefined}>
-                <Heart size={28} fill={topLiked || pulse?.dir === 1 ? 'currentColor' : 'none'} />
-              </span>
-            </button>
-            <span className="text-[11px] text-label-secondary leading-none">いいね</span>
-          </div>
+          <DeckButtons onPass={() => decide(-1)} onUndo={undo} onLike={() => decide(1)} canUndo={idx !== 0} liked={topLiked} pulse={pulse} heartRef={heartRef} />
         </div>
       </div>
 
@@ -720,20 +696,7 @@ function Card({ page, role, cardRef, weekly, color, likedInit, promo, onClick, o
             <Share2 size={19} className="text-label-secondary" />
           </button>
         </div>
-        {/* 引いている間だけ、引いた向きの印が浮かぶ（濃さは引いた量。SwipeCards の paint が --like・--pass を入れる） */}
-        <span aria-hidden className="absolute inset-0 flex items-center justify-center pointer-events-none"
-          style={{ opacity: 'var(--like, 0)', transform: 'scale(calc(0.7 + 0.3 * var(--like, 0)))' }}>
-          <span className="w-[76px] h-[76px] rounded-full flex items-center justify-center" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
-            <Heart size={38} fill="currentColor" />
-          </span>
-        </span>
-        <span aria-hidden className="absolute inset-0 flex flex-col items-center justify-center gap-2 pointer-events-none"
-          style={{ opacity: 'var(--pass, 0)', transform: 'scale(calc(0.7 + 0.3 * var(--pass, 0)))' }}>
-          <span className="w-[76px] h-[76px] rounded-full flex items-center justify-center text-white" style={{ backgroundColor: 'rgba(0,0,0,0.72)' }}>
-            <X size={38} />
-          </span>
-          <span className="px-2.5 py-1 rounded-full text-[13px] font-bold text-white" style={{ backgroundColor: 'rgba(0,0,0,0.72)' }}>スキップ</span>
-        </span>
+        <SwipeMarks />
       </div>
 
       <div className="flex-shrink-0 flex flex-col px-4 pt-3 pb-3.5">
