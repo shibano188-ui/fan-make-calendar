@@ -25,6 +25,18 @@ export function upcomingBirthdays(events: CalendarEvent[], today: string): Calen
     .sort((a, b) => a.date!.localeCompare(b.date!));
 }
 
+/** フォローしていない作品の人を、1日に出す人数の上限（全作品ぶん出すと、多い日は何十人にもなる） */
+export const BIRTHDAY_OTHERS_MAX = 5;
+
+/** いま出す誕生日の人（people は近い順）。フォロー中の今日の人 → フォロー中の次の人 → 全作品の今日の人 → 全作品の次の人。
+ *  ホームのパネルとロード画面で同じ人が出るように、ここだけで決める（2026-12-28 柴野。前はフォロー中にいないと出なかった） */
+export function pickBirthday<T extends { date?: string | null }>(people: T[], isMine: (p: T) => boolean, today: string): { people: T[]; mine: boolean } {
+  const own = people.filter(isMine);
+  const from = own.length ? own : people;
+  const now = from.filter((p) => p.date === today);
+  return { people: now.length ? (own.length ? now : now.slice(0, BIRTHDAY_OTHERS_MAX)) : from.slice(0, 1), mine: own.length > 0 };
+}
+
 /** 「開催まであと9日」「本日開催」を誕生日の言い方にする */
 export function birthdayWording(text: string | null): string | null {
   return text ? text.replace('本日開催', '今日が誕生日').replace('開催まで', '誕生日まで') : text;

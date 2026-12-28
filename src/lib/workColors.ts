@@ -49,6 +49,15 @@ export function buildWorkColorMap(works: { id: string }[] = []): Map<string, str
   return new Map(Object.entries(updated));
 }
 
+/** フォローしていない作品にも使える色。割り当ては増やさず、作品ごとに決まった色を選ぶ */
+export function workColorOf(colors: Map<string, string>, workId: string): string {
+  const own = colors.get(workId);
+  if (own) return own;
+  let h = 0;
+  for (const c of workId) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return WORK_COLORS[h % WORK_COLORS.length];
+}
+
 /** 予定の色。自分で選んだ色があればそれ、無ければ作品の色 */
 export function eventColorFrom(colors: Map<string, string>, e: { id: string; workId?: string }): string {
   return colors.get(EVENT_PREFIX + e.id) ?? (e.workId ? colors.get(e.workId) : undefined) ?? 'var(--accent-color)';

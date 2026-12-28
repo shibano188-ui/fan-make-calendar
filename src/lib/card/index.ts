@@ -6,7 +6,7 @@ import type { Art, CardPhoto, CardStyle } from './types';
 // マイページを開くたびに部品と書体を読み直さないようにする（中身・色・写真のどれかが変われば作り直す）
 
 /** 絵の作りを変えたら上げる（端末に置いた前の絵を使わない） */
-const LOOK = 1;
+const LOOK = 2;
 const KEEP = 24;
 
 let opened: Promise<IDBDatabase> | null = null;

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import BirthdayHint from './birthday/BirthdayHint';
-import { todaysBirthdayPeople } from '../lib/birthdayMemo';
+import { splashBirthdayPeople } from '../lib/birthdayMemo';
 import LaunchLogo, { LAUNCH_LOGO_MS, prefersReducedMotion } from './LaunchLogo';
 import { setSplashAdsSuppressed } from '../lib/adSuppress';
 import { SHOW_ONBOARDING, ONBOARDING_KEY, TOUR_STEP_KEY } from '../lib/constants';
@@ -14,7 +14,7 @@ import { resolveTheme, THEME_VARS, type ThemeMode } from '../contexts/ThemeConte
 // 出す条件:
 //   - アプリ（iOS/Android）: 起動のたびに（復帰では出さない＝このコンポーネントは起動時に1回だけ作られる）
 //   - ブラウザ: 開いたタブで1回だけ（ページを移るたびに出さない）
-//   - 今日が誕生日のキャラがいれば、ロゴの下に1枚出す（2026-12-28。端末の控えから。待ち時間は延ばさない）
+//   - 今日（いなければ次）が誕生日のキャラを、ロゴの下に1枚出す（2026-12-28。端末の控えから。待ち時間は延ばさない）
 //   - 共有から開いたとき（/post?url=…）は出さない。すぐに投稿画面を見せたいので
 // ⚠ Android はこの Web をそのまま開いている。消えなくなるとアプリが使えなくなるので、
 //    どんな場合も HARD_LIMIT_MS で必ず消す（読み込みが終わらなくても、この時間で消す）。
@@ -61,7 +61,7 @@ export default function LaunchSplash() {
   const [phase, setPhase] = useState<'show' | 'fade' | 'gone'>(SHOW_AT_LAUNCH ? 'show' : 'gone');
   // null になったら、アプリの色（テーマ）に任せる
   const [vars, setVars] = useState<Record<string, string> | null>(initialVars);
-  const [people] = useState(() => (SHOW_AT_LAUNCH ? todaysBirthdayPeople() : []));
+  const [people] = useState(() => (SHOW_AT_LAUNCH ? splashBirthdayPeople() : []));
 
   useEffect(() => {
     if (phase === 'gone') return;
