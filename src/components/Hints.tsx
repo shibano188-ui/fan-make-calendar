@@ -203,7 +203,8 @@ export default function HintLayer() {
     let timer: ReturnType<typeof setTimeout>;
     const look = () => {
       // シート・ダイアログ・検索の候補・案内・投稿の声かけが出ている間は待つ
-      if (document.querySelector('[role="dialog"], [data-search-suggest], [data-post-nudge]') || document.body.dataset.tourStep || newsPending()) { timer = setTimeout(look, 1000); return; }
+      // （起動画面が覆っている間も。部品が隠れて見えず、あとの順のヒントが先に今日の1つを使ってしまう）
+      if (document.querySelector('[role="dialog"], [data-search-suggest], [data-post-nudge], [data-launch-splash]') || document.body.dataset.tourStep || newsPending()) { timer = setTimeout(look, 1000); return; }
       // 待っている間に、知らせを閉じたなどで今日の1つを使っていたら、もう探さない
       if (hintShownToday()) return;
       const seen = loadHintsSeen();
@@ -329,7 +330,9 @@ function HintBubble({ hint, text, el, onClose, onOpen }: { hint: Hint; text: str
   }, [el]);
   const [h, setH] = useState(0);
   useLayoutEffect(() => { setH(ref.current?.offsetHeight ?? 0); }, [rect === null]);
-  if (!rect || rect.bottom < 0 || rect.top > window.innerHeight - 90) return null;
+  // 下のバーに隠れたら出さない。バーの無い画面（予定の詳細）では、いちばん下にある「＋α」も指せるように端まで
+  const floor = window.innerHeight - (document.querySelector('[data-bottom-nav]') ? 90 : 0);
+  if (!rect || rect.bottom < 0 || rect.top > floor) return null;
 
   const vw = window.innerWidth;
   // 部品の上に余裕があれば上、無ければ下
