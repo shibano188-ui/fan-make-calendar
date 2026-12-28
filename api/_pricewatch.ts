@@ -8,7 +8,7 @@
 //   - どこまで送ったかは bot_state（key='price_alerts'）に持つ。表は足さない
 // api/ の関数の数に数えないよう `_` で始めている。
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { isSearchPage, representativePrice, type OfferRow } from './_offers.js';
+import { isAff, isSearchPage, representativePrice, type OfferRow } from './_offers.js';
 import { lookupByUrl, unwrapProductUrl, isSetTitle, type UrlLookup } from './_product-search.js';
 import { preparePush, deliverPush, selectAll, premiumActive, type Alert, type PushPlan } from './_alerts.js';
 import { sendPushes, type PushMessage } from './_fcm.js';
@@ -152,6 +152,8 @@ export function applyLookup(o: OfferRow, hit: UrlLookup, stamp: string): void {
   o.official = hit.official;
   if (hit.title) o.isSet = isSetTitle(hit.title);
   if (hit.inStock !== undefined) { o.inStock = hit.inStock; o.stockLabel = hit.stockLabel; }
+  // 人が貼った楽天の商品ページは素のURLのままなので、アフィリエイトのURLを添える（url は変えない＝取り消しや二重登録の照合に使う）
+  if (hit.affiliateUrl && !isAff(o)) { o.affiliateUrl = hit.affiliateUrl; o.hasAffiliate = true; }
   o.fetchedAt = stamp;
 }
 
