@@ -345,12 +345,14 @@ export async function searchProductCandidatesWithMeta(keyword: string): Promise<
 /** 人が貼ったリンクを販路にする。そのURLの商品の価格・在庫をその場で取り、pinned を付ける
  *  （Cronが商品名検索で別の商品に付け替えないように）。取れない店は値段なしのまま。 */
 export async function buildPinnedOffer(rawUrl: string, price?: number): Promise<Offer> {
-  const o: Offer = { ...buildOffer(rawUrl, price), pinned: true };
+  let o: Offer = { ...buildOffer(rawUrl, price), pinned: true };
   const base = (import.meta.env.VITE_API_BASE as string | undefined) ?? '';
   try {
     const r = await fetch(`${base}/api/search-product?url=${encodeURIComponent(rawUrl)}`);
     if (!r.ok) return o;
-    const { item } = (await r.json()) as { item?: { title?: string; price: number; shop?: string; retailer?: string; official?: boolean; inStock?: boolean; stockLabel?: string } | null };
+    const { item, affiliateUrl } = (await r.json()) as { affiliateUrl?: string | null; item?: { title?: string; price: number; shop?: string; retailer?: string; official?: boolean; inStock?: boolean; stockLabel?: string } | null };
+    // 楽天のアフィリエイトIDはサーバーにしか無いので、包んだURLをもらう（値段が取れない楽天ブックスでも返る）
+    if (affiliateUrl) o = { ...o, affiliateUrl, hasAffiliate: true };
     if (!item) return o;
     return {
       ...o,

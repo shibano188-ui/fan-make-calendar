@@ -20,6 +20,9 @@ export const VC = {
     animestore: '892773194', // Anime Store.JP（コラボカフェ・2026-12-12 提携。MyLink の pid）
     eeo: '892773503',        // eeo Store（A3・2026-12-12 提携。MyLink の pid）
     metalbox: '892773505',   // METALBOX（2026-12-12 提携。MyLink の pid）
+    // SuperGroupies（2026-12-18 提携）。pid はまだ取っていない。バリューコマースの MyLink で出る pid を入れると包み始める
+    // （空の間は素のURLのまま）
+    supergroupies: '' as string,
   },
 } as const;
 
@@ -124,6 +127,7 @@ const RULES: Rule[] = [
   { name: 'Anime Store.JP', kind: 'affiliate', test: (h) => /(^|\.)anime-store\.jp$/.test(h), wrap: (url) => vcLink(url, VC.pid.animestore) },
   { name: 'eeo Store', kind: 'affiliate', test: (h) => /(^|\.)eeo\.today$/.test(h), wrap: (url) => vcLink(url, VC.pid.eeo) },
   { name: 'METALBOX', kind: 'affiliate', test: (h) => /(^|\.)metal-box\.jp$/.test(h), wrap: (url) => vcLink(url, VC.pid.metalbox) },
+  { name: 'SuperGroupies', kind: 'affiliate', test: (h) => /(^|\.)super-groupies\.com$/.test(h), wrap: (url) => vcLink(url, VC.pid.supergroupies) },
   { name: 'Yahoo!ショッピング', kind: 'affiliate', test: (h) => /(^|\.)shopping\.yahoo\.co\.jp$/.test(h) || /(^|\.)store\.shopping\.yahoo\.co\.jp$/.test(h), wrap: (url) => vcLink(url, VC.pid.yahoo) },
   // 駿河屋: 直リンク(suruga-ya.jp)はASP案件が無く成果なし。楽天/Yahoo!の駿河屋公式店経由(別ホスト)なら計上される。
   { name: '駿河屋', kind: 'affiliate', test: (h) => /(^|\.)suruga-ya\.jp$/.test(h) },

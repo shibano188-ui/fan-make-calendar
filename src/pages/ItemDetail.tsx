@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate, useSearchParams, useLocation, useNavigationType } from 'react-router-dom';
 import { backValue, rememberBackValue } from '../lib/scrollMemory';
-import { ArrowLeft, Heart, CalendarPlus, ShoppingCart, ExternalLink, Package, MapPin, Share2, X, Plus, BellRing } from 'lucide-react';
+import { ArrowLeft, Heart, CalendarPlus, ShoppingCart, ExternalLink, Package, MapPin, Share2, X, Plus, BellRing, BedDouble } from 'lucide-react';
 import type { CalendarEvent, EventSchedule, EventVisit } from '../types';
 import EventEditForm from '../components/item/EventEditForm';
 import StaffEditPanel from '../components/item/StaffEditPanel';
@@ -34,6 +34,7 @@ import { countFace } from '../components/item/ticketCount';
 import OfficialPost from '../components/item/OfficialPost';
 import { officialPostId } from '../lib/officialX';
 import { openExternal } from '../lib/openExternal';
+import { stayLink } from '../lib/stay';
 import BirthdayGallery from '../components/birthday/BirthdayGallery';
 import { buildWorkColorMap } from '../lib/workColors';
 import { isBirthdayEvent, birthdayName, birthdayWording } from '../lib/birthday';
@@ -57,6 +58,7 @@ import { splitCountdown } from '../components/item/ItemCard';
 import { MARKS, type Mark } from '../components/board/boardModel';
 import { stripWorkName } from '../lib/stripWorkName';
 import { noteViewed } from '../lib/moments';
+import { logMoment } from '../lib/screenLog';
 import { displayImageUrls } from '../lib/image';
 import { parseImageUrls } from '../lib/constants';
 
@@ -455,6 +457,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
   // 日付が未定・曖昧（9月下旬・春頃など）なら、まだ確かでないことを添える（終わった予定には出さない）
   const uncertain = isDateUncertain(eff) && (() => { const f = stageFlow(eff); return f.current < f.steps.length - 1; })();
   const place = [event.prefecture, event.locationDetail].filter(Boolean).join(' ');
+  const stay = stayLink(eff, visits); // 宿を探すリンク（楽天トラベル）
   const line = '0.5px solid var(--separator)';
 
   return (
@@ -490,7 +493,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
             <div className="flex items-center gap-2 min-w-0">
               <div className="flex-1 min-w-0 flex items-center gap-1.5 text-[13px] font-bold text-label-secondary">
                 {/* 購入リンクのある予定は、開いてすぐ見える所に PR の印（リンクのタブの中だけだと、A8 に表記なしと見なされた） */}
-                {getOffers(eff).length > 0 && <PrBadge />}
+                {(getOffers(eff).length > 0 || stay) && <PrBadge />}
                 {workName && <span className="truncate">{workName}</span>}
                 {workName && cats.length > 0 && <span className="flex-shrink-0 text-label-tertiary" aria-hidden>·</span>}
                 {cats.length > 0 && <span className="flex-shrink-0">{cats.join('・')}</span>}
@@ -610,6 +613,15 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                   <span className="w-[60px] flex-shrink-0 text-[13px] font-bold text-label-secondary leading-[18px]">場所</span>
                   <span className="flex-1 min-w-0 text-[15px] font-bold leading-snug">{place}</span>
                 </div>
+              )}
+              {/* 遠征の宿。楽天トラベルのその都道府県・その日へ（アフィリエイト。PR の印は上の1つ） */}
+              {stay && (
+                <button onClick={() => { haptic.select(); logMoment('/item/stay'); void openExternal(stay); }}
+                  className="pressable w-full flex items-center gap-2.5 min-h-[46px] py-1.5 text-left" style={{ borderTop: line }}>
+                  <span className="w-[18px] h-[18px] flex items-center justify-center flex-shrink-0"><BedDouble size={16} className="text-label-secondary" /></span>
+                  <span className="w-[60px] flex-shrink-0 text-[13px] font-bold text-label-secondary">宿</span>
+                  <span className="flex-1 min-w-0 text-[15px] font-bold" style={{ color: 'var(--accent-text)' }}>楽天トラベルで探す ↗</span>
+                </button>
               )}
             </div>
 
