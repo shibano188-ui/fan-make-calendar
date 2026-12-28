@@ -1018,21 +1018,26 @@ export async function saveXUrl(userId: string, xUrl: string | null): Promise<voi
 // プロフィール追加項目（一言コメント・推し・好きな作品）。
 // 要SQL: ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS bio TEXT, ADD COLUMN IF NOT EXISTS oshi TEXT, ADD COLUMN IF NOT EXISTS fav_works TEXT;
 // カラム未追加でもアプリが壊れないよう、取得は分離してベストエフォートにする。
-export type ProfileExtras = { bio: string | null; oshi: string | null; favWorks: string | null };
+// points（推しポイント）と since（いつから・YYYY-MM）は推しカードの1枚目から入る（2026-12-28・sql/2026-12-28-oshi-card-profile.sql）
+export type ProfileExtras = { bio: string | null; oshi: string | null; favWorks: string | null; points: string[]; since: string | null };
+// 列を足す SQL が流れる前の DB では読めない。一度分かったら、この起動の間は前からある列だけを読む
+let noCardColumns = false;
 
 export async function getProfileExtras(userId: string): Promise<ProfileExtras> {
-  const empty: ProfileExtras = { bio: null, oshi: null, favWorks: null };
+  const empty: ProfileExtras = { bio: null, oshi: null, favWorks: null, points: [], since: null };
+  const read = (columns: string) => supabase.from('user_settings').select(columns).eq('user_id', userId).maybeSingle();
   try {
-    const { data, error } = await supabase
-      .from('user_settings')
-      .select('bio, oshi, fav_works')
-      .eq('user_id', userId)
-      .maybeSingle();
-    if (error || !data) return empty;
+    const all = !noCardColumns; // 同時に2つ呼ばれた時に、先に失敗した方の印で、もう片方の読み直しを飛ばさない
+    let res = await read(all ? 'bio, oshi, fav_works, oshi_points, oshi_since' : 'bio, oshi, fav_works');
+    if (res.error && all) { noCardColumns = noCardColumns || res.error.code === '42703'; res = await read('bio, oshi, fav_works'); }
+    const data = res.data as unknown as Record<string, unknown> | null;
+    if (res.error || !data) return empty;
     return {
       bio: (data.bio as string | null) ?? null,
       oshi: (data.oshi as string | null) ?? null,
       favWorks: (data.fav_works as string | null) ?? null,
+      points: Array.isArray(data.oshi_points) ? (data.oshi_points as string[]).slice(0, 3) : [],
+      since: (data.oshi_since as string | null) ?? null,
     };
   } catch { return empty; }
 }
@@ -1044,6 +1049,12 @@ export async function saveProfileExtras(userId: string, extras: Partial<ProfileE
   if ('favWorks' in extras) row.fav_works = extras.favWorks?.trim() || null;
   const { error } = await supabase.from('user_settings').upsert(row, { onConflict: 'user_id' });
   if (error) throw error;
+  // 後から足した列は分けて書く。列がまだ無くて失敗しても、上の3つは入っている
+  if (!('points' in extras) && !('since' in extras)) return;
+  const more: Record<string, unknown> = { user_id: userId };
+  if ('points' in extras) more.oshi_points = extras.points?.length ? extras.points : null;
+  if ('since' in extras) more.oshi_since = extras.since || null;
+  await supabase.from('user_settings').upsert(more, { onConflict: 'user_id' });
 }
 
 export async function getUserPublicProfile(userId: string): Promise<{

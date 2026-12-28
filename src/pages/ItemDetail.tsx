@@ -17,6 +17,7 @@ import { resolveBuy, getOffers, offerUrl, primaryOffer, isSearchPageUrl, isSourc
 import { buildPinnedOffer } from '../lib/searchProduct';
 import { openBuyLink } from '../lib/dataLogs';
 import { useShareEvent } from '../hooks/useShareEvent';
+import { daysOf } from '../lib/card/cards';
 import { checkStockNote } from '../lib/stockCheck';
 import StageStepper from '../components/item/StageStepper';
 import { useAuth } from '../contexts/AuthContext';
@@ -300,7 +301,9 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
   // 通知から開いた予定を買いに行って戻ってきたら、評価をお願いする良い場面（lib/review.ts）
   const openBuy = () => { haptic.select(); if (buyUrl) { noteBuyTap(event); openBuyLink(event, 'item', user?.id); } };
   // X で共有（タイトル・日付・#作品名 #FanHive ＋ LP）。中身は lib/share.ts（ストーリーと共通）
-  const onShare = () => { haptic.select(); void shareEvent(eff, workName); };
+  const onShare = () => { haptic.select(); void shareEvent(eff, workName, canHimekuri ? () => navigate(`/himekuri/${event.id}`) : undefined); };
+  // これからの日付がある予定だけ。共有ページ（ログインなし）では出さない
+  const canHimekuri = !shared && daysOf({ ...eff, schedules, visits }).length > 0;
 
   // リンクの追加。詳細タブの入力欄と「＋α」のパネルの両方から呼ぶ。
   // 買えるページは購入リンクに、Xのポストやニュースなど買えないものはソースとして足す。
