@@ -1,6 +1,7 @@
 import { AUTO_ADD_EVENT_CATEGORIES, AUTO_ADD_GOODS_CATEGORIES, eventCategories, eventKind, matchesRule, normText, type AutoAddRule } from '../../lib/autoAddMatch';
 import { birthdayName, isBirthdayEvent } from '../../lib/birthday';
 import { stripWorkName } from '../../lib/stripWorkName';
+import { loadHiddenWorkIds, loadMutedWorkIds } from '../../lib/constants';
 import type { AutoAddMode } from '../../lib/autoAdd';
 import type { CalendarEvent } from '../../types';
 
@@ -68,6 +69,14 @@ export function toRules(d: RuleDraft): AutoAddRule[] {
     keywords: d.keywords, preorderOnly: d.preorderOnly, prefectures: asksWhere(d) ? d.prefectures : [],
   };
   return (d.allWorks ? [null] : d.works.length ? d.works : [null]).map((workId) => ({ workId, ...base }));
+}
+
+/** 今ある予定のうち、おまかせの対象になりうるもの（ボットと同じ: フォロー中・非表示やミュートでない・自分の投稿でない） */
+export function poolOf(events: CalendarEvent[], works: { id: string }[], userId: string | undefined, isHidden: (e: CalendarEvent) => boolean): CalendarEvent[] {
+  const followed = new Set(works.map((w) => w.id));
+  const hidden = loadHiddenWorkIds(), muted = loadMutedWorkIds();
+  return events.filter((e) => e.workId && followed.has(e.workId) && !hidden.has(e.workId) && !muted.has(e.workId)
+    && !e.pending && !e.personal && e.authorId !== userId && !isHidden(e));
 }
 
 /** 選んだ作品の、これからの予定（種類・名前・地域の横に出す数のもと） */

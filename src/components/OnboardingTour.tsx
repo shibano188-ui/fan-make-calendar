@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Heart, Bell, BellRing, BellOff, CalendarCheck, CalendarDays, Megaphone } from 'lucide-react';
 import { recordAcquisition } from '../lib/acquisition';
 import { notificationPermission } from '../lib/notifications';
 import type { CalendarEvent } from '../types';
+import type { Work } from '../lib/api';
 import { setAdsSuppressed } from '../lib/adSuppress';
 import { requestTracking } from '../lib/att';
 import { haptic } from '../lib/haptics';
@@ -12,7 +13,11 @@ import { markHintShownToday, markTourDoneToday } from '../lib/hintsSeen';
 import { ONBOARDING_KEY, TOUR_STEP_KEY, TOUR_EVENT_KEY, TOUR_EVENT, LIKED_EVENT, BELL_EVENT, FEATURE_PREMIUM, loadNotifyLeadDays } from '../lib/constants';
 
 // オンボーディングの続き: **本物の画面**で、これから使う操作を1回ずつやってもらう（2026-09-29 柴野）。
-//   like     … 探すで気になる予定の ♡ を押す
+//   rule     … おまかせの条件を1つ作る（聞くのは「何を」だけ。OnboardingRule.tsx）
+//   oma      … おまかせのタブで、条件に合う予定のカードに ♡（払ってもよい）
+//              （2026-12-28 触ってほしい物を「おまかせ」に絞る。前は作品選びのあと、すぐ探すだった）
+//   like     … 探すで気になる予定の ♡ を押す。候補のカードが無い人（選んだ作品に予定が無い・作品を選ばず依頼だけ・
+//              ぜんぶスキップした・条件を保存できなかった・プレミアム）だけがここへ回る
 //   calendar … 自動でカレンダーへ移り、いいねした予定がその日に入ったのを見せる
 //   bell     … そのままベルを押して通知をONにする（ここで初めて通知の許可を聞く）
 //   done     … 「これで通知が届きます！」（何日前に届くか・どこで変えられるか）
@@ -26,12 +31,14 @@ import { ONBOARDING_KEY, TOUR_STEP_KEY, TOUR_EVENT_KEY, TOUR_EVENT, LIKED_EVENT,
 //
 // 段階は端末に残す（途中でアプリを閉じても、次の起動で続きから）。
 
-export type TourStep = 'like' | 'calview' | 'calendar' | 'bell' | 'done' | 'source';
+export type TourStep = 'rule' | 'oma' | 'like' | 'calview' | 'calendar' | 'bell' | 'done' | 'source';
+
+const STEPS: readonly string[] = ['rule', 'oma', 'like', 'calview', 'calendar', 'bell', 'done', 'source'] satisfies TourStep[];
 
 function readStep(): TourStep | null {
   try {
     const v = localStorage.getItem(TOUR_STEP_KEY);
-    if (v === 'like' || v === 'calview' || v === 'calendar' || v === 'bell' || v === 'done' || v === 'source') return v;
+    if (v && STEPS.includes(v)) return v as TourStep;
     // 前の版の途中（投稿・自分だけの予定・アカウントの説明）で閉じた人は、最後の1問から
     return v === 'post' || v === 'personal' || v === 'account' ? 'source' : null;
   } catch { return null; }
@@ -94,15 +101,29 @@ export function tourLikedEvent(): CalendarEvent | null {
 // 作品を1つも選ばず、追加の依頼だけで進んだ人か（探すには予定の多い作品が出るので、そのわけを伝える）
 let noWorkPicked = false;
 
-/** 作品を選び終えたら呼ぶ。探すへ移るのは OnboardingTour が段階を見てやる */
-export function startTour(noWork = false): void {
-  noWorkPicked = noWork;
-  writeStep('like');
+// 作品選びで選んだ作品（この起動の間だけ。おまかせの条件のページが、フォローの保存を待たずに使う）
+let pickedWorks: Work[] | null = null;
+
+/** 作品を選び終えたら呼ぶ。次の画面へ移るのは OnboardingTour が段階を見てやる */
+export function startTour(works: Work[]): void {
+  noWorkPicked = works.length === 0;
+  pickedWorks = works.length ? works : null;
+  writeStep(works.length ? 'rule' : 'like');
 }
+
+/** おまかせに ♡ できるカードが無い（全部スキップしたときも）。探すで ♡ してもらう */
+export function tourToExplore(): void {
+  if (current === 'oma') writeStep('like');
+}
+
+const OnboardingRule = lazy(() => import('./OnboardingRule'));
+/** おまかせの画面が出てこないときに、探すへ回すまで */
+const OMA_WAIT_MS = 10000;
 
 // 段階ごとの吹き出し。本文は短く（長いと読まれない）
 // 2026-11-07 柴野「文章が長くてAIくさい」→ 見出しだけで分かるように短く。本文は無くてよいものは無し
-const COPY: Record<TourStep, { icon: typeof Heart; title: string; body?: string }> = {
+const COPY: Record<Exclude<TourStep, 'rule'>, { icon: typeof Heart; title: string; body?: string }> = {
+  oma: { icon: Heart, title: '気になる予定に ♡', body: 'カレンダーに入ります' },
   like: { icon: Heart, title: '気になる予定に ♡', body: 'カレンダーに入ります' },
   calview: { icon: CalendarDays, title: '予定はここに並びます' },
   calendar: { icon: CalendarCheck, title: '♡した予定が入りました' },
@@ -153,13 +174,20 @@ export default function OnboardingTour() {
   // 段階に合った画面へ連れていく。予定詳細（/item/…）は開いてよい（詳細の ♡・ベルでも進める）
   useEffect(() => {
     if (!step || pathname.startsWith('/item/')) return;
-    const want = step === 'like' ? '/explore' : '/saved';
+    const want = step === 'rule' ? '/' : step === 'oma' ? '/auto-add' : step === 'like' ? '/explore' : '/saved';
     if (pathname !== want) navigate(want, { replace: true });
   }, [step, pathname]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 通信が遅い・読み込めないなどで候補のカードが出てこなければ、探すへ（閉じ込めない）
+  useEffect(() => {
+    if (step !== 'oma') return;
+    const t = setTimeout(() => { if (!document.querySelector('[data-tour="oma-deck"]')) tourToExplore(); }, OMA_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [step]);
+
   // ♡ を押したら、少し待って（♡ の動きを見せてから）カレンダーへ
   useEffect(() => {
-    if (step !== 'like') return;
+    if (step !== 'like' && step !== 'oma') return;
     const onLiked = (e: Event) => {
       const { id, event } = (e as CustomEvent<LikedDetail>).detail;
       try { localStorage.setItem(TOUR_EVENT_KEY, id); } catch { /* 無くてもカレンダーは開ける */ }
@@ -216,6 +244,13 @@ export default function OnboardingTour() {
 
   // 予定詳細では出さない（上の「戻る」に重なる）。詳細の ♡・ベルでも先へ進む
   if (!step || pathname.startsWith('/item/')) return null;
+  if (step === 'rule') {
+    return (
+      <Suspense fallback={<div className="fixed inset-0 z-[300] max-w-app mx-auto" style={{ backgroundColor: 'var(--bg-primary)' }} />}>
+        <OnboardingRule picked={pickedWorks} onDone={(cards) => { if (current === 'rule') writeStep(cards ? 'oma' : 'like'); }} />
+      </Suspense>
+    );
+  }
   if (step === 'source') {
     return <SourceQuestion onAnswer={(value) => {
       haptic.select();
@@ -240,6 +275,7 @@ export default function OnboardingTour() {
 //  - 幕は指を止める。明るく残したところだけ押せる
 //
 //   like     … 上の見出しと下のタブを幕で覆い、予定の一覧だけ明るく残す（スクロールして選んでもらう）
+//   oma      … 候補のカードとボタンを抜く（ここだけ触れる）。吹き出しは下に置いて ♡ のボタンを指す
 //   calendar … 同じく見出しとタブを覆い、カレンダー（その日に色が付いている）と日のパネルを見せる。「次へ」で進む
 //   bell     … その予定の行を抜く（ここだけ触れる）。右へ払うと通知がONになって次へ
 
@@ -272,8 +308,10 @@ const findHeader = () => document.querySelector('[data-skin-bar="main"]');
 const findNav = () => document.querySelector('[data-bottom-nav] > *');
 const findDayHeading = () => document.querySelector('[data-tour="day-heading"]');
 const findCalendar = () => document.querySelector('[data-tour="calendar"]');
+const findDeck = () => document.querySelector('[data-tour="oma-deck"]');
+const findDeckLike = () => document.querySelector('[data-tour="oma-like"]');
 
-function TourLayer({ step, leaving, onNext }: { step: TourStep; leaving: boolean; onNext: () => void }) {
+function TourLayer({ step, leaving, onNext }: { step: Exclude<TourStep, 'rule'>; leaving: boolean; onNext: () => void }) {
   const id = tourEventId();
   const framed = step === 'like' || step === 'calendar' || step === 'done';
   const header = useRect(framed ? findHeader : nothing);
@@ -286,7 +324,8 @@ function TourLayer({ step, leaving, onNext }: { step: TourStep; leaving: boolean
   const dayHeading = useRect(step === 'calendar' || step === 'done' ? findDayHeading : nothing);
   // 右へ払う段階は、払っても動かない外側の箱（SwipeRow）を抜く（行と一緒に枠が動くと、下から出る「通知ON」が暗いままになる）
   const findSwipeBox = useCallback(() => { const el = findTourCard(); return el?.closest('[data-swipe-row]') ?? el; }, [findTourCard]);
-  const target = useRect(step === 'bell' ? findSwipeBox : step === 'calview' ? findCalendar : nothing);
+  const target = useRect(step === 'bell' ? findSwipeBox : step === 'calview' ? findCalendar : step === 'oma' ? findDeck : nothing);
+  const deckLike = useRect(step === 'oma' ? findDeckLike : nothing);
 
   // カレンダーは、画面が一番上へ戻ってから光らせる（少し待つ）
   const [settled, setSettled] = useState(step !== 'calview');
@@ -336,12 +375,15 @@ function TourLayer({ step, leaving, onNext }: { step: TourStep; leaving: boolean
   const pad = 2;
   const hole = settled && target && {
     top: target.top - pad, left: target.left - pad,
-    width: target.width + pad * 2, height: target.height + pad * 2,
+    // 候補のカードは、下のボタンの名前が縁にくっつかないように少し広く
+    width: target.width + pad * 2, height: target.height + pad * 2 + (step === 'oma' ? 8 : 0),
   };
   const radius = 12;
   // 吹き出しは、抜いたところの上に余裕があれば上、無ければ下
   const above = hole ? hole.top > 190 : true;
-  const arrowX = hole ? hole.left + hole.width / 2 : vw / 2;
+  const arrowX = deckLike ? deckLike.left + deckLike.width / 2 : hole ? hole.left + hole.width / 2 : vw / 2;
+  // おまかせの画面が出てくるまでは、触れないようにするだけ（真っ暗にして待たせない）
+  if (step === 'oma' && !hole) return <div className="fixed inset-0 z-[250]" />;
 
   return (
     <div className="fixed inset-0 z-[250] pointer-events-none" style={fade}>
@@ -354,7 +396,7 @@ function TourLayer({ step, leaving, onNext }: { step: TourStep; leaving: boolean
           <div className="absolute left-0 pointer-events-auto" style={{ top: hole.top, height: hole.height, width: Math.max(hole.left, 0) }} />
           <div className="absolute right-0 pointer-events-auto" style={{ top: hole.top, height: hole.height, left: hole.left + hole.width }} />
           {/* 押させない段階（見せるだけ。「次へ」で進む） */}
-          {step !== 'bell' && <div className="absolute pointer-events-auto" style={hole} />}
+          {step === 'calview' && <div className="absolute pointer-events-auto" style={hole} />}
           {/* 右へ払う段階: 行の上に「→」を流して、払う向きを見せる */}
           {step === 'bell' && (
             <div className="absolute overflow-hidden pointer-events-none" style={{ ...hole, borderRadius: radius }}>
@@ -370,7 +412,7 @@ function TourLayer({ step, leaving, onNext }: { step: TourStep; leaving: boolean
         style={hole
           ? (above ? { bottom: vh - hole.top + 12 } : { top: hole.top + hole.height + 12 })
           : { top: 'calc(var(--sat) + 16px)' }}>
-        <Bubble step={step} arrow={hole ? (above ? 'down' : 'up') : undefined} arrowX={arrowX} onNext={step === 'bell' ? undefined : onNext} />
+        <Bubble step={step} arrow={hole ? (above ? 'down' : 'up') : undefined} arrowX={arrowX} onNext={step === 'calview' ? onNext : undefined} />
       </div>}
     </div>
   );
@@ -419,7 +461,7 @@ function SourceQuestion({ onAnswer }: { onAnswer: (value: string) => void }) {
 }
 
 /** 案内の吹き出し。アプリの部品と見間違えないよう、暗い地に白い文字で出す */
-function Bubble({ step, arrow, arrowX, onNext }: { step: TourStep; arrow?: 'up' | 'down'; arrowX?: number; onNext?: () => void }) {
+function Bubble({ step, arrow, arrowX, onNext }: { step: Exclude<TourStep, 'rule'>; arrow?: 'up' | 'down'; arrowX?: number; onNext?: () => void }) {
   const denied = step === 'done' && notifyDenied;
   const { icon: Icon, title } = denied ? { icon: BellOff, title: '通知はあとからONにできます' } : COPY[step];
   const body = denied ? '端末の設定で通知を許可すると届きます'

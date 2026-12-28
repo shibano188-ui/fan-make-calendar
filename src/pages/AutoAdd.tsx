@@ -11,7 +11,7 @@ import { matchesRule, cleanRule, AUTO_ADD_MAX_RULES, type AutoAddRule } from '..
 import { suggestRules } from '../lib/autoAddSuggest';
 import { freeCutoff, isStoryNew, nextDateOf, storySince } from '../lib/story';
 import { getCached, setCached, EXPLORE_EVENTS_KEY } from '../lib/swrCache';
-import { addSeenEventId, loadHiddenWorkIds, loadMutedWorkIds, loadSeenEventIds, seenKeyOf, FEATURE_PREMIUM } from '../lib/constants';
+import { addSeenEventId, loadSeenEventIds, seenKeyOf, FEATURE_PREMIUM, LIKED_EVENT } from '../lib/constants';
 import { buildWorkColorMap } from '../lib/workColors';
 import { todayStr } from '../design/tokens';
 import { usePremium } from '../lib/premium';
@@ -27,9 +27,10 @@ import WorkFollowSheet from '../components/WorkFollowSheet';
 import AutoAddDemo from '../components/autoadd/AutoAddDemo';
 import CandidateDeck from '../components/autoadd/CandidateDeck';
 import RuleEditor from '../components/autoadd/RuleEditor';
-import { blankDraft, draftFromRule, type EditorPage, type RuleDraft } from '../components/autoadd/ruleDraft';
+import { blankDraft, draftFromRule, poolOf, type EditorPage, type RuleDraft } from '../components/autoadd/ruleDraft';
 import { CrownBadge, EventRow, GoldLine, RuleSentence, RuleThumb, Thumb, UndoPill, howText, tailText } from '../components/autoadd/parts';
 import { SkeletonList } from '../components/ui/Skeleton';
+import { useTourStep, tourToExplore } from '../components/OnboardingTour';
 import { haptic } from '../lib/haptics';
 import type { CalendarEvent } from '../types';
 
@@ -160,13 +161,7 @@ export default function AutoAdd() {
   const colors = useMemo(() => buildWorkColorMap(works), [works]);
   const workName = (id: string | null) => (id ? works.find((w) => w.id === id)?.name ?? '作品' : null);
 
-  // 今ある予定のうち、おまかせの対象になりうるもの（ボットと同じ: フォロー中・非表示やミュートでない・自分の投稿でない）
-  const pool = useMemo(() => {
-    const followed = new Set(works.map((w) => w.id));
-    const hidden = loadHiddenWorkIds(), muted = loadMutedWorkIds();
-    return events.filter((e) => e.workId && followed.has(e.workId) && !hidden.has(e.workId) && !muted.has(e.workId)
-      && !e.pending && !e.personal && e.authorId !== user?.id && !isHidden(e));
-  }, [events, works, user?.id, isHidden]);
+  const pool = useMemo(() => poolOf(events, works, user?.id, isHidden), [events, works, user?.id, isHidden]);
 
   // 効いている条件。無料の人は1つ目だけ
   const active = useMemo(() => (free ? (rules ?? []).slice(0, AUTO_ADD_FREE_RULES) : rules ?? []).filter((r) => r.enabled), [rules, free]);
@@ -213,6 +208,8 @@ export default function AutoAdd() {
 
   // ─── 候補のカード（無料） ───
   const onDecide = (e: CalendarEvent, dir: 1 | -1) => {
+    // 最初の案内は、保存の通信を待たずに進める（予定のカード ItemCard と同じ）
+    if (dir > 0) window.dispatchEvent(new CustomEvent(LIKED_EVENT, { detail: { id: e.id, event: e } }));
     if (dir > 0) like(e, true, () => setHistory((h) => h.filter((x) => x.e.id !== e.id))); else passEvent(e.id);
     // 決めた予定は見たことにする（ホームの新着に残さない）
     addSeenEventId(seenKeyOf(e));
@@ -293,6 +290,12 @@ export default function AutoAdd() {
   };
 
   const ready = rules !== null && worksReady && eventsReady && likedIds !== null;
+  // 最初の案内（OnboardingTour）で、候補のカードに ♡ をやってもらっているところ。カードだけを出す
+  // （条件・新着・プレミアムの案内へ飛ぶ物は出さない）。♡ できるカードが無くなったら、今までの「探すで ♡」へ回す
+  const touring = useTourStep() === 'oma';
+  const deck = free && active.length > 0 && (left > 0 || !finished);
+  const stuck = touring && ready && !deck && !likedNow.length;
+  useEffect(() => { if (stuck) tourToExplore(); }, [stuck]);
   const atLimit = free && (rules?.length ?? 0) >= AUTO_ADD_FREE_RULES;
   const kept = recent.filter((e) => !removed.has(e.id));
   const shownRules = openRules || (rules?.length ?? 0) <= RULES_SHOWN ? rules ?? [] : (rules ?? []).slice(0, RULES_SHOWN - 1);
@@ -313,16 +316,16 @@ export default function AutoAdd() {
       </div>
 
       <div className="px-4 pt-1 pb-8">
-        {!ready ? <SkeletonList count={3} /> : !rules.length ? (
+        {!ready || (touring && !deck) ? <SkeletonList count={3} /> : !rules.length ? (
           <Empty works={works} colors={colors} ideas={ideas} busy={starting} onIdea={(r) => void startIdea(r)}
             onWork={(id) => openNew(id ? { works: [id] } : { allWorks: true }, 'what')} onFollow={() => { haptic.select(); setFollowOpen(true); }}
             count={(id) => pool.filter((e) => e.workId === id && matchesRule({ workId: null, kind: null, categories: [], keywords: [], preorderOnly: false, prefectures: [] }, e, today)).length} />
         ) : (
           <>
-            {free && active.length > 0 && (left > 0 || !finished ? (
+            {free && active.length > 0 && (deck ? (
               <>
                 <p className="mb-2 text-[15px] font-bold">候補 <span className="num">{left}</span>件</p>
-                <CandidateDeck events={candidates!} colors={colors} canUndo={history.length > 0} onDecide={onDecide} onUndo={onUndo} onOpen={openItem} />
+                <CandidateDeck events={candidates!} colors={colors} canUndo={history.length > 0} onDecide={onDecide} onUndo={onUndo} onOpen={(e) => { if (!touring) openItem(e); }} />
               </>
             ) : (
               <>
@@ -334,6 +337,7 @@ export default function AutoAdd() {
                 {history.length > 0 && FEATURE_PREMIUM && <GoldLine className="mt-3" text={[`新しい${kindsText(active.map((r) => r.rule))}を`, '自動で入れる']} onClick={toPremium} />}
               </>
             ))}
+            {!touring && <>
             {free && active.length > 0 && FEATURE_PREMIUM && !(finished && history.length > 0 && !left) && (
               demo.events.length > 0 ? (
                 <div role="button" tabIndex={0} onClick={toPremium} onKeyDown={(e) => { if (e.key === 'Enter') toPremium(); }} className="pressable mt-5">
@@ -375,9 +379,10 @@ export default function AutoAdd() {
             </div>
             {/* 前にプレミアムだった人の、おまかせで入った予定 */}
             {free && added && <div className="mt-6">{added}</div>}
+            </>}
           </>
         )}
-        {ready && others > 0 && (
+        {ready && !touring && others > 0 && (
           <button onClick={() => { haptic.select(); navigate('/explore?new=1', { state: { except } }); }}
             className="pressable w-full mt-5 min-h-[52px] flex items-center text-left border-t border-subtle">
             <span className="flex-1 text-[15px] font-bold">{active.length ? 'ほかの新着' : '新着'} <span className="num">{others}</span></span>

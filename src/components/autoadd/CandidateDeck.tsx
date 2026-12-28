@@ -220,7 +220,7 @@ export default function CandidateDeck({ events, colors, canUndo, onDecide, onUnd
   ];
   return (
     // 飛んでいくカードで横のスクロールが出ないよう、画面の幅で切る
-    <div className="-mx-4 px-4 pt-1 overflow-x-clip select-none" style={{ WebkitTouchCallout: 'none' }}>
+    <div data-tour="oma-deck" className="-mx-4 px-4 pt-1 overflow-x-clip select-none" style={{ WebkitTouchCallout: 'none' }}>
       <div ref={areaRef} data-tour="oma-card" className="relative mb-6" style={{ height: CARD_H, touchAction: 'pan-y' }}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={(ev) => release(ev, false)} onPointerCancel={(ev) => release(ev, true)}
         onClickCapture={(ev) => { if (dragged.current) { dragged.current = false; ev.preventDefault(); ev.stopPropagation(); } }}

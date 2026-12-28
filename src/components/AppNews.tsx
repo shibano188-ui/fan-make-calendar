@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ChevronRight, Heart, LayoutGrid, Sticker, Wallet } from 'lucide-react';
+import { ChevronRight, IdCard } from 'lucide-react';
+import TrayIcon from './nav/TrayIcon';
 import Sheet from './ui/Sheet';
 import { appVersion, newer, platform, storeUrl, storeVersion, type Platform } from '../lib/storeUpdate';
-import { widgetSupported } from '../lib/widget';
 import { openInApp } from '../lib/openExternal';
 import { haptic } from '../lib/haptics';
 import { logMoment } from '../lib/screenLog';
 import { SHOW_ONBOARDING, ONBOARDING_KEY } from '../lib/constants';
+import { markHintShownToday } from '../lib/hintsSeen';
 import { tourBusy } from './OnboardingTour';
 
 // アプリを開いたときに1つだけ出す知らせ（2026-12-20 柴野）。
@@ -16,7 +17,7 @@ import { tourBusy } from './OnboardingTour';
 // 最初の案内（オンボーディング）の途中・まだの人には出さない。案内で同じことを見せているので、案内の前に入れた人は「見た」にする
 
 /** 新機能の紹介の番号。次の紹介を作るときは変える（変えると、もう一度全員に1回出る） */
-const NEWS_ID = '2026-12-big';
+const NEWS_ID = '2026-12-omakase';
 const NEWS_KEY = 'fan_news_seen';
 const UPDATE_KEY = 'fan_update_asked';
 const DAY = 24 * 60 * 60 * 1000;
@@ -25,6 +26,23 @@ const TAB_ROOTS = ['/', '/auto-add', '/explore', '/saved', '/mypage'];
 const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const set = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* 出しすぎるだけ */ } };
 const onboarded = () => !SHOW_ONBOARDING || !!get(ONBOARDING_KEY);
+
+// この起動で、知らせを出すかどうかを決め終えたか
+let decided = false;
+/** 知らせを出すか確かめているところ（下のバーの出る画面で）。ヒント（Hints.tsx）はこの間は待つ。
+ *  待たないと、先に出たヒントが知らせに隠れて、その日の1つを使ってしまう */
+export const newsPending = (): boolean => !decided && !!platform() && TAB_ROOTS.includes(window.location.pathname);
+
+// 知らせに並べる物。くどくならないよう、触ってほしい2つだけ（2026-12-28 メンバーのメモ「1つ、2つに絞って確実に使わせる」）
+const ROWS: { icon: ReactNode; title: string; text: string; to: string; name: string }[] = [
+  { icon: <TrayIcon size={24} />, title: 'おまかせ', text: '作品と種類を選ぶと、新しい予定が届く', to: '/auto-add', name: 'omakase' },
+  { icon: <IdCard size={22} />, title: '推しカード', text: '推しを1枚にして、X で共有', to: '/mypage', name: 'card' },
+];
+// 前の知らせ（'2026-12-big'・2026-12-20）に並べていた物。ウィジェットとステッカーは、描ける版のアプリ（widgetSupported）だけ
+//   ホーム画面にウィジェット「開かなくても、締切まであと何日か分かる」/widgets（LayoutGrid）
+//   ステッカーボード「推しの写真で、ホーム画面を自分だけのボードに」/stickers（Sticker）
+//   今月の目安「今月いくら要るか、カレンダーでひと目で」/saved（Wallet）
+//   フォローは無料で5作品まで「好きな作品の新作を、もっと逃さない」/follows（Heart）
 
 type Show = { kind: 'update'; p: Platform; latest: string } | { kind: 'news' };
 
@@ -48,9 +66,11 @@ export default function AppNews() {
     let live = true;
     // 開いた直後の画面の動き（広告・ヒント）と重ならないよう、少し待つ
     const timer = setTimeout(async () => {
-      if (!live || !onboarded() || tourBusy()) return;
+      if (!live) return;
+      if (!onboarded() || tourBusy()) { decided = true; return; }
       checked.current = true;
       const [mine, latest] = await Promise.all([appVersion(), storeVersion(p)]);
+      decided = true;
       if (!live) return;
       if (mine && latest && newer(latest, mine)) {
         const last = Number(get(UPDATE_KEY)?.split('@')[1] ?? 0);
@@ -80,26 +100,17 @@ export default function AppNews() {
     );
   }
 
-  const close = () => { set(NEWS_KEY, NEWS_ID); setShow(null); };
+  // 知らせを見た日は、ヒントを続けて出さない
+  const close = () => { set(NEWS_KEY, NEWS_ID); markHintShownToday(); setShow(null); };
   const go = (to: string, name: string) => { haptic.select(); logMoment(`/news/${name}`); close(); navigate(to); };
-  // ウィジェットとステッカーのボードは、それを描ける版のアプリだけ
-  const native = widgetSupported();
-  const rows: { icon: ReactNode; title: string; text: string; to: string; name: string }[] = [
-    ...(native ? [
-      { icon: <LayoutGrid size={22} />, title: 'ホーム画面にウィジェット', text: '開かなくても、締切まであと何日か分かる', to: '/widgets', name: 'widgets' },
-      { icon: <Sticker size={22} />, title: 'ステッカーボード', text: '推しの写真で、ホーム画面を自分だけのボードに', to: '/stickers', name: 'stickers' },
-    ] : []),
-    { icon: <Wallet size={22} />, title: '今月の目安', text: '今月いくら要るか、カレンダーでひと目で', to: '/saved', name: 'money' },
-    { icon: <Heart size={22} />, title: 'フォローは無料で5作品まで', text: '好きな作品の新作を、もっと逃さない', to: '/follows', name: 'follows' },
-  ];
   return (
     <Sheet onClose={close} showClose={false} maxHeight="85dvh" ariaLabel="新しくなったところ">
       <div className="px-5 pt-1 pb-5">
         <p className="text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>アップデート</p>
-        <p className="mt-1 text-[24px] font-extrabold leading-tight">FanHive が<br />大きく新しくなりました</p>
+        <p className="mt-1 text-[24px] font-extrabold leading-tight">新しくなったところ</p>
         <p className="mt-2 text-[13px] text-label-secondary">みなさんの声から生まれた機能です</p>
         <div className="mt-3">
-          {rows.map((r) => (
+          {ROWS.map((r) => (
             <button key={r.name} onClick={() => go(r.to, r.name)} className="pressable w-full flex items-center gap-3.5 min-h-[64px] text-left border-b border-subtle last:border-b-0">
               <span className="w-11 h-11 rounded-[14px] flex-shrink-0 flex items-center justify-center" style={{ backgroundColor: 'var(--fill-tertiary)' }} aria-hidden>{r.icon}</span>
               <span className="flex-1 min-w-0">

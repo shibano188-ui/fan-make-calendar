@@ -235,6 +235,7 @@
   70%  { box-shadow: 0 0 0 10px transparent; }
   100% { box-shadow: 0 0 0 0 transparent; }
 }
+body[data-tour-step="oma"] [data-tour="oma-like"],
 body[data-tour-step="like"] [data-tour="like"] {
   border-radius: 9999px;
   animation: tourPulse 1.4s ease-out infinite;

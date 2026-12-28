@@ -84,7 +84,8 @@ export default function AutoAddDemo({ events, days, mode, free, renderThumb }: {
   return (
     <div className="rounded-[16px] px-3.5 pt-3 pb-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
       <div className="flex items-center gap-2">
-        <span className="text-[13px] flex-1 leading-snug">
+        {/* 数え始める前の「0件」は見せない（1件目が入ったら文ごと出す） */}
+        <span className="text-[13px] flex-1 leading-snug" style={{ visibility: count ? undefined : 'hidden' }}>
           {/* 入りきらないときは「プレミアムなら、」の後で折り返す */}
           {free && <span className="inline-block">プレミアムなら、</span>}<span className="inline-block">
           {free ? `この${days}日で` : `この${days}日なら`}

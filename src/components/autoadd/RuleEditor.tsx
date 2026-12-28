@@ -220,19 +220,19 @@ function BarButton({ main, disabled, onClick, children }: { main?: boolean; disa
   );
 }
 
-/** 選ぶたびに出来ていく文と、いまある予定の数。文の中を押すと、そのページへ */
-function Sentence({ d, page, color, works, matches, ready, small, go }: {
-  d: RuleDraft; page: EditorPage; color?: string; works: string[]; matches: CalendarEvent[]; ready: boolean; small: boolean; go: (p: EditorPage) => void;
+/** 選ぶたびに出来ていく文と、いまある予定の数。文の中を押すと、そのページへ（go が無ければ見せるだけ。最初の案内） */
+export function Sentence({ d, page, color, works, matches, ready, small, go }: {
+  d: RuleDraft; page: EditorPage; color?: string; works: string[]; matches: CalendarEvent[]; ready: boolean; small?: boolean; go?: (p: EditorPage) => void;
 }) {
   const n = d.categories.length;
   const what = d.whole === 'goods' ? 'グッズ' : d.whole === 'event' ? 'イベント' : d.whole === 'all' ? (d.keywords.length ? 'ぜんぶ' : '予定ぜんぶ')
     : n > 3 ? `${d.categories.slice(0, 2).join('・')}ほか${n - 2}種類` : d.categories.join('・');
   const slot = (p: EditorPage, text: string, empty: string) => (
-    <button onClick={() => go(p)} disabled={!text && p !== 'work' && !hasWork(d)}
+    <button onClick={() => go?.(p)} disabled={!go || (!text && p !== 'work' && !hasWork(d))}
       className="inline text-left font-extrabold leading-[1.5]"
       style={{
         color: text ? 'var(--label-primary)' : 'var(--label-tertiary)',
-        textDecorationLine: 'underline', textDecorationStyle: text ? 'solid' : 'dashed', textDecorationThickness: 2, textUnderlineOffset: 6,
+        textDecorationLine: go ? 'underline' : 'none', textDecorationStyle: text ? 'solid' : 'dashed', textDecorationThickness: 2, textUnderlineOffset: 6,
         textDecorationColor: page === p ? (color ?? 'var(--accent-color)') : 'var(--border-default)',
       }}>{text || empty}</button>
   );
@@ -353,15 +353,16 @@ function WorkPage({ d, works, colors, pool, today, multi, onAll, onPick, onRule 
   );
 }
 
-function WhatPage({ d, color, inWorks, set }: { d: RuleDraft; color?: string; inWorks: CalendarEvent[]; set: (p: Partial<RuleDraft>) => void }) {
+/** kindsOnly: 種類だけを選ばせる（最初の案内 OnboardingRule） */
+export function WhatPage({ d, color, inWorks, set, kindsOnly }: { d: RuleDraft; color?: string; inWorks: CalendarEvent[]; set: (p: Partial<RuleDraft>) => void; kindsOnly?: boolean }) {
   const [more, setMore] = useState(false);
   const { count, goods, event, gourmetIsEvent } = useMemo(() => countKinds(inWorks), [inWorks]);
   const n = (c: string) => count.get(c) ?? 0;
   const goodsHave = GOODS_CHOICES.filter((c) => n(c) && !(c === 'グルメ' && gourmetIsEvent)).sort((a, b) => n(b) - n(a));
   const eventHave = [...EVENT_CHOICES, ...(gourmetIsEvent ? ['グルメ'] : [])].filter(n).sort((a, b) => n(b) - n(a));
-  // いま予定の無い種類は畳む。選んでいる物が中にあれば開けておく
+  // いま予定の無い種類は畳む。選んでいる物が中にあれば開けておく（最初の案内は、1件も無くても畳んだまま）
   const none = [...GOODS_CHOICES, ...EVENT_CHOICES].filter((c) => !n(c));
-  const open = more || (!goodsHave.length && !eventHave.length) || d.categories.some((c) => none.includes(c));
+  const open = more || (!kindsOnly && !goodsHave.length && !eventHave.length) || d.categories.some((c) => none.includes(c));
   const whole = (w: RuleDraft['whole']) => { haptic.select(); set({ whole: d.whole === w ? null : w, categories: [] }); };
   const flip = (c: string) => { haptic.select(); set({ whole: null, categories: d.categories.includes(c) ? d.categories.filter((x) => x !== c) : [...d.categories, c] }); };
   const pick = (c: string) => <Pick key={c} on={d.categories.includes(c)} color={color} icon={c} count={n(c)} onClick={() => flip(c)}>{c}</Pick>;
@@ -390,10 +391,12 @@ function WhatPage({ d, color, inWorks, set }: { d: RuleDraft; color?: string; in
       )}
       {none.length > 0 && <Fold open={open} onClick={() => setMore((o) => !o)}>ほかの種類</Fold>}
       {open && none.length > 0 && <div className="grid grid-cols-2 gap-2 mt-1">{none.map(pick)}</div>}
-      <div className={`mt-4 flex items-center gap-2 ${cardRadius} px-3.5 py-2.5`} style={{ backgroundColor: 'var(--bg-secondary)' }}>
-        <span className="text-[15px] font-bold flex-1">受注・予約のあるものだけ</span>
-        <Toggle checked={d.preorderOnly} onChange={(v) => { haptic.select(); set({ preorderOnly: v }); }} />
-      </div>
+      {!kindsOnly && (
+        <div className={`mt-4 flex items-center gap-2 ${cardRadius} px-3.5 py-2.5`} style={{ backgroundColor: 'var(--bg-secondary)' }}>
+          <span className="text-[15px] font-bold flex-1">受注・予約のあるものだけ</span>
+          <Toggle checked={d.preorderOnly} onChange={(v) => { haptic.select(); set({ preorderOnly: v }); }} />
+        </div>
+      )}
     </>
   );
 }

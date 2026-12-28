@@ -29,13 +29,13 @@ import { FOLLOWS_EVENT } from '../lib/constants';
 // 検索からフォローしたら検索を閉じて候補の並びに戻し、選んだ作品を先頭に選択中で出す。
 
 interface Props {
-  /** フォロー中の作品の数が変わったとき。「次へ」を押せるかと演出に使う */
-  onCountChange: (n: number) => void;
+  /** フォロー中の作品が変わったとき。「次へ」を押せるかと演出、次のページ（おまかせの条件）に使う */
+  onChange: (works: Work[]) => void;
   /** 作品の追加を依頼したとき。1つも選んでいなくても「次へ」を押せるようにする */
   onRequested: () => void;
 }
 
-export default function OnboardingWorkPicker({ onCountChange, onRequested }: Props) {
+export default function OnboardingWorkPicker({ onChange, onRequested }: Props) {
   const { user } = useAuth();
   const toast = useToast();
   const premium = usePremium();
@@ -68,7 +68,7 @@ export default function OnboardingWorkPicker({ onCountChange, onRequested }: Pro
     return () => { alive = false; };
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { onCountChange(follows.length); }, [follows.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { onChange(follows); }, [follows]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 検索（デバウンス）。WorkFollowSheet と同じ
   useEffect(() => {

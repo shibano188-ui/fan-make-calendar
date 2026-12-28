@@ -1,4 +1,6 @@
 // 場面ごとのヒント（components/Hints.tsx）を見たかどうかと、今日もう1つ出したか（1日に出すのは1つ・2026-12-16）
+import { ONBOARDING_KEY } from './constants';
+
 const SEEN_KEY = 'fan_hints_seen';
 
 export function loadHintsSeen(): Set<string> {
@@ -22,6 +24,21 @@ export function hintShownToday(): boolean {
 export function markHintShownToday(): void {
   try { localStorage.setItem(DAY_KEY, today()); } catch { /* 覚えられなければ出さない側に倒してある */ }
 }
+
+// 下のバーの「探す」が「おまかせ」に替わる（2026-12-28）前から使っている人か。「探すのは、ここから」はこの人たちにだけ出す。
+// 替わった版を初めて開いたときに、最初の案内を終えていればその時刻、まだなら 0 を1回だけ書く。
+// 返すのは起動したときの控えなので、替わって最初の起動では 0（知らせ AppNews が先。ヒントは次の起動から）
+const BEFORE_KEY = 'fan_before_omakase';
+const before = ((): number => {
+  try {
+    const v = localStorage.getItem(BEFORE_KEY);
+    if (v === null) localStorage.setItem(BEFORE_KEY, localStorage.getItem(ONBOARDING_KEY) ? String(Date.now()) : '0');
+    return Number(v) || 0;
+  } catch { return 0; }
+})();
+export const usedBeforeOmakase = (): boolean => before > 0;
+/** 「探すのは、ここから」を、ほかのヒントより先に出したい間か（替わってから4日） */
+export const searchHintFirst = (): boolean => before > 0 && Date.now() - before < 4 * 86400000;
 
 // 最初の案内（OnboardingTour）を終えた日。投稿の声かけ（post/PostNudge）はこの日には出さない
 const TOUR_DAY_KEY = 'fan_tour_done_day';
