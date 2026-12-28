@@ -7,6 +7,7 @@
 --   予定ごとの画像は付けない
 --
 -- 出どころ: 前に入っていなかった4人だけ。公式 X・アニメ・漫画を出典にした記載（英語の Fandom）
+-- メモは所属（はっきりしない人・所属の無い人は空）
 -- Obsidian の Knowledge/fanhive-birthdays-2026-12-29.md
 -- 投稿者はボット（staff.role='bot'＝FanHive公式）
 -- すでに同じ日・同じ名前の誕生日の予定があれば入れない
@@ -22,7 +23,7 @@ select w.id, v.name || 'の誕生日', v.d, '誕生日', 'event', v.memo,
 from (values
     ('金田太一', date '2027-02-10', null),
     ('乙骨憂花', date '2027-03-18', null),
-    ('星綺羅羅', date '2027-04-29', null),
+    ('星綺羅羅', date '2027-04-29', '呪術高専'),
     ('岡崎正', date '2027-08-09', null)
 ) as v(name, d, memo)
 join works w on w.name = '呪術廻戦'
