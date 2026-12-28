@@ -34,16 +34,22 @@ import SwipeCards, { type DeckState } from '../components/story/SwipeCards';
 import { PassedSheet } from '../components/story/SwipeSummary';
 import { usePassed } from '../lib/passed';
 import { saveAutoAddDraft } from '../lib/autoAdd';
-import { WorkStoryCard, WeekStoryCard, AddWorkCard, type CardBeta } from '../components/story/WorkStoryCard';
+import { WorkStoryCard, WeekStoryCard, AddWorkCard, STORY_CARD_H, type CardBeta } from '../components/story/WorkStoryCard';
 import { useBeta } from '../lib/beta';
 import { useWorkImagePicker } from '../components/story/useWorkImagePicker';
 import { useSearchSuggest, SuggestList } from '../components/ui/SearchSuggest';
+import HomeBirthday from '../components/home/HomeBirthday';
+import HomeEvents from '../components/home/HomeEvents';
+import { upcomingBirthdays } from '../lib/birthday';
+import { saveBirthdayMemo } from '../lib/birthdayMemo';
+import { nearEvents } from '../lib/homeEvents';
 
 // ホーム（2026-10-04 作り直し・柴野）。仕様 → Obsidian: Decisions/2026-10-04-fanhive-home-story-premium.md
 //   上: プロフィール（アイコン・名前・称号・ヌシ・連続記録・追加した予定）
 //   中: 作品カードの横スクロール（1画面に2枚）。先頭は「今週のまとめ」、最後は「作品を追加」
 //   丸を押すと、その作品の新着を1枚ずつ決めていくカード（2026-12-16。前は1件ずつめくるストーリー）。
 //   今週発売・受付中・人気の区画は「今週のまとめ」に移した
+//   下: 今日の誕生日とイベント2件（2026-12-28 柴野。作品カードを短くして、1画面目に入れた）
 
 function shiftMonths(base: string, n: number): string {
   const d = new Date(base + 'T00:00:00');
@@ -209,6 +215,14 @@ export default function Home() {
   const likedItems = useMemo(() => (items ?? []).filter((e) => likedIds.has(e.id)), [items, likedIds]);
   const followedItems = useMemo(() => (items ?? []).filter((e) => e.workId && followIds.has(e.workId) && !isHidden(e)), [items, followIds, isHidden]);
   const suggest = useSearchSuggest(query, followedItems);
+  // 作品カードの下: 誕生日とイベント（どちらもフォロー中の作品だけ）
+  const birthdays = useMemo(() => upcomingBirthdays(followedItems, today), [followedItems, today]);
+  const events = useMemo(() => nearEvents(followedItems, today), [followedItems, today]);
+  const colorOf = (e: CalendarEvent) => (e.workId && workColorMap.get(e.workId)) || 'var(--accent-color)';
+  // 次のロード画面に出す「今日の誕生日」を端末に控えておく（全作品から。lib/birthdayMemo.ts）
+  useEffect(() => {
+    if (items?.length && followsReady) saveBirthdayMemo(items.filter((e) => !isHidden(e)), followIds, workColorMap);
+  }, [items, followsReady, followIds, workColorMap, isHidden]);
   const allGroups = useMemo(() => [weekGroup, ...workGroups], [weekGroup, workGroups]);
   const weekCounts = useMemo(() => ({
     deadline: weekGroup.pages.filter((p) => p.badge?.includes('締切')).length,
@@ -348,7 +362,6 @@ export default function Home() {
     navigate(`/explore?work=${workId}${onlyNew ? '&new=1' : ''}${mode ? `&mode=${mode}` : ''}`);
   };
 
-  // カードの高さは、下のタブの手前まで（画面を埋める）
   const cardsRef = useRef<HTMLDivElement>(null);
   // 作品カードの横の位置も、戻ってきたときは前の位置へ（前は先頭の「今週のまとめ」に戻っていた）
   const { key: locKey } = useLocation();
@@ -362,22 +375,6 @@ export default function Home() {
     el.addEventListener('scroll', on, { passive: true });
     return () => el.removeEventListener('scroll', on);
   }, [loadingCards, locKey]);
-  const [cardH, setCardH] = useState(420);
-  useLayoutEffect(() => {
-    const measure = () => {
-      const el = cardsRef.current;
-      if (!el) return;
-      const top = el.getBoundingClientRect().top + window.scrollY;
-      setCardH(Math.max(330, Math.round(window.innerHeight - top - 124)));
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    // 上の知らせなどが後から消えると、測ったときの位置のままカードが短く残り、下が空いていた（2026-12-16）
-    const ro = new ResizeObserver(measure);
-    const root = cardsRef.current?.parentElement;
-    if (root) ro.observe(root);
-    return () => { window.removeEventListener('resize', measure); ro.disconnect(); };
-  }, [followsReady, items === null, unseenTotal > 0, alertTotal > 0]);
 
   // 値下がり・再入荷があればその件数（中身は専用ページ）。2026-11-07 デザインの一新: 見出しの下に1行で出す。
   // 受け取れることの案内（プレミアム）はマイページへ移した
@@ -410,7 +407,7 @@ export default function Home() {
         <div className="flex items-center h-11">
           <ExpandingSearch value={query} onChange={setQuery} placeholder="グッズ・イベントを検索"
             onSubmit={(q) => navigate(`/explore?q=${encodeURIComponent(q)}`)}
-            title={<h1 className="text-[24px] font-extrabold">ホーム</h1>}
+            title={<h1 className="text-[24px] font-extrabold">ホーム</h1>} hint="home-search"
             suggest={<SuggestList query={query} works={suggest.works} events={suggest.events}
               onWork={(w) => navigate(`/explore?q=${encodeURIComponent(w.name)}`)}
               onEvent={(e) => navigate(`/item/${e.id}`)}
@@ -468,14 +465,14 @@ export default function Home() {
       {loading ? (
         <div className="px-3 pt-3"><SkeletonList count={2} /></div>
       ) : (
-        <div ref={cardsRef} className="flex gap-3 overflow-x-auto snap-x snap-mandatory px-4 pt-4 pb-2 scroll-px-4" style={{ scrollbarWidth: 'none' }}>
+        <div ref={cardsRef} className="flex gap-3 overflow-x-auto snap-x snap-mandatory px-4 pt-3 pb-0.5 scroll-px-4" style={{ scrollbarWidth: 'none' }}>
           {follows.length > 0 && (
-            <WeekStoryCard group={weekGroup} height={cardH} counts={weekCounts} onStory={() => openStory(WEEK_KEY)} />
+            <WeekStoryCard group={weekGroup} height={STORY_CARD_H} counts={weekCounts} onStory={() => openStory(WEEK_KEY)} />
           )}
           {workGroups.map((g) => {
             const at = followDates.get(g.key);
             return (
-              <WorkStoryCard key={g.key} group={g} height={cardH}
+              <WorkStoryCard key={g.key} group={g} height={STORY_CARD_H}
                 followDays={at ? Math.max(1, daysBetween(todayStr(new Date(at)), today) + 1) : null}
                 next={nexts.get(g.key) ?? { mine: false, main: null, after: [] }}
                 onStory={() => openStory(g.key)}
@@ -485,9 +482,15 @@ export default function Home() {
                 onOpenEvent={openEvent} beta={cardBeta(g)} />
             );
           })}
-          <AddWorkCard height={cardH} onAdd={() => setFollowSheetOpen(true)}
+          <AddWorkCard height={STORY_CARD_H} onAdd={() => setFollowSheetOpen(true)}
             note={!premium && follows.length >= 1 && follows.length < freeFollowLimit() ? `あと${freeFollowLimit() - follows.length}作品フォローできます` : null} />
         </div>
+      )}
+      {!loading && (
+        <>
+          <HomeBirthday people={birthdays} today={today} colorOf={colorOf} onOpen={() => navigate('/explore?tab=birthday')} />
+          <HomeEvents events={events} today={today} colorOf={colorOf} onOpen={openEvent} onMore={() => navigate('/explore?mode=event')} />
+        </>
       )}
 
       {story && (

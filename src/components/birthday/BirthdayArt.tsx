@@ -14,12 +14,16 @@ function nameSize(name: string): number {
   return Math.min(10.5, 44 / Math.max(3, len));
 }
 
-export default function BirthdayArt({ name, color = '#d23f86', className }: { name: string; color?: string; className?: string }) {
+export default function BirthdayArt({ name, color = '#d23f86', className, bare }: {
+  name: string; color?: string; className?: string;
+  /** 地の色を敷かない（ホームとロード画面のパネル。パネルの側に作品の色を薄く敷くので） */
+  bare?: boolean;
+}) {
   const ns = nameSize(name);
   const h = ns + 17;
   return (
     <svg viewBox="0 0 100 100" className={className} role="img" aria-label={`${name}の誕生日`} preserveAspectRatio="xMidYMid slice">
-      <rect width="100" height="100" fill={color} />
+      {!bare && <rect width="100" height="100" fill={color} />}
       <ellipse cx="50" cy="90" rx="38" ry="6" fill="rgba(0,0,0,.16)" />
       <path d="M20 62 L20 84 A30 8 0 0 0 80 84 L80 62 Z" fill="#F6E3BE" />
       <path d="M20 74 A30 8 0 0 0 80 74 L80 77 A30 8 0 0 1 20 77 Z" fill="#E9C98F" />

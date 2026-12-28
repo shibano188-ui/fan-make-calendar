@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
+import BirthdayHint from './birthday/BirthdayHint';
+import { todaysBirthdayPeople } from '../lib/birthdayMemo';
 import LaunchLogo, { LAUNCH_LOGO_MS, prefersReducedMotion } from './LaunchLogo';
 import { setSplashAdsSuppressed } from '../lib/adSuppress';
 import { SHOW_ONBOARDING, ONBOARDING_KEY, TOUR_STEP_KEY } from '../lib/constants';
@@ -12,6 +14,7 @@ import { resolveTheme, THEME_VARS, type ThemeMode } from '../contexts/ThemeConte
 // 出す条件:
 //   - アプリ（iOS/Android）: 起動のたびに（復帰では出さない＝このコンポーネントは起動時に1回だけ作られる）
 //   - ブラウザ: 開いたタブで1回だけ（ページを移るたびに出さない）
+//   - 今日が誕生日のキャラがいれば、ロゴの下に1枚出す（2026-12-28。端末の控えから。待ち時間は延ばさない）
 //   - 共有から開いたとき（/post?url=…）は出さない。すぐに投稿画面を見せたいので
 // ⚠ Android はこの Web をそのまま開いている。消えなくなるとアプリが使えなくなるので、
 //    どんな場合も HARD_LIMIT_MS で必ず消す（読み込みが終わらなくても、この時間で消す）。
@@ -30,10 +33,10 @@ export function markPageLoading(): () => void {
 
 // 地の色。テーマの反映（ThemeProvider）は描いたあとに走るので、最初の1枚は保存された設定から自分で決める
 // （決めないと :root の既定＝黒が一瞬出る）。そのあとはアプリの地の色（外皮の色も含む）に合わせる
-function initialBg(): string {
+function initialVars(): Record<string, string> {
   let mode: ThemeMode = 'system';
   try { mode = (JSON.parse(localStorage.getItem('user_settings') ?? '{}') as { theme?: ThemeMode }).theme ?? 'system'; } catch { /* 既定のまま */ }
-  return THEME_VARS[resolveTheme(mode)]['--bg-primary'];
+  return THEME_VARS[resolveTheme(mode)];
 }
 
 function shouldShow(): boolean {
@@ -56,13 +59,15 @@ const SHOW_AT_LAUNCH = typeof window !== 'undefined' && shouldShow();
 
 export default function LaunchSplash() {
   const [phase, setPhase] = useState<'show' | 'fade' | 'gone'>(SHOW_AT_LAUNCH ? 'show' : 'gone');
-  const [bg, setBg] = useState(initialBg);
+  // null になったら、アプリの色（テーマ）に任せる
+  const [vars, setVars] = useState<Record<string, string> | null>(initialVars);
+  const [people] = useState(() => (SHOW_AT_LAUNCH ? todaysBirthdayPeople() : []));
 
   useEffect(() => {
     if (phase === 'gone') return;
     setSplashAdsSuppressed(true);
     // テーマが反映されたら（親の ThemeProvider の effect のあと）アプリの地の色に合わせる
-    const raf = requestAnimationFrame(() => setBg('var(--bg-primary)'));
+    const raf = requestAnimationFrame(() => setVars(null));
     const hold = prefersReducedMotion() ? 500 : LAUNCH_LOGO_MS + 80;
     let fadeTimer = 0;
     let settleTimer = 0;
@@ -91,10 +96,11 @@ export default function LaunchSplash() {
 
   if (phase === 'gone') return null;
   return (
-    <div aria-hidden data-launch-splash className="fixed inset-0 z-[400] flex items-center justify-center"
+    <div aria-hidden data-launch-splash className="fixed inset-0 z-[400] flex flex-col items-center justify-center gap-10"
       // 消える途中から下のアプリを触れるように（フェードの間に押したタップを食べない）
-      style={{ backgroundColor: bg, opacity: phase === 'fade' ? 0 : 1, transition: `opacity ${FADE_MS}ms ease`, pointerEvents: phase === 'fade' ? 'none' : 'auto' }}>
+      style={{ ...vars, backgroundColor: 'var(--bg-primary)', paddingBottom: people.length ? 72 : 0, opacity: phase === 'fade' ? 0 : 1, transition: `opacity ${FADE_MS}ms ease`, pointerEvents: phase === 'fade' ? 'none' : 'auto' }}>
       <LaunchLogo size={120} />
+      <BirthdayHint people={people} />
     </div>
   );
 }

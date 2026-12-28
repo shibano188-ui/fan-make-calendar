@@ -26,7 +26,7 @@ export const SearchSideButtons = forwardRef<HTMLDivElement, { gap: number; child
   <div ref={ref} data-gap={gap} className="flex items-center flex-shrink-0" style={{ gap }}>{children}</div>
 ));
 
-export default function ExpandingSearch({ value, onChange, placeholder, title, onSubmit, sideRef, suggest }: {
+export default function ExpandingSearch({ value, onChange, placeholder, title, onSubmit, sideRef, suggest, hint }: {
   value: string; onChange: (v: string) => void; placeholder: string; title: ReactNode;
   /** Enter を押したとき（ホームは探すへ移る）。無ければキーボードを閉じるだけ */
   onSubmit?: (v: string) => void;
@@ -34,6 +34,8 @@ export default function ExpandingSearch({ value, onChange, placeholder, title, o
   sideRef?: RefObject<HTMLDivElement>;
   /** 打っている途中に検索欄の下へ出す候補（SearchSuggest の SuggestList）。キーボードが出ていて、何か入っているときだけ */
   suggest?: ReactNode;
+  /** ヒント（Hints.tsx）が虫眼鏡を指すための印。欄は見えない所まで横いっぱいにあるので、虫眼鏡そのものに付ける */
+  hint?: string;
 }) {
   const areaRef = useRef<HTMLDivElement>(null);
   const pillRef = useRef<HTMLDivElement>(null);
@@ -157,7 +159,7 @@ export default function ExpandingSearch({ value, onChange, placeholder, title, o
         // 閉じているときは塗らず、ほかのアイコンのボタンと同じ見た目にする（2026-11-07 デザインの一新）
         style={{ backgroundColor: open ? 'var(--fill-tertiary)' : 'transparent', clipPath: open ? 'none' : `inset(0px 0px 0px calc(100% - ${D}px) round ${D / 2}px)` }}
         role={open ? undefined : 'button'} aria-label={open ? undefined : '検索'}>
-        <span ref={iconRef} className="flex-shrink-0 w-9 h-9 flex items-center justify-center"
+        <span ref={iconRef} data-hint={hint} className="flex-shrink-0 w-9 h-9 flex items-center justify-center"
           style={{ marginLeft: open ? 0 : `calc(100% - ${D}px)` }}>
           <Search size={open ? 17 : 20} aria-hidden style={{ color: open ? 'var(--label-secondary)' : 'var(--label-primary)' }} />
         </span>
