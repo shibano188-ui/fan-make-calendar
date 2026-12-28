@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
-import { ChevronDown, ChevronRight, Heart, Plus, Search } from 'lucide-react';
+import { ChevronDown, ChevronRight, Clock, Crown, Heart, Plus, Search } from 'lucide-react';
 import { listAllParticipatedWorks, listExploreEvents, listLikedEventIds, toggleLike, type Work } from '../lib/api';
 import { listAutoAddRules, saveAutoAddRule, setAutoAddRuleEnabled, deleteAutoAddRule, listAutoAdded, likeMany, loadAutoAddDraft, saveAutoAddDraft, AUTO_ADD_FREE_RULES, type SavedRule } from '../lib/autoAdd';
 import { sendLike } from '../lib/likeQueue';
@@ -9,7 +9,7 @@ import { passEvent, restorePassed, usePassed } from '../lib/passed';
 import { useDismissed } from '../lib/dismissed';
 import { matchesRule, cleanRule, AUTO_ADD_MAX_RULES, type AutoAddRule } from '../lib/autoAddMatch';
 import { suggestRules } from '../lib/autoAddSuggest';
-import { freeCutoff, isStoryNew, nextDateOf, storySince } from '../lib/story';
+import { freeCutoff, isStoryNew, nextDateOf, nextFreeDelivery, storySince } from '../lib/story';
 import { getCached, setCached, EXPLORE_EVENTS_KEY } from '../lib/swrCache';
 import { addSeenEventId, loadSeenEventIds, seenKeyOf, FEATURE_PREMIUM, LIKED_EVENT } from '../lib/constants';
 import { buildWorkColorMap } from '../lib/workColors';
@@ -58,6 +58,8 @@ import type { CalendarEvent } from '../types';
 //   ・条件を選ぶ所は1ページに1つずつ（components/autoadd/RuleEditor.tsx）。条件が1つも無ければ「どの作品」から始まる
 //   ・探す（/explore）へは、右上の虫めがねと「ほかの新着」から。?new=1&work=<作品> で、作品を選んだ状態から条件を追加できる
 //   無料とプレミアムの線は、上の「決まった形」のまま
+// 2026-12-28 柴野「無料は、新着の更新が毎朝9時のみにした方がいいのかな」: 無料の人の候補も、ホームの新着と同じ決まり
+// （lib/story の freeCutoff）で、9時より後に投稿された予定は次の9時から出す。待っている分は件数だけ見せる
 
 
 function shiftMonths(base: string, n: number): string {
@@ -166,13 +168,20 @@ export default function AutoAdd() {
   // 効いている条件。無料の人は1つ目だけ
   const active = useMemo(() => (free ? (rules ?? []).slice(0, AUTO_ADD_FREE_RULES) : rules ?? []).filter((r) => r.enabled), [rules, free]);
   const matched = useMemo(() => pool.filter((e) => active.some((r) => matchesRule(r.rule, e, today))), [pool, active, today]);
-  // 候補: 合う予定のうち、まだ決めていない物を近い日の順に
-  const candidates = useMemo(() => {
-    if (!likedIds) return null;
+  // 無料の人の締めの時刻。最初の案内の途中は待たせない。描くたびに見て、開いたまま9時をまたいでも出てくるように
+  const touring = useTourStep() === 'oma';
+  const cutoff = premium || touring ? null : freeCutoff();
+  // 候補: 合う予定のうち、まだ決めていない物を近い日の順に。late は、次の9時を待っている数
+  const { candidates, late } = useMemo(() => {
+    if (!likedIds) return { candidates: null, late: 0 };
     const near = new Map(matched.map((e) => [e.id, nextDateOf(e, today)?.date ?? '9999']));
-    return matched.filter((e) => !(getLike(e.id)?.liked ?? likedIds.has(e.id)) && !passed.has(e.id) && !removed.has(e.id))
-      .sort((a, b) => near.get(a.id)!.localeCompare(near.get(b.id)!) || (b.createdAt ?? '').localeCompare(a.createdAt ?? '') || a.id.localeCompare(b.id));
-  }, [matched, likedIds, passed, removed, today]);
+    const open = matched.filter((e) => !(getLike(e.id)?.liked ?? likedIds.has(e.id)) && !passed.has(e.id) && !removed.has(e.id));
+    const shown = cutoff ? open.filter((e) => (e.createdAt ?? '') <= cutoff) : open;
+    return {
+      late: open.length - shown.length,
+      candidates: shown.sort((a, b) => near.get(a.id)!.localeCompare(near.get(b.id)!) || (b.createdAt ?? '').localeCompare(a.createdAt ?? '') || a.id.localeCompare(b.id)),
+    };
+  }, [matched, likedIds, passed, removed, today, cutoff]);
   // この30日に出た予定のうち合うもの（古い順）。30日に1件も無い狭い条件は90日で見せる
   const demo = useMemo(() => {
     const within = (days: number) => {
@@ -292,13 +301,24 @@ export default function AutoAdd() {
   const ready = rules !== null && worksReady && eventsReady && likedIds !== null;
   // 最初の案内（OnboardingTour）で、候補のカードに ♡ をやってもらっているところ。カードだけを出す
   // （条件・新着・プレミアムの案内へ飛ぶ物は出さない）。♡ できるカードが無くなったら、今までの「探すで ♡」へ回す
-  const touring = useTourStep() === 'oma';
   const deck = free && active.length > 0 && (left > 0 || !finished);
   const stuck = touring && ready && !deck && !likedNow.length;
   useEffect(() => { if (stuck) tourToExplore(); }, [stuck]);
   const atLimit = free && (rules?.length ?? 0) >= AUTO_ADD_FREE_RULES;
   const kept = recent.filter((e) => !removed.has(e.id));
   const shownRules = openRules || (rules?.length ?? 0) <= RULES_SHOWN ? rules ?? [] : (rules ?? []).slice(0, RULES_SHOWN - 1);
+
+  /** 9時の締めより後に入った候補の数。ホームの新着の下と同じ言い方・同じ見た目（pages/Home.tsx） */
+  const lateLine = FEATURE_PREMIUM && late > 0 ? (
+    <button onClick={() => { haptic.select(); logMoment('/late-new/go-oma'); navigate('/premium?from=newEventDigest'); }}
+      className="pressable tap-44 flex items-center gap-1.5 text-[13px] text-label-secondary text-left">
+      <Clock size={13} aria-hidden className="flex-shrink-0" />
+      <span>あと<span className="num font-bold text-label-primary">{late}</span>件は、{todayStr(nextFreeDelivery()) === today ? '今日' : '明日'}9時に表示されます</span>
+      <span className="inline-flex items-center gap-0.5 font-bold flex-shrink-0" style={{ color: 'var(--accent-text)' }}>
+        <Crown size={12} aria-hidden />すぐ見る
+      </span>
+    </button>
+  ) : null;
 
   /** おまかせで入った予定。押すと一覧（外せる） */
   const added = kept.length > 0 || (premium && active.length > 0) ? (
@@ -324,7 +344,8 @@ export default function AutoAdd() {
           <>
             {free && active.length > 0 && (deck ? (
               <>
-                <p className="mb-2 text-[15px] font-bold">候補 <span className="num">{left}</span>件</p>
+                <p className={`${lateLine ? 'mb-0.5' : 'mb-2'} text-[15px] font-bold`}>候補 <span className="num">{left}</span>件</p>
+                {lateLine && <div className="mb-2.5">{lateLine}</div>}
                 <CandidateDeck events={candidates!} colors={colors} canUndo={history.length > 0} onDecide={onDecide} onUndo={onUndo} onOpen={(e) => { if (!touring) openItem(e); }} />
               </>
             ) : (
@@ -333,6 +354,7 @@ export default function AutoAdd() {
                   <p className="flex-1 text-[15px] font-bold">{likedNow.length ? <><span className="num">{likedNow.length}</span>件をカレンダーに入れました</> : history.length ? '候補はぜんぶ見ました' : '候補はまだありません'}</p>
                   {history.length > 0 && <UndoPill onClick={() => { haptic.select(); onUndo(); }} />}
                 </div>
+                {lateLine}
                 {likedNow.length > 0 && <Thumbs events={likedNow} />}
                 {history.length > 0 && FEATURE_PREMIUM && <GoldLine className="mt-3" text={[`新しい${kindsText(active.map((r) => r.rule))}を`, '自動で入れる']} onClick={toPremium} />}
               </>
