@@ -1,25 +1,39 @@
 import { useState } from 'react';
 import { canShareImage } from '../../lib/shareImage';
+import { cardImage, type CardLook } from '../../lib/card';
 import { keepCard, shareCard } from '../../lib/card/share';
 import type { Art } from '../../lib/card/types';
 import { haptic } from '../../lib/haptics';
+import { useConfirm } from '../ui/ConfirmDialog';
+import { useToast } from '../ui/Toast';
 
-/** 絵の下の操作。主役は絵なので、枠も色も付けず字だけにする */
-export default function CardActions({ art, blob, from, onBefore, children }: { art: Art | null; blob: Blob | null; from: string; onBefore?: () => void; children?: React.ReactNode }) {
+const PILL = 'pressable rounded-full px-5 h-11 text-[15px] font-bold whitespace-nowrap disabled:opacity-40';
+/** 副のボタン（線だけ）。マイページの「変える」も同じ形 */
+export function SubButton(p: React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button {...p} className={PILL} style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)', color: 'var(--label-primary)' }} />;
+}
+
+/** 絵の下の操作。主役は絵なので、横いっぱいにはしない */
+export default function CardActions({ art, look, ready, from, onBefore, children }: { art: Art | null; look: CardLook; ready: boolean; from: string; onBefore?: () => void; children?: React.ReactNode }) {
   const [busy, setBusy] = useState(false);
+  const toast = useToast(), confirm = useConfirm();
   const run = (f: typeof shareCard) => async () => {
-    if (!art || !blob || busy) return;
+    if (!art || !ready || busy) return;
     haptic.select(); setBusy(true); onBefore?.();
-    try { await f(art, blob, from); } finally { setBusy(false); }
+    try {
+      // 直した直後に押しても、前の絵を渡さない（描き終わっていれば、すぐ返る）
+      const blob = await cardImage(art, look, from === 'mypage').catch(() => null);
+      if (blob) await f(art, blob, from, { toast, confirm }); else toast('画像を作れませんでした。通信を確かめてください', 'error');
+    } finally { setBusy(false); }
   };
-  const cls = 'pressable tap-44 py-2 text-[15px] font-bold disabled:opacity-40';
   // 画像を渡す部品が無い古いアプリでは出さない（Matome と同じ）
   if (!canShareImage()) return <div className="text-center">{children}<p className="pt-1 text-[13px] text-label-secondary">アプリを最新にすると、ここから共有・保存できます</p></div>;
   return (
-    <div className="flex items-center justify-center gap-9">
+    <div className="flex items-center justify-center gap-2">
       {children}
-      <button data-hint={from === 'mypage' ? 'my-card-share' : undefined} onClick={run(shareCard)} disabled={!blob || busy} className={cls}>X で共有</button>
-      {from !== 'mypage' && <button onClick={run(keepCard)} disabled={!blob || busy} className={`${cls} text-label-secondary`}>画像を保存</button>}
+      <button data-hint={from === 'mypage' ? 'my-card-share' : undefined} onClick={run(shareCard)} disabled={!ready || busy} className={PILL}
+        style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>X で共有</button>
+      {from !== 'mypage' && <SubButton onClick={run(keepCard)} disabled={!ready || busy}>画像を保存</SubButton>}
     </div>
   );
 }
