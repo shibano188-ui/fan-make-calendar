@@ -85,9 +85,11 @@ export default function AutoAddDemo({ events, days, mode, free, renderThumb }: {
     <div className="rounded-[16px] px-3.5 pt-3 pb-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
       <div className="flex items-center gap-2">
         <span className="text-[13px] flex-1 leading-snug">
-          {free ? `プレミアムなら、この${days}日で` : `この${days}日なら`}
+          {/* 入りきらないときは「プレミアムなら、」の後で折り返す */}
+          {free && <span className="inline-block">プレミアムなら、</span>}<span className="inline-block">
+          {free ? `この${days}日で` : `この${days}日なら`}
           <b key={count} className="inline-block text-[18px] mx-1 tabular-nums" style={{ color: 'var(--accent-text)', animation: count ? 'countPop 0.25s ease-out' : undefined }}>{count}件</b>
-          {mode === 'suggest' ? 'をお知らせしていました' : 'が自動で入っていました'}
+          {mode === 'suggest' ? 'をお知らせしていました' : 'が自動で入っていました'}</span>
         </span>
       </div>
       <div ref={trackRef} className="relative h-[84px] mt-1 overflow-hidden">

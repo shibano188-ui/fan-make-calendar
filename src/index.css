@@ -322,6 +322,9 @@ body[data-tour-step] [data-bottom-nav] * {
   from { opacity: 0; transform: translateY(45%); filter: blur(2px); }
   to   { opacity: 1; transform: none; filter: none; }
 }
+/* おまかせ「条件を追加」のページの切り替え（進む・戻る） */
+@keyframes omaFwd { from { opacity: 0; transform: translateX(24px); } }
+@keyframes omaBwd { from { opacity: 0; transform: translateX(-24px); } }
 @keyframes slideUpIn {
   from { transform: translateY(18px) scale(0.97); opacity: 0; }
   to   { transform: translateY(0)    scale(1);    opacity: 1; }
