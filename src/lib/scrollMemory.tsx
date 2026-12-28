@@ -50,7 +50,8 @@ export function ScrollMemory() {
     if (navType === 'PUSH') { window.scrollTo(0, 0); return; }
     if (navType !== 'POP') return;
     const y = store[entry];
-    if (!y) return;
+    // 上で見ていた画面は上へ（前の画面を下まで送っていると、その位置のまま出ていた）
+    if (!y) { window.scrollTo(0, 0); return; }
     let stop = false;
     const quit = () => { stop = true; };
     window.addEventListener('touchstart', quit, { passive: true, once: true });
