@@ -269,16 +269,20 @@ export function drawNifuda(art: OshiArt | WorksArt | DayArt, c: NifudaInk, photo
       let x = 126; if (tn.boxes) field(B, '今月', 50, 1156, 58, 88, 38); else x = 50 + text(B, '今月', 50, 1242, 54, 'txt') + 18;
       const e = fit(B, goods.total.replace(/円$/, ''), x, 1158, 640, 84, 'num', { ref: '0', hi: 1.25, lo: .95 }); text(B, '円', e[1] + 12, 1242, 54, 'txt'); search(B, 50, 1274, 54);
     };
-    head();
+    if (!photo) head();
     const put = (y: number, h: number, o: O) => { if (KANJI.test(name)) { A.op(); A.g.drawImage(nameMask(name, 22, y, 1036, h, o), 0, 0); } else giant(A, name, 22, y, 1036, h, o); };
     if (photo) {
-      // 写真あり: 上から 写真の帯 → 推しの名前 → 作品名。名前は上の縁だけ写真に重ね、字の中の網は薄くする（名前がひと目で読めるように）
-      const kj = KANJI.test(name), two = wl(work) > 12, th = !work ? 0 : two ? (g ? 130 : 168) : Math.min(g ? 100 : 132, 980 / wl(work) * 1.75), gh = g ? (kj ? 190 : 170) : two ? (kj ? 285 : 250) : kj ? 318 : 270, gy = end - th - (g ? 8 : 16) - gh, y0 = 300, y1 = gy + gh * (kj ? .42 : .55);
-      if (d.name) { const e = fit(B, d.name, 54, 158, 640, 112, 'txt', { ref: '国', hi: 1.35, lo: 1 }); if (!tn.boxes) vert(B, 'の推し', e[1] + 34, 158, 38, 'txt'); }
-      stamp(916, 190, d, .9);
+      // 写真あり: 上から 写真 → 推しの名前 → 作品名。名前は上の縁だけ写真に重ね、字の中の網は薄くする（名前がひと目で読めるように）。
+      // 写真は紙の上の端から敷く（自分の名前の下からだと、頭が途中で切れて見えた。2026-12-28 柴野）
+      const kj = KANJI.test(name), two = wl(work) > 12, th = !work ? 0 : two ? (g ? 130 : 168) : Math.min(g ? 100 : 132, 980 / wl(work) * 1.75), gh = g ? (kj ? 190 : 170) : two ? (kj ? 285 : 250) : kj ? 318 : 270, gy = end - th - (g ? 8 : 16) - gh, y0 = 0, y1 = gy + gh * (kj ? .42 : .55);
       const f = tone(photo, W, y1 - y0, !!c.dark, (gy - y0) / 2 / (y1 - y0)), fa = (gy - y0) / (y1 - y0), q: O = { one: true, lo: .48, ax: len(name) < 2 ? 0 : .5 };
       const net = (v: number) => (P: Plate) => dots(P, 0, y0, W, y1 - y0, 11.5, (x, y) => v * f(x, y) * (y < fa ? 1 : Math.max(0, 1 - (y - fa) / (1 - fa))), 15);
-      net(.66)(B); giant(B, name, 22, gy, 1036, gh, { ...q, cut: true, line: 14 }); giant(B, name, 22, gy, 1036, gh, { ...q, cut: true });
+      net(.66)(B);
+      // 写真の上に載る物（札の輪とひも・自分の名前・丸い判）は、まわりを紙の色で抜いてから刷る
+      B.circle(540, 98, tn.boxes ? 90 : 74, { cut: true }); B.path('M533 98C520 60 548 30 530 -20M548 96C560 62 536 34 556 -20', { line: 24, cut: true }); head();
+      if (d.name) for (const q of [{ cut: true, line: 34 }, {}]) { const e = fit(B, d.name, 54, 158, 640, 112, 'txt', { ref: '国', hi: 1.35, lo: 1, ...q }); if (!tn.boxes) vert(B, 'の推し', e[1] + 34, 158, 38, 'txt', q); }
+      if (d.since) B.circle(916 + (1 - tn.stamp) * 40, 190, 108 * .9 * tn.stamp + 12, { cut: true }); stamp(916, 190, d, .9);
+      giant(B, name, 22, gy, 1036, gh, { ...q, cut: true, line: 14 }); giant(B, name, 22, gy, 1036, gh, { ...q, cut: true });
       const M = nameMask(name, 22, gy, 1036, gh, q); inside(B, (p) => p.g.drawImage(M, 0, 0), net(kj ? .2 : .3)); A.op(); A.g.drawImage(M, 0, 0);
       if (tn.boxes) { const fh = g ? 70 : 104; B.rect(42, gy - fh - 22, 74, fh + 16, { cut: true }); field(B, '推し', 50, gy - fh - 14, 58, fh, g ? 30 : 42); }
       if (work) title(B, work, end - th, th, two); foot(); return;
@@ -330,8 +334,8 @@ export function drawNifuda(art: OshiArt | WorksArt | DayArt, c: NifudaInk, photo
     const num = (P: Plate, o: O = {}, k = 0) => { if (today) giant(P, '今日', 22, y0 + 6, 1036, nh - 2, { hi: 2.6, ...o }); else fit(P, n, x0 + k, y0 + k, 1054 - x0, nh, 'num', { hi: 2.2, lo: .62, ax: .5, ...o }); };
     const vb = d.verb + 'まで', z = Math.min(62, (yb - y0 - 30) / (len(vb) + 3)), till = vb + ' あと';
     if (photo) {
-      const inv = B.inv, ye = line + 4; B.inv = false; B.rect(0, y0, W, ye - y0, { cut: true }); const f = tone(photo, W, ye - y0, !!c.dark);
-      dots(B, 0, y0, W, ye - y0, 11.5, (x, y) => .66 * f(x, y), 15); num(B, { cut: true, line: 12 });
+      const inv = B.inv, yp = top + (tn.boxes ? 17 : 9), ye = line + 4; B.inv = false; B.rect(0, yp, W, ye - yp, { cut: true }); const f = tone(photo, W, ye - yp, !!c.dark); // 上の罫にぴったり付ける
+      dots(B, 0, yp, W, ye - yp, 11.5, (x, y) => .66 * f(x, y), 15); num(B, { cut: true, line: 12 });
       if (!today) { const hh = z * (len(vb) + 2.45); B.rect(42, y0 + 14, 104, hh + 44, { cut: true }); if (tn.boxes) { B.rect(50, y0 + 22, 88, hh + 28); vert(B, till, 94, y0 + 36, z, 'txt', { cut: true }); } else vert(B, till, 94, y0 + 36, z, 'txt'); }
       if (d.word) { B.rect(0, yb + 6, W, line - yb - 12); fit(B, d.word, 50, yb + 24, 980, 104, 'txt', { ref: '国', hi: 1.8, lo: .8, ax: .5, cut: true }); }
       B.inv = inv;
