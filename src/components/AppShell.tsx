@@ -19,6 +19,7 @@ export default function AppShell() {
   useEffect(() => {
     const t = setTimeout(() => {
       void loadCachedLarge(EXPLORE_EVENTS_KEY).then(() => loadExploreRange());
+      void import('../pages/AutoAdd').catch(() => {});
       void import('../pages/Explore').catch(() => {});
       void import('../pages/Home').catch(() => {});
     }, PREFETCH_DELAY_MS);

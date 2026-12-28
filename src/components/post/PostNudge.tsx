@@ -24,7 +24,7 @@ const GAP_MS = 3 * 86400000;
 const MAX_TIMES = 2;
 // 出てから数えるまで（出てくる動きが終わるころ）
 const SEEN_AFTER_MS = 600;
-const PATHS = ['/', '/explore', '/saved', '/mypage'];
+const PATHS = ['/', '/auto-add', '/explore', '/saved', '/mypage'];
 
 type NudgeState = { n: number; next: number };
 function loadState(): NudgeState {
