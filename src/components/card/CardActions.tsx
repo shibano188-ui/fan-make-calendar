@@ -30,10 +30,10 @@ export default function CardActions({ art, look, ready, from, onBefore, children
   if (!canShareImage()) return <div className="text-center">{children}<p className="pt-1 text-[13px] text-label-secondary">アプリを最新にすると、ここから共有・保存できます</p></div>;
   return (
     <div className="flex items-center justify-center gap-2">
-      {children}
       <button data-hint={from === 'mypage' ? 'my-card-share' : undefined} onClick={run(shareCard)} disabled={!ready || busy} className={PILL}
         style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>X で共有</button>
       {from !== 'mypage' && <SubButton onClick={run(keepCard)} disabled={!ready || busy}>画像を保存</SubButton>}
+      {children}
     </div>
   );
 }

@@ -200,14 +200,17 @@ export default function HintLayer() {
     if (tour || hint) return;
     let onboarded = false;
     try { onboarded = localStorage.getItem(ONBOARDING_KEY) === '1'; } catch { /* 出さない */ }
-    if (!onboarded || hintShownToday() || tourDoneToday()) return;
+    // おまかせの画面のヒント（oma-add）だけは、1日1つの数に入れない。アプリはカレンダーから開くので、
+    // 数に入れると別のヒントが先に今日の1つを使い、いちばん使ってほしい所のヒントが何日も出ない
+    const omaOnly = (): boolean => hintShownToday();
+    if (!onboarded || tourDoneToday() || (hintShownToday() && pathname !== '/auto-add')) return;
     let timer: ReturnType<typeof setTimeout>;
     const look = () => {
       // シート・ダイアログ・検索の候補・案内・投稿の声かけが出ている間は待つ
       // （起動画面が覆っている間も。部品が隠れて見えず、あとの順のヒントが先に今日の1つを使ってしまう）
       if (document.querySelector('[role="dialog"], [data-search-suggest], [data-post-nudge], [data-launch-splash]') || document.body.dataset.tourStep || newsPending()) { timer = setTimeout(look, 1000); return; }
       // 待っている間に、知らせを閉じたなどで今日の1つを使っていたら、もう探さない
-      if (hintShownToday()) return;
+      if (hintShownToday() && pathname !== '/auto-add') return;
       const seen = loadHintsSeen();
       // アプリはカレンダーから開くので、そのままだと別のヒントが先にその日の1つを使い、「探すのは、ここから」がなかなか出ない。
       // 替わってすぐの間は、カレンダーでは出さずにホームへ来るのを待つ
@@ -222,12 +225,12 @@ export default function HintLayer() {
         return el ? { h, el } : null;
       };
       const pick = (list: Hint[]) => list.map(ready).find((x): x is Shown => !!x);
-      const free = FREE.filter((h) => h.first || m.days >= REST_FROM);
+      const free = FREE.filter((h) => (omaOnly() ? h.id === 'oma-add' : h.first || m.days >= REST_FROM));
       const found = pick(free.filter((h) => h.when?.(m)))
-        ?? (!premiumUser && premiumRested() ? pick(PREMIUM.filter((h) => h.when?.(m))) : undefined)
+        ?? (!omaOnly() && !premiumUser && premiumRested() ? pick(PREMIUM.filter((h) => h.when?.(m))) : undefined)
         ?? pick(free.filter((h) => h.day != null && h.day <= m.days));
       if (found) {
-        markHintShownToday();
+        if (found.h.id !== 'oma-add') markHintShownToday();
         if (found.h.premium) markPremiumShown();
         logMoment(`/hint/${found.h.id}`);
         setHint(found);
