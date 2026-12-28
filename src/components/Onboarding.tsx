@@ -6,11 +6,12 @@ import OnboardingWorkPicker from './OnboardingWorkPicker';
 import OnboardingIntro from './OnboardingIntro';
 import { startTour } from './OnboardingTour';
 import { logScreen } from '../lib/screenLog';
+import type { Work } from '../lib/api';
 
 // 初回オンボーディング: ようこそ（OnboardingIntro）→ 推しの作品を選ぶ（2026-09-29 柴野の方針で作り直し）。
 //  - **スキップは無い**。1つ選ぶか、見つからない作品の追加を依頼するまで「次へ」を押せない。既定の作品を勝手に入れることもしない
 //  - 「次へ」のあとは説明のカードではなく、本物の画面で案内する（OnboardingTour）:
-//    探すで予定にいいね → カレンダーに入ったのを見る → ベルで通知をON
+//    おまかせの条件を1つ → 候補のカードにいいね → カレンダーに入ったのを見る → ベルで通知をON（2026-12-28 おまかせに替えた）
 //  - 前にあった説明カード3枚とAI入力の体験は外した。AI入力の体験は投稿の入口を作り替えてから戻す
 //
 // 表示条件: 案内を見終えていない（ONBOARDING_KEY が無い）かつ、案内の続き（TOUR_STEP_KEY）にまだ入っていない。
@@ -22,7 +23,7 @@ export default function Onboarding() {
   });
   // 最初はようこその画面（ロゴのアニメーション・先読み）。「はじめる」で作品選びへ
   const [intro, setIntro] = useState(true);
-  const [count, setCount] = useState(0);
+  const [picked, setPicked] = useState<Work[]>([]);
   // 1つ目を選んだ瞬間だけ「次へ」を揺らす。数が増えるたびに揺らすとうるさい
   const [nudge, setNudge] = useState(0);
   // 見つからない作品の追加を依頼したか。選んでいなくても先へ進める
@@ -42,10 +43,10 @@ export default function Onboarding() {
     if (visible) logScreen(intro ? '/onboarding/intro' : '/onboarding/works');
   }, [visible, intro]);
 
-  const onCountChange = (n: number) => {
-    if (prevCount.current === 0 && n > 0) setNudge((k) => k + 1);
-    prevCount.current = n;
-    setCount(n);
+  const onChange = (works: Work[]) => {
+    if (prevCount.current === 0 && works.length > 0) setNudge((k) => k + 1);
+    prevCount.current = works.length;
+    setPicked(works);
   };
 
   const onRequested = () => {
@@ -56,17 +57,17 @@ export default function Onboarding() {
   if (!visible) return null;
   if (intro) return <OnboardingIntro onStart={() => setIntro(false)} />;
 
-  const canNext = count > 0 || requested;
+  const canNext = picked.length > 0 || requested;
   const next = () => {
     if (!canNext) return;
     setShow(false);
-    startTour(count === 0);
+    startTour(picked);
   };
 
   return (
     <div className="fixed inset-0 z-[300] max-w-app mx-auto flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <div className="flex-1 flex flex-col px-6 min-h-0" style={{ paddingTop: 'max(24px, calc(var(--sat) + 16px))' }}>
-        <OnboardingWorkPicker onCountChange={onCountChange} onRequested={onRequested} />
+        <OnboardingWorkPicker onChange={onChange} onRequested={onRequested} />
       </div>
 
       <div className="px-8 pt-4" style={{ paddingBottom: 'max(40px, var(--sab))' }}>

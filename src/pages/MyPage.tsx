@@ -387,17 +387,6 @@ export default function MyPage() {
           <span className="text-[13px] text-label-tertiary">{works.length}作品</span>
           <ChevronRight size={16} className="text-label-tertiary" />
         </button>
-        {/* おまかせ登録（2026-12-16）。無料の人は条件1つ・合う予定が候補に並ぶ。プレミアムは自動でカレンダーに入る（2026-12-17 に形を決めた）。
-            無料でも使えるので、プレミアムの印は付けない */}
-        <button onClick={() => { haptic.select(); navigate('/auto-add'); }} className="w-full flex items-center gap-3 px-1 min-h-[52px] pressable text-left">
-          <CalendarPlus size={20} className="text-label-secondary" />
-          <span className="text-[15px] flex-1">おまかせ登録</span>
-          {/* 今どうなっているか。0件の人には、まだ始めていないことが分かるように */}
-          {autoAdd.rules && (autoAdd.rules.some((r) => r.enabled)
-            ? <span className="text-[13px] text-label-tertiary">{premium ? `${autoAdd.rules.filter((r) => r.enabled).length}つ動作中` : '条件1つ'}</span>
-            : <span className="text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>はじめる</span>)}
-          <ChevronRight size={16} className="text-label-tertiary" />
-        </button>
         {/* 届いたお知らせの履歴。端末の通知欄は消えると戻せないので、見返す場所をここに置く */}
         <button onClick={() => { haptic.select(); navigate('/notices'); }}
           className="pressable w-full flex items-center gap-3 px-1 min-h-[52px] text-left">
@@ -416,6 +405,17 @@ export default function MyPage() {
         <button onClick={() => { haptic.select(); navigate('/matome'); }} className="w-full flex items-center gap-3 px-1 min-h-[52px] pressable text-left">
           <Images size={20} className="text-label-secondary" />
           <span className="text-[15px] flex-1">今月のまとめ画像</span>
+          <ChevronRight size={16} className="text-label-tertiary" />
+        </button>
+        {/* おまかせ登録（2026-12-16）。無料の人は条件1つ・合う予定が候補に並ぶ。プレミアムは自動でカレンダーに入る（2026-12-17 に形を決めた）。
+            無料でも使えるので、プレミアムの印は付けない。下のバーにおまかせが入ったので、いちばん下へ（2026-12-28） */}
+        <button onClick={() => { haptic.select(); navigate('/auto-add'); }} className="w-full flex items-center gap-3 px-1 min-h-[52px] pressable text-left">
+          <CalendarPlus size={20} className="text-label-secondary" />
+          <span className="text-[15px] flex-1">おまかせ登録</span>
+          {/* 今どうなっているか。0件の人には、まだ始めていないことが分かるように */}
+          {autoAdd.rules && (autoAdd.rules.some((r) => r.enabled)
+            ? <span className="text-[13px] text-label-tertiary">{premium ? `${autoAdd.rules.filter((r) => r.enabled).length}つ動作中` : '条件1つ'}</span>
+            : <span className="text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>はじめる</span>)}
           <ChevronRight size={16} className="text-label-tertiary" />
         </button>
       </div>
