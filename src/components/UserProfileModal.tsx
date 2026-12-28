@@ -20,7 +20,6 @@ interface Profile {
   postedCount: number;
   receivedLikes: number;
   likesGiven: number;
-  reactionsGiven: number;
   works: number;
   birthdayPosts: number;
 }
@@ -76,7 +75,6 @@ export default function UserProfileModal({
         posted: profile.postedCount,
         received: profile.receivedLikes,
         likesGiven: profile.likesGiven,
-        reactionsGiven: profile.reactionsGiven,
         works: profile.works,
         birthdayPosts: profile.birthdayPosts,
       }

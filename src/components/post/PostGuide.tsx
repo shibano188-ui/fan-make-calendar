@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  X, ArrowLeft, Heart, SmilePlus, Bell, BellRing, Share2, Share, MessageCircle, Repeat2, BarChart2, Bookmark,
+  X, ArrowLeft, Heart, Bell, BellRing, Share2, Share, MessageCircle, Repeat2, BarChart2, Bookmark,
   MessageSquare, Mail, StickyNote, MoreHorizontal, Copy, CalendarCheck, Hand, ChevronRight,
 } from 'lucide-react';
 import FanHiveMark from '../FanHiveMark';
@@ -455,7 +455,6 @@ function DetailBuild({ step, typed, price, event, end, sale, done }: {
           <div className="mt-5 flex items-center justify-around py-2.5" data-step={S.actions} style={{ borderTop: line, borderBottom: line }}>
             {[
               { icon: <Heart size={22} fill={on(S.like) ? 'var(--accent-color)' : 'none'} style={{ color: on(S.like) ? 'var(--accent-color)' : 'var(--label-secondary)' }} />, label: on(S.like) ? '1' : 'いいね', heart: true },
-              { icon: <SmilePlus size={22} className="text-label-secondary" />, label: 'スタンプ' },
               { icon: on(S.like) ? <BellRing size={22} style={{ color: 'var(--accent-color)' }} /> : <Bell size={22} className="text-label-secondary" />, label: on(S.like) ? '通知ON' : '通知' },
               { icon: <Share2 size={22} className="text-label-secondary" />, label: '共有' },
             ].map((a, i) => (

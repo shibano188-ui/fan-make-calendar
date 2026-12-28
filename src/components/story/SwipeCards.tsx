@@ -25,7 +25,6 @@ import PromoLine from '../ui/PromoLine';
 import StatusBadge from '../ui/StatusBadge';
 import OptImg from '../ui/OptImg';
 import PrBadge from '../PrBadge';
-import ReactionButton from '../item/ReactionButton';
 import NoImageArt from '../item/NoImageArt';
 import WorkBadge from './WorkBadge';
 import { SwipeSummary, PassedSheet } from './SwipeSummary';
@@ -417,7 +416,7 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
   // 案内が出ているときの最初の1回は、案内を消すだけ
   const tapOnHint = useRef(false);
 
-  // スタンプの選択など、ここから開いた別の層（portal）を触ったときも React では親へ伝わってくるので、この画面の中だけを見る
+  // ここから開いた別の層（portal）を触ったときも React では親へ伝わってくるので、この画面の中だけを見る
   const inside = (ev: React.SyntheticEvent) => ev.currentTarget.contains(ev.target as Node);
 
   const onPointerDown = (ev: React.PointerEvent<HTMLDivElement>) => {
@@ -714,11 +713,8 @@ function Card({ page, role, cardRef, weekly, color, likedInit, promo, onClick, o
             </span>
           )}
         </div>
-        {/* スタンプと共有。ここから払い始めない（スタンプは押したまま払って選ぶことがある） */}
+        {/* 共有。ここから払い始めない */}
         <div data-no-swipe className="absolute right-3 top-3 flex items-center gap-2">
-          <span className="min-w-[40px] h-10 px-1 rounded-full flex items-center justify-center border border-subtle" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-            <ReactionButton eventId={e.id} size={20} />
-          </span>
           <button onClick={onShare} aria-label="共有"
             className="pressable w-10 h-10 rounded-full flex items-center justify-center border border-subtle" style={{ backgroundColor: 'var(--bg-secondary)' }}>
             <Share2 size={19} className="text-label-secondary" />

@@ -3,7 +3,6 @@ import type { User } from '@supabase/supabase-js';
 import { Capacitor } from '@capacitor/core';
 import { supabase } from '../lib/supabase';
 import { setAppStateUser, setAppStateSync, syncAppState } from '../lib/appState';
-import { setStampUser } from '../lib/stampStore';
 import { setImageViewer } from '../lib/image';
 import { refreshPremium, clearPremium, setFollowLimitAccount } from '../lib/premium';
 import { configureBilling } from '../lib/billing';
@@ -48,7 +47,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (activatedId === u.id) return;
       activatedId = u.id;
       setAppStateUser(u.id);
-      setStampUser(u.id);
       setImageViewer(u.id);
       setScreenLogUser(u.id);
       setAcquisitionUser(u.id);
@@ -111,7 +109,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         clearPremium();       // 別アカウントに有料状態を持ち越さない
         setFollowLimitAccount(null);
         setAppStateSync(false);
-        setStampUser(null);
         setScreenLogUser(null);
         setAcquisitionUser(null);
       }

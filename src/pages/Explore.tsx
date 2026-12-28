@@ -36,7 +36,6 @@ import { useSearchSuggest, SuggestList, normalizeSearch, namesByReading, matches
 import SwipeRow from '../components/ui/SwipeRow';
 import Sheet from '../components/ui/Sheet';
 import { useDismissed, dismissEvent, restoreEvent } from '../lib/dismissed';
-import StampShelf from '../components/board/StampShelf';
 import BirthdayShelf from '../components/birthday/BirthdayShelf';
 import EmptyWorkNudge from '../components/EmptyWorkNudge';
 import { getLike, setLike } from '../lib/likeStore';
@@ -480,13 +479,12 @@ export default function Explore() {
     return () => { alive = false; };
   }, [needPast, today]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 上の「探す｜スタンプ」。スタンプ＝♡ほどではないけど、とっておいた予定（2026-11-07 柴野。探しているときに使うので探すに置く）。
-  // 前の切り替えを戻すのは、詳細から戻ってきたとき（POP）だけ
-  const [tab, setTab] = useState<'list' | 'stamp' | 'birthday'>(() => {
+  // 上の「グッズ・イベント」（list）と「誕生日」。前の切り替えを戻すのは、詳細から戻ってきたとき（POP）だけ
+  const [tab, setTab] = useState<'list' | 'birthday'>(() => {
     // お知らせの「開く」などから ?tab=birthday で直接開ける
     if (searchParams.get('tab') === 'birthday') return 'birthday';
     const saved = navType === 'POP' ? sessionStorage.getItem('explore_tab') : null;
-    return saved === 'stamp' || saved === 'birthday' ? saved : 'list';
+    return saved === 'birthday' ? saved : 'list';
   });
   useEffect(() => { try { sessionStorage.setItem('explore_tab', tab); } catch { /* noop */ } }, [tab]);
   // 左へ払って隠した予定（興味なし）。探すにだけ効く
@@ -714,24 +712,6 @@ export default function Explore() {
     dismissEvent(e.id);
     toast('探すから非表示にしました', 'success', { label: '元に戻す', onClick: () => restoreEvent(e.id) });
   };
-  // スタンプの一覧で ♡ を押したとき（入っていなければ追加、入っていれば外す）
-  const onStampLike = async (e: CalendarEvent) => {
-    if (!user) return;
-    const want = !isLiked(e);
-    const prev = getLike(e.id) ?? { liked: !want, count: e.likes ?? 0 };
-    setLike(e.id, { liked: want, count: prev.count + (want ? 1 : -1) });
-    setLikedIds((s) => { const n = new Set(s); if (want) n.add(e.id); else n.delete(e.id); return n; });
-    const notify = syncNotifyWithLike(e, want);
-    try {
-      const r = await toggleLike(e.id, user.id, want);
-      setLike(e.id, { liked: r.liked, count: r.count });
-      toast(want ? 'カレンダーに追加しました' : 'カレンダーから外しました');
-    } catch {
-      setLike(e.id, prev);
-      toast('うまくいきませんでした。通信を確かめてください', 'error');
-    }
-    await notify;
-  };
   // 右へ払うと ♡（カレンダーに追加）。もう入っていれば何もしない（外すのはカレンダーの画面で）
   const isLiked = (e: CalendarEvent) => getLike(e.id)?.liked ?? likedIds.has(e.id);
   const onSwipeLike = async (e: CalendarEvent) => {
@@ -793,11 +773,11 @@ export default function Explore() {
           </SearchSideButtons>
         </div>
 
-        {/* グッズ｜イベント｜スタンプ（前はグッズ⇄イベントの切り替えと、探す｜スタンプが別々だった）。右に未読・過去 */}
-        {/* 狭い画面でも折り返さない（入らないときは横に流す・2026-12-03 誕生日を足して4つになったため） */}
+        {/* グッズ｜イベント｜誕生日。右に未読・過去 */}
+        {/* 狭い画面でも折り返さない（入らないときは横に流す） */}
         <div className="flex items-end gap-3.5 mt-1 overflow-x-auto" role="tablist" style={{ borderBottom: '0.5px solid var(--separator)', scrollbarWidth: 'none' }}>
-          {([['goods', 'グッズ'], ['event', 'イベント'], ['birthday', '誕生日'], ['stamp', 'スタンプ']] as const).map(([k, label]) => {
-            const on = k === 'stamp' || k === 'birthday' ? tab === k : tab === 'list' && mode === k;
+          {([['goods', 'グッズ'], ['event', 'イベント'], ['birthday', '誕生日']] as const).map(([k, label]) => {
+            const on = k === 'birthday' ? tab === k : tab === 'list' && mode === k;
             // 案内の間はグッズで案内するので、ほかへは切り替えさせない
             const locked = touring && !on;
             return (
@@ -805,7 +785,7 @@ export default function Explore() {
                 onClick={() => {
                   if (on) return;
                   haptic.select();
-                  if (k === 'stamp' || k === 'birthday') { setTab(k); window.scrollTo(0, 0); return; }
+                  if (k === 'birthday') { setTab(k); window.scrollTo(0, 0); return; }
                   if (tab !== 'list') { setTab('list'); window.scrollTo(0, 0); }
                   if (mode !== k) setMode(k);
                 }}
@@ -899,9 +879,7 @@ export default function Explore() {
           if (filterOpen) { e.stopPropagation(); haptic.select(); setFilterOpen(false); }
         }}
       >
-        {tab === 'stamp' ? (
-          user ? <StampShelf userId={user.id} likedIds={likedIds} excludedWorks={excludedWorks} onOpen={(e) => navigate(`/item/${e.id}`)} onLike={onStampLike} /> : null
-        ) : tab === 'birthday' ? (
+        {tab === 'birthday' ? (
           <BirthdayShelf workIds={[...followed]} excludedWorks={excludedWorks} colors={workColorMap}
             onOpen={(e) => navigate(`/item/${e.id}`)} />
         ) : items === null || (!followsReady && (authLoading || !!user)) ? (

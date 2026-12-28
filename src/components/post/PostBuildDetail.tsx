@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Bell, BellRing, CalendarCheck, Heart, MapPin, Share2, SmilePlus, Sparkles } from 'lucide-react';
+import { Bell, BellRing, CalendarCheck, Heart, MapPin, Share2, Sparkles } from 'lucide-react';
 import type { CalendarEvent } from '../../types';
 import type { PartialEvent } from '../../lib/partialEvents';
 import { MARKS, type Mark } from '../board/boardModel';
@@ -80,7 +80,6 @@ function Posted({ calendar }: { calendar: boolean }) {
       <div ref={ref} aria-hidden className="mt-4 flex items-center justify-around py-2.5 scroll-mb-28" style={{ borderTop: '0.5px solid var(--separator)' }}>
         {[
           { icon: <Heart size={22} className="text-label-secondary" fill={like ? 'var(--accent-color)' : 'none'} style={like ? c : undefined} />, label: like ? '1' : 'いいね', heart: true },
-          { icon: <SmilePlus size={22} className="text-label-secondary" />, label: 'スタンプ' },
           { icon: like ? <BellRing size={22} style={c} /> : <Bell size={22} className="text-label-secondary" />, label: like ? '通知ON' : '通知' },
           { icon: <Share2 size={22} className="text-label-secondary" />, label: '共有' },
         ].map((a, i) => (

@@ -1053,16 +1053,14 @@ export async function getUserPublicProfile(userId: string): Promise<{
   postedCount: number;
   receivedLikes: number;
   likesGiven: number;
-  reactionsGiven: number;
   works: number;
   birthdayPosts: number;
 }> {
-  const [settingsRes, posted, likes, likesGv, reactionsGv, worksArr, birthday] = await Promise.all([
+  const [settingsRes, posted, likes, likesGv, worksArr, birthday] = await Promise.all([
     supabase.from('user_settings').select('display_name, x_url, avatar_emoji').eq('user_id', userId).maybeSingle(),
     countUserPostedEvents(userId),
     getTotalReceivedLikes(userId),
     countUserLikesGiven(userId),
-    countUserReactionsGiven(userId),
     listRecentWorks(userId),
     countUserEventsByCategory(userId, '誕生日'),
   ]);
@@ -1073,7 +1071,6 @@ export async function getUserPublicProfile(userId: string): Promise<{
     postedCount: posted,
     receivedLikes: likes,
     likesGiven: likesGv,
-    reactionsGiven: reactionsGv,
     works: worksArr.length,
     birthdayPosts: birthday,
   };
@@ -2253,29 +2250,6 @@ export async function countUserReactionsGiven(userId: string): Promise<number> {
     .select('*', { count: 'exact', head: true })
     .eq('user_id', userId);
   return count ?? 0;
-}
-
-/** 自分がスタンプを押した予定（探すの「スタンプ」・2026-11-07）。予定ごとに押した種類をまとめ、最後に押した順 */
-export type StampedEvent = { event: CalendarEvent; stamps: string[]; at: string };
-export async function listMyStampedEvents(userId: string): Promise<StampedEvent[]> {
-  const [, res] = await Promise.all([
-    ensureEventEdits(),
-    supabase.from('event_stamps').select('event_id, stamp, created_at, events(*, works(name))')
-      .eq('user_id', userId).order('created_at', { ascending: false }).limit(2000),
-  ]);
-  if (res.error) throw res.error;
-  const map = new Map<string, StampedEvent>();
-  for (const r of (res.data ?? []) as Record<string, unknown>[]) {
-    const row = r.events as Record<string, unknown> | null;
-    // 消された・運営が隠した予定は出さない
-    if (!row || row.pool !== 0) continue;
-    const id = r.event_id as string;
-    const cur = map.get(id);
-    if (cur) { cur.stamps.push(r.stamp as string); continue; }
-    const works = row.works as { name: string } | null;
-    map.set(id, { event: { ...rowToEvent(row), workName: works?.name ?? '' }, stamps: [r.stamp as string], at: r.created_at as string });
-  }
-  return [...map.values()];
 }
 
 export async function countUserEventsByCategory(userId: string, category: string): Promise<number> {

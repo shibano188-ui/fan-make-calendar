@@ -17,7 +17,6 @@ import { resolveBuy, getOffers, offerUrl, primaryOffer, isSearchPageUrl, isSourc
 import { buildPinnedOffer } from '../lib/searchProduct';
 import { openBuyLink } from '../lib/dataLogs';
 import { useShareEvent } from '../hooks/useShareEvent';
-import ReactionButton from '../components/item/ReactionButton';
 import { checkStockNote } from '../lib/stockCheck';
 import StageStepper from '../components/item/StageStepper';
 import { useAuth } from '../contexts/AuthContext';
@@ -78,7 +77,7 @@ function summarizePatch(p: EventPatch): string {
 
 
 // shared … X などで共有された予定のページ（/e/:id・SharedItem）。ログインせずに見せる。
-//          ♡・リアクション・ベル・フォロー・ピンなどアプリでしかできないボタンは出さない（どれを押しても案内が出てうるさかった・2026-10-09 柴野）。
+//          ♡・ベル・フォロー・ピンなどアプリでしかできないボタンは出さない（どれを押しても案内が出てうるさかった・2026-10-09 柴野）。
 //          アプリへの案内は上の「アプリで開く」（直接アプリ／ストアへ）と下の1本のボタン（GetAppSheet）だけ
 // 商品画像を API（Yahoo!ショッピング・楽天市場）で取っている先。各 API の規約で、使った画面にクレジットを出す
 const API_CREDITS: Record<string, { text: string; href: string }> = {
@@ -676,7 +675,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
               </div>
             )}
 
-            {/* アクション: いいね・スタンプ・通知・共有。囲まずに、細い線のあいだに並べる */}
+            {/* アクション: いいね・通知・共有。囲まずに、細い線のあいだに並べる */}
             {!shared && (
               <div className="mt-5 flex items-center justify-around py-2.5" style={{ borderTop: line, borderBottom: line }}>
                 {/* 字が短いと幅が22pxほどしかなかったので、tap-44 で押せる所を44pxに広げる（見た目は同じ） */}
@@ -684,7 +683,6 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                   <Heart size={22} fill={liked ? 'var(--accent-color)' : 'none'} style={{ color: liked ? 'var(--accent-color)' : 'var(--label-secondary)' }} />
                   <span className="text-[11px] text-label-tertiary leading-none">{likeCount > 0 ? likeCount : 'いいね'}</span>
                 </button>
-                <ReactionButton eventId={event.id} size={22} variant="labeled" />
                 {EXTERNAL_CALENDAR_ENABLED && (
                   <button onClick={onCalendar} className="pressable tap-44 flex flex-col items-center gap-0.5" aria-label="カレンダーに追加">
                     <CalendarPlus size={22} style={{ color: calAdded ? 'var(--accent-color)' : 'var(--label-secondary)' }} />
