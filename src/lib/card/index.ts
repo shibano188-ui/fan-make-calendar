@@ -53,8 +53,8 @@ const mem = new Map<string, Promise<Blob>>();
 
 async function make(art: Art, l: CardLook, key: string, keep: boolean): Promise<Blob> {
   if (keep) {
-    const old = await tx<{ blob: Blob } | undefined>('images', 'readonly', (s) => s.get(key)).catch(() => undefined);
-    if (old?.blob?.size) return old.blob;
+    const old = await tx<{ buf: ArrayBuffer } | undefined>('images', 'readonly', (s) => s.get(key)).catch(() => undefined);
+    if (old?.buf?.byteLength) return new Blob([old.buf], { type: 'image/png' });
   }
   const [{ drawCard, netMiss }, image] = await Promise.all([import('./cardEngine'), l.photo ? loadPhoto(l.photo) : null]);
   const miss = netMiss.n;
@@ -62,7 +62,9 @@ async function make(art: Art, l: CardLook, key: string, keep: boolean): Promise<
   const blob = await new Promise<Blob>((ok, ng) => c.toBlob((b) => (b ? ok(b) : ng(new Error('card'))), 'image/png'));
   if (netMiss.n > miss) mem.delete(key); // 書体を取れずに描いた仮の絵。次は描き直す
   else if (keep) void (async () => {
-    await tx('images', 'readwrite', (s) => s.put({ key, blob, at: Date.now() }));
+    // Blob のままだと、Safari では置けないことがある
+    const buf = await blob.arrayBuffer();
+    await tx('images', 'readwrite', (s) => s.put({ key, buf, at: Date.now() }));
     const all = await tx<{ key: string; at: number }[]>('images', 'readonly', (s) => s.getAll());
     for (const o of all.sort((a, b) => b.at - a.at).slice(KEEP)) await tx('images', 'readwrite', (s) => s.delete(o.key));
   })().catch(() => { /* 次に開いた時に作り直すだけ */ });
