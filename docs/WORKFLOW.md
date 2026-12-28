@@ -102,11 +102,14 @@ LP は `public/lp.html`（`https://fanhive.jp/lp.html`）。アプリと同じ�
 - **称号図鑑**は `BOOK`。取った称号は端末の中だけ（localStorage の `fanhive.guide_titles`）に、名前ではなく印（`top` など）で残す。**印は変えない**。
   称号の名前を変えるときは、`BOOK` と、`TITLES` か `verdict` の名前を同じにそろえる
 - **結果の画像**は `makeCard`（1080×1350 の canvas）。端末の中だけで作る。画像に新しい字を足したときもフォントを作り直す
+- **アプリの紹介**（`#about`）は「FanHive なら」と通知の間の1枚。画像は LP の `public/lp/hero-home.webp` をそのまま使う。
+  文は store の説明文（`docs/app-store-submission.md`）に合わせてあるので、無料の範囲や通知の時刻が変わったら一緒に直す（最後の画面の「無料・5作品まで」も）
 - **予約戦争**は最後の3秒。締切7件のうち、ここに来るのは1件だけ（`deck` の並べ方）。枚数を変えたら、残り6件がその前に取れるか確かめる
 - **音**は Web Audio の発振器だけで作る（ファイルは無い。中身は `SFX`）。`AudioContext` は「スタート」で作り、同じ種類の音は前の音を消してから鳴らす。
   iPhone のマナーモードは越えない（`audioSession` の `ambient`）。消音の設定は端末の中（localStorage の `fanhive.guide_mute`）
-- **計測**は LP と同じ `lp_track`。場面は指標 `page_views` に placement `g_start`・`g_play`・`g_result`・`g_fanhive`・`g_notify`・`g_end`（同じタブで1回）、
-  「結果をシェア」は `g_share`・「結果をポスト」は `g_post`（どちらも押すたび。ポストは画像を共有できない端末の窓にだけ出る）、ストアのボタンは `download_clicks` の `guide_end`。
+- **計測**は LP と同じ `lp_track`。場面は指標 `page_views` に placement `g_start`・`g_play`・`g_result`・`g_fanhive`・`g_about`・`g_notify`・`g_end`（同じタブで1回）、
+  「結果をシェア」は `g_share`・「結果をポスト」は `g_post`（どちらも押すたび。ポストは画像を共有できない端末の窓にだけ出る）、
+  最後の画面の LP へのリンクは `g_lp`（押すたび）、ストアのボタンは `download_clicks` の `guide_end`。
   `g_` か `guide` で始まる placement は、ダッシュボードで LP の数字から外して別の表に出す。LP のボタンにこの名前を使わない
 - **ストアのボタン**の移り方は LP の `storeClick` の写し。LP を変えたらここも直す
 
