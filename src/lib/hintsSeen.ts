@@ -40,11 +40,18 @@ export const usedBeforeOmakase = (): boolean => before > 0;
 /** 「探すのは、ここから」を、ほかのヒントより先に出したい間か（替わってから4日） */
 export const searchHintFirst = (): boolean => before > 0 && Date.now() - before < 4 * 86400000;
 
-// 最初の案内（OnboardingTour）を終えた日。投稿の声かけ（post/PostNudge）はこの日には出さない
+// 最初の案内（OnboardingTour）を終えた日と、更新の知らせ（AppNews）を出した日。投稿の声かけ（post/PostNudge）はこの日には出さない
 const TOUR_DAY_KEY = 'fan_tour_done_day';
 export function markTourDoneToday(): void {
   try { localStorage.setItem(TOUR_DAY_KEY, today()); } catch { /* 覚えられなければ出す側 */ }
 }
 export function tourDoneToday(): boolean {
   try { return localStorage.getItem(TOUR_DAY_KEY) === today(); } catch { return false; }
+}
+const NEWS_DAY_KEY = 'fan_news_day';
+export function markNewsShownToday(): void {
+  try { localStorage.setItem(NEWS_DAY_KEY, today()); } catch { /* 覚えられなければ出す側 */ }
+}
+export function newsShownToday(): boolean {
+  try { return localStorage.getItem(NEWS_DAY_KEY) === today(); } catch { return false; }
 }

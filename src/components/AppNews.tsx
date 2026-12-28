@@ -8,7 +8,7 @@ import { openInApp } from '../lib/openExternal';
 import { haptic } from '../lib/haptics';
 import { logMoment } from '../lib/screenLog';
 import { SHOW_ONBOARDING, ONBOARDING_KEY } from '../lib/constants';
-import { markHintShownToday } from '../lib/hintsSeen';
+import { markHintShownToday, markNewsShownToday } from '../lib/hintsSeen';
 import { tourBusy } from './OnboardingTour';
 
 // アプリを開いたときに1つだけ出す知らせ（2026-12-20 柴野）。
@@ -75,10 +75,12 @@ export default function AppNews() {
       if (mine && latest && newer(latest, mine)) {
         const last = Number(get(UPDATE_KEY)?.split('@')[1] ?? 0);
         if (get(UPDATE_KEY)?.startsWith(`${latest}@`) && Date.now() - last < DAY) return;
+        markNewsShownToday();
         setShow({ kind: 'update', p, latest });
         return;
       }
-      if (get(NEWS_KEY) !== NEWS_ID) setShow({ kind: 'news' });
+      // 同じ日に、投稿の声かけ（PostNudge）を続けて出さない
+      if (get(NEWS_KEY) !== NEWS_ID) { markNewsShownToday(); setShow({ kind: 'news' }); }
     }, 1500);
     return () => { live = false; clearTimeout(timer); };
   }, [atTab]);

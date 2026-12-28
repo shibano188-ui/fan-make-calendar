@@ -5,7 +5,7 @@ import { postGuideSeen } from './PostGuide';
 import { useTourStep } from '../OnboardingTour';
 import { useAuth } from '../../contexts/AuthContext';
 import { countUserPostedEvents } from '../../lib/api';
-import { tourDoneToday } from '../../lib/hintsSeen';
+import { newsShownToday, tourDoneToday } from '../../lib/hintsSeen';
 import { ONBOARDING_KEY } from '../../lib/constants';
 import { haptic } from '../../lib/haptics';
 
@@ -13,7 +13,7 @@ import { haptic } from '../../lib/haptics';
 // アプリを開いたらすぐ（画面が落ち着く3秒ほど）、下のタブの上に小さく出す
 // （初めは40秒待っていた。2026-12-17 柴野「投稿はどんどんしてほしいので、すぐ表示した方がいい。見逃されないように」）。「やってみる」で投稿の案内（PostGuide）。
 //   ・出すのは、投稿の案内をまだ見ていない・投稿したことがない人だけ（今使っている人にも出す）
-//   ・最初の案内の途中・案内を終えた日・シートやダイアログが開いているとき・下のタブの4画面以外では出さない
+//   ・最初の案内の途中・案内を終えた日・更新の知らせ（AppNews）を出した日・シートやダイアログが開いているとき・下のタブの4画面以外では出さない
 //   ・出したら3日あけて、もう1回まで（全部で2回）。「やってみる」を押したら、もう出ない
 //   ・回数は、実際に画面に出てから数える。出すと決めた時点で数えると、確かめている間に別の画面へ移った・
 //     入力中で下のバーごと隠れていた回も「出した」ことになり、見ないまま2回を使い切る（2026-12-16）
@@ -64,7 +64,7 @@ export default function PostNudge({ onTry }: { onTry: () => void }) {
       let onboarded = false;
       try { onboarded = localStorage.getItem(ONBOARDING_KEY) === '1'; } catch { /* 出さない */ }
       const s = loadState();
-      return onboarded && !postGuideSeen() && s.n < MAX_TIMES && Date.now() >= s.next && !tourDoneToday();
+      return onboarded && !postGuideSeen() && s.n < MAX_TIMES && Date.now() >= s.next && !tourDoneToday() && !newsShownToday();
     };
     if (!eligible()) return;
     const timer = setInterval(() => {
