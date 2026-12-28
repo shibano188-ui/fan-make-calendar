@@ -10,12 +10,12 @@ import { CrownBadge, UndoPill } from './parts';
 import { draftFromRule, namesFor } from './ruleDraft';
 
 // 続けて外した種類・名前を、次から入れないかを聞く1行（2026-12-28 柴野）。おまかせの画面の、条件の一覧の上にだけ出す。
-//   プレミアム … 自動で入った予定を同じ向きで3回続けて外したら聞く。「このまま」ならその向きはもう聞かない（端末に覚える）
+//   プレミアム … 自動で入った予定を同じ向きで3回続けて外したら聞く。「このまま」なら、そこからまた3回続けて外すまで聞かない（端末に覚える）
 //   無料 … 候補のカードを同じ向きで3回続けてスキップしたら、王冠つきで1回だけ見せる（押すとプレミアムの案内）
 
 type Ask = { rule: SavedRule; dir: AskDir; entries: LearnEntry[] };
 
-export default function NextTimeAsk({ userId, premium, rules, events, likedIds, decided, workName, onSaved, onPremium }: {
+export default function NextTimeAsk({ userId, premium, rules, events, likedIds, decided, workName, onSaved, onPremium, children }: {
   userId: string; premium: boolean;
   /** 効いている条件 */
   rules: SavedRule[];
@@ -27,6 +27,8 @@ export default function NextTimeAsk({ userId, premium, rules, events, likedIds, 
   workName: (id: string | null) => string | null;
   onSaved: (saved: SavedRule[]) => void;
   onPremium: () => void;
+  /** この行が出ていない間、同じ場所に出す物 */
+  children?: React.ReactNode;
 }) {
   const toast = useToast();
   const [history, setHistory] = useState<LearnEntry[]>([]);
@@ -78,7 +80,7 @@ export default function NextTimeAsk({ userId, premium, rules, events, likedIds, 
     return () => io.disconnect();
   }, [crownKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!ask || (!premium && !FEATURE_PREMIUM)) return null;
+  if (!ask || (!premium && !FEATURE_PREMIUM)) return <>{children}</>;
   const { rule, dir } = ask;
 
   if (!premium) {

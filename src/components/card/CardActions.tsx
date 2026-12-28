@@ -8,7 +8,7 @@ import { useConfirm } from '../ui/ConfirmDialog';
 import { useToast } from '../ui/Toast';
 
 const PILL = 'pressable rounded-full px-5 h-11 text-[15px] font-bold whitespace-nowrap disabled:opacity-40';
-/** 副のボタン（線だけ）。マイページの「変える」も同じ形 */
+/** 副のボタン（線だけ） */
 export function SubButton(p: React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return <button {...p} className={PILL} style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)', color: 'var(--label-primary)' }} />;
 }
@@ -37,9 +37,9 @@ export default function CardActions({ art, look, ready, from, onBefore, children
   );
   return (
     <div className="flex items-center justify-center gap-2">
-      <button data-hint={from === 'mypage' ? 'my-card-share' : undefined} onClick={run(shareCard)} disabled={!ready || busy} className={PILL}
+      <button onClick={run(shareCard)} disabled={!ready || busy} className={PILL}
         style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>X で共有</button>
-      {from !== 'mypage' && <SubButton onClick={run(keepCard)} disabled={!ready || busy}>画像を保存</SubButton>}
+      <SubButton onClick={run(keepCard)} disabled={!ready || busy}>画像を保存</SubButton>
       {children}
     </div>
   );
