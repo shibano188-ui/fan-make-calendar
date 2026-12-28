@@ -27,11 +27,14 @@ const get = (k: string) => { try { return localStorage.getItem(k); } catch { ret
 const set = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* 出しすぎるだけ */ } };
 const onboarded = () => !SHOW_ONBOARDING || !!get(ONBOARDING_KEY);
 
-// この起動で、知らせを出すかどうかを決め終えたか
+// この起動で、知らせを出すかどうかを決め終えたか・出したか
 let decided = false;
+let shown = false;
+/** この起動で知らせを出したか。運営からのお知らせ（SupportNoticeSheet）は、続けて出さずに次の起動へ回す */
+export const newsShownThisLaunch = (): boolean => shown;
 /** 知らせを出すか確かめているところ（下のバーの出る画面で）。ヒント（Hints.tsx）はこの間は待つ。
- *  待たないと、先に出たヒントが知らせに隠れて、その日の1つを使ってしまう */
-export const newsPending = (): boolean => !decided && !!platform() && TAB_ROOTS.includes(window.location.pathname);
+ *  待たないと、先に出たヒントが知らせに隠れて、その日の1つを使ってしまう。紹介がまだの人は、ほかの画面へ移っている間も待つ（同じ日に2つにしない） */
+export const newsPending = (): boolean => !decided && !!platform() && (TAB_ROOTS.includes(window.location.pathname) || (onboarded() && get(NEWS_KEY) !== NEWS_ID));
 
 // 知らせに並べる物。くどくならないよう、触ってほしい2つだけ（2026-12-28 メンバーのメモ「1つ、2つに絞って確実に使わせる」）
 const ROWS: { icon: ReactNode; title: string; text: string; to: string; name: string }[] = [
@@ -70,19 +73,23 @@ export default function AppNews() {
       if (!onboarded() || tourBusy()) { decided = true; return; }
       checked.current = true;
       const [mine, latest] = await Promise.all([appVersion(), storeVersion(p)]);
-      decided = true;
+      // 版を確かめている間にアンケートなどが開いていたら、閉じるのを待つ（重ねて出さない）
+      while (live && document.querySelector('[role="dialog"]')) await new Promise((r) => setTimeout(r, 1000));
       if (!live) return;
+      decided = true;
       if (mine && latest && newer(latest, mine)) {
         const last = Number(get(UPDATE_KEY)?.split('@')[1] ?? 0);
         if (get(UPDATE_KEY)?.startsWith(`${latest}@`) && Date.now() - last < DAY) return;
         markNewsShownToday();
+        shown = true;
         setShow({ kind: 'update', p, latest });
         return;
       }
       // 同じ日に、投稿の声かけ（PostNudge）を続けて出さない
-      if (get(NEWS_KEY) !== NEWS_ID) { markNewsShownToday(); setShow({ kind: 'news' }); }
+      if (get(NEWS_KEY) !== NEWS_ID) { markNewsShownToday(); shown = true; setShow({ kind: 'news' }); }
     }, 1500);
-    return () => { live = false; clearTimeout(timer); };
+    // 決める前に予定の詳細などへ移ったら、下のバーの画面に戻った時にもう一度確かめる
+    return () => { live = false; clearTimeout(timer); if (!decided) checked.current = false; };
   }, [atTab]);
 
   if (!show) return null;

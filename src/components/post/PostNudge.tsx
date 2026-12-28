@@ -5,7 +5,8 @@ import { postGuideSeen } from './PostGuide';
 import { useTourStep } from '../OnboardingTour';
 import { useAuth } from '../../contexts/AuthContext';
 import { countUserPostedEvents } from '../../lib/api';
-import { newsShownToday, tourDoneToday } from '../../lib/hintsSeen';
+import { hintShownToday, markHintShownToday, newsShownToday, tourDoneToday, usedBeforeOmakase, daysSinceOmakase } from '../../lib/hintsSeen';
+import { loadMoments } from '../../lib/moments';
 import { ONBOARDING_KEY } from '../../lib/constants';
 import { haptic } from '../../lib/haptics';
 
@@ -14,6 +15,8 @@ import { haptic } from '../../lib/haptics';
 // （初めは40秒待っていた。2026-12-17 柴野「投稿はどんどんしてほしいので、すぐ表示した方がいい。見逃されないように」）。「やってみる」で投稿の案内（PostGuide）。
 //   ・出すのは、投稿の案内をまだ見ていない・投稿したことがない人だけ（今使っている人にも出す）
 //   ・最初の案内の途中・案内を終えた日・更新の知らせ（AppNews）を出した日・シートやダイアログが開いているとき・下のタブの4画面以外では出さない
+//   ・2026-12-29 使い始めて（前からの人は、おまかせの版にして）4日目から。それまでは、触ってほしい2つ（おまかせ・推しカード）のヒントに空ける。
+//     場面ごとのヒント（Hints.tsx）と合わせて1日1つ。前はヒントを閉じてすぐ、続けて出ていた
 //   ・出したら3日あけて、もう1回まで（全部で2回）。「やってみる」を押したら、もう出ない
 //   ・回数は、実際に画面に出てから数える。出すと決めた時点で数えると、確かめている間に別の画面へ移った・
 //     入力中で下のバーごと隠れていた回も「出した」ことになり、見ないまま2回を使い切る（2026-12-16）
@@ -22,6 +25,7 @@ const STATE_KEY = 'fan_post_nudge';
 const SHOW_AFTER_SEC = 3;
 const GAP_MS = 3 * 86400000;
 const MAX_TIMES = 2;
+const FROM_DAY = 4;
 // 出てから数えるまで（出てくる動きが終わるころ）
 const SEEN_AFTER_MS = 600;
 const PATHS = ['/', '/auto-add', '/explore', '/saved', '/mypage'];
@@ -36,6 +40,15 @@ function loadState(): NudgeState {
 }
 function saveState(s: NudgeState): void {
   try { localStorage.setItem(STATE_KEY, JSON.stringify(s)); } catch { /* この起動の間だけ */ }
+}
+
+/** 今日、声をかける番か。この間は、急がないヒント（Hints.tsx）が待つ */
+export function postNudgeDue(): boolean {
+  let onboarded = false;
+  try { onboarded = localStorage.getItem(ONBOARDING_KEY) === '1'; } catch { /* 出さない */ }
+  const s = loadState();
+  return onboarded && !postGuideSeen() && s.n < MAX_TIMES && Date.now() >= s.next && !tourDoneToday() && !newsShownToday()
+    && !hintShownToday() && (usedBeforeOmakase() ? daysSinceOmakase() + 1 : loadMoments().days) >= FROM_DAY;
 }
 
 // 前に出していた秒数（この起動の間）。画面を切り替えても数え直さないよう、部品の外に持つ
@@ -60,13 +73,7 @@ export default function PostNudge({ onTry }: { onTry: () => void }) {
 
   useEffect(() => {
     if (checked.current || !user) return;
-    const eligible = () => {
-      let onboarded = false;
-      try { onboarded = localStorage.getItem(ONBOARDING_KEY) === '1'; } catch { /* 出さない */ }
-      const s = loadState();
-      return onboarded && !postGuideSeen() && s.n < MAX_TIMES && Date.now() >= s.next && !tourDoneToday() && !newsShownToday();
-    };
-    if (!eligible()) return;
+    if (!postNudgeDue()) return;
     const timer = setInterval(() => {
       if (document.visibilityState !== 'visible') return;
       foregroundSec++;
@@ -75,7 +82,7 @@ export default function PostNudge({ onTry }: { onTry: () => void }) {
       if (tourRef.current || document.body.dataset.tourStep || !PATHS.includes(pathRef.current)) return;
       if (document.querySelector('[role="dialog"], [data-search-suggest], [data-hint-bubble]')) return;
       clearInterval(timer);
-      if (checked.current || !eligible()) return;
+      if (checked.current || !postNudgeDue()) return;
       checked.current = true;
       // 投稿したことがある人には出さない（以後も出さない）
       countUserPostedEvents(user.id).then((count) => {
@@ -98,6 +105,7 @@ export default function PostNudge({ onTry }: { onTry: () => void }) {
     counted.current = true;
     const s = loadState();
     saveState({ n: s.n + 1, next: Date.now() + GAP_MS });
+    markHintShownToday();
   };
   useEffect(() => {
     if (!open) return;

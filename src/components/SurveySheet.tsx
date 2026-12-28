@@ -7,6 +7,7 @@ import { clearPendingSurvey, markSurveyShown, shouldAskSurvey, takePendingSurvey
 import { sendFeedback } from '../lib/api';
 import { IS_AUTOMATED } from '../lib/screenLog';
 import SurveyFlow from './survey/SurveyFlow';
+import { newsShownThisLaunch } from './AppNews';
 
 // アンケート。アプリを開いたときに出す（いつ出すかは lib/survey.ts）。
 // 2026-12-05 柴野: 答えるまで閉じられない全画面にした（前は下からのカードで「あとで」を選べた）。
@@ -34,6 +35,8 @@ export default function SurveySheet() {
     if (!user || IS_AUTOMATED || !shouldAskSurvey(user.created_at)) return;
     let t = 0;
     const tryOpen = () => {
+      // 更新の知らせを出した起動では続けて出さない（次に開いたときに出る）
+      if (newsShownThisLaunch()) return;
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) { t = window.setTimeout(tryOpen, RETRY_MS); return; }
       markSurveyShown();
       setOpen(true);

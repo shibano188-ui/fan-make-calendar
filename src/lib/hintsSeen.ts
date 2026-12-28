@@ -37,8 +37,8 @@ const before = ((): number => {
   } catch { return 0; }
 })();
 export const usedBeforeOmakase = (): boolean => before > 0;
-/** 「探すのは、ここから」を、ほかのヒントより先に出したい間か（替わってから4日） */
-export const searchHintFirst = (): boolean => before > 0 && Date.now() - before < 4 * 86400000;
+/** 替わった版を初めて開いてから、日付がいくつ変わったか（その日は 0）。替わる前からの人だけが使う */
+export const daysSinceOmakase = (): number => Math.round((new Date().setHours(0, 0, 0, 0) - new Date(before).setHours(0, 0, 0, 0)) / 86400000);
 
 // 最初の案内（OnboardingTour）を終えた日と、更新の知らせ（AppNews）を出した日。投稿の声かけ（post/PostNudge）はこの日には出さない
 const TOUR_DAY_KEY = 'fan_tour_done_day';

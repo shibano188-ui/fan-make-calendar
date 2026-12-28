@@ -4,6 +4,7 @@ import type { ConfirmOptions } from '../../components/ui/ConfirmDialog';
 import { openInApp } from '../openExternal';
 import { GET_URL, saveImage } from '../shareImage';
 import { askReviewLater } from '../review';
+import { markHintsSeen } from '../hintsSeen';
 import { logMoment } from '../screenLog';
 import { toHashtag } from '../share';
 import type { Art } from './types';
@@ -50,6 +51,8 @@ export async function shareCard(a: Art, blob: Blob, from: string, ui: ShareUi): 
     }
   }
   if (r === 'failed') ui.toast('共有できませんでした', 'error');
+  // もう共有できた人に、「X で共有」のヒントは出さない
+  if (r === 'done') markHintsSeen(a.kind === 'day' ? 'item-himekuri' : 'my-card-share');
   // うまくいった直後は、評価をお願いする良い場面（lib/review.ts）
   if (r === 'done') { logMoment(`/${what(a)}/share/${from}/done`); askReviewLater(); }
 }
