@@ -8,6 +8,7 @@ import { sendFeedback } from '../lib/api';
 import { IS_AUTOMATED } from '../lib/screenLog';
 import SurveyFlow from './survey/SurveyFlow';
 import { newsShownThisLaunch } from './AppNews';
+import { markHintShownToday } from '../lib/hintsSeen';
 
 // アンケート。アプリを開いたときに出す（いつ出すかは lib/survey.ts）。
 // 2026-12-05 柴野: 答えるまで閉じられない全画面にした（前は下からのカードで「あとで」を選べた）。
@@ -46,12 +47,14 @@ export default function SurveySheet() {
   }, [user]);
 
   if (!open) return null;
+  // 答えた日は、ヒント・投稿の声かけを続けて出さない（合わせて1日1つ）
+  const finish = () => { markHintShownToday(); setOpen(false); };
 
   return createPortal(
     <div className="fixed inset-0 z-[390] overflow-y-auto overscroll-contain" style={{ backgroundColor: 'var(--bg-primary)' }}
       role="dialog" aria-modal="true" aria-label="アンケート">
       <div className="mx-auto w-full max-w-app min-h-full">
-        <SurveyFlow forced onFinish={() => setOpen(false)} />
+        <SurveyFlow forced onFinish={finish} />
       </div>
     </div>,
     document.body,
