@@ -110,7 +110,7 @@ const FREE: Hint[] = [
   { id: 'my-card-share', path: '/mypage', find: visible('[data-hint="my-card-share"]'), first: true, when: hasOshiCards, text: () => '推しカードを X で共有' },
   // 探すが下のバーから無くなった人へ。場所が替わった話なので、いちばん先
   { id: 'home-search', path: '/', find: visible('[data-hint="home-search"]'), first: true, when: usedBeforeOmakase, text: () => '探すのは、ここから' },
-  { id: 'oma-add', path: '/auto-add', find: visible('[data-hint="oma-add"]'), first: true, when: () => !hasAutoAddRules(), text: () => '作品と種類を選ぶだけ' },
+  { id: 'oma-add', path: '/auto-add', find: visible('[data-hint="oma-add"]'), first: true, also: ['oma-go', 'm-autoadd'], when: () => !hasAutoAddRules(), text: () => '作品と種類を選ぶだけ' },
   // おまかせの画面を開かない人にも届くように、条件が無い人へカレンダー・ホームで言う（2026-12-29）。
   // カレンダーの「はじめる」の行（AutoAddNudge）が見えているときは、そちらに任せる
   { id: 'm-autoadd', path: ['/', '/saved', '/explore'], memberOnly: true, go: '/auto-add', action: '選ぶ', first: true, also: ['oma-add'],
