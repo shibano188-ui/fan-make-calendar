@@ -37,6 +37,10 @@ import { accountState } from '../lib/account';
 //     - 2〜3日目 … おまかせに条件を作る（無い人）・推しカード。前から使っている人は、2日目だけ「探すのは、ここから」に空けておく
 //     - 4〜6日目 … カレンダーでは出さずに、場所の決まった物を待つ（HOLD_UNTIL）。投稿の声かけ（PostNudge）もここから。その日の1つに数える
 //     - 7日目から … ほかの物を順に
+//   ・2026-12-29（2）柴野「何回も開いてくれるかは分からないので、最初にすぐ表示した方がいい」。先に出す物（first）は日を待たず、
+//     1日1つにも数えない。**その画面に来たら出す。1つの画面にいる間は1つまで**（更新の知らせ・アンケートが出た画面では出さない）。
+//     最初の案内を終えた日だけは、カレンダー・ホームに浮かせる物（HOME_FLOAT）を次の日に回す。場所の決まった物は、その日でも出す。
+//     ほかの物（first でない物）は、前のまま1日1つ・REST_FROM 日目から
 //   ・2026-12-17 外した: 探すの「右へ払うと追加、左へ払うと非表示」（ホームの新着のカードで同じ操作を覚えるので）
 
 type Hint = {
@@ -66,8 +70,6 @@ type Hint = {
   memberOnly?: boolean;
   /** 無料の人にだけ出す */
   freeOnly?: boolean;
-  /** 教えた事をやった、その続き。今日の1つを使っていても出す */
-  follow?: boolean;
 };
 
 /** 画面に実際に見えている（真ん中がほかの物に隠れていない・下のナビより上にある）最初の要素 */
@@ -91,6 +93,8 @@ const REST_FROM = 4;
 /** カレンダーでほかのヒントを出すのは、場所の決まった物（探す・日めくり・誕生日）を見てから。見ないままでもこの日からは出す */
 const HOLD_UNTIL = 7;
 const PLACED = ['home-search', 'item-himekuri', 'ex-birthday'];
+/** カレンダー・ホームに浮かせて、ほかの画面へ送る物。最初の案内を終えた日には出さない */
+const HOME_FLOAT = ['oma-go', 'm-autoadd', 'card-go'];
 /** 何日目か。前から使っている人は、使った日数ではなく、おまかせの版にしてから数える */
 const age = (m: Moments): number => (usedBeforeOmakase() ? daysSinceOmakase() + 1 : m.days);
 
@@ -103,7 +107,7 @@ const hasOshiCards = (): boolean => {
 // 無料で使えるのに気づかれていない機能（上から順に。きっかけの来た物 → day の来た物、を1日に1つずつ）
 const FREE: Hint[] = [
   // 作った推しカードを見ている、その場で続けて言う
-  { id: 'my-card-share', path: '/mypage', find: visible('[data-hint="my-card-share"]'), first: true, follow: true, when: hasOshiCards, text: () => '推しカードを X で共有' },
+  { id: 'my-card-share', path: '/mypage', find: visible('[data-hint="my-card-share"]'), first: true, when: hasOshiCards, text: () => '推しカードを X で共有' },
   // 探すが下のバーから無くなった人へ。場所が替わった話なので、いちばん先
   { id: 'home-search', path: '/', find: visible('[data-hint="home-search"]'), first: true, when: usedBeforeOmakase, text: () => '探すのは、ここから' },
   { id: 'oma-add', path: '/auto-add', find: visible('[data-hint="oma-add"]'), first: true, when: () => !hasAutoAddRules(), text: () => '作品と種類を選ぶだけ' },
@@ -208,7 +212,9 @@ export default function HintLayer() {
   const guest = accountState(user) !== 'email';
   const [hint, setHint] = useState<Shown | null>(null);
   useEffect(() => { noteAppDay(); }, []);
-  useEffect(() => { setHint(null); }, [pathname]);
+  // この画面でもう1つ出したか（知らせ・アンケートが出た時も）。画面を移ったら数え直す
+  const here = useRef(false);
+  useEffect(() => { here.current = false; setHint(null); }, [pathname]);
   // 出ている間にカード・シートが開いたら引っ込める（見たことにはしない。上に重なったまま残っていた）
   useEffect(() => {
     if (!hint) return;
@@ -218,35 +224,33 @@ export default function HintLayer() {
   useExploreDepth(pathname === '/explore' && !premiumUser);
 
   // 少し見えていたら、今日の1つに数える。出てすぐアンケートなどが上に開いた・ほかの画面へ移った回は数えない（見ないまま今日の分が終わっていた）
-  const count = (h: Hint) => { markHintShownToday(); if (h.premium) markPremiumShown(); };
+  const count = (h: Hint) => { if (!h.first) markHintShownToday(); if (h.premium) markPremiumShown(); };
   useEffect(() => {
     if (!hint) return;
     const t = setTimeout(() => count(hint.h), SEEN_AFTER_MS);
     return () => clearTimeout(t);
   }, [hint]);
 
-  // 出せるヒントを探す（画面に部品が見えるまで・きっかけが来るまで待つ）。今日もう出していたら探さない
+  // 出せるヒントを探す（画面に部品が見えるまで・きっかけが来るまで待つ）。この画面でもう出していたら探さない
   useEffect(() => {
-    if (tour || hint) return;
+    if (tour || hint || here.current) return;
     let onboarded = false;
     try { onboarded = localStorage.getItem(ONBOARDING_KEY) === '1'; } catch { /* 出さない */ }
-    const blocked = (): boolean => hintShownToday() && pathname !== '/mypage'; // マイページは、続きのヒント（follow）だけ見る
-    if (!onboarded || tourDoneToday() || blocked()) return;
+    if (!onboarded) return;
     let timer: ReturnType<typeof setTimeout>;
     const look = () => {
       // シート・ダイアログ・検索の候補・案内・投稿の声かけが出ている間は待つ
       // （起動画面が覆っている間も。部品が隠れて見えず、あとの順のヒントが先に今日の1つを使ってしまう）
       // アンケートが開く前にも出さない（一瞬だけ見えて隠れる）。下のバーの画面で開いた時だけ出るので、ほかの画面では待たない
       const survey = !!user && !IS_AUTOMATED && !!document.querySelector('[data-bottom-nav]') && !surveyShownThisLaunch() && shouldAskSurvey(user.created_at);
-      if (survey || document.querySelector('[role="dialog"], [data-search-suggest], [data-post-nudge], [data-launch-splash]') || document.body.dataset.tourStep || newsPending()) { timer = setTimeout(look, 1000); return; }
-      // 待っている間に、知らせを閉じたなどで今日の1つを使っていたら、もう探さない
-      if (blocked()) return;
+      // 知らせ・アンケートが出た画面では、閉じた後も続けて出さない
+      if (survey || document.querySelector('[role="dialog"][aria-label="新しくなったところ"], [role="dialog"][aria-label="アップデートのお知らせ"]')) { here.current = true; return; }
+      if (document.querySelector('[role="dialog"], [data-search-suggest], [data-post-nudge], [data-launch-splash]') || document.body.dataset.tourStep || newsPending()) { timer = setTimeout(look, 1000); return; }
       const used = hintShownToday();
+      const tourDay = tourDoneToday();
       const seen = loadHintsSeen();
       const m = loadMoments();
       const days = age(m);
-      // 前から使っている人の2日目は、カレンダーでは出さずに「探すのは、ここから」（ホーム）に空けておく
-      if (pathname === '/saved' && usedBeforeOmakase() && days <= 2 && !seen.has('home-search')) return;
       const onPath = (h: Hint) => (Array.isArray(h.path) ? h.path : [h.path])
         .some((p) => (p.length > 1 && p.endsWith('/') ? pathname.startsWith(p) : p === pathname));
       const ready = (h: Hint): Shown | null => {
@@ -258,13 +262,14 @@ export default function HintLayer() {
       const pick = (list: Hint[]) => list.map(ready).find((x): x is Shown => !!x);
       const hold = pathname === '/saved' && days < HOLD_UNTIL && PLACED.some((id) => !seen.has(id) && (id !== 'home-search' || usedBeforeOmakase()));
       // 投稿の声かけが出る日は、そちらが今日の1つ
-      const rest = !used && days >= REST_FROM && !postNudgeDue();
-      const free = FREE.filter((h) => (used ? h.follow : h.first || (rest && !hold)));
+      const rest = !used && !tourDay && days >= REST_FROM && !postNudgeDue();
+      const free = FREE.filter((h) => (h.first ? !(tourDay && HOME_FLOAT.includes(h.id)) : rest && !hold));
       const found = pick(free.filter((h) => h.when?.(m)))
         ?? (rest && !hold && !premiumUser && premiumRested() ? pick(PREMIUM.filter((h) => h.when?.(m))) : undefined)
         ?? pick(free.filter((h) => h.day != null && h.day <= m.days));
       if (found) {
         logMoment(`/hint/${found.h.id}`);
+        here.current = true;
         setHint(found);
         return;
       }

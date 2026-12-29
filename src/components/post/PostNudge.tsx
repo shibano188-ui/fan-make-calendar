@@ -5,6 +5,8 @@ import { useTourStep } from '../OnboardingTour';
 import { useAuth } from '../../contexts/AuthContext';
 import { countUserPostedEvents } from '../../lib/api';
 import { markHintShownToday } from '../../lib/hintsSeen';
+import { newsPending } from '../AppNews';
+import { shouldAskSurvey, surveyShownThisLaunch } from '../../lib/survey';
 import { loadPostNudge as loadState, savePostNudge as saveState, postNudgeDue, POST_NUDGE_MAX as MAX_TIMES } from '../../lib/postNudge';
 import { haptic } from '../../lib/haptics';
 
@@ -12,9 +14,10 @@ import { haptic } from '../../lib/haptics';
 // アプリを開いたらすぐ（画面が落ち着く3秒ほど）、下のタブの上に小さく出す
 // （初めは40秒待っていた。2026-12-17 柴野「投稿はどんどんしてほしいので、すぐ表示した方がいい。見逃されないように」）。「やってみる」で投稿の案内（PostGuide）。
 //   ・出すのは、投稿の案内をまだ見ていない・投稿したことがない人だけ（今使っている人にも出す）
-//   ・最初の案内の途中・案内を終えた日・更新の知らせ（AppNews）を出した日・シートやダイアログが開いているとき・下のタブの4画面以外では出さない
-//   ・2026-12-29 使い始めて（前からの人は、おまかせの版にして）4日目から。それまでは、触ってほしい2つ（おまかせ・推しカード）のヒントに空ける。
-//     場面ごとのヒント（Hints.tsx）と合わせて1日1つ。前はヒントを閉じてすぐ、続けて出ていた
+//   ・最初の案内の途中・案内を終えた日・シートやダイアログが開いているとき・下のタブの4画面以外では出さない
+//   ・2026-12-29 いったん4日目からに遅らせたが、戻した（柴野「何回も開いてくれるかは分からないので、最初にすぐ」）。
+//     更新の知らせ（AppNews）を出した日も、知らせを閉じた後に出す。アンケートを出した起動では出さない。
+//     場面ごとのヒント（Hints.tsx）が出ている間は待ち、同じ画面で重ねない
 //   ・出したら3日あけて、もう1回まで（全部で2回）。「やってみる」を押したら、もう出ない
 //   ・回数は、実際に画面に出てから数える。出すと決めた時点で数えると、確かめている間に別の画面へ移った・
 //     入力中で下のバーごと隠れていた回も「出した」ことになり、見ないまま2回を使い切る（2026-12-16）
@@ -54,7 +57,9 @@ export default function PostNudge({ onTry }: { onTry: () => void }) {
       if (foregroundSec < SHOW_AFTER_SEC) return;
       // 出してよい場面になるまで待つ
       if (tourRef.current || document.body.dataset.tourStep || !PATHS.includes(pathRef.current)) return;
-      if (document.querySelector('[role="dialog"], [data-search-suggest], [data-hint-bubble]')) return;
+      if (document.querySelector('[role="dialog"], [data-search-suggest], [data-hint-bubble]') || newsPending()) return;
+      // アンケートを出す・出した起動では出さない（次の起動でまた）
+      if (surveyShownThisLaunch() || shouldAskSurvey(user.created_at)) { clearInterval(timer); return; }
       clearInterval(timer);
       if (checked.current || !postNudgeDue()) return;
       checked.current = true;
