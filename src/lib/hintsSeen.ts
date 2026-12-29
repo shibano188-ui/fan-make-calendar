@@ -27,12 +27,12 @@ export function markHintShownToday(): void {
 
 // 下のバーの「探す」が「おまかせ」に替わる（2026-12-28）前から使っている人か。「探すのは、ここから」はこの人たちにだけ出す。
 // 替わった版を初めて開いたときに、最初の案内を終えていればその時刻、まだなら 0 を1回だけ書く。
-// 返すのは起動したときの控えなので、替わって最初の起動では 0（知らせ AppNews が先。ヒントは次の起動から）
+// 替わって最初の起動から数える（2026-12-29。前は最初の起動だけ 0 を返し、その日のホームで「探すのは、ここから」が出なかった）
 const BEFORE_KEY = 'fan_before_omakase';
 const before = ((): number => {
   try {
-    const v = localStorage.getItem(BEFORE_KEY);
-    if (v === null) localStorage.setItem(BEFORE_KEY, localStorage.getItem(ONBOARDING_KEY) ? String(Date.now()) : '0');
+    let v = localStorage.getItem(BEFORE_KEY);
+    if (v === null) localStorage.setItem(BEFORE_KEY, v = localStorage.getItem(ONBOARDING_KEY) ? String(Date.now()) : '0');
     return Number(v) || 0;
   } catch { return 0; }
 })();
