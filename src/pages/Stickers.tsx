@@ -35,7 +35,8 @@ export default function Stickers() {
   const toast = useToast();
   const { user } = useAuth();
   const today = todayStr();
-  const [events, setEvents] = useState<CalendarEvent[]>(() => (user && peekSaved(user.id)) || []);
+  // null = まだ届いていない。その間に空の予定をウィジェットへ渡すと、置いてある予定が消える
+  const [events, setEvents] = useState<CalendarEvent[] | null>(() => (user ? peekSaved(user.id) : null));
   const [list, setList] = useState<Sticker[] | null>(null);
   const [conf, setConf] = useState<BoardConf>(loadBoardConf);
   const [size, setSize] = useState<BoardSize>('L');
@@ -45,7 +46,11 @@ export default function Stickers() {
   const view = useRef<HTMLCanvasElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { if (user) loadSaved(user.id).then(setEvents).catch(() => {}); }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!user) return;
+    setEvents((prev) => prev ?? peekSaved(user.id));
+    loadSaved(user.id).then(setEvents).catch(() => {});
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void canAutoCut(); }, []);   // Android: 切り抜きの部品を入れる要求を、写真を選ぶ前に出しておく
   useEffect(() => { loadStickers().then(setList, () => setList([])); }, []);
   useEffect(() => {
@@ -55,7 +60,7 @@ export default function Stickers() {
     return () => document.removeEventListener('visibilitychange', read);
   }, []);
 
-  const items = useMemo(() => widgetItems(events, today), [events, today]);
+  const items = useMemo(() => widgetItems(events ?? [], today), [events, today]);
   const mode = boardMode(conf, !items.length);
   const on = useMemo(() => (list ?? []).filter((s) => !conf.off.includes(s.id)), [list, conf.off]);
 
@@ -80,7 +85,7 @@ export default function Stickers() {
   useEffect(() => {
     if (!list || !changed.current) return;
     const t = setTimeout(() => {
-      syncWidget(events);
+      if (events) syncWidget(events);
       sendBoard(on, conf, !items.length).catch(() => toast('ウィジェットに反映できませんでした。もう一度お試しください', 'error'));
     }, 700);
     return () => clearTimeout(t);

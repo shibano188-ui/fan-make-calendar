@@ -6,11 +6,12 @@ import { markPriceAlertsSeen } from '../lib/priceAlerts';
 import { toggleMutedEventId } from '../lib/constants';
 import { useToast } from '../components/ui/Toast';
 import { useConfirm } from '../components/ui/ConfirmDialog';
-import { useAuth } from '../contexts/AuthContext';
+import { useLoadGate } from '../hooks/useLoadGate';
 import SubPageHeader from '../components/SubPageHeader';
 import { haptic } from '../lib/haptics';
 import OptImg from '../components/ui/OptImg';
 import { SkeletonList } from '../components/ui/Skeleton';
+import LoadFailed from '../components/ui/LoadFailed';
 import { displayImageUrls } from '../lib/image';
 
 // いいねしたグッズの値下げ・再入荷をまとめて出すページ（プレミアム機能）。
@@ -74,9 +75,10 @@ function Row({ c, onOpen, onMute }: { c: PriceChange; onOpen: () => void; onMute
 
 export default function PriceDrops() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, lost, tries, retry } = useLoadGate();
   const toast = useToast();
   const [changes, setChanges] = useState<PriceChange[] | null>(null);
+  const [failed, setFailed] = useState(false);
 
   const confirm = useConfirm();
   // 押すと一覧から消えて、ここからは戻せない。いきなり止めず、一度確かめる（本人指摘・2026-09-28）
@@ -92,8 +94,9 @@ export default function PriceDrops() {
   };
 
   useEffect(() => {
-    if (!user) { setChanges([]); return; }
+    if (!user) return;
     let alive = true;
+    setFailed(false);
     listMyPriceChanges(user.id)
       .then((cs) => {
         if (!alive) return;
@@ -102,9 +105,9 @@ export default function PriceDrops() {
         // 通信に失敗したときは前の既読位置のままになる。
         if (cs.length) markPriceAlertsSeen(cs[0].createdAt);
       })
-      .catch(() => { if (alive) setChanges([]); });
+      .catch(() => { if (alive) setFailed(true); });
     return () => { alive = false; };
-  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [user?.id, tries]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
@@ -117,7 +120,7 @@ export default function PriceDrops() {
           <div className="text-[13px] text-label-secondary mt-1">♡したグッズが最安になったとき・在庫が戻ったときに届きます</div>
           <div className="text-[11px] text-label-tertiary mb-3">通販サイトで値段が分かるグッズだけです</div>
           {changes === null ? (
-            <SkeletonList />
+            failed || lost ? <LoadFailed onRetry={retry} /> : <SkeletonList />
           ) : changes.length === 0 ? (
             <div className="text-center text-[13px] text-label-secondary py-16">
               まだありません

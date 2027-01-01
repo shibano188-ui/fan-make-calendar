@@ -3,11 +3,12 @@ import { useNavigate } from 'react-router-dom';
 import { TrendingDown, PackageCheck, BellRing, AlarmClock, Sparkles, MessageCircle, CalendarPlus } from 'lucide-react';
 import { listNotices, type Notice, type NoticeKind } from '../lib/api';
 import { getNoticesSeenAt, markNoticesSeen } from '../lib/notices';
-import { useAuth } from '../contexts/AuthContext';
+import { useLoadGate } from '../hooks/useLoadGate';
 import SubPageHeader from '../components/SubPageHeader';
 import { haptic } from '../lib/haptics';
 import { openExternal } from '../lib/openExternal';
 import { SkeletonList } from '../components/ui/Skeleton';
+import LoadFailed from '../components/ui/LoadFailed';
 
 // これまでに送ったお知らせの一覧。端末の通知欄は一度消すと戻せないので、見返す場所をアプリに持つ。
 // 記録しているのはサーバー（Cron）で、ここは読むだけ。
@@ -34,17 +35,21 @@ function dayLabel(iso: string): string {
 
 export default function Notices() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, lost, tries, retry } = useLoadGate();
   const [notices, setNotices] = useState<Notice[] | null>(null);
+  const [failed, setFailed] = useState(false);
   // 「どこから未読だったか」は開いた瞬間に固定する（見ている最中に線が動くと分からなくなる）
   const [seenAt] = useState(getNoticesSeenAt);
 
   useEffect(() => {
-    if (!user) { setNotices([]); return; }
+    if (!user) return;
+    let alive = true;
+    setFailed(false);
     listNotices(user.id)
-      .then((ns) => { setNotices(ns); markNoticesSeen(); })
-      .catch(() => setNotices([]));
-  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+      .then((ns) => { if (!alive) return; setNotices(ns); markNoticesSeen(); })
+      .catch(() => { if (alive) setFailed(true); });
+    return () => { alive = false; };
+  }, [user?.id, tries]); // eslint-disable-line react-hooks/exhaustive-deps
 
   let lastDay = '';
 
@@ -55,7 +60,7 @@ export default function Notices() {
 
         <div className="px-3 pt-2 pb-8 flex flex-col gap-2">
           {notices === null ? (
-            <SkeletonList count={5} />
+            failed || lost ? <LoadFailed onRetry={retry} /> : <SkeletonList count={5} />
           ) : notices.length === 0 ? (
             <p className="px-1 py-10 text-center text-[13px] text-label-tertiary">
               お知らせはまだありません
