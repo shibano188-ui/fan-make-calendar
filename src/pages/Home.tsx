@@ -276,11 +276,6 @@ export default function Home() {
     if (items?.length && followsReady) saveBirthdayMemo(shownItems, followIds, workColorMap);
   }, [items, shownItems, followsReady, followIds, workColorMap]);
   const allGroups = useMemo(() => [weekGroup, ...workGroups], [weekGroup, workGroups]);
-  const weekCounts = useMemo(() => ({
-    deadline: weekGroup.pages.filter((p) => p.badge?.includes('締切')).length,
-    release: weekGroup.pages.filter((p) => p.badge?.includes('発売')).length,
-    popular: weekGroup.pages.filter((p) => p.badge === '人気').length,
-  }), [weekGroup]);
   // まだ見ていない新着の合計（見るたびに減る）
   const unseenTotal = useMemo(() => workGroups.reduce((n, g) => n + g.unseen, 0), [workGroups]);
   // 無料の人の、9時の締めより後に入った新着の数（「新着をすぐ見る」のヒントのきっかけ・lib/moments.ts）
@@ -523,7 +518,7 @@ export default function Home() {
       ) : (
         <div ref={cardsRef} className="flex gap-3 overflow-x-auto snap-x snap-mandatory px-4 pt-3 pb-0.5 scroll-px-4" style={{ scrollbarWidth: 'none' }}>
           {follows.length > 0 && (
-            <WeekStoryCard group={weekGroup} height={STORY_CARD_H} counts={weekCounts} onStory={() => openStory(WEEK_KEY)} />
+            <WeekStoryCard group={weekGroup} height={STORY_CARD_H} onStory={() => openStory(WEEK_KEY)} />
           )}
           {workGroups.map((g) => {
             const at = followDates.get(g.key);
