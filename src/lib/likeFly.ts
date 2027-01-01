@@ -1,10 +1,12 @@
 // ♡ を押した瞬間に、その予定の小さな絵が下の「カレンダー」へ飛び込む（2026-12-17 柴野「もっと気持ちよく」
 // 「いいねをどんどんして便利さを体験してもらうのが足りない」）。♡＝カレンダーに入る、を毎回目で見せる。
 // likeEffect から呼ぶ（各画面の ♡ ボタンは触らない）。React の state は使わず body に直に描いて、着いたら消す。
-// 全員の ♡ が通る所なので、ここで何が起きても ♡ そのものは成功のままにする（全部 try/catch・操作は一切受けない）
+// 全員の ♡ が通る所なので、ここで何が起きても ♡ そのものは成功のままにする（全部 try/catch・操作は一切受けない）。
+// 保存できなかった ♡ は、途中でも消して着地させない（「入れられませんでした」と「+1」が同時に見えないように）
 
 import { spring, prefersReducedMotion } from './fluid';
 import { haptic } from './haptics';
+import { onLikeFail } from './likeQueue';
 
 /** 同時に飛ばす数。続けて押したときに重くしない（超えた分は飛ばさず、着地の跳ねだけ） */
 const MAX_FLYING = 4;
@@ -78,8 +80,8 @@ function buildGhost(art: HTMLElement | null): HTMLElement {
   return box;
 }
 
-/** 着地: タブが跳ねて「+1」が上へ抜ける。タブが無い画面では、その位置に小さなカレンダーを出す */
-function land(at: Point, tab: HTMLElement | null): void {
+/** 着地: タブが跳ねて「+1」が上へ抜ける。タブが無い画面では、その位置に小さなカレンダーを出す。返すのは「+1」を消す関数 */
+function land(at: Point, tab: HTMLElement | null): () => void {
   try { haptic.select(); } catch { /* 振動しないだけ */ }
   if (tab) {
     tab.animate(
@@ -123,22 +125,26 @@ function land(at: Point, tab: HTMLElement | null): void {
   );
   document.body.appendChild(wrap);
   setTimeout(() => wrap.remove(), 1000);
+  return () => wrap.remove();
 }
 
 /** 探すで右へ払って ♡ にしたとき（押した ♡ ボタンが無い）。その予定の行から飛ばす */
 export function likeFlyEvent(eventId: string): void {
   try {
     const row = document.querySelector<HTMLElement>(`[data-event-id="${CSS.escape(eventId)}"]`);
-    if (row) likeFly(row);
+    if (row) likeFly(row, eventId);
   } catch { /* 飛ばないだけ */ }
 }
 
 /** ♡ ボタン（el）の位置から、近くの予定の絵をカレンダーへ飛ばす。♡ を付けたときにだけ呼ぶ */
-export function likeFly(el: HTMLElement): void {
+export function likeFly(el: HTMLElement, eventId: string): void {
   try {
     const { at, tab } = landing();
+    let failed = false;
+    let clear = () => {};
+    onLikeFail(eventId, 2600, () => { failed = true; clear(); });
     // 「動きを減らす」の端末・続けて押して飛んでいる数が多いときは、飛ばさずに着地だけ
-    if (prefersReducedMotion() || flying >= MAX_FLYING) { land(at, tab); return; }
+    if (prefersReducedMotion() || flying >= MAX_FLYING) { clear = land(at, tab); return; }
     const r = el.getBoundingClientRect();
     if (!r.width && !r.height) return;
     const from: Point = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
@@ -159,7 +165,8 @@ export function likeFly(el: HTMLElement): void {
       done = true;
       flying = Math.max(0, flying - 1);
       ghost.remove();
-      try { land(at, tab); } catch { /* 着地の絵が出ないだけ */ }
+      if (failed) return;
+      try { clear = land(at, tab); } catch { /* 着地の絵が出ないだけ */ }
     };
     // ばねは 0〜1000 で動かす（0〜1 だと、fluid の「0.1 より近づいたら止める」に当たって手前で止まる）
     const s = spring({
@@ -180,6 +187,7 @@ export function likeFly(el: HTMLElement): void {
       },
       onSettle: finish,
     });
+    clear = () => { s.stop(); finish(); };
     // 画面が裏に回るなどでコマが止まっても、絵を残さない
     setTimeout(() => { try { s.stop(); } catch { /* noop */ } finish(); }, 1600);
   } catch { /* 飛ばないだけ。♡ は成立している */ }

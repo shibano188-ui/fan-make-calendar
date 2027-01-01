@@ -2,6 +2,7 @@ import { supabase } from './supabase';
 import { authHeaders } from './apiAuth';
 import { eventFromRow } from './api';
 import { setLike } from './likeStore';
+import { noteLikes, peekLikedIds } from './mineCache';
 import { requestDeviceCalendarSync } from './deviceCalendar';
 import { requestGoogleSync } from './googleLink';
 import { cleanRule, ruleFromRow, AUTO_ADD_GOODS_CATEGORIES, AUTO_ADD_EVENT_CATEGORIES, type AutoAddRule } from './autoAddMatch';
@@ -43,6 +44,12 @@ export function peekAutoAddRules(userId: string): SavedRule[] | null {
     const v = JSON.parse(localStorage.getItem(RULES_KEY) ?? 'null') as { uid?: string; rules?: SavedRule[] } | null;
     return v?.uid === userId && Array.isArray(v.rules) ? v.rules : null;
   } catch { return null; }
+}
+/** 画面を控えから始める時の材料（2027-01-02）。rules は控えが0件なら null（ほかの端末で作った条件があるかもしれないので、届くまで「無い」と言わない）。
+ *  控えで描いている間は、条件を作らせない・保存させない（無料の1つの枠が二重になる） */
+export function peekAutoAdd(userId: string): { rules: SavedRule[] | null; likedIds: Set<string> | null } {
+  const rules = peekAutoAddRules(userId);
+  return { rules: rules?.length ? rules : null, likedIds: peekLikedIds(userId) };
 }
 function keepRules(uid: string, rules: SavedRule[]): void {
   try {
@@ -178,9 +185,11 @@ export async function listAutoAdded(userId: string, limit = 30): Promise<Calenda
   const { data, error } = await supabase.from('auto_add_log')
     .select('event_id, added_at, mode, events(*, works(name))')
     .eq('user_id', userId).order('added_at', { ascending: false }).limit(limit);
-  if (error || !data?.length) return [];
+  if (error && error.code !== '42P01' && error.code !== 'PGRST205') throw error;
+  if (!data?.length) return [];
   const ids = data.map((r) => r.event_id as string);
-  const { data: likes } = await supabase.from('likes').select('event_id').eq('user_id', userId).in('event_id', ids);
+  const { data: likes, error: likeError } = await supabase.from('likes').select('event_id').eq('user_id', userId).in('event_id', ids);
+  if (likeError) throw likeError;
   const liked = new Set((likes ?? []).map((l) => l.event_id as string));
   const out: CalendarEvent[] = [];
   for (const r of data) {
@@ -203,6 +212,7 @@ export async function likeMany(userId: string, eventIds: string[], ruleId: strin
   if (!fresh.length) return 0;
   const { error } = await supabase.from('likes').insert(fresh.map((event_id) => ({ event_id, user_id: userId })));
   if (error) return 0;
+  noteLikes(userId, fresh, true);
   // おまかせで入った予定の一覧に出す。自分で入れた分なので通知は要らない（notified_at を入れておく）
   const now = new Date().toISOString();
   await supabase.from('auto_add_log')

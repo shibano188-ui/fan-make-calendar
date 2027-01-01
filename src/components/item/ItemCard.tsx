@@ -290,7 +290,7 @@ function CardActions({ liked, likeCount, onLike, event, onStyle, large }: { like
       <button onClick={(e) => {
         e.stopPropagation();
         if (!liked) {
-          likeEffect(e.currentTarget);
+          likeEffect(e.currentTarget, event.id);
           // オンボーディングの案内は保存の通信（4往復）を待たずに進める。保存が済んだら api からも同じ知らせが来るが、案内は1回目だけ見る
           window.dispatchEvent(new CustomEvent(LIKED_EVENT, { detail: { id: event.id, event } }));
         }

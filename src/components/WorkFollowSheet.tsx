@@ -101,7 +101,7 @@ export default function WorkFollowSheet({ open, onClose, onChanged, onPick }: Pr
     const next = follows.filter((x) => x.id !== w.id);
     setFollows(next); syncCache(next);
     try { await leaveCalendar(w.id, user.id); onChanged?.(); }
-    catch { setFollows(follows); syncCache(follows); }
+    catch { setFollows(follows); syncCache(follows); toast('解除できませんでした', 'error'); }
     setBusyId(null);
   };
 

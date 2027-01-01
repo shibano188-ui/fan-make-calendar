@@ -231,6 +231,8 @@ export function clearAccountScopedCache(): void {
   for (const k of ACCOUNT_SCOPED_KEYS) {
     try { localStorage.removeItem(k); } catch { /* noop */ }
   }
+  // マイページの中身の控え（lib/mineCache.ts。鍵に利用者の id が付く）
+  try { Object.keys(localStorage).filter((k) => k.startsWith('swr:mypage:')).forEach((k) => localStorage.removeItem(k)); } catch { /* noop */ }
   // 重要マーク・通知ベル・非表示作品・配色はサーバーに写しがある場合のみ捨てる
   // （ログインし直せば戻る）。未同期なら端末に残す。
   clearSyncedAppState();

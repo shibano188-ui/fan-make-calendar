@@ -221,7 +221,7 @@ export default function AutoAdd() {
   const demoToPremium = () => { toPremium(); logMoment('/gate/autoAdd/demo'); };
   const openItem = (e: CalendarEvent) => { haptic.select(); navigate(`/item/${e.id}`); };
 
-  /** ♡ を付ける・外す（＝カレンダーに入れる・外す）。保存できなければ元に戻して知らせる */
+  /** ♡ を付ける・外す（＝カレンダーに入れる・外す）。保存できなければ元に戻す（知らせは LikeFailToast） */
   const like = (e: CalendarEvent, want: boolean, onFail?: () => void) => {
     if (!user) return;
     const mark = (on: boolean) => setLikedIds((s) => { const n = new Set(s ?? []); if (on) n.add(e.id); else n.delete(e.id); return n; });
@@ -230,7 +230,6 @@ export default function AutoAdd() {
       if (ok) return;
       mark(!want);
       onFail?.();
-      toast('変更できませんでした。時間をおいてお試しください', 'error');
     });
   };
 

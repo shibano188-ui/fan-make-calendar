@@ -141,7 +141,7 @@ export default function CandidateDeck({ events, colors, canUndo, onDecide, onUnd
   const decide = (dir: 1 | -1, vx = 0) => {
     const e = top;
     if (!e) return;
-    if (dir > 0) { if (heartRef.current) likeEffect(heartRef.current); } else haptic.select();
+    if (dir > 0) { if (heartRef.current) likeEffect(heartRef.current, e.id); } else haptic.select();
     sides.current.set(e.id, dir);
     setPulse((p) => ({ dir, n: (p?.n ?? 0) + 1 }));
     clearTimeout(pulseTimer.current);

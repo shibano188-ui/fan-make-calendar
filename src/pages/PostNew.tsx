@@ -21,7 +21,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/ui/Toast';
 import LineLoader from '../components/ui/LineLoader';
 import { useConfirm } from '../components/ui/ConfirmDialog';
-import { updateSaved } from '../lib/savedStore';
+import { peekSaved, updateSaved } from '../lib/savedStore';
 import WorkFollowSheet from '../components/WorkFollowSheet';
 import { haptic } from '../lib/haptics';
 import { todayStr, deriveItemType, type ItemType } from '../design/tokens';
@@ -807,7 +807,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           preorderEndTime: p.isOrderMade ? (p.preorderEndTime || undefined) : undefined,
           memo: p.memo || undefined, imageUrl: p.imageUrl || undefined,
         }], user.id);
-        if (addToCalendar && ids[0]) await toggleLike(ids[0], user.id).catch(() => {});
+        if (addToCalendar && ids[0]) await toggleLike(ids[0], user.id, true).catch(() => {});
         posted++;
       } catch { failed.push(p); }
     }
@@ -842,7 +842,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
   // 直すときは今の中身をフォームに入れる
   useEffect(() => {
     if (!editingPersonal) return;
-    getPersonalEvent(personalId!).then((e) => {
+    getPersonalEvent(personalId!).catch(() => (user && peekSaved(user.id)?.find((x) => x.id === personalId)) || null).then((e) => {
       if (!e) { toast('予定が見つかりませんでした', 'error'); goBack(); return; }
       setType(e.type ?? 'event'); setWorkId(e.workId ?? null); setWorkName(e.workName ?? '');
       setTitle(e.title); setCats(new Set(parseCategories(e.category)));
@@ -1061,8 +1061,8 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
       // カレンダーに登録＝保存（いいね）。外してあれば登録しない。
       // 下のフォローと互いに待たないので、並べて走らせる（前は1つずつ待っていた）
       const liked = addToCalendar && createdIds[0]
-        ? toggleLike(createdIds[0], user.id).catch(() => { /* 入れられなくても投稿は成立している */ })
-        : Promise.resolve();
+        ? toggleLike(createdIds[0], user.id, true).then(() => true).catch(() => false)   // 入れられなくても投稿は成立している
+        : Promise.resolve(false);
 
       // AI入力を使った投稿なら教師データを記録（fire-and-forget）
       if (aiLogRef.current) {
@@ -1092,10 +1092,10 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           }
         } catch { /* フォローに失敗しても投稿は成立している */ }
       })();
-      await Promise.all([liked, followed]);
+      const [inCalendar] = await Promise.all([liked, followed]);
       // 確かめるカードから投稿したときは、案内と同じ締めくくりを見せてから次へ進む（本当に保存できた後）
       if (review) {
-        setPosted({ calendar: addToCalendar && !!createdIds[0] });
+        setPosted({ calendar: inCalendar });
         await new Promise((r) => setTimeout(r, 2000));
         if (!alive.current) { clearDraft(); forgetShare(); return; }
         setPosted(null);

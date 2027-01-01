@@ -22,7 +22,6 @@ import { haptic } from '../../lib/haptics';
 import { setStoryAdsSuppressed } from '../../lib/adSuppress';
 import { useBackToClose } from '../../lib/backStack';
 import { loadHintsSeen, markHintsSeen } from '../../lib/hintsSeen';
-import { useToast } from '../ui/Toast';
 import PromoLine from '../ui/PromoLine';
 import StatusBadge from '../ui/StatusBadge';
 import OptImg from '../ui/OptImg';
@@ -126,7 +125,6 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
   const pages = group.pages;
   const n = pages.length;
   const navigate = useNavigate();
-  const toast = useToast();
   const shareEvent = useShareEvent();
   const instantAlerts = useFeature('instantAlerts');
   const [idx, setIdx] = useState(() => Math.min(Math.max(0, initial), n));
@@ -326,13 +324,11 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
       haptic.select();
     } else {
       // ♡ の手ごたえ（振動と、♡ から走る線）
-      if (heartRef.current) likeEffect(heartRef.current);
+      if (heartRef.current) likeEffect(heartRef.current, id);
       choose(id, 'like');
       const job = sendLike(e, true, false, (want) => onLike(e, want)).then((ok) => {
         saving.current.delete(job);
-        if (ok) return;
-        unchoose(id, 'like');
-        toast('カレンダーに入れられませんでした', 'error');
+        if (!ok) unchoose(id, 'like');
       });
       saving.current.add(job);
     }

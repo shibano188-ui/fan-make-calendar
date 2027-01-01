@@ -202,18 +202,16 @@ export function PassedSheet({ open, events, likedIds, colorOf, onClose, onOpen, 
   /** ♡ を押したとき（カードのまとめの件数に足す）。保存できなかったら ok＝false でもう一度呼ぶ */
   onLiked?: (e: CalendarEvent, ok: boolean) => void;
 }) {
-  const toast = useToast();
   const like = (e: CalendarEvent, el: HTMLElement) => {
     restorePassed(e.id);
     // ♡ したままスキップしていた予定は、一覧から戻すだけ
     if (getLike(e.id)?.liked ?? likedIds.has(e.id)) { haptic.select(); return; }
-    likeEffect(el);
+    likeEffect(el, e.id);
     onLiked?.(e, true);
     void sendLike(e, true, false, (want) => onLike(e, want)).then((ok) => {
       if (ok) return;
       passEvent(e.id);
       onLiked?.(e, false);
-      toast('カレンダーに入れられませんでした', 'error');
     });
   };
   return (

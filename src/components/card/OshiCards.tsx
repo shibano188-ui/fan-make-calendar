@@ -4,7 +4,7 @@ import { Plus } from 'lucide-react';
 import { artOf, CARD_MAX, cardName, loadCards, lookOf, newCard, isBlank, saveCardName, type OshiCard } from '../../lib/card/cards';
 import type { Art } from '../../lib/card/types';
 import { haptic } from '../../lib/haptics';
-import { loadSaved } from '../../lib/savedStore';
+import { loadSaved, peekSaved } from '../../lib/savedStore';
 import type { CalendarEvent } from '../../types';
 import CardActions from './CardActions';
 import CardImage from './CardImage';
@@ -17,7 +17,7 @@ let lastAt = 0;
 export default function OshiCards({ userId, name, oshi, favWorks, works }: { userId?: string; name: string | null; oshi: string; favWorks: string; works: string[] | null }) {
   const navigate = useNavigate();
   const [cards] = useState(loadCards);
-  const [events, setEvents] = useState<CalendarEvent[] | null>(null);
+  const [events, setEvents] = useState<CalendarEvent[] | null>(() => (userId ? peekSaved(userId) : null));
   const back = useNavigationType() === 'POP';
   const [at, setAt] = useState(() => (back ? Math.min(lastAt, cards.length) : 0));
   const [blobs, setBlobs] = useState<Record<string, Blob | null>>({});
@@ -28,7 +28,7 @@ export default function OshiCards({ userId, name, oshi, favWorks, works }: { use
   useEffect(() => {
     if (!goods || !userId) return;
     let alive = true;
-    loadSaved(userId).then((e) => { if (alive) setEvents(e); }).catch(() => { if (alive) setEvents([]); });
+    loadSaved(userId).then((e) => { if (alive) setEvents(e); }).catch(() => { /* 控えのまま。空に替えると、♡ の載った札が「0」の絵になる */ });
     return () => { alive = false; };
   }, [goods, userId]);
   useEffect(() => { if (name && cards.length) saveCardName(name); }, [name, cards.length]);

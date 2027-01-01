@@ -11,7 +11,7 @@ import CardImage from '../components/card/CardImage';
 import CardTop from '../components/card/CardTop';
 import { Field, PhotoField, Row, StylePicker, TextRow } from '../components/card/CardControls';
 import { useAuth } from '../contexts/AuthContext';
-import { getProfileExtras, getUserPublicProfile, listAllParticipatedWorks, saveProfileExtras } from '../lib/api';
+import { getProfileExtras, getUserPublicProfile, listAllParticipatedWorks, saveProfileExtras, type ProfileExtras } from '../lib/api';
 import { useBackToClose } from '../lib/backStack';
 import { removePhoto } from '../lib/card';
 import { artOf, CARD_MAX, cardName, GOODS_MAX, isBlank, LEN, loadCards, lookOf, monthGoods, newCard, pickedGoods, POINT_MAX, profileOf, removeCard, saveCard, saveCardName, WORKS_MAX, type OshiCard } from '../lib/card/cards';
@@ -57,7 +57,8 @@ export default function OshiCardEdit() {
     void loadSaved(user.id).then((e) => { if (alive) setEvents(e); }).catch(() => {});
     void Promise.all([
       getUserPublicProfile(user.id).then((p) => p.displayName).catch(() => null),
-      getProfileExtras(user.id),
+      // 読めなくても札は作れるように（known が立たないので、書いてある推しを空で上書きしない）
+      getProfileExtras(user.id).catch((): ProfileExtras => ({ bio: null, oshi: null, favWorks: null, points: [], since: null })),
       listAllParticipatedWorks(user.id).then((w) => w.map((x) => x.name)).catch(() => [] as string[]),
     ]).then(([n, x, w]) => {
       if (!alive) return;
