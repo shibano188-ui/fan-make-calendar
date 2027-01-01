@@ -135,8 +135,9 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
           </h2>
           {notifying && <p className="mt-1 text-[15px] text-label-secondary">締切の前にお知らせします</p>}
           <div className="mt-4 overflow-y-auto" style={{ maxHeight: '30vh', touchAction: 'pan-y' }}>
-            {liked.map((e) => (
-              <div key={e.id} className="flex items-center gap-3 py-2" style={{ borderBottom: '0.5px solid var(--separator)' }}>
+            {liked.map((e, i) => (
+              // 「つぎの1つ」の上の線と二重にならないように、最後の線はそちらに任せる
+              <div key={e.id} className="flex items-center gap-3 py-2" style={{ borderBottom: next && i === liked.length - 1 ? undefined : '0.5px solid var(--separator)' }}>
                 <Thumb event={e} color={colorOf(e)} size={44} />
                 <span className="min-w-0 flex-1">
                   <span className="block text-[15px] font-bold leading-snug truncate">{e.title}</span>
@@ -148,7 +149,7 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
           {next && (
             <button data-next-one onClick={() => { haptic.select(); next.onClick(); }}
               className="pressable w-full flex items-center gap-2 py-3 text-left"
-              style={{ borderTop: '0.5px solid var(--separator)', borderBottom: '0.5px solid var(--separator)', marginTop: -0.5, animation: 'fadeIn .25s ease both' }}>
+              style={{ borderTop: '0.5px solid var(--separator)', borderBottom: '0.5px solid var(--separator)', animation: 'fadeIn .25s ease both' }}>
               <span className="min-w-0 flex-1">
                 <span className="block text-[15px] font-bold">{next.name}</span>
                 <span className="text-[13px] text-label-secondary leading-snug line-clamp-2">{next.text}</span>
