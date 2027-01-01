@@ -191,7 +191,7 @@ export default function MyPage() {
           </button>
           {/* 投稿した人にだけ（まだの人に大きな「0」を見せない） */}
           {stats && stats.posted >= 1 && (
-            <p className="mt-1 text-[13px] text-label-secondary truncate">投稿 <span className="num">{stats.posted}</span>　もらったいいね <span className="num">{stats.received}</span></p>
+            <p className="mt-1 text-[13px] text-label-secondary truncate">投稿 {stats.posted}　もらったいいね {stats.received}</p>
           )}
           {bio && (
             <button onClick={() => { haptic.select(); setEditingField('bio'); }} className="pressable mt-1 max-w-full text-left">
