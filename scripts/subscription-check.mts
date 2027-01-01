@@ -54,13 +54,22 @@ ok('取り消し → 更新', see([trial, cancel(day(20), { period_type: 'TRIAL'
 
 ok('返金（期限が前倒し）', see([buy, refund(now - 60_000)]), [false, 'canceled', 'NORMAL', null]);
 ok('返金（期限がそのまま）', see([buy, refund(day(20))]), [false, 'canceled', 'NORMAL', null]);
-ok('返金（期限なし）', see([buy, refund(null)]), [false, 'canceled', 'NORMAL', null]);
+ok('買い切りの返金（期限なし）では会員を止めない', see([buy, refund(null, { product_id: 'noads' })]), [true, 'active', 'NORMAL', 'no expiration']);
+ok('行が無い人に、買い切りの返金', see([refund(null, { product_id: 'noads' })]), [false, null, null, 'no expiration']);
 ok('返金の期限は今まで縮める', play([buy, refund(day(20))]).row?.subscription_expires_at, ms(now));
 ok('返金 → 自動更新を切った解約で生き返らない', see([buy, refund(now - 60_000), cancel()]), [false, 'canceled', 'NORMAL', 'refunded']);
 {
   const { row } = play([ev('INITIAL_PURCHASE', day(300), { product_id: YEARLY }), refund(day(300), { product_id: YEARLY }), ev('INITIAL_PURCHASE', day(30))]);
   ok('年払いを返金 → 月払いを買い直す', [live(row), row?.subscription_plan, row?.subscription_expires_at], [true, 'monthly', ms(day(30))]);
 }
+const reversed = (exp: number | null, more: Partial<Step> = {}) => ev('REFUND_REVERSED', exp, { product_id: YEARLY, ...more });
+const yearly = ev('INITIAL_PURCHASE', day(300), { product_id: YEARLY });
+for (const [name, exp] of [['前倒し', now - 60_000], ['そのまま', day(300)]] as const) {
+  const { row } = play([yearly, refund(exp, { product_id: YEARLY }), reversed(day(300))]);
+  ok(`返金（期限が${name}） → 返金の取り消しで戻る`, [live(row), row?.subscription_status, row?.subscription_plan, row?.subscription_expires_at], [true, 'active', 'yearly', ms(day(300))]);
+}
+ok('返金 → 期間が終わった後の取り消しでは戻らない', live(play([buy, refund(now - 60_000), { ...reversed(day(20)), at: day(30) }]).row, day(30)), false);
+ok('期限なしの返金の取り消し', see([buy, refund(now - 60_000), reversed(null)]), [false, 'canceled', 'NORMAL', 'no expiration']);
 ok('解約 → 返金', see([buy, cancel(), refund(now - 60_000)]), [false, 'canceled', 'NORMAL', null]);
 ok('返金の期限切れだけが届く', see([buy, ev('EXPIRATION', now - 60_000, { expiration_reason: 'CUSTOMER_SUPPORT' })]), [false, 'free', 'NORMAL', null]);
 

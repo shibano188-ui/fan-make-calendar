@@ -38,6 +38,7 @@ function statusOf(type: string): Status | null {
     case 'PRODUCT_CHANGE':
     case 'UNCANCELLATION':
     case 'SUBSCRIPTION_EXTENDED':
+    case 'REFUND_REVERSED':   // 返金の取り消し（App Store だけ）。支払い済みに戻るので、止めたままにしない
       return 'active';
     case 'BILLING_ISSUE':
       return 'grace';
@@ -82,6 +83,10 @@ export function nextSubscription(event: RcEvent, current: SubscriptionRow | null
     payment_provider: event.store ?? 'play_store',
   });
 
+  // 期限が無いのは買い切りの知らせ。会員の期間とは関係が無いので、返金でも会員は止めない。
+  // 解約と返金の取り消しは、期限が無いまま active にすると、ずっと使えてしまう
+  if (!exp && (cancel || type === 'REFUND_REVERSED')) return { skip: 'no expiration' };
+
   // 返金は期限が前倒しで届くので、下の巻き戻り防止より先に見る（通すと捨てられ、返金しても止まらない）。
   // 期限を今に縮めるのは、年払いを返金した人が月払いを買い直したときに、その購入が古い知らせとして捨てられないため
   const refund = cancel ? event.cancel_reason === 'CUSTOMER_SUPPORT'
@@ -98,15 +103,13 @@ export function nextSubscription(event: RcEvent, current: SubscriptionRow | null
 
   if (!cancel) return { row: { subscription_status: statusOf(type), ...row(exp, event.period_type ?? null) } };
 
-  // ここからは、ふつうの解約（次から更新しない）。
-  // 期限が無いまま active にすると、ずっと使えてしまう
-  if (!exp) return { skip: 'no expiration' };
+  // ここからは、ふつうの解約（次から更新しない）。期限なしは上で返しているので、exp は必ずある
   const was = current?.subscription_status ?? 'free';
   const base = event.period_type ?? current?.subscription_period_type?.replace(CANCELED, '') ?? 'NORMAL';
   const canceled = row(exp, base + CANCELED);
   if (was === 'active' || was === 'grace') return { row: canceled };
   // 返金の後に届いた解約で、生き返らせない
   if (was === 'canceled') return { skip: 'refunded' };
-  if (known && known >= exp) return { skip: 'expired' };
-  return { row: { subscription_status: exp > now ? 'active' : 'free', ...canceled } };
+  if (known && known >= exp!) return { skip: 'expired' };
+  return { row: { subscription_status: exp! > now ? 'active' : 'free', ...canceled } };
 }

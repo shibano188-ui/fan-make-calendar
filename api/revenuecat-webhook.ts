@@ -10,7 +10,8 @@ import { isHandled, nextSubscription, type RcEvent } from './_subscription.js';
 // 設計上の要点:
 //  - **CANCELLATION では権限を落とさない**。解約は「次から更新しない」という意思表示で、
 //    期限までは使える。落とすのは EXPIRATION のとき。解約した印は period_type の後ろの _CANCELED（api/_subscription.ts）
-//  - **返金はその場で止める**（'canceled'）。期限が前倒しで届くので、下の「古いイベント」には数えない
+//  - **返金はその場で止める**（'canceled'）。期限が前倒しで届くので、下の「古いイベント」には数えない。
+//    返金が取り消されたら（REFUND_REVERSED）戻す。買い切りの返金では会員を止めない
 //  - BILLING_ISSUE は 'grace'。支払いが一度失敗しただけで止めると、カードの再発行や
 //    残高不足で正規の会員を締め出すことになる（premium.ts は grace を使わせ続ける）
 //  - 同じイベントが複数回届きうる。ここでの更新は「状態を上書きする」だけなので何度来ても同じ結果。
