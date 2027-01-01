@@ -9,6 +9,7 @@ import { haptic } from '../lib/haptics';
 import { logMoment } from '../lib/screenLog';
 import { SHOW_ONBOARDING, ONBOARDING_KEY } from '../lib/constants';
 import { markHintShownToday, markNewsShownToday } from '../lib/hintsSeen';
+import { takeOverlay } from '../lib/firstScreen';
 import { tourBusy } from './OnboardingTour';
 
 // アプリを開いたときに1つだけ出す知らせ（2026-12-20 柴野）。
@@ -83,13 +84,14 @@ export default function AppNews() {
       if (mine && latest && newer(latest, mine)) {
         const last = Number(get(UPDATE_KEY)?.split('@')[1] ?? 0);
         if (get(UPDATE_KEY)?.startsWith(`${latest}@`) && Date.now() - last < DAY) return;
+        if (!takeOverlay('update')) return;
         markNewsShownToday();
         shown = true;
         setShow({ kind: 'update', p, latest });
         return;
       }
       // 同じ日に、投稿の声かけ（PostNudge）を続けて出さない
-      if (get(NEWS_KEY) !== NEWS_ID) { markNewsShownToday(); shown = true; featureShown = true; setShow({ kind: 'news' }); }
+      if (get(NEWS_KEY) !== NEWS_ID && takeOverlay('news')) { markNewsShownToday(); shown = true; featureShown = true; setShow({ kind: 'news' }); }
     }, 1500);
     // 決める前に予定の詳細などへ移ったら、下のバーの画面に戻った時にもう一度確かめる
     return () => { live = false; clearTimeout(timer); if (!decided) checked.current = false; };

@@ -8,6 +8,8 @@ import { loadSeenEventIds, addSeenEventId, seenKeyOf, FOLLOWS_EVENT, PAYWALL_SEE
 import { Capacitor } from '@capacitor/core';
 import { useTourStep } from '../components/OnboardingTour';
 import { featureNewsShownThisLaunch, newsPending } from '../components/AppNews';
+import { takeOverlay } from '../lib/firstScreen';
+import { shouldAskSurvey } from '../lib/survey';
 import { hasPendingEvent } from '../lib/deepLink';
 import { listExploreEvents, refreshExploreEvents, listAllParticipatedWorks, listFollowDates, toggleLike, listLikedEventIds, listMyPriceChanges, type Work } from '../lib/api';
 import { useFeature, usePremium, isPremiumCached, freeFollowLimit } from '../lib/premium';
@@ -106,17 +108,19 @@ export default function Home() {
     if (!FEATURE_PREMIUM || !Capacitor.isNativePlatform() || premium || tourStep) return;
     try { if (localStorage.getItem(PAYWALL_SEEN_KEY) || !localStorage.getItem(ONBOARDING_KEY)) return; } catch { return; }
     if (hasPendingEvent()) return;
+    // アンケートがまだの人は、そちらが先（1回の起動にかぶせる物は1つまで。lib/firstScreen.ts）
+    if (!user || shouldAskSurvey(user.created_at)) return;
     // 会員の判定がサーバーで確定するのを待つ（端末の覚えが古いと、買った人に出てしまう）
     // 更新の知らせが決まるのも待ち（長くても10秒）、新機能の紹介を出した起動では出さない（次の起動で出る。覆う物は1回の起動に1つ）
     let waits = 0;
     const open = () => {
       if (featureNewsShownThisLaunch()) return;
       if (newsPending() && waits < 10) { waits++; t = setTimeout(open, 1000); return; }
-      if (!isPremiumCached()) navigate('/premium?from=intro');
+      if (!isPremiumCached() && takeOverlay('paywall')) navigate('/premium?from=intro');
     };
     let t = setTimeout(open, 2500);
     return () => clearTimeout(t);
-  }, [premium, tourStep, navigate]);
+  }, [premium, tourStep, navigate, user]);
   const [items, setItems] = useState<CalendarEvent[] | null>(null);
   const [follows, setFollows] = useState<Work[]>([]);
   // フォロー中の作品を読み終えたか。一覧はキャッシュから先に出るので、読み終える前に「0作品」として
