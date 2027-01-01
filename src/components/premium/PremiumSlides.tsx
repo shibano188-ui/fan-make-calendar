@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { BANNER_ADS } from '../../lib/ads';
+import { useOwned } from '../../lib/onetime';
 import { useNavigate } from 'react-router-dom';
 import { haptic } from '../../lib/haptics';
 import { hasAutoAddRules } from '../../lib/autoAdd';
@@ -262,6 +263,7 @@ const FIRST: Record<string, Slide | string> = {
 /** from: どこから来たか（/premium?from=…）。その機能の一枚を先頭にする */
 export function PremiumSlides({ from }: { from?: string | null }) {
   const navigate = useNavigate();
+  const adsGone = useOwned('noAds');
   // LP（public/lp.html の「料金」）に、この base の7枚を写してある（2026-12-23。色は LP の3色に置き換え）。
   // 並び・一言（line）・補足（note）・絵を変えたら、LP も直す（docs/WORKFLOW.md の「LP」）
   const base: Slide[] = [
@@ -269,7 +271,8 @@ export function PremiumSlides({ from }: { from?: string | null }) {
     // その画面の保存から来た人（from=autoAdd）と、もう条件がある人（最初の案内で作った人も）には、リンクは出さない
     { key: 'autoAdd', art: <AutoAddArt />, line: '条件に合う予定が自動で入る', to: from === 'autoAdd' || hasAutoAddRules() ? undefined : { path: '/auto-add', label: '条件を作ってみる' } },
     { key: 'follow', art: <FollowArt />, line: 'フォローは無制限' },
-    ...(BANNER_ADS ? [{ key: 'noads', art: <NoAdsArt />, line: '広告なし' }] : []),
+    // 広告だけ消した人には、もう持っている物なので出さない
+    ...(BANNER_ADS && !adsGone ? [{ key: 'noads', art: <NoAdsArt />, line: '広告なし' }] : []),
     { key: 'alert', art: <AlertArt />, line: '受付開始の瞬間に通知' },
     { key: 'price', art: <PriceArt />, line: '値下げ・再入荷を通知' },
     // 分かりにくい3つだけ、短い補足を1行（2026-11-26 柴野「そもそもどういうこと？ってなりそう」）

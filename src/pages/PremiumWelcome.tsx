@@ -4,6 +4,7 @@ import { Check, ChevronRight, Crown } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { listSavedEvents } from '../lib/api';
 import { BANNER_ADS } from '../lib/ads';
+import { useOwned } from '../lib/onetime';
 import { ensurePermission, notificationPermission, rescheduleAll } from '../lib/notifications';
 import CalendarSubscribe from '../components/CalendarSubscribe';
 import Sheet from '../components/ui/Sheet';
@@ -29,6 +30,7 @@ export default function PremiumWelcome() {
   const [params] = useSearchParams();
   const { user } = useAuth();
   const toast = useToast();
+  const adsGone = useOwned('noAds');
 
   const [step, setStep] = useState(params.get('step') === 'settings' ? 1 : 0);
   const [perm, setPerm] = useState<'granted' | 'denied' | 'prompt' | 'unsupported' | null>(null);
@@ -75,7 +77,7 @@ export default function PremiumWelcome() {
   const accent = { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' };
   // 1枚目は、買ってすぐ体で分かる3つだけ（11項目の一覧で「次へ」が画面の外に出ていた・12/19 点検）
   const gains = [
-    ...(BANNER_ADS ? ['広告が消えました'] : []),
+    ...(BANNER_ADS && !adsGone ? ['広告が消えました'] : []),
     'おまかせで、予定が自動で入ります',
     'フォローは無制限です',
   ];

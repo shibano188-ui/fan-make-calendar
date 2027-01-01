@@ -11,6 +11,8 @@ import { haptic } from '../lib/haptics';
 import { PAYWALL_SEEN_KEY } from '../lib/constants';
 import { BANNER_ADS } from '../lib/ads';
 import { AUTO_ADD_MAX_RULES } from '../lib/autoAddMatch';
+import { LAB } from '../lib/lab';
+import { buyOnce, useOffer, useOwned } from '../lib/onetime';
 import { PremiumSlides } from '../components/premium/PremiumSlides';
 import Sheet from '../components/ui/Sheet';
 import SiteLink from '../components/SiteLink';
@@ -76,6 +78,18 @@ export default function Premium() {
   const [compare, setCompare] = useState(false);
   const limit = freeFollowLimit();
 
+  // 広告だけ消す（買い切り）。広告を消したくて来た人にだけ、字の1行で見せる
+  const adPrice = useOffer('noAds'), adsGone = useOwned('noAds');
+  const onBuyNoAds = async () => {
+    haptic.select();
+    setBusy(true);
+    try {
+      const r = await buyOnce('noAds');
+      if (r === 'done') { toast('広告が消えました'); close(); }
+      else if (r === 'failed') toast('購入できませんでした。時間をおいてお試しください');
+    } finally { setBusy(false); }
+  };
+
   const onBuy = async () => {
     haptic.select();
     if (!billingSupported()) {
@@ -133,7 +147,7 @@ export default function Premium() {
     ['おまかせの条件', '1つ', `${AUTO_ADD_MAX_RULES}個まで`],
     ['条件に合う予定', '自分で ♡', '自動で入る'],
     ['フォローできる作品', `${limit}作品まで`, '無制限'],
-    ...(BANNER_ADS ? [['広告', '表示', '非表示'] as [string, string, string]] : []),
+    ...(BANNER_ADS && !adsGone ? [['広告', '表示', '非表示'] as [string, string, string]] : []),
     ['受付開始の通知', '前もって・当日', '始まった瞬間'],
     ['新着', '毎朝9時', 'すぐ・選べる'],
     ['値下げ・再入荷の通知', '再入荷を朝に', 'すぐ'],
@@ -221,6 +235,11 @@ export default function Premium() {
                   ? ' ただいまお支払いの準備中です。'
                   : ' 購入はアプリ版からお願いします。')}
               </p>
+              {LAB && from === 'noAds' && adPrice !== null && !adsGone && (
+                <button onClick={onBuyNoAds} disabled={busy} className="pressable tap-44 block mx-auto py-1 text-[13px] underline disabled:opacity-50">
+                  広告だけ消す {yen(adPrice)}（買い切り）
+                </button>
+              )}
               <div className="flex items-center justify-center gap-3 mt-1.5 text-[11px]">
                 <button onClick={() => { haptic.select(); setCompare(true); }} className="pressable underline text-label-secondary">無料と比べる</button>
                 <SiteLink path="/terms.html">利用規約</SiteLink>
