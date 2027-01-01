@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
-import { X, ExternalLink, Crown, Ban } from 'lucide-react';
+import { X, ExternalLink, Ban } from 'lucide-react';
 import { getUserPublicProfile, getProfileExtras, type ProfileExtras } from '../lib/api';
-import { calcTitle, calcGrade, calcRadarData, type AchievementStats } from '../lib/achievements';
+import { calcRadarData, type AchievementStats } from '../lib/achievements';
 import FanStarChart from './FanStarChart';
 import CardImage from './card/CardImage';
 import { profileArt } from '../lib/card/cards';
@@ -12,7 +12,6 @@ import { useConfirm } from './ui/ConfirmDialog';
 import { useToast } from './ui/Toast';
 import { ANON_NAME, isOfficialUser } from '../lib/constants';
 import OfficialBadge from './ui/OfficialBadge';
-import { listWorkNushi, shortWorkName } from '../lib/ranking';
 import { useBackToClose } from '../lib/backStack';
 
 interface Profile {
@@ -28,14 +27,11 @@ interface Profile {
 
 export default function UserProfileModal({
   userId,
-  workId,
-  workName,
   onClose,
   onBlocked,
 }: {
   userId: string;
-  /** いま見ている投稿の作品。渡すと「この作品のヌシか」だけをバッジに出す。
-   *  パネルが狭いので、他の作品のヌシは出さない（仕様）。 */
+  /** いま見ている投稿の作品。前はヌシの札に使っていた（2027-01-02 に外した。渡されても使わない） */
   workId?: string;
   workName?: string;
   onClose: () => void;
@@ -54,7 +50,6 @@ export default function UserProfileModal({
   const confirm = useConfirm();
   const toast = useToast();
   const [working, setWorking] = useState(false);
-  const [isNushi, setIsNushi] = useState(false);
   const isSelf = !!user && user.id === userId;
   const blocked = isBlocked(userId);
 
@@ -64,12 +59,7 @@ export default function UserProfileModal({
       getUserPublicProfile(userId).then(setProfile).catch(() => setProfile(null)),
       getProfileExtras(userId).then(setExtras).catch(() => {}),
     ]).finally(() => setLoading(false));
-    if (workId) {
-      listWorkNushi(workId)
-        .then((ns) => setIsNushi(ns.some((n) => n.userId === userId)))
-        .catch(() => {});
-    }
-  }, [userId, workId]);
+  }, [userId]);
 
   const name = profile?.displayName ?? ANON_NAME;
   // 推しか好きな作品を書いている人は、推しカードで見せる（荷札・最初の色）。買う物・値段・写真は端末の中だけなので出ない
@@ -86,8 +76,6 @@ export default function UserProfileModal({
       }
     : null;
 
-  const title = achStats ? calcTitle(achStats) : null;
-  const grade = achStats ? calcGrade(achStats) : null;
   const radar = achStats ? calcRadarData(achStats) : null;
 
   const onToggleBlock = async () => {
@@ -169,26 +157,6 @@ export default function UserProfileModal({
                 )}
               </div>
               <p className="text-label-primary font-bold text-lg leading-tight flex items-center gap-1">{name}{isOfficialUser(userId) && <OfficialBadge size={17} />}</p>
-
-              {/* 称号バッジ＋グレード */}
-              {title && (
-                <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[13px] font-bold"
-                    style={{ background: 'linear-gradient(135deg, var(--accent-color), color-mix(in srgb, var(--accent-color) 55%, #ff8a00))', color: 'var(--accent-on)', boxShadow: '0 1px 6px color-mix(in srgb, var(--accent-color) 45%, transparent)' }}>
-                    <Crown size={13} strokeWidth={2.5} /> {title}
-                  </span>
-                  {grade !== null && <span className="text-[13px] text-label-tertiary">Gr.{grade}</span>}
-                </div>
-              )}
-              {/* ヌシは既存の称号と行を分ける。狭いので、いま見ている作品のぶんだけ */}
-              {isNushi && workName && (
-                <div className="mt-1">
-                  <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] font-bold"
-                    style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 16%, transparent)', color: 'var(--accent-text)' }}>
-                    <Crown size={10} strokeWidth={2.5} />{shortWorkName(workName)}のヌシ
-                  </span>
-                </div>
-              )}
 
               {/* 推し・好きな作品 */}
               {!card && (extras?.oshi || extras?.favWorks) && (
