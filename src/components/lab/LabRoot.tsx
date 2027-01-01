@@ -69,8 +69,11 @@ export default function LabRoot() {
   return (
     <>
     {ad && (
-      <div aria-hidden className="pointer-events-none fixed inset-x-0 z-30 mx-auto flex max-w-app items-center justify-center text-[11px] text-label-tertiary"
-        style={{ top: 'var(--sat)', height: SAMPLE_AD_H, background: 'linear-gradient(var(--fill-tertiary), var(--fill-tertiary)), var(--bg-primary)' }}>広告（見本）</div>
+      // 高さ0で上に貼り付ける。fixed だと、PC のスマホの枠の中で位置がずれる
+      <div aria-hidden className="pointer-events-none sticky top-0 z-30 h-0">
+        <div className="absolute inset-x-0 flex items-center justify-center text-[11px] text-label-tertiary"
+          style={{ top: 'var(--sat)', height: SAMPLE_AD_H, background: 'linear-gradient(var(--fill-tertiary), var(--fill-tertiary)), var(--bg-primary)' }}>広告（見本）</div>
+      </div>
     )}
     <Sheet open={open} onClose={() => setOpen(false)} title="お試しの切り替え" ariaLabel="お試しの切り替え">
       <div className="px-4 pb-4">

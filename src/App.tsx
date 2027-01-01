@@ -414,7 +414,6 @@ export default function App() {
           <ExternalLinkHandler />
           <AdMobController />
           <AdBannerController />
-          {LabRoot && <Suspense fallback={null}><LabRoot /></Suspense>}
           <BackButtonHandler />
           <ScrollMemory />
           <ScreenLogger />
@@ -438,6 +437,7 @@ export default function App() {
               {/* メインアプリ（新IA: ホーム/おまかせ/カレンダー/マイページ ＋ 中央＋） */}
               <Route path="/*" element={
                 <PhoneFrame>
+                  {LabRoot && <Suspense fallback={null}><LabRoot /></Suspense>}
                   {SHOW_ONBOARDING && <Onboarding />}
                   {SHOW_ONBOARDING && <OnboardingTour />}
                   {/* 場面ごとのヒント（最初の案内が終わった人に、1回ずつ） */}
