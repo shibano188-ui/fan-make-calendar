@@ -25,7 +25,7 @@ import CalendarSubscribe from '../components/CalendarSubscribe';
 import AccountSheet from '../components/AccountSheet';
 import { accountState, accountEmail, signOutAccount, deleteAccount } from '../lib/account';
 import OshiCards from '../components/card/OshiCards';
-import { saveCardName } from '../lib/card/cards';
+import { loadCards, saveCardName } from '../lib/card/cards';
 import type { AchievementStats } from '../lib/achievements';
 import { REGIONS } from '../lib/prefectures';
 import { clearAccountScopedCache, FEATURE_GOOGLE_CALENDAR, FEATURE_PREMIUM, ANON_NAME, DEFAULT_AVATAR } from '../lib/constants';
@@ -72,6 +72,7 @@ export default function MyPage() {
   // 推しカードに出す名前（打っている途中の字ではなく、保存してある名前）と、材料がそろったか
   const [shownName, setShownName] = useState('');
   const [cardReady, setCardReady] = useState(false);
+  const [hasCard] = useState(() => loadCards().length > 0);
   // 通知の許可（マイページの「通知」の行に、届かない状態のときだけ OFF を出す）
   const [notifPerm, setNotifPerm] = useState<'granted' | 'denied' | 'prompt' | 'unsupported' | null>(null);
   useEffect(() => { notificationPermission().then(setNotifPerm).catch(() => {}); }, []);
@@ -202,22 +203,26 @@ export default function MyPage() {
           )}
         </div>
       </div>
-      {/* 推し・好きな作品・ホーム県（タップで編集。未設定はゴーストチップ） */}
+      {/* 推し・好きな作品・ホーム県（タップで編集。未設定はゴーストチップ）。推しカードがある人は、推しと作品がカードに出ている */}
       <div className="mt-2 flex flex-wrap gap-1.5">
-        <button onClick={() => { haptic.select(); setEditingField('oshi'); }}
-          className="pressable px-3 h-[30px] rounded-full text-[13px] font-bold max-w-full truncate"
-          style={oshi
-            ? { backgroundColor: 'color-mix(in srgb, var(--accent-color) 16%, transparent)', color: 'var(--accent-text)' }
-            : { boxShadow: 'inset 0 0 0 1px var(--border-default)', color: 'var(--label-secondary)' }}>
-          {oshi ? `推し: ${oshi}` : '＋ 推し'}
-        </button>
-        <button onClick={() => { haptic.select(); setEditingField('fav'); }}
-          className="pressable px-3 h-[30px] rounded-full text-[13px] font-bold max-w-full truncate"
-          style={favWorks
-            ? { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }
-            : { boxShadow: 'inset 0 0 0 1px var(--border-default)', color: 'var(--label-secondary)' }}>
-          {favWorks ? `好きな作品: ${favWorks}` : '＋ 好きな作品'}
-        </button>
+        {!hasCard && (
+          <>
+            <button onClick={() => { haptic.select(); setEditingField('oshi'); }}
+              className="pressable px-3 h-[30px] rounded-full text-[13px] font-bold max-w-full truncate"
+              style={oshi
+                ? { backgroundColor: 'color-mix(in srgb, var(--accent-color) 16%, transparent)', color: 'var(--accent-text)' }
+                : { boxShadow: 'inset 0 0 0 1px var(--border-default)', color: 'var(--label-secondary)' }}>
+              {oshi ? `推し: ${oshi}` : '＋ 推し'}
+            </button>
+            <button onClick={() => { haptic.select(); setEditingField('fav'); }}
+              className="pressable px-3 h-[30px] rounded-full text-[13px] font-bold max-w-full truncate"
+              style={favWorks
+                ? { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }
+                : { boxShadow: 'inset 0 0 0 1px var(--border-default)', color: 'var(--label-secondary)' }}>
+              {favWorks ? `好きな作品: ${favWorks}` : '＋ 好きな作品'}
+            </button>
+          </>
+        )}
         <button onClick={() => { haptic.select(); setEditingField('pref'); }}
           className="pressable px-3 h-[30px] rounded-full text-[13px] font-bold inline-flex items-center gap-0.5"
           style={homePref
