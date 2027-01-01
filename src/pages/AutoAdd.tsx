@@ -125,6 +125,7 @@ export default function AutoAdd() {
   const [openRules, setOpenRules] = useState(false);
   const [starting, setStarting] = useState(false);
   const startingNow = useRef(false);
+  const demoPlayed = useRef(false);
 
   useEffect(() => { keptHistory = history; }, [history]);
 
@@ -206,6 +207,7 @@ export default function AutoAdd() {
   }, [events, works, matched, isHidden, dismissed, seen, premium]);
 
   const toPremium = () => { haptic.select(); logMoment('/gate/autoAdd'); navigate('/premium?from=autoAdd'); };
+  const demoToPremium = () => { toPremium(); logMoment('/gate/autoAdd/demo'); };
   const openItem = (e: CalendarEvent) => { haptic.select(); navigate(`/item/${e.id}`); };
 
   /** ♡ を付ける・外す（＝カレンダーに入れる・外す）。保存できなければ元に戻して知らせる */
@@ -235,6 +237,8 @@ export default function AutoAdd() {
   const onUndo = () => {
     const last = history[history.length - 1];
     if (!last) return;
+    // 図は1回だけ流す。戻して、もう一度見終えた時は動かさない
+    if (!deck) demoPlayed.current = true;
     if (last.dir > 0) like(last.e, false); else restorePassed(last.e.id);
     dropDecided(last.e.id);
     setHistory((h) => h.slice(0, -1));
@@ -378,12 +382,13 @@ export default function AutoAdd() {
             {/* 無料の人へのプレミアムの案内は、ここに1つだけ。王冠の行（続けてスキップした物）が出ている間は、中の箱を出さない */}
             {user && (
               <NextTimeAsk userId={user.id} premium={premium} rules={active} events={events} likedIds={likedIds} decided={history.length} workName={workName} onSaved={putRules} onPremium={toPremium}>
-                {free && active.length > 0 && FEATURE_PREMIUM && (!deck && history.length > 0 ? (
-                  <GoldLine className="mt-3" text={[`新しい${kindsText(active.map((r) => r.rule))}を`, '自動で入れる']} onClick={toPremium} />
-                ) : demo.events.length > 0 ? (
-                  <div role="button" tabIndex={0} onClick={toPremium} onKeyDown={(e) => { if (e.key === 'Enter') toPremium(); }} className="pressable mt-5">
-                    <AutoAddDemo events={demo.events} days={demo.days} mode="add" free renderThumb={(e, size) => <Thumb e={e} size={size} />} />
+                {/* カードがある間は出さない（2027-01-02。カードを主役にする） */}
+                {free && active.length > 0 && FEATURE_PREMIUM && !deck && (demo.events.length > 0 ? (
+                  <div role="button" tabIndex={0} onClick={demoToPremium} onKeyDown={(e) => { if (e.key === 'Enter') demoToPremium(); }} className="pressable mt-5">
+                    <AutoAddDemo events={demo.events} days={demo.days} mode="add" free still={demoPlayed.current} renderThumb={(e, size) => <Thumb e={e} size={size} />} />
                   </div>
+                ) : history.length > 0 ? (
+                  <GoldLine className="mt-3" text={[`新しい${kindsText(active.map((r) => r.rule))}を`, '自動で入れる']} onClick={toPremium} />
                 ) : <GoldLine className="mt-4" text={['プレミアムなら、', '出るたびに自動で入ります']} onClick={toPremium} />)}
               </NextTimeAsk>
             )}

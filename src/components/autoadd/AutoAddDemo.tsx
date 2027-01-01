@@ -16,13 +16,15 @@ const FLY = 720;
 const MAX_FLY = 14;
 const THUMB = 30;
 
-export default function AutoAddDemo({ events, days, mode, free, renderThumb }: {
+export default function AutoAddDemo({ events, days, mode, free, still, renderThumb }: {
   /** この days 日に出た、条件に合う予定（古い順） */
   events: CalendarEvent[];
   days: number;
   mode: 'add' | 'suggest';
   /** 無料の人に見せるとき。「プレミアムなら」を頭に付ける（今は入らないので、入ったように言わない） */
   free?: boolean;
+  /** もう1回流したあと。動かさずに、流し終わった形で出す */
+  still?: boolean;
   renderThumb: (e: CalendarEvent, size: number) => React.ReactNode;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
@@ -42,6 +44,11 @@ export default function AutoAddDemo({ events, days, mode, free, renderThumb }: {
     if (!events.length) return;
     const track = trackRef.current, target = targetRef.current;
     if (!track || !target) return;
+    if (still) {
+      if (headRef.current) headRef.current.style.transform = `translateX(${track.clientWidth - target.offsetWidth - 16}px)`;
+      setCount(events.length);
+      return;
+    }
     if (prefersReducedMotion()) { setCount(events.length); return; }
     setCount(base);
     const anims: Animation[] = [];
