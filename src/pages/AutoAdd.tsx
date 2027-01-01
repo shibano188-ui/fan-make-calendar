@@ -10,6 +10,7 @@ import { useDismissed } from '../lib/dismissed';
 import { matchesRule, cleanRule, AUTO_ADD_MAX_RULES, type AutoAddRule } from '../lib/autoAddMatch';
 import { firstRule } from '../lib/autoAddSuggest';
 import { markHintsSeen } from '../lib/hintsSeen';
+import { markOmaSeen } from '../lib/omaFresh';
 import { freeCutoff, isStoryNew, nextDateOf, nextFreeDelivery, storySince } from '../lib/story';
 import { getCached, setCached, EXPLORE_EVENTS_KEY } from '../lib/swrCache';
 import { addSeenEventId, loadSeenEventIds, seenKeyOf, FEATURE_PREMIUM, LIKED_EVENT } from '../lib/constants';
@@ -317,6 +318,9 @@ export default function AutoAdd() {
   };
 
   const ready = rules !== null && worksReady && eventsReady && likedIds !== null;
+  // ここまで見た（下のバーの受け皿の ♡ を消す）。案内の途中に見せた9時より後の物は、次の9時にまた候補になるので数えない
+  const seenUntil = premium ? null : freeCutoff();
+  useEffect(() => { if (ready && user) markOmaSeen(user.id, events, seenUntil); }, [ready, user?.id, events, seenUntil]); // eslint-disable-line react-hooks/exhaustive-deps
   // 最初の案内（OnboardingTour）で、候補のカードに ♡ をやってもらっているところ。カードだけを出す
   // （条件・新着・プレミアムの案内へ飛ぶ物は出さない）。♡ できるカードが無くなったら、今までの「探すで ♡」へ回す
   const deck = free && active.length > 0 && (left > 0 || !finished);

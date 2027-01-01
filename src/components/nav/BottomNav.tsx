@@ -5,6 +5,7 @@ import TrayIcon from './TrayIcon';
 import { haptic } from '../../lib/haptics';
 import { prefersReducedMotion } from '../../lib/fluid';
 import { useTyping } from '../../hooks/useTyping';
+import { useOmaFresh } from '../../hooks/useOmaFresh';
 import PostChooser from '../PostChooser';
 import PostGuide from '../post/PostGuide';
 import { postGuideSeen } from '../../lib/postNudge';
@@ -13,6 +14,7 @@ import { canShareToApp } from '../../lib/appShare';
 
 // 2つ目は 2026-12-28 に「探す」から「おまかせ」に替えた（柴野）。探す（/explore）は、おまかせの虫めがね・ホームのリンクから開く。
 // 探すを開いている間は、どのタブも選ばれていない
+// おまかせの受け皿の ♡ は、前に開いた後に新しい候補がある時だけ（2027-01-02。hooks/useOmaFresh）
 const tabs: { label: string; icon: LucideIcon; path: string }[] = [
   { label: 'ホーム', icon: Home,     path: '/' },
   { label: 'おまかせ', icon: TrayIcon as LucideIcon, path: '/auto-add' },
@@ -50,6 +52,7 @@ export default function BottomNav() {
   const openPost = () => { if (postGuideSeen() || !canShareToApp()) setChooser(true); else setGuide(true); };
   // 入力中は隠す（Android はキーボードの分だけ画面が縮み、バーがキーボードの上に乗ってしまう）
   const typing = useTyping();
+  const fresh = useOmaFresh();
   const activeIdx = tabs.findIndex((t) => isActive(t.path, location.pathname));
 
   return (
@@ -68,7 +71,7 @@ export default function BottomNav() {
         style={{ backgroundColor: 'var(--bg-primary)', borderTop: '0.5px solid var(--separator)', paddingBottom: 'var(--sab)' }}
       >
         {tabs.slice(0, 2).map((t, i) => (
-          <TabButton key={t.path} {...t} idx={i} active={i === activeIdx} onClick={() => go(t.path)} />
+          <TabButton key={t.path} {...t} idx={i} heart={t.path === '/auto-add' ? fresh : undefined} active={i === activeIdx} onClick={() => go(t.path)} />
         ))}
 
         {/* 中央＋（投稿） */}
@@ -97,10 +100,11 @@ export default function BottomNav() {
   );
 }
 
-function TabButton({ label, icon: Icon, active, onClick, path, idx }: {
-  label: string; icon: LucideIcon; active: boolean; onClick: () => void; path: string; idx: number;
+function TabButton({ label, icon: Icon, active, onClick, path, idx, heart }: {
+  label: string; icon: LucideIcon; active: boolean; onClick: () => void; path: string; idx: number; heart?: boolean;
 }) {
   const iconRef = useRef<SVGSVGElement>(null);
+  const tray = heart === undefined ? {} : { heart };
   const press = () => {
     // 動きは飾り。失敗してもタブは切り替える
     try {
@@ -124,7 +128,7 @@ function TabButton({ label, icon: Icon, active, onClick, path, idx }: {
       aria-label={label}
       aria-current={active ? 'page' : undefined}
     >
-      <Icon ref={iconRef} size={22} aria-hidden strokeWidth={active ? 2.4 : 1.7}
+      <Icon ref={iconRef} size={22} aria-hidden strokeWidth={active ? 2.4 : 1.7} {...tray}
         style={{ color: active ? 'var(--label-primary)' : 'var(--label-tertiary)' }} />
       <span className="text-[11px] leading-none whitespace-nowrap"
         style={{ color: active ? 'var(--label-primary)' : 'var(--label-tertiary)', fontWeight: active ? 700 : 500 }}>
