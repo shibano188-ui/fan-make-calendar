@@ -120,15 +120,17 @@ export default function Home() {
     let t = setTimeout(open, 2500);
     return () => clearTimeout(t);
   }, [premium, tourStep, navigate, user]);
-  const [items, setItems] = useState<CalendarEvent[] | null>(null);
-  const [follows, setFollows] = useState<Work[]>([]);
+  // 控えは最初の描画から使う（描いてから入れると、タブを行き来するたびに骨組みが1コマ出て、下が動いていた）
+  const [items, setItems] = useState<CalendarEvent[] | null>(() => getCached<CalendarEvent[]>(EXPLORE_EVENTS_KEY) ?? null);
+  const [cachedFollows] = useState(() => (user ? getCached<Work[]>(`follows:${user.id}`) : undefined));
+  const [follows, setFollows] = useState<Work[]>(cachedFollows ?? []);
   // フォロー中の作品を読み終えたか。一覧はキャッシュから先に出るので、読み終える前に「0作品」として
   // フォローしていない人向けの案内が一瞬出ていた（2026-10-04 柴野「ヒヤヒヤする」）。読み終えるまでは読み込み中を出す
-  const [followsReady, setFollowsReady] = useState(false);
-  const [followIds, setFollowIds] = useState<Set<string>>(new Set());
+  const [followsReady, setFollowsReady] = useState(!!cachedFollows);
+  const [followIds, setFollowIds] = useState<Set<string>>(() => new Set(cachedFollows?.map((w) => w.id)));
   const [followDates, setFollowDates] = useState<Map<string, string>>(new Map());
   const [followSheetOpen, setFollowSheetOpen] = useState(false);
-  const [likedIds, setLikedIds] = useState<Set<string>>(new Set());
+  const [likedIds, setLikedIds] = useState<Set<string>>(() => new Set((user && getCached<string[]>(`liked:${user.id}`)) || []));
   const [workImages, setWorkImages] = useState<Record<string, string>>(loadWorkImages);
   useEffect(() => {
     const onChange = () => setWorkImages(loadWorkImages());
