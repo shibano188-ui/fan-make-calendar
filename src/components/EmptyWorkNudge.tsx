@@ -6,7 +6,7 @@ import { X } from 'lucide-react';
 import { sendFeedback } from '../lib/api';
 import { haptic } from '../lib/haptics';
 
-// フォローした作品に予定が1件も無いときの案内（探すの一覧の上に1つだけ）。
+// フォローした作品に予定が1件も無いときの案内（探すの並びの中に1つだけ）。
 // ボットはフォロワーのいる作品しか巡回しないので、新しくフォローされた作品はしばらく空のことがある（2026-11-21 柴野）。
 // 「投稿をリクエスト」で運営に知らせつつ、X の共有から AI 入力ですぐ足せることを伝えて、みんなで予定を増やしてもらう。
 // ×で閉じた作品・リクエスト済みの作品は、この端末では二度と出さない（うるさくしない）。
@@ -36,7 +36,7 @@ export default function EmptyWorkNudge({ works }: { works: { id: string; name: s
   };
 
   return (
-    <div className="mt-2 relative rounded-[12px] border border-subtle px-3 py-2.5" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+    <div className="mt-3 relative rounded-[12px] border border-subtle px-3 py-2.5" style={{ backgroundColor: 'var(--bg-secondary)' }}>
       <button onClick={close} aria-label="閉じる" className="pressable absolute top-1.5 right-1.5 p-1 text-label-tertiary"><X size={14} /></button>
       <p className="text-[13px] font-bold pr-6 truncate">「{w.name}」のこれからの予定はまだありません</p>
       <p className="mt-1 text-[13px] text-label-secondary leading-relaxed">

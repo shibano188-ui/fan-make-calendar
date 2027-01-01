@@ -13,7 +13,7 @@ export default function Chip({ active = false, onClick, children }: Props) {
       onClick={onClick}
       data-skin-part="chip"
       data-active={active ? '' : undefined}
-      className="pressable inline-flex items-center gap-1 whitespace-nowrap rounded-full text-[13px] font-bold leading-none px-3.5 h-[34px]"
+      className="pressable tap-h44 inline-flex items-center gap-1 whitespace-nowrap rounded-full text-[13px] font-bold leading-none px-3.5 h-[34px]"
       style={
         active
           // 選んだ札は墨色。黄色は「押すと進むボタン」と「今日」だけに使う（2026-12-16 大型アップデート）

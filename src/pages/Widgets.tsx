@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
-import { ArrowLeft, Check, ChevronRight, ImagePlus, Sticker } from 'lucide-react';
+import { Check, ChevronRight, ImagePlus, Sticker } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/ui/Toast';
+import SubPageHeader from '../components/SubPageHeader';
 import { haptic } from '../lib/haptics';
 import { logMoment } from '../lib/screenLog';
 import { todayStr } from '../design/tokens';
@@ -76,7 +77,8 @@ export default function Widgets() {
   const { user } = useAuth();
   const today = todayStr();
   const ios = Capacitor.getPlatform() === 'ios';
-  const [events, setEvents] = useState<CalendarEvent[]>(() => (user && peekSaved(user.id)) || []);
+  // null = まだ届いていない。その間に空の予定をウィジェットへ渡すと、置いてある予定が消える
+  const [events, setEvents] = useState<CalendarEvent[] | null>(() => (user ? peekSaved(user.id) : null));
   const [state, setState] = useState<WidgetState | null>(null);
   const [photo, setPhoto] = useState<string | null>(() => loadWidgetPreview());
   /** 種類ごとの写真の控え（新しいアプリだけ） */
@@ -88,7 +90,11 @@ export default function Widgets() {
   const perKind = state?.photos !== undefined;
   const fileRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { if (user) loadSaved(user.id).then(setEvents).catch(() => {}); }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!user) return;
+    setEvents((prev) => prev ?? peekSaved(user.id));
+    loadSaved(user.id).then(setEvents).catch(() => {});
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // 置いて戻ってきたら「置いてあります」に変える
   useEffect(() => {
     const read = () => { if (document.visibilityState === 'visible') void widgetState().then(setState); };
@@ -97,11 +103,11 @@ export default function Widgets() {
     return () => document.removeEventListener('visibilitychange', read);
   }, []);
 
-  const items = useMemo(() => widgetItems(events, today), [events, today]);
+  const items = useMemo(() => widgetItems(events ?? [], today), [events, today]);
   const next = items[0] ?? null;
-  const marks = useMemo(() => widgetMarks(events, today), [events, today]);
-  const money = useMemo(() => widgetMoney(events, today), [events, today]).find((m) => m.ym === today.slice(0, 7)) ?? null;
-  const apply = (next: WidgetKind[]) => { setKinds(next); savePhotoKinds(next); syncWidget(events); };
+  const marks = useMemo(() => widgetMarks(events ?? [], today), [events, today]);
+  const money = useMemo(() => widgetMoney(events ?? [], today), [events, today]).find((m) => m.ym === today.slice(0, 7)) ?? null;
+  const apply = (next: WidgetKind[]) => { setKinds(next); savePhotoKinds(next); if (events) syncWidget(events); };
   const take = async (dataUrl: string, kind?: WidgetKind) => {
     setBusy(true);
     try {
@@ -171,10 +177,7 @@ export default function Widgets() {
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <div className="mx-auto w-full max-w-app flex-1 flex flex-col">
-        <div className="sticky top-0 z-20 flex items-center gap-1 px-2 py-2 material-bar scroll-edge" style={{ paddingTop: 'calc(var(--sat) + 8px)' }}>
-          <button onClick={() => { haptic.select(); navigate(-1); }} aria-label="戻る" className="pressable tap-44 p-2"><ArrowLeft size={22} /></button>
-          <span className="text-[17px] font-bold flex-1">ウィジェット</span>
-        </div>
+        <SubPageHeader title="ウィジェット" />
 
         <div className="px-4 pb-12">
           {/* ステッカーのボード（切り抜きとボードの入った新しいアプリ・ブラウザの見本） */}
@@ -219,15 +222,15 @@ export default function Widgets() {
           </Block>
 
           <Block title="カレンダー" action={place('calendar')}>
-            <MonthTile face={face('calendar')} today={today} marks={events.length ? marks : sampleMarks(today)} />
+            <MonthTile face={face('calendar')} today={today} marks={events?.length ? marks : sampleMarks(today)} />
             {withPhoto('calendar')}
           </Block>
 
           <Block title="今月の目安" action={place('money')}>
             <div className={`${tile} ${face('money').className}`} style={face('money').style}>
               <span className="text-[13px] font-bold text-label-secondary">{Number(today.slice(5, 7))}月の目安</span>
-              <span className="num mt-2 text-[28px] font-extrabold leading-none tracking-[-0.03em] whitespace-nowrap">¥{(money ? money.yen : events.length ? 0 : 12800).toLocaleString('ja-JP')}{money?.open && '〜'}</span>
-              <span className="mt-auto text-[13px] font-bold">{money ? money.count : events.length ? 0 : 5}件</span>
+              <span className="num mt-2 text-[28px] font-extrabold leading-none tracking-[-0.03em] whitespace-nowrap">¥{(money ? money.yen : events?.length ? 0 : 12800).toLocaleString('ja-JP')}{money?.open && '〜'}</span>
+              <span className="mt-auto text-[13px] font-bold">{money ? money.count : events?.length ? 0 : 5}件</span>
               {!!money?.unpriced && <span className="text-[13px] text-label-secondary">値段未定 {money.unpriced}件</span>}
             </div>
             {withPhoto('money')}

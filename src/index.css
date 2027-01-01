@@ -89,6 +89,21 @@
     height: 44px;
     transform: translate(-50%, -50%);
   }
+  /* 幅のあるボタン（札・つまみ）用。.tap-44 は真ん中の44しか広がらないので、横はそのまま高さだけ44にする */
+  .tap-h44 {
+    position: relative;
+  }
+  .tap-h44::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 100%;
+    min-width: 44px;
+    height: 100%;
+    min-height: 44px;
+    transform: translate(-50%, -50%);
+  }
 }
 
 :root {

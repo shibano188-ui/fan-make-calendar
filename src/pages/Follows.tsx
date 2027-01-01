@@ -59,7 +59,7 @@ export default function Follows() {
     const next = prev.filter((x) => x.id !== w.id);
     setFollows(next); setCached(fkey, next);
     try { await leaveCalendar(w.id, user.id); }
-    catch { setFollows(prev); setCached(fkey, prev); toast('解除できませんでした'); }
+    catch { setFollows(prev); setCached(fkey, prev); toast('解除できませんでした', 'error'); }
     setBusyId(null);
   };
 

@@ -57,7 +57,7 @@ export default function BirthdayPost() {
     if (!hasNativePhotoPicker()) { fileRef.current?.click(); return; }
     void pickPhotoFile().then((res) => {
       if (res.status === 'picked') setFile(res.file);
-      else if (res.status === 'denied') toast('写真へのアクセスが必要です。設定アプリ ＞ FanHive ＞ 写真 で許可してください');
+      else if (res.status === 'denied') toast('写真へのアクセスが必要です。設定アプリ ＞ FanHive ＞ 写真 で許可してください', 'error');
     });
   };
 

@@ -294,7 +294,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
     setCalAdded(!prev); setCalCount((c) => c + (prev ? -1 : 1));
     if (!prev) {
       const r = await addToCalendar(eff);
-      toast(r === 'google' ? 'Googleカレンダーに追加しました' : r === 'ics' ? 'カレンダーに追加しました' : '日付未定のため追加できません');
+      toast(r === 'google' ? 'Googleカレンダーに追加しました' : r === 'ics' ? 'カレンダーに追加しました' : '日付未定のため追加できません', r === 'google' || r === 'ics' ? undefined : 'error');
     }
     try { const r = await toggleCalendarAdd(event.id, user.id); setCalAdded(r.added); setCalCount(r.count); } catch { setCalAdded(prev); }
   };
@@ -372,7 +372,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
     haptic.select();
     const ed = await addEventEdit(event.id, { removedOfferUrls: [url] }, user.id);
     if (ed) { setEdits((prev) => [...prev, ed]); setFixingUrl(null); toast('購入リンクを取り消しました'); }
-    else toast('取り消せませんでした');
+    else toast('取り消せませんでした', 'error');
   };
   // 購入リンクの差し替え（取り消し＋追加を1操作に）。リンクが誤っているときの
   // 「取り消す→URLを貼り直す」2手を1手にする。先に新リンクを追加してから取り消すので、
@@ -382,7 +382,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
     if (!u || !user || replacing) return;
     setReplacing(true);
     const c = await addOfferContrib(event.id, await buildPinnedOffer(u), user.id);
-    if (!c) { setReplacing(false); toast('差し替えられませんでした'); return; }
+    if (!c) { setReplacing(false); toast('差し替えられませんでした', 'error'); return; }
     setContribs((prev) => [...prev, c]);
     const ed = await addEventEdit(event.id, { removedOfferUrls: [oldUrl] }, user.id);
     if (ed) setEdits((prev) => [...prev, ed]);

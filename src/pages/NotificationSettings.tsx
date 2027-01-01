@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Bell, BellOff, Check, ChevronRight, Crown, Heart, Sparkles, TrendingDown, Zap } from 'lucide-react';
+import { Bell, BellOff, Check, ChevronRight, Crown, Heart, Sparkles, TrendingDown, Zap } from 'lucide-react';
 import { App } from '@capacitor/app';
 import { listSavedEvents, listAllParticipatedWorks, type Work } from '../lib/api';
 import { getCached, setCached } from '../lib/swrCache';
@@ -15,6 +15,7 @@ import { FEATURE_PREMIUM } from '../lib/constants';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/ui/Toast';
 import Toggle from '../components/ui/Toggle';
+import SubPageHeader from '../components/SubPageHeader';
 import { haptic } from '../lib/haptics';
 
 // 通知の設定をまとめたページ。マイページから開く。
@@ -110,7 +111,8 @@ export default function NotificationSettings() {
   const onToggleDigest = async (next: boolean) => {
     haptic.select();
     setDigestEnabled(next);
-    if (user) await setDigestOn(user.id, next);
+    try { if (user) await setDigestOn(user.id, next); }
+    catch { setDigestEnabled(!next); toast('変更できませんでした。時間をおいてお試しください', 'error'); return; }
     toast(next ? '毎朝9時にまとめてお知らせします' : '新着・締切のまとめを止めました');
   };
 
@@ -142,7 +144,7 @@ export default function NotificationSettings() {
       const apiBase = (import.meta.env.VITE_API_BASE as string | undefined) ?? '';
       const r = await fetch(`${apiBase}/api/notify-new-events?test=1`, { method: 'POST', headers: await authHeaders() });
       const j = (await r.json().catch(() => ({}))) as { devices?: number; sent?: number };
-      if (r.status === 429) toast('少し時間をおいてお試しください');
+      if (r.status === 429) toast('少し時間をおいてお試しください', 'error');
       else if (!r.ok) toast('送れませんでした。時間をおいてお試しください', 'error');
       else if (!j.devices) toast('通知の準備ができていません。アプリを開き直してからお試しください', 'error');
       else if (!j.sent) toast('送れませんでした。アプリを開き直してから、もう一度お試しください', 'error');
@@ -170,10 +172,7 @@ export default function NotificationSettings() {
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <div className="mx-auto w-full max-w-app flex-1 flex flex-col">
-        <div className="sticky top-0 z-20 flex items-center gap-1 px-2 py-2 material-bar scroll-edge" style={{ paddingTop: 'calc(var(--sat) + 8px)' }}>
-          <button onClick={() => { haptic.select(); navigate(-1); }} aria-label="戻る" className="pressable tap-44 p-2"><ArrowLeft size={22} /></button>
-          <span className="text-[17px] font-bold flex-1">通知</span>
-        </div>
+        <SubPageHeader title="通知" />
 
         <div className="px-3 pt-2 pb-10">
           {/* 1. この端末に届くか。OFF のときは、その場で直せるならボタンを出す */}
@@ -189,12 +188,12 @@ export default function NotificationSettings() {
                 {perm === 'denied' && <div className="text-[11px] text-label-secondary mt-0.5">端末の「設定」→ FanHive → 通知 でONにできます</div>}
               </div>
               {perm === 'prompt' && (
-                <button onClick={askPermission} className="pressable text-[13px] font-bold px-3.5 py-1.5 rounded-full flex-shrink-0"
+                <button onClick={askPermission} className="pressable tap-h44 text-[13px] font-bold px-3.5 py-1.5 rounded-full flex-shrink-0"
                   style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>ONにする</button>
               )}
               {perm === 'granted' && pushSupported() && (
                 <button onClick={() => void sendTest()} disabled={testing}
-                  className="pressable text-[13px] font-bold px-3 py-1.5 rounded-full flex-shrink-0"
+                  className="pressable tap-h44 text-[13px] font-bold px-3 py-1.5 rounded-full flex-shrink-0"
                   style={{ backgroundColor: 'var(--fill-tertiary)', opacity: testing ? 0.5 : 1 }}>
                   {testing ? '送信中…' : 'テスト通知'}
                 </button>
@@ -223,7 +222,7 @@ export default function NotificationSettings() {
               <Bell size={17} className={icon} />
               <span className="text-[15px] flex-1">受付・締切・発売の前</span>
               <select value={leadDays} onChange={(e) => onChangeLead(Number(e.target.value))} aria-label="何日前に知らせるか"
-                className="bg-transparent text-[15px] outline-none text-right" style={{ color: 'var(--input-text)' }}>
+                className="bg-transparent text-[15px] outline-none text-right py-3 -my-3" style={{ color: 'var(--input-text)' }}>
                 {[0, 1, 2, 3, 5, 7].map((d) => <option key={d} value={d}>{d === 0 ? '当日の朝' : `${d}日前と当日`}</option>)}
               </select>
             </div>
@@ -256,7 +255,7 @@ export default function NotificationSettings() {
                   <span className="w-[17px] flex-shrink-0" />
                   <span className="text-[15px] flex-1 text-label-secondary">新着の届き方</span>
                   <select value={notifyMode} onChange={(e) => void onChangeMode(e.target.value as NotifyMode)} aria-label="新着の届き方"
-                    className="bg-transparent text-[15px] outline-none text-right" style={{ color: 'var(--input-text)' }}>
+                    className="bg-transparent text-[15px] outline-none text-right py-3 -my-3" style={{ color: 'var(--input-text)' }}>
                     <option value="instant">すぐ</option>
                     <option value="thrice">1日3回</option>
                     <option value="daily">毎朝9時</option>
@@ -289,7 +288,7 @@ export default function NotificationSettings() {
                     <span className="text-[15px] flex-1 truncate">{w.name}</span>
                     {premium ? (
                       <select value={workChoice(w)} onChange={(e) => void onChangeWorkMode(w, e.target.value as NotifyMode | 'off' | 'default')}
-                        className="bg-transparent text-[13px] outline-none text-right" style={{ color: 'var(--input-text)' }}>
+                        className="bg-transparent text-[13px] outline-none text-right py-3 -my-3" style={{ color: 'var(--input-text)' }}>
                         <option value="default">全体と同じ</option>
                         <option value="instant">{MODE_LABEL.instant}</option>
                         <option value="thrice">{MODE_LABEL.thrice}</option>

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Check, ImagePlus, Shuffle, X } from 'lucide-react';
+import { Check, ImagePlus, Shuffle, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/ui/Toast';
 import Cutter from '../components/stickers/Cutter';
+import SubPageHeader from '../components/SubPageHeader';
 import { haptic } from '../lib/haptics';
 import { logMoment } from '../lib/screenLog';
 import { todayStr } from '../design/tokens';
@@ -32,11 +32,11 @@ function Pick<T extends string>({ label, list, value, onPick }: { label: string;
 }
 
 export default function Stickers() {
-  const navigate = useNavigate();
   const toast = useToast();
   const { user } = useAuth();
   const today = todayStr();
-  const [events, setEvents] = useState<CalendarEvent[]>(() => (user && peekSaved(user.id)) || []);
+  // null = まだ届いていない。その間に空の予定をウィジェットへ渡すと、置いてある予定が消える
+  const [events, setEvents] = useState<CalendarEvent[] | null>(() => (user ? peekSaved(user.id) : null));
   const [list, setList] = useState<Sticker[] | null>(null);
   const [conf, setConf] = useState<BoardConf>(loadBoardConf);
   const [size, setSize] = useState<BoardSize>('L');
@@ -46,7 +46,11 @@ export default function Stickers() {
   const view = useRef<HTMLCanvasElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { if (user) loadSaved(user.id).then(setEvents).catch(() => {}); }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!user) return;
+    setEvents((prev) => prev ?? peekSaved(user.id));
+    loadSaved(user.id).then(setEvents).catch(() => {});
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void canAutoCut(); }, []);   // Android: 切り抜きの部品を入れる要求を、写真を選ぶ前に出しておく
   useEffect(() => { loadStickers().then(setList, () => setList([])); }, []);
   useEffect(() => {
@@ -56,7 +60,7 @@ export default function Stickers() {
     return () => document.removeEventListener('visibilitychange', read);
   }, []);
 
-  const items = useMemo(() => widgetItems(events, today), [events, today]);
+  const items = useMemo(() => widgetItems(events ?? [], today), [events, today]);
   const mode = boardMode(conf, !items.length);
   const on = useMemo(() => (list ?? []).filter((s) => !conf.off.includes(s.id)), [list, conf.off]);
 
@@ -67,6 +71,8 @@ export default function Stickers() {
     let live = true;
     void (async () => {
       const c = await renderBoard(on, await layout(on, size, mode, conf.seed), size, conf.lid);
+      // canvas の字は、描いて初めて読み込みが始まる。捨てる1枚に先に描いて待つ（最初の見本だけ別の字になり、時刻が「23:…」と切れていた）
+      drawPlate(document.createElement('canvas'), size, mode, items, today);
       await document.fonts?.ready;
       if (!live || !view.current) return;
       drawPlate(c, size, mode, items, today);
@@ -81,7 +87,7 @@ export default function Stickers() {
   useEffect(() => {
     if (!list || !changed.current) return;
     const t = setTimeout(() => {
-      syncWidget(events);
+      if (events) syncWidget(events);
       sendBoard(on, conf, !items.length).catch(() => toast('ウィジェットに反映できませんでした。もう一度お試しください', 'error'));
     }, 700);
     return () => clearTimeout(t);
@@ -120,10 +126,7 @@ export default function Stickers() {
   return (
     <div className="min-h-screen" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <div className="mx-auto w-full max-w-app">
-        <div className="sticky top-0 z-20 flex items-center gap-1 px-2 py-2 material-bar scroll-edge" style={{ paddingTop: 'calc(var(--sat) + 8px)' }}>
-          <button onClick={() => { haptic.select(); navigate(-1); }} aria-label="戻る" className="pressable tap-44 p-2"><ArrowLeft size={22} /></button>
-          <span className="text-[17px] font-bold flex-1">ステッカーボード</span>
-        </div>
+        <SubPageHeader title="ステッカーボード" />
 
         <div className="px-4 pb-12">
           <div className="pt-3"><Pick label="大きさ" list={SIZES} value={size} onPick={setSize} /></div>

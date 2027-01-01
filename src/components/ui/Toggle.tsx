@@ -11,7 +11,7 @@ export default function Toggle({ checked, onChange, disabled = false }: Props) {
       aria-checked={checked}
       onClick={() => !disabled && onChange(!checked)}
       disabled={disabled}
-      className="relative flex-shrink-0 rounded-full transition-colors duration-200 focus:outline-none"
+      className="tap-h44 flex-shrink-0 rounded-full transition-colors duration-200 focus:outline-none"
       style={{
         width: 51,
         height: 31,

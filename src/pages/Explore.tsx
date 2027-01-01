@@ -12,6 +12,7 @@ import WorkChipsRow from '../components/WorkChipsRow';
 import { loadSharedFilters, saveSharedFilters } from '../lib/sharedFilters';
 import { loadWorkImages } from '../lib/workImages';
 import { SkeletonList } from '../components/ui/Skeleton';
+import LoadFailed from '../components/ui/LoadFailed';
 import { deriveItemType, deriveStatus, todayStr, STATUS, type ItemStatus, type ItemType } from '../design/tokens';
 import { listExploreEvents, listPastExploreEvents, getHomePrefecture, searchWorks, listAllParticipatedWorks, upsertParticipation, leaveCalendar, toggleLike, toggleCalendarAdd, listLikedEventIds, type Work } from '../lib/api';
 import { parseCategories, loadSeenEventIds, saveSeenEventIds, isNewItem, seenKeyOf, GOODS_TAG } from '../lib/constants';
@@ -21,7 +22,7 @@ import { logSearch } from '../lib/dataLogs';
 import { addToCalendar } from '../lib/googleCalendar';
 import { useToast } from '../components/ui/Toast';
 import { REGIONS, ADJACENT } from '../lib/prefectures';
-import { useAuth } from '../contexts/AuthContext';
+import { useLoadGate } from '../hooks/useLoadGate';
 import { useHiddenContent } from '../hooks/useHiddenContent';
 import { haptic } from '../lib/haptics';
 import AutoAddNudge from '../components/autoadd/AutoAddNudge';
@@ -61,6 +62,8 @@ function loadExploreSession() {
 
 /** 探すの一覧で、おまかせ登録のはじめかたを出す位置（これからの予定の何件目のあと） */
 const NUDGE_AT = 5;
+/** 予定がまだ無い作品の案内を出す位置。一覧の上に後から入れると、予定を押し下げたうえに見出しの裏へ隠れていた */
+const EMPTY_AT = 10;
 
 export default function Explore() {
   const navigate = useNavigate();
@@ -74,7 +77,7 @@ export default function Explore() {
     else navigate('/', { replace: true });
   };
   const [searchParams] = useSearchParams();
-  const { user, loading: authLoading } = useAuth();
+  const { user, lost, tries, retry } = useLoadGate();
   const { isHidden } = useHiddenContent(user?.id);
   const toast = useToast();
   const premium = usePremium();
@@ -98,6 +101,7 @@ export default function Explore() {
   const noBirthday = searchParams.get('birthday') === '0';
   const [mode, setMode] = useState<ItemType>(paramMode === 'goods' || paramMode === 'event' ? paramMode : (_ss.mode ?? 'goods'));
   const [baseItems, setItems] = useState<CalendarEvent[] | null>(null);
+  const [itemsFailed, setItemsFailed] = useState(false);
   // 終わった予定。「過去」を押したときだけ取って、これからの一覧に足す（2026-11-13 転送量を減らすため）
   const [pastItems, setPastItems] = useState<CalendarEvent[] | null>(null);
   const items = useMemo(() => {
@@ -129,6 +133,7 @@ export default function Explore() {
   // フォロー中の作品を読み終えたか。一覧はキャッシュから先に出るので、読み終える前に「0作品」として
   // フォローしていない人向けの案内が一瞬出ていた（2026-10-04 柴野「ヒヤヒヤする」）。読み終えるまでは読み込み中を出す
   const [followsReady, setFollowsReady] = useState(false);
+  const [followsFailed, setFollowsFailed] = useState(false);
   // 上部の作品の並びに出す、フォロー中の作品（名前つき）
   const [followedWorks, setFollowedWorks] = useState<Work[]>([]);
   const [workImages, setWorkImages] = useState<Record<string, string>>(loadWorkImages);
@@ -289,27 +294,29 @@ export default function Explore() {
     const from = shiftMonths(today, -12), to = shiftMonths(today, 18);
     // 期間は日付で変わるが、キーは固定（昨日の一覧でも、取り直すまでの間に出すには十分）
     const key = EXPLORE_EVENTS_KEY;
+    setItemsFailed(false);
     // キャッシュを即表示し、裏で再取得して最新化（Homeタブと共有）
     const cached = getCached<CalendarEvent[]>(key);
     if (cached) setItems(cached);
     else void loadCachedLarge<CalendarEvent[]>(key).then((v) => { if (alive && v) setItems((prev) => prev ?? v); });
     listExploreEvents(from, to)
       .then((data) => { if (!alive) return; setItems(data); setCachedLarge(key, data); })
-      .catch(() => { if (alive) setItems((prev) => prev ?? []); });
+      .catch(() => { if (alive) setItemsFailed(true); });
     return () => { alive = false; };
-  }, [today]);
+  }, [today, tries]);
 
   useEffect(() => { if (user) getHomePrefecture(user.id).then(setHomePref).catch(() => {}); }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const reloadFollows = () => {
     if (!user) return;
+    setFollowsFailed(false);
     const fkey = `follows:${user.id}`;
     const cachedF = getCached<Work[]>(fkey);
     if (cachedF) { setFollowed(new Set(cachedF.map((w) => w.id))); setFollowedWorks(cachedF); setFollowsReady(true); }
-    listAllParticipatedWorks(user.id).then((ws) => { setFollowed(new Set(ws.map((w) => w.id))); setFollowedWorks(ws); setCached(fkey, ws); })
-      .catch(() => {}).finally(() => setFollowsReady(true));
+    listAllParticipatedWorks(user.id).then((ws) => { setFollowed(new Set(ws.map((w) => w.id))); setFollowedWorks(ws); setCached(fkey, ws); setFollowsReady(true); })
+      .catch(() => setFollowsFailed(true));
   };
-  useEffect(() => { reloadFollows(); }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { reloadFollows(); }, [user?.id, tries]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!user) return;
@@ -377,8 +384,9 @@ export default function Explore() {
     if (other) setMode((m) => (m === 'goods' ? 'event' : 'goods'));
   }, [touring, items, modeItems]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 検索の候補（打っている途中から出す・2026-11-07）。かなのままでも当たる
-  const suggest = useSearchSuggest(query, modeItems);
+  // 検索の候補（打っている途中から出す・2026-11-07）。かなのままでも当たる。探す画面なので、まだ入れていない予定が先
+  const isLiked = useCallback((e: CalendarEvent) => getLike(e.id)?.liked ?? likedIds.has(e.id), [likedIds]);
+  const suggest = useSearchSuggest(query, modeItems, { liked: isLiked });
 
   const queryItems = useMemo(() => {
     // かなのまま（変換の前）でも当たるように、ひらがな・カタカナをそろえ、作品の読みも見る（2026-11-07）
@@ -488,7 +496,7 @@ export default function Explore() {
     let alive = true;
     listPastExploreEvents(shiftMonths(today, -12))
       .then((d) => { if (alive) setPastItems(d); })
-      .catch(() => { if (alive) toast('過去の予定を読み込めませんでした'); });
+      .catch(() => { if (alive) toast('過去の予定を読み込めませんでした', 'error'); });
     return () => { alive = false; };
   }, [needPast, today]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -703,10 +711,14 @@ export default function Explore() {
     haptic.select();
     const r = await addToCalendar(e);
     if (r !== 'fail' && user) toggleCalendarAdd(e.id, user.id).catch(() => {});
-    toast(r === 'google' ? 'Googleカレンダーに追加しました' : r === 'ics' ? 'カレンダーに追加しました' : '日付未定のため追加できません');
+    toast(r === 'google' ? 'Googleカレンダーに追加しました' : r === 'ics' ? 'カレンダーに追加しました' : '日付未定のため追加できません', r === 'google' || r === 'ics' ? undefined : 'error');
   };
 
+  // 読めなかった時だけ（控えで中身が出ていれば、裏の取り直しの失敗は言わない）。誕生日のタブは作品だけあれば出せる
+  const followsLost = !followsReady && (lost || followsFailed);
+  const listLost = followsLost || (items === null && (lost || itemsFailed));
   const gridClass = 'flex flex-col';
+  const emptyNudge = !touring && !!items?.length && <EmptyWorkNudge works={emptyWorks} />;
   const workColorMap = useMemo(() => buildWorkColorMap([...followed].map((id) => ({ id }))), [followed]);
 
   // content-visibility: 画面外カードの描画・レイアウト計算をスキップして長いリストを軽くする。
@@ -726,7 +738,6 @@ export default function Explore() {
     toast('探すから非表示にしました', 'success', { label: '元に戻す', onClick: () => restoreEvent(e.id) });
   };
   // 右へ払うと ♡（カレンダーに追加）。もう入っていれば何もしない（外すのはカレンダーの画面で）
-  const isLiked = (e: CalendarEvent) => getLike(e.id)?.liked ?? likedIds.has(e.id);
   const onSwipeLike = async (e: CalendarEvent) => {
     if (!user) return;
     if (isLiked(e)) { toast('もうカレンダーに入っています'); return; }
@@ -765,7 +776,7 @@ export default function Explore() {
           <SearchSideButtons ref={sideRef} gap={2}>
           <button onClick={async () => { haptic.select(); if (!filterOpen && activeCount === 0 && await gate('filters')) return; setFilterOpen((v) => !v); }}
             aria-label="絞り込み" aria-pressed={filterOpen}
-            className="pressable relative w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
+            className="pressable tap-44 w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
             style={activeCount > 0
               ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }
               : { color: 'var(--label-primary)', backgroundColor: filterOpen ? 'var(--fill-tertiary)' : undefined }}>
@@ -823,7 +834,7 @@ export default function Explore() {
           } />
         {(onlyWork || newOnly) && (
           <button onClick={() => { haptic.select(); setOnlyWork(null); setNewOnly(false); navigate('/explore', { replace: true }); }}
-            className="pressable mt-2 self-start inline-flex items-center gap-1 h-7 px-3 rounded-full text-[13px] font-bold"
+            className="pressable tap-h44 mt-2 self-start inline-flex items-center gap-1 h-7 px-3 rounded-full text-[13px] font-bold"
             style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 18%, transparent)', color: 'var(--accent-text)' }}>
             {onlyWork ? `${followedWorks.find((w) => w.id === onlyWork)?.name ?? '1作品'}${newOnly ? 'の新着だけ表示中' : 'だけ表示中'}` : '新着だけ表示中'} <X size={13} />
           </button>
@@ -872,12 +883,6 @@ export default function Explore() {
         </p>
       )}
 
-      {tab === 'list' && items && items.length > 0 && followsReady && (
-        <div className="px-4">
-          <EmptyWorkNudge works={emptyWorks} />
-        </div>
-      )}
-
       <div
         className="px-4 pb-4"
         onClickCapture={(e) => {
@@ -885,10 +890,12 @@ export default function Explore() {
           if (filterOpen) { e.stopPropagation(); haptic.select(); setFilterOpen(false); }
         }}
       >
-        {tab === 'birthday' ? (
+        {tab === 'birthday' ? followsLost ? <LoadFailed onRetry={retry} /> : !followsReady ? <SkeletonList count={4} /> : (
           <BirthdayShelf workIds={[...followed]} excludedWorks={excludedWorks} colors={workColorMap}
             onOpen={(e) => navigate(`/item/${e.id}`)} />
-        ) : items === null || (!followsReady && (authLoading || !!user)) ? (
+        ) : listLost ? (
+          <LoadFailed onRetry={retry} />
+        ) : items === null || !followsReady ? (
           <SkeletonList count={4} />
         ) : visible.length === 0 ? (
           followed.size === 0 ? (
@@ -901,7 +908,7 @@ export default function Explore() {
               </button>
             </div>
           ) : (
-            <div className="text-center py-16">
+            <><div className="text-center py-16">
               <p className="text-label-secondary text-[13px]">{newOnly && !query ? '新着はまだありません' : `該当する${newOnly ? '予定' : mode === 'goods' ? 'グッズ' : 'イベント'}がありません`}</p>
               {/* 案内の途中で、いいねできる予定がどこにも無いときの逃げ道（スキップの無い案内で閉じ込めないため） */}
               {touring && !tourFallbackWorkId && (
@@ -911,7 +918,7 @@ export default function Explore() {
                   はじめる
                 </button>
               )}
-            </div>
+            </div>{emptyNudge}</>
           )
         ) : (
           <>
@@ -924,14 +931,16 @@ export default function Explore() {
             </div>
             {upcoming.length > 0
               ? <><div className={gridClass}>
-                  {shownUpcoming.slice(0, NUDGE_AT).map(renderCard)}
-                  {/* おまかせ登録のはじめかた（2026-12-17）。何件か見て、探すのが手間だと感じるあたりに1つだけ */}
-                  {user && !touring && shownUpcoming.length > NUDGE_AT && (
-                    <div className="pb-3"><AutoAddNudge place="explore" events={likedItems} fallback={upcoming} workIds={followed} userId={user.id} premium={premium} /></div>
-                  )}
-                  {shownUpcoming.slice(NUDGE_AT).map(renderCard)}
+                  {shownUpcoming.flatMap((e, i) => [
+                    renderCard(e),
+                    // おまかせ登録のはじめかた（2026-12-17）。何件か見て、探すのが手間だと感じるあたりに1つだけ
+                    i === NUDGE_AT - 1 && user && !touring && shownUpcoming.length > NUDGE_AT && (
+                      <div key="auto-add" className="pb-3"><AutoAddNudge place="explore" events={likedItems} fallback={upcoming} workIds={followed} userId={user.id} premium={premium} /></div>
+                    ),
+                    i === Math.min(EMPTY_AT, upcoming.length) - 1 && <div key="empty-work">{emptyNudge}</div>,
+                  ])}
                 </div><div ref={bottomSentinel} /></>
-              : <p className="text-center text-label-tertiary text-[13px] py-6">これからの{mode === 'goods' ? 'グッズ' : 'イベント'}はありません</p>}
+              : <><p className="text-center text-label-tertiary text-[13px] py-6">これからの{mode === 'goods' ? 'グッズ' : 'イベント'}はありません</p>{emptyNudge}</>}
           </>
         )}
         {tab === 'list' && dismissedHere.length > 0 && (
@@ -967,7 +976,7 @@ export default function Explore() {
                 <div className="text-[15px] font-bold leading-snug line-clamp-2">{e.title}</div>
               </button>
               <button onClick={() => { haptic.select(); restoreEvent(e.id); }}
-                className="pressable flex-shrink-0 px-3 py-1.5 rounded-full text-[13px] font-bold"
+                className="pressable tap-h44 flex-shrink-0 px-3 py-1.5 rounded-full text-[13px] font-bold"
                 style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>戻す</button>
             </div>
           ))}
@@ -981,7 +990,7 @@ export default function Explore() {
 function TextToggle({ active, label, count, onClick }: { active: boolean; label: string; count?: number; onClick: () => void }) {
   return (
     <button onClick={onClick} aria-pressed={active}
-      className="pressable h-7 px-2.5 rounded-full flex items-center gap-1 text-[13px] font-bold"
+      className="pressable tap-h44 h-7 px-2.5 rounded-full flex items-center gap-1 text-[13px] font-bold"
       style={active ? { backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }}>
       {label}{!!count && <span className="num">{count}</span>}
     </button>

@@ -76,7 +76,7 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
     if (!hasNativePhotoPicker()) { fileRef.current?.click(); return; }
     void pickPhotoFile().then((res) => {
       if (res.status === 'picked') void onFile(res.file);
-      else if (res.status === 'denied') toast('写真へのアクセスが必要です。設定アプリ ＞ FanHive ＞ 写真 で許可してください');
+      else if (res.status === 'denied') toast('写真へのアクセスが必要です。設定アプリ ＞ FanHive ＞ 写真 で許可してください', 'error');
     });
   };
   const onFile = async (file: File | undefined) => {
@@ -89,7 +89,7 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
       toast(mine ? '画像を差し替えました' : '画像を追加しました');
     } catch (e) {
       const m = (e as Error).message;
-      toast(m === 'not_ready' ? '画像を追加する準備中です。もうしばらくお待ちください' : m === 'too_large' ? '画像が大きすぎて追加できませんでした' : '画像を追加できませんでした');
+      toast(m === 'not_ready' ? '画像を追加する準備中です。もうしばらくお待ちください' : m === 'too_large' ? '画像が大きすぎて追加できませんでした' : '画像を追加できませんでした', 'error');
     } finally {
       setBusy(false);
       if (fileRef.current) fileRef.current.value = '';
@@ -113,10 +113,10 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
     } else haptic.select();
     if (sl.kind === 'user') {
       setImages((l) => l?.map((x) => (x.id === sl.img.id ? { ...x, mine: next, counts } : x)) ?? l);
-      await setBirthdayStamp(sl.img.id, userId, next).catch(() => { toast('スタンプを押せませんでした'); load(); });
+      await setBirthdayStamp(sl.img.id, userId, next).catch(() => { toast('スタンプを押せませんでした', 'error'); load(); });
     } else {
       setOfficial((m) => new Map(m).set(sl.url, { counts, mine: next }));
-      await setOfficialStamp(eventId, sl.url, userId, next).catch(() => { toast('スタンプを押せませんでした'); load(); });
+      await setOfficialStamp(eventId, sl.url, userId, next).catch(() => { toast('スタンプを押せませんでした', 'error'); load(); });
     }
   };
 
@@ -124,7 +124,7 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
     haptic.select();
     if (img.userId === userId) {
       if (!(await confirm({ title: 'この画像を消しますか？', confirmLabel: '消す', destructive: true }))) return;
-      await deleteBirthdayImage(img.id).then(load, () => toast('消せませんでした'));
+      await deleteBirthdayImage(img.id).then(load, () => toast('消せませんでした', 'error'));
       return;
     }
     if (!userId) return;
