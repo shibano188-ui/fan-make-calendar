@@ -19,7 +19,10 @@ const TrayIcon = forwardRef<SVGSVGElement, Props>(({ size = 24, strokeWidth = 2,
         <path transform="translate(3 -5.6) scale(.75)" fill="currentColor" stroke="none"
           d="M12 16.3c-3.2-2.2-4.4-3.8-4.4-5.4a2.3 2.3 0 0 1 4.4-.95 2.3 2.3 0 0 1 4.4.95c0 1.6-1.2 3.2-4.4 5.4z" />
       </g>
-      <path d="M3.5 12.8h4.7l1.3 2.6h5l1.3-2.6h4.7v5a2.9 2.9 0 0 1-2.9 2.9H6.4a2.9 2.9 0 0 1-2.9-2.9z" />
+      {/* ♡ が無い間は、ほかのアイコンと高さの中心をそろえる。♡ が乗ると沈む */}
+      <g style={{ transform: heart ? 'none' : 'translateY(-2.4px)', transition: move === 'none' ? 'none' : heart ? 'transform .32s cubic-bezier(.3,0,.3,1)' : 'transform .18s ease-out .5s' }}>
+        <path d="M3.5 12.8h4.7l1.3 2.6h5l1.3-2.6h4.7v5a2.9 2.9 0 0 1-2.9 2.9H6.4a2.9 2.9 0 0 1-2.9-2.9z" />
+      </g>
     </svg>
   );
 });
