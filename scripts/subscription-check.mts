@@ -77,6 +77,18 @@ const renewed = [buy, ev('RENEWAL', day(50))];
 ok('更新の後の古い解約', see([...renewed, cancel(day(20))]), [true, 'active', 'NORMAL', 'stale']);
 ok('更新の後の古い期限切れ', see([...renewed, ev('EXPIRATION', day(20), { expiration_reason: 'UNSUBSCRIBE' })]), [true, 'active', 'NORMAL', 'stale']);
 ok('支払いの失敗の解約は猶予を打ち消さない', see([buy, ev('BILLING_ISSUE', day(20)), cancel(day(20), { cancel_reason: 'BILLING_ERROR' })]), [true, 'grace', 'NORMAL', 'billing error']);
+{
+  const ended = ev('INITIAL_PURCHASE', day(-0.1), { at: day(-30), period_type: 'TRIAL' });
+  const issue = ev('BILLING_ISSUE', day(-0.1), { grace_period_expiration_at_ms: day(16), period_type: 'TRIAL' });
+  const failed = cancel(day(-0.1), { cancel_reason: 'BILLING_ERROR' });
+  const over = ev('EXPIRATION', day(-0.1), { expiration_reason: 'BILLING_ERROR' });
+  ok('支払いの失敗 → 猶予の終わりまで有効・料金の通知は組まない', see([ended, issue, failed]), [true, 'grace', 'NORMAL', 'billing error']);
+  ok('猶予の終わりを過ぎたら知らせが無くても無効', live(play([ended, issue]).row, day(17)), false);
+  ok('猶予 → 支払えた', see([ended, issue, ev('RENEWAL', day(30))]), [true, 'active', 'NORMAL', null]);
+  ok('猶予 → 支払えずに終わる', see([ended, issue, over]), [false, 'free', 'NORMAL', null]);
+  ok('猶予の無い支払いの失敗', see([ended, { ...issue, grace_period_expiration_at_ms: null }]), [false, 'grace', 'NORMAL', null]);
+  ok('支払えた後に届いた、古い支払いの失敗', see([ended, ev('RENEWAL', day(30)), issue]), [true, 'active', 'NORMAL', 'stale']);
+}
 ok('行が無い人に解約が先に届く', see([cancel()]), [true, 'active', 'NORMAL_CANCELED', null]);
 ok('行が無い人に、期限の過ぎた解約', see([cancel(day(-1))]), [false, 'free', 'NORMAL_CANCELED', null]);
 ok('期限切れの後に届いた解約で生き返らない', see([buy, ev('EXPIRATION', day(20)), cancel()]), [false, 'free', 'NORMAL', 'expired']);

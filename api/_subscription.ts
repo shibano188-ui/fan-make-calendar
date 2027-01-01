@@ -12,6 +12,7 @@ export type RcEvent = {
   original_app_user_id?: string;
   product_id?: string;
   expiration_at_ms?: number | null;
+  grace_period_expiration_at_ms?: number | null;   // BILLING_ISSUE だけ
   event_timestamp_ms?: number;
   period_type?: string;   // TRIAL / NORMAL / INTRO
   store?: string;
@@ -73,7 +74,9 @@ export function nextSubscription(event: RcEvent, current: SubscriptionRow | null
   const cancel = type === 'CANCELLATION';
   if (!isHandled(type)) return { skip: type };
 
-  const exp = event.expiration_at_ms || null;
+  // 支払いの失敗では expiration_at_ms がもう過ぎている。猶予の終わりを期限にしないと、grace にしても使えない
+  const issue = type === 'BILLING_ISSUE';
+  const exp = Math.max(event.expiration_at_ms || 0, (issue && event.grace_period_expiration_at_ms) || 0) || null;
   const known = Date.parse(current?.subscription_expires_at ?? '') || null;
   const row = (expiresAt: number | null, periodType: string | null): SubscriptionRow => ({
     subscription_plan: planOf(event.product_id),
@@ -98,9 +101,12 @@ export function nextSubscription(event: RcEvent, current: SubscriptionRow | null
   if (cancel && event.cancel_reason === 'BILLING_ERROR') return { skip: 'billing error' };
 
   // 巻き戻り防止: 保存済みの期限より古い情報で上書きしない（順序が入れ替わって届くことがある）
-  if (exp && known && exp < known) return { skip: 'stale' };
+  // 猶予が終わった知らせだけは、保存した猶予の終わりより前の期限で届くので通す
+  const graceOver = current?.subscription_status === 'grace' && type === 'EXPIRATION' && event.expiration_reason === 'BILLING_ERROR';
+  if (exp && known && exp < known && !graceOver) return { skip: 'stale' };
 
-  if (!cancel) return { row: { subscription_status: statusOf(type), ...row(exp, event.period_type ?? null) } };
+  // 猶予はお試しの後。TRIAL のままだと「料金がかかります」の通知が猶予の終わりに合わせて組まれる
+  if (!cancel) return { row: { subscription_status: statusOf(type), ...row(exp, issue ? 'NORMAL' : event.period_type ?? null) } };
 
   // ここからは、ふつうの解約（次から更新しない）。期限なしは上で返しているので、exp は必ずある
   const was = current?.subscription_status ?? 'free';
