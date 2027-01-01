@@ -4,7 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useTourStep } from '../components/OnboardingTour';
 import { poolOf } from '../components/autoadd/ruleDraft';
 import { useHiddenContent } from './useHiddenContent';
-import { AUTO_ADD_FREE_RULES, peekAutoAddRules } from '../lib/autoAdd';
+import { AUTO_ADD_FREE_RULES, askedAutoAddRules, listAutoAddRules, peekAutoAddRules } from '../lib/autoAdd';
 import { OMA_EVENT, hasFreshOma, sinceOmaSeen } from '../lib/omaFresh';
 import { getLike } from '../lib/likeStore';
 import { loadExploreRange } from '../lib/onboardingPreload';
@@ -43,6 +43,12 @@ export function useOmaFresh(): boolean {
     document.addEventListener('visibilitychange', onShow);
     return () => { alive = false; clearTimeout(t); window.removeEventListener(OMA_EVENT, again); document.removeEventListener('visibilitychange', onShow); };
   }, []);
+  // 条件は、開いた画面がたいてい読んでいる。どこも読んでいなければ、ここで1回だけ読む（控えが古いままにならないように）
+  useEffect(() => {
+    if (!userId) return;
+    const t = setTimeout(() => { if (!askedAutoAddRules(userId)) void listAutoAddRules(userId).catch(() => {}); }, WAIT_MS);
+    return () => clearTimeout(t);
+  }, [userId]);
 
   useEffect(() => {
     const events = getCached<CalendarEvent[]>(EXPLORE_EVENTS_KEY);

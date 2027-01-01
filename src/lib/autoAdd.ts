@@ -69,13 +69,19 @@ export const canExclude = (): boolean => excludeColumns;
 const noColumn = (error: { code?: string } | null) => error?.code === '42703' || error?.code === 'PGRST204';
 const excludeRow = (r: AutoAddRule) => ({ exclude_categories: r.excludeCategories ?? [], exclude_keywords: r.excludeKeywords ?? [] });
 
+let asked = '';
+/** この起動で、条件をもう読んだ（読んでいる途中も）か。受け皿が二重に読まないため */
+export const askedAutoAddRules = (userId: string): boolean => asked === userId;
+
 /** 読めなければ最後に読んだ控えを返し、控えも無ければ投げる（「条件が無い」と取り違えると、2つ目の条件を作らせてしまう） */
 export async function listAutoAddRules(userId: string): Promise<SavedRule[]> {
+  asked = userId;
   // 列は名指ししない（除外の列がまだ無い DB でも読めるように）
   const { data, error } = await supabase.from('auto_add_rules')
     .select('*')
     .eq('user_id', userId).order('created_at', { ascending: true });
   if (error) {
+    asked = '';
     const kept = peekAutoAddRules(userId);
     if (kept) return kept;
     if (error.code === '42P01' || error.code === 'PGRST205') return [];   // 表がまだ無い

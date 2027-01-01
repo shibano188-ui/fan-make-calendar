@@ -3,7 +3,7 @@ import type { SavedRule } from './autoAdd';
 import type { CalendarEvent } from '../types';
 
 // 下のバーの受け皿に ♡ を乗せるか（2027-01-02）。前におまかせを開いた後に、新しい候補（会員は自動で入った予定）が出ていれば乗せる。
-// 通信は足さない。条件の控え（lib/autoAdd の peekAutoAddRules）と、起動で読んでいる予定の一覧だけで決める
+// 条件の控え（lib/autoAdd の peekAutoAddRules）と、起動で読んでいる予定の一覧だけで決める
 
 /** 条件の控えか「見た所」が変わった合図 */
 export const OMA_EVENT = 'fan-oma';
