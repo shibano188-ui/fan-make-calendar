@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Plus, Check, ChevronRight } from 'lucide-react';
+import { Plus, Check, ChevronRight } from 'lucide-react';
 import { listAllParticipatedWorks, leaveCalendar, type Work } from '../lib/api';
 import { getCached, setCached } from '../lib/swrCache';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/ui/Toast';
 import { useConfirm } from '../components/ui/ConfirmDialog';
 import { haptic } from '../lib/haptics';
+import SubPageHeader from '../components/SubPageHeader';
 import WorkFollowSheet from '../components/WorkFollowSheet';
 import { buildWorkColorMap } from '../lib/workColors';
 import { loadWorkImages } from '../lib/workImages';
@@ -21,7 +22,7 @@ import WorkAutoAdd from '../components/autoadd/WorkAutoAdd';
 
 export default function Follows() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   const toast = useToast();
   const confirm = useConfirm();
   const [params, setParams] = useSearchParams();
@@ -38,6 +39,7 @@ export default function Follows() {
 
   const fkey = user ? `follows:${user.id}` : '';
   const reload = () => {
+    if (loading) return;   // ログインを確かめ終えるまで「ありません」と言わない
     if (!user) { setFollows([]); return; }
     const cached = getCached<Work[]>(fkey);
     if (cached) setFollows(cached);
@@ -45,7 +47,7 @@ export default function Follows() {
       .then((ws) => { setFollows(ws); setCached(fkey, ws); })
       .catch(() => setFollows((prev) => prev ?? []));
   };
-  useEffect(reload, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(reload, [user?.id, loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openAdd = () => {
     haptic.select();
@@ -72,13 +74,11 @@ export default function Follows() {
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <div className="mx-auto w-full max-w-app flex-1 flex flex-col">
-        <div className="sticky top-0 z-20 flex items-center gap-1 px-2 py-2 material-bar scroll-edge" style={{ paddingTop: 'calc(var(--sat) + 8px)' }}>
-          <button onClick={() => { haptic.select(); navigate(-1); }} aria-label="戻る" className="pressable tap-44 p-2"><ArrowLeft size={22} /></button>
-          <span className="text-[17px] font-bold flex-1">フォロー中{follows ? `（${follows.length}${limit !== null ? `/${limit}` : ''}）` : ''}</span>
+        <SubPageHeader title={`フォロー中${follows ? `（${follows.length}${limit !== null ? `/${limit}` : ''}）` : ''}`} right={
           <button onClick={openAdd} aria-label="作品を追加" className="pressable tap-44 flex items-center gap-1 px-2 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>
             <Plus size={16} /> 追加
           </button>
-        </div>
+        } />
 
         <div className="px-4 pt-1 pb-8">
           {follows === null ? (
