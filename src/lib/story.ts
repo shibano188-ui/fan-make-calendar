@@ -123,7 +123,8 @@ export function buildWeekGroup(items: CalendarEvent[], followIds: Set<string>, s
 }
 
 /** 毎朝の通知（「今日が予約締切 2件・新しい予定が3件」）から開いた時の今週のまとめ（2027-01-02）。通知の数とめくる枚数を合わせるため、
- *  今日・明日の締切 → この24時間の新着 だけにする（前は今週発売・人気まで全部めくった）。締切は開いた時の今日・明日で数え直す。
+ *  今日・明日の締切 → 通知が数えた新着 だけにする（前は今週発売・人気まで全部めくった）。締切は開いた時の今日・明日で数え直す。
+ *  新着は、通知と同じく朝9時の24時間前から数える（開いた時刻から数えると、夜に開いた時に前の日の昼の投稿が落ちる）。
  *  reminded: 締切が別に届く予定（通知のまとめの側でも除いている。api/notify-new-events.ts の alreadyReminded） */
 export function buildNoticeGroup(items: CalendarEvent[], followIds: Set<string>, works: StoryGroup[], seen: Set<string>,
   isHidden: (e: CalendarEvent) => boolean, reminded: (e: CalendarEvent) => boolean): StoryGroup {
@@ -137,7 +138,7 @@ export function buildNoticeGroup(items: CalendarEvent[], followIds: Set<string>,
     .sort((a, b) => due(a).localeCompare(due(b)))
     .map((event): StoryPage => ({ event, badge: event.preorderEnd === today ? '今日締切' : '締切まであと1日' }));
   const ids = new Set(deadlines.map((p) => p.event.id));
-  const since = Date.now() - DAY;
+  const since = Date.parse(freeCutoff()) - DAY;
   const fresh = works.filter((g) => g.unseen > 0).flatMap((g) => g.pages.slice(g.start))
     .filter(({ event: e }) => !ids.has(e.id) && Date.parse(e.restockedAt ?? e.createdAt ?? '') >= since);
   const pages = [...deadlines, ...fresh];
