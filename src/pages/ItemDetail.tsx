@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate, useSearchParams, useLocation, useNavigationType } from 'react-router-dom';
 import { backValue, rememberBackValue } from '../lib/scrollMemory';
 import { ArrowLeft, Heart, CalendarPlus, ShoppingCart, ExternalLink, Package, MapPin, Share2, X, Plus, BellRing, BedDouble } from 'lucide-react';
-import type { CalendarEvent, EventSchedule, EventVisit } from '../types';
+import type { CalendarEvent, EventSchedule, EventVisit, Offer } from '../types';
 import EventEditForm from '../components/item/EventEditForm';
 import StaffEditPanel from '../components/item/StaffEditPanel';
 import { getEventById, getWorkById, getDisplayName, toggleLike, getCalendarAddData, toggleCalendarAdd, listOfferContribs, addOfferContrib, removeOfferContrib, listStockReports, addStockReport, removeStockReport, reportEvent, listEventEdits, addEventEdit, removeEventEdit, applyEdits, listAllParticipatedWorks, upsertParticipation, leaveCalendar, listEventVisits, listEventSchedules, addEventSchedules, removeEventSchedule, getMyStaffRole, getPersonalEvent, proposeEdit, listEditProposals, type EditProposal, type OfferContrib, type StockReport, type EventEdit, type EventPatch } from '../lib/api';
@@ -15,7 +15,7 @@ import PrBadge from '../components/PrBadge';
 import { noteBuyTap } from '../lib/review';
 import { resolveBuy, getOffers, offerUrl, primaryOffer, isSearchPageUrl, isSourceOnlyLink, priceSpan, isStockStale, stockBadge, cheapestOfferUrl } from '../lib/affiliate';
 import { buildPinnedOffer } from '../lib/searchProduct';
-import { openBuyLink } from '../lib/dataLogs';
+import { openBuyLink, logBuyClick } from '../lib/dataLogs';
 import { useShareEvent } from '../hooks/useShareEvent';
 import { daysOf } from '../lib/card/cards';
 import { checkStockNote } from '../lib/stockCheck';
@@ -300,6 +300,8 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
   };
   // 通知から開いた予定を買いに行って戻ってきたら、評価をお願いする良い場面（lib/review.ts）
   const openBuy = () => { haptic.select(); if (buyUrl) { noteBuyTap(event); openBuyLink(event, 'item', user?.id); } };
+  // 一覧のリンクは <a> のまま開く。ここは記録だけ（共有ページはログインが無く記録できない）
+  const tapLink = (o: Offer) => { haptic.select(); noteBuyTap(event); if (!shared) logBuyClick(event.id, o, 'links', user?.id); };
   // X で共有（タイトル・日付・#作品名 #FanHive ＋ LP）。中身は lib/share.ts（ストーリーと共通）
   const onShare = () => { haptic.select(); void shareEvent(eff, workName, canHimekuri ? () => navigate(`/himekuri/${event.id}`) : undefined); };
   // これからの日付がある予定だけ。共有ページ（ログインなし）では出さない
@@ -760,7 +762,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                     {getOffers(eff).map((o, i) => (
                       <div key={`b${i}`} style={{ borderBottom: line }}>
                         <div className="flex items-center gap-2 min-h-[52px] py-2">
-                          <a href={offerUrl(o)} target="_blank" rel="noopener nofollow" onClick={() => { haptic.select(); noteBuyTap(event); }}
+                          <a href={offerUrl(o)} target="_blank" rel="noopener nofollow" onClick={() => tapLink(o)}
                             className="pressable flex-1 min-w-0 flex items-center justify-between gap-2">
                             {/* 検索ページは商品ページと区別する（商品が特定できず価格も在庫も出ないため） */}
                             <span className="text-[15px] font-bold truncate" style={o.inStock === false && !isStockStale(eff, o) ? { opacity: 0.55 } : undefined}>
@@ -809,7 +811,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                     ))}
                     {contribs.map((c) => (
                       <div key={c.id} className="flex items-center gap-2 min-h-[52px] py-2" style={{ borderBottom: line }}>
-                        <a href={offerUrl(c.offer)} target="_blank" rel="noopener nofollow" onClick={() => { haptic.select(); noteBuyTap(event); }} className="pressable flex-1 min-w-0 flex items-center justify-between gap-2">
+                        <a href={offerUrl(c.offer)} target="_blank" rel="noopener nofollow" onClick={() => tapLink(c.offer)} className="pressable flex-1 min-w-0 flex items-center justify-between gap-2">
                           <span className="text-[15px] font-bold truncate">{c.offer.label && <span className="font-bold">{c.offer.label} ・ </span>}{c.offer.retailer || 'リンク'}{c.offer.shop ? `（${c.offer.shop}）` : ''}{isSearchPageUrl(c.offer.url) ? '（検索）' : ''}<span className="text-[11px] font-normal text-label-tertiary"> ・ユーザー追加</span></span>
                           {c.offer.price
                             ? <span className="num text-[17px] font-extrabold flex-shrink-0">¥{c.offer.price.toLocaleString()}</span>
