@@ -187,17 +187,19 @@ export default function AutoAdd() {
   // 無料の人の締めの時刻。最初の案内の途中は待たせない。描くたびに見て、開いたまま9時をまたいでも出てくるように
   const touring = useTourStep() === 'oma';
   const cutoff = premium || touring ? null : freeCutoff();
+  /** まだ ♡ もスキップもしていない */
+  const undecided = (e: CalendarEvent, liked: Set<string>) => !(getLike(e.id)?.liked ?? liked.has(e.id)) && !passed.has(e.id) && !removed.has(e.id);
   // 候補: 合う予定のうち、まだ決めていない物を近い日の順に。late は、次の9時を待っている数
   const { candidates, late } = useMemo(() => {
     if (!likedIds) return { candidates: null, late: 0 };
     const near = new Map(matched.map((e) => [e.id, nextDateOf(e, today)?.date ?? '9999']));
-    const open = matched.filter((e) => !(getLike(e.id)?.liked ?? likedIds.has(e.id)) && !passed.has(e.id) && !removed.has(e.id));
+    const open = matched.filter((e) => undecided(e, likedIds));
     const shown = cutoff ? open.filter((e) => (e.createdAt ?? '') <= cutoff) : open;
     return {
       late: open.length - shown.length,
       candidates: shown.sort((a, b) => near.get(a.id)!.localeCompare(near.get(b.id)!) || (b.createdAt ?? '').localeCompare(a.createdAt ?? '') || a.id.localeCompare(b.id)),
     };
-  }, [matched, likedIds, passed, removed, today, cutoff]);
+  }, [matched, likedIds, passed, removed, today, cutoff]); // eslint-disable-line react-hooks/exhaustive-deps
   // この30日に出た予定のうち合うもの（古い順）。30日に1件も無い狭い条件は90日で見せる
   const demo = useMemo(() => {
     const within = (days: number) => {
@@ -308,8 +310,12 @@ export default function AutoAdd() {
     const raw = (location.state as { idea?: unknown } | null)?.idea;
     return raw && typeof raw === 'object' ? cleanRule(raw as Record<string, unknown>) : null;
   }, [location.state]);
-  const idea = useMemo(() => (rules?.length === 0 && likedIds
-    ? firstRule({ works, liked: events.filter((e) => likedIds.has(e.id)), upcoming: pool.filter((e) => matchesRule(EMPTY_RULE, e, today)), given }) : null), [rules, events, likedIds, works, pool, today, given]);
+  const idea = useMemo(() => {
+    if (rules?.length !== 0 || !likedIds) return null;
+    const upcoming = pool.filter((e) => matchesRule(EMPTY_RULE, e, today));
+    const open = premium ? undefined : upcoming.filter((e) => undecided(e, likedIds) && !(cutoff && (e.createdAt ?? '') > cutoff));
+    return firstRule({ works, liked: events.filter((e) => likedIds.has(e.id)), upcoming, open, today, given });
+  }, [rules, events, likedIds, works, pool, today, given, premium, cutoff, passed, removed]); // eslint-disable-line react-hooks/exhaustive-deps
   const startIdea = async (rule: AutoAddRule) => {
     // 描き直しの前に続けて押されても、2つ作らない
     if (!user || startingNow.current) return;
