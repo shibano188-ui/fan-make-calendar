@@ -26,3 +26,24 @@ export function suggestRules(liked: CalendarEvent[], opts: { min?: number; works
     .filter((g) => g.events.length >= (opts.min ?? 2) && !opts.have?.some((r) => (!r.workId || r.workId === g.workId) && (!r.categories.length || r.categories.includes(g.category))))
     .sort((a, b) => b.events.length - a.events.length);
 }
+
+/** 条件が無い人のおまかせに出す、出来上がった条件の1つ（押すまで保存しない）。
+ *  ほかの画面が渡した条件 → よく ♡ する組み合わせ → ♡ の一番多い作品の「予定ぜんぶ」（同じ数なら、今ある予定の多い作品・フォローの並びの先） */
+export function firstRule({ works, liked, upcoming, given }: {
+  works: { id: string }[];
+  /** ♡ した予定 */
+  liked: CalendarEvent[];
+  /** おまかせの対象になる、これからの予定 */
+  upcoming: CalendarEvent[];
+  given?: AutoAddRule | null;
+}): AutoAddRule | null {
+  if (!works.length) return null;
+  const followed = new Set(works.map((w) => w.id));
+  if (given && (!given.workId || followed.has(given.workId))) return given;
+  const often = suggestRules(liked, { works: followed })[0];
+  if (often) return often.rule;
+  const count = (list: CalendarEvent[], id: string) => list.filter((e) => e.workId === id).length;
+  const [first] = works.map((w) => ({ id: w.id, liked: count(liked, w.id), upcoming: count(upcoming, w.id) }))
+    .sort((a, b) => b.liked - a.liked || b.upcoming - a.upcoming);
+  return { ...EMPTY_RULE, workId: first.id };
+}
