@@ -174,7 +174,7 @@ export function VisitPicker({ eventId, date, endDate, visits, userId, deadlineDa
           {chosenList.map((d) => {
             const n = daysBetween(today, d);
             return (
-              <span key={d} className="text-[13px] font-bold rounded-[8px] px-2 py-0.5" style={{ color: '#a07800', boxShadow: `inset 0 0 0 1px ${MARKS['行'].color}` }}>
+              <span key={d} className="text-[13px] font-bold rounded-[8px] px-2 py-0.5" style={{ color: 'var(--label-primary)', boxShadow: `inset 0 0 0 1px ${MARKS['行'].color}` }}>
                 {md(d)}（{WEEKDAYS[parse(d).getDay()]}）・{n === 0 ? '今日' : `あと${n}日`}
               </span>
             );
