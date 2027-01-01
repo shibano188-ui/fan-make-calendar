@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { listAllParticipatedWorks, type Work } from '../lib/api';
 import { listAutoAddRules, saveAutoAddRule } from '../lib/autoAdd';
@@ -112,9 +112,12 @@ export default function OnboardingRule({ picked, events: ready, onDone }: {
   };
 
   const loaded = !!works && !!events;
+  // 吹き出しは「次へ」を置かず、どこかを押したら閉じる（2027-01-02。種類を選ぶ・「はじめる」は、押した事もそのまま効く）。表を送った時も
+  const closeGuide = () => { if (loaded && !saved.ruleGuided) patch({ ruleGuided: true }); };
+  const barRef = useRef<HTMLDivElement>(null);
   return (
-    <div className="fixed inset-0 z-[300] max-w-app mx-auto" style={{ backgroundColor: 'var(--bg-primary)' }}>
-      <div className="absolute inset-x-0 top-0 px-4" style={{ bottom: 'calc(max(40px, var(--sab)) + 68px)', paddingTop: 'max(16px, calc(var(--sat) + 8px))', overflowY: 'scroll', WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain' }}>
+    <div className="fixed inset-0 z-[300] max-w-app mx-auto" style={{ backgroundColor: 'var(--bg-primary)' }} onClickCapture={closeGuide}>
+      <div onScroll={closeGuide} className="absolute inset-x-0 top-0 px-4" style={{ bottom: 'calc(max(40px, var(--sab)) + 68px)', paddingTop: 'max(16px, calc(var(--sat) + 8px))', overflowY: 'scroll', WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain' }}>
         {!loaded ? <SkeletonList count={4} /> : (
           <div className="pb-6">
             {works.length > 1 && (
@@ -146,32 +149,33 @@ export default function OnboardingRule({ picked, events: ready, onDone }: {
           </div>
         )}
       </div>
-      <div className="absolute inset-x-0 bottom-0 px-8 pt-4" style={{ paddingBottom: 'max(40px, var(--sab))', backgroundColor: 'var(--bg-primary)' }}>
+      <div ref={barRef} className="absolute inset-x-0 bottom-0 px-8 pt-4" style={{ paddingBottom: 'max(40px, var(--sab))', backgroundColor: 'var(--bg-primary)' }}>
         <button onClick={() => void start()} disabled={!user || !work || saving}
           className="w-full py-3.5 rounded-full text-[15px] font-bold pressable disabled:opacity-60"
           style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
           はじめる
         </button>
       </div>
-      {loaded && !saved.ruleGuided && <Guide onNext={() => { haptic.select(); patch({ ruleGuided: true }); }} />}
+      {loaded && !saved.ruleGuided && <Guide bar={barRef} />}
     </div>
   );
 }
 
-/** 初めの吹き出し。「何を」の表を明るく残して、その下から指す（表が長いので、吹き出しの分だけ下を切る） */
-function Guide({ onNext }: { onNext: () => void }) {
+/** 初めの吹き出し。「何を」の表を明るく残して、その下から指す。暗くするのは「はじめる」の帯より上だけ（すぐ始められる） */
+function Guide({ bar }: { bar: RefObject<HTMLDivElement | null> }) {
   const table = useRect(useCallback(() => document.querySelector('[data-tour="rule-what"]'), []));
+  const start = useRect(useCallback(() => bar.current, [bar]));
   const ref = useRef<HTMLDivElement>(null);
   const [h, setH] = useState(0);
   useLayoutEffect(() => { setH(ref.current?.offsetHeight ?? 0); }, []);
-  // 下は、「はじめる」の高さに吹き出しが来るように
-  const top = table ? table.top - 10 : 0;
-  const bottom = table ? Math.min(table.top + table.height + 4, window.innerHeight - h - 40) : 0;
+  const ready = table && start;
+  const top = ready ? table.top - 10 : 0;
+  const bottom = ready ? Math.min(table.top + table.height + 4, start.top - h - 24) : 0;
   return (
-    <div className="fixed inset-0 z-10 pointer-events-none" style={{ animation: 'fadeIn .2s ease both' }}>
-      {table ? <Spotlight hole={{ top, left: table.left - 8, width: table.width + 16, height: bottom - top }} block /> : <div className="absolute inset-0 pointer-events-auto" />}
-      <div ref={ref} className="absolute inset-x-0 max-w-app mx-auto px-4" style={{ top: bottom + 12, visibility: table ? undefined : 'hidden' }}>
-        <TourBubble icon={TrayIcon} title="好きな種類を選ぶだけ" body="合う予定が届きます" arrow="up" onNext={onNext} />
+    <div className="fixed inset-x-0 top-0 z-10 overflow-hidden pointer-events-none" style={{ height: start ? start.top : '100%', animation: 'fadeIn .2s ease both' }}>
+      {ready ? <Spotlight hole={{ top, left: table.left - 8, width: table.width + 16, height: bottom - top }} /> : <div className="absolute inset-0 pointer-events-auto" />}
+      <div ref={ref} className="absolute inset-x-0 max-w-app mx-auto px-4" style={{ top: bottom + 12, visibility: ready ? undefined : 'hidden' }}>
+        <TourBubble icon={TrayIcon} title="好きな種類を選ぶだけ" body="合う予定が届きます" arrow="up" />
       </div>
     </div>
   );
