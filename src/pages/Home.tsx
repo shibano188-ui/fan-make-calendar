@@ -62,20 +62,26 @@ function shiftMonths(base: string, n: number): string {
 // 束ごと覚える（作り直すと、この回にスキップしたカードが消えて「戻す」で取り消せなくなる）
 let storyResume: DeckState | null = null;
 
-/** 大きな数字の1行（「7 件の新着」）。note は下の小さな字 */
+/** 大きな数字の1行（「7 件の新着」）。note は下の小さな字。onPress が無ければ灰色で、押せない（見終えた「0 件の新着」） */
 function CountRow({ value, rollKey, label, note, onPress }: {
-  value: number; rollKey: string; label: string; note: string | null; onPress: () => void;
+  value: number; rollKey: string; label: string; note: string | null; onPress?: () => void;
 }) {
-  return (
-    <button onClick={() => { haptic.select(); onPress(); }} className="pressable mx-4 mt-1 w-[calc(100%-32px)] flex items-end gap-3 text-left">
-      <span className="num text-[60px] font-extrabold leading-[0.82]"><RollNumber value={value} rollKey={rollKey} from="up" /></span>
+  const row = 'mx-4 mt-1 w-[calc(100%-32px)] flex items-end gap-3 text-left';
+  const inner = (
+    <>
+      <span className="num text-[60px] font-extrabold leading-[0.82]" style={onPress ? undefined : { color: 'var(--label-tertiary)' }}>
+        <RollNumber value={value} rollKey={rollKey} from="up" />
+      </span>
       <span className="flex-1 min-w-0 pb-0.5">
-        <span className="block text-[17px] font-extrabold leading-tight">{label}</span>
+        <span className={`block text-[17px] font-extrabold leading-tight ${onPress ? '' : 'text-label-secondary'}`}>{label}</span>
         {note && <span className="block text-[13px] text-label-secondary">{note}</span>}
       </span>
-      <ChevronRight size={20} aria-hidden className="text-label-tertiary flex-shrink-0 mb-1" />
-    </button>
+      {onPress && <ChevronRight size={20} aria-hidden className="text-label-tertiary flex-shrink-0 mb-1" />}
+    </>
   );
+  return onPress
+    ? <button onClick={() => { haptic.select(); onPress(); }} className={`pressable ${row}`}>{inner}</button>
+    : <div className={row}>{inner}</div>;
 }
 
 export default function Home() {
@@ -294,6 +300,14 @@ export default function Home() {
     setSeen(loadSeenEventIds());
     if (passedNow) toast(`${passedNow}件をスキップしました`, 'success', { label: '見る', onClick: () => setPassedOpen(true) });
   };
+  // カードを閉じた時に、新着が0になっていたら震わせる（数字は回って灰色の0で止まる）。
+  // 開いた時の数と比べる（スキップした分は、開いている間に減っていく）
+  const unseenAtOpen = useRef(0);
+  useEffect(() => {
+    if (story) { unseenAtOpen.current = unseenTotal; return; }
+    if (unseenAtOpen.current > 0 && unseenTotal === 0) haptic.success();
+    unseenAtOpen.current = 0;
+  }, [story]); // eslint-disable-line react-hooks/exhaustive-deps
   const onSeen = (e: CalendarEvent) => {
     if (story) saveStoryLast(story.group.key, e.id);
     addSeenEventId(seenKeyOf(e));
@@ -435,7 +449,7 @@ export default function Home() {
       {iconPicker.input}
 
       {/* 数を言う行は1つだけ（2027-01-02。前は新着・9時の待ち・これからの予定の3つが重なる日があった）。
-          新着があれば新着、無くて ♡ がまだ少ない人には、これからの予定。数は見るたびに減る。
+          新着があれば新着、無くて ♡ がまだ少ない人には、これからの予定。数は見るたびに減り、見終えたら灰色の0で残る。
           2026-11-07 デザインの一新: プロフィールの券と課金の入口はマイページへ移し、ここは新着だけにした */}
       {!loading && (unseenTotal > 0 ? (
         // 押すと新着のある最初の作品から見られる。
@@ -445,6 +459,8 @@ export default function Home() {
       ) : showCatchUp ? (
         <CountRow value={catchUp.pages.length} rollKey="home:catchup" label="これからの予定" note={hasLate ? null : '♡ するとカレンダーに入ります'}
           onPress={() => { setPassedOpen(false); setStory({ group: catchUp, page: 0 }); }} />
+      ) : follows.length > 0 ? (
+        <CountRow value={0} rollKey="home:new" label="件の新着" note={null} />
       ) : null)}
       {/* 無料の人の、9時の締めより後に入った新着。数だけ見せて、すぐ見たい人を案内へ。ある日は、小さな1行はこれだけ。
           上下の余白は押せる広さのため（下のカードの並びと重なるので前に出す） */}
@@ -499,6 +515,7 @@ export default function Home() {
           onAutoAdd={(rule) => { saveAutoAddDraft(rule); closeStory(); navigate('/auto-add'); }}
           onOpenDetail={(e, at, tab) => {
             storyResume = { group: story.group, page: at.page, choices: at.choices };
+            unseenAtOpen.current = 0;
             setStory(null);
             navigate(`/item/${e.id}${tab ? `?tab=${tab}` : ''}`);
           }} />
