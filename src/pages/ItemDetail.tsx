@@ -714,10 +714,10 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
               </div>
             )}
 
-            {/* 行く日（期間のある予定のみ・イベント/グッズ共通）。選ぶと自分のカレンダーはその日だけ表示する。
+            {/* 行く日（期間のある予定のみ・イベント/グッズ共通。会期が終わったら選べないので出さない）。選ぶと自分のカレンダーはその日だけ表示する。
                 2026-11-06 柴野: 日付の入力欄から、会期のカレンダーをタップして選ぶ形に（ボードの試作と同じ）。ふだんはたたんでおく。
                 ♡・通知・共有の下は、自分だけの物の行を細い線で並べる所。当落・支払い・お届けの日の行は、この先頭に足す */}
-            {!shared && user && !!eff.endDate && eff.endDate !== eff.date && (
+            {!shared && user && !!eff.endDate && eff.endDate !== eff.date && eff.endDate >= todayStr() && (
               <div style={{ borderBottom: line }}>
                 <VisitPicker eventId={event.id} date={eff.date} endDate={eff.endDate} visits={visits} userId={user.id} foldable
                   onChange={(next) => {
