@@ -341,16 +341,10 @@ export default function Explore() {
     // 解除は常に可。追加だけ無料プランの上限で止める（今フォロー中のものは取り上げない）
     if (!has && await followGate(followed.size)) return;
     haptic.select();
-    const show = (on: boolean) => {
-      setFollowed((prev) => { const n = new Set(prev); on ? n.add(w.id) : n.delete(w.id); return n; });
-      setFollowedWorks((prev) => { const rest = prev.filter((x) => x.id !== w.id); return on ? [...rest, w] : rest; });
-    };
-    show(!has);
+    setFollowed((prev) => { const n = new Set(prev); has ? n.delete(w.id) : n.add(w.id); return n; });
+    setFollowedWorks((prev) => has ? prev.filter((x) => x.id !== w.id) : [...prev, w]);
     try { if (has) await leaveCalendar(w.id, user.id); else await upsertParticipation(w.id, user.id); }
-    catch {
-      show(has);
-      toast(has ? '解除できませんでした' : 'フォローに失敗しました', 'error');
-    }
+    catch { setFollowed(followed); setFollowedWorks(followedWorks); toast(has ? '解除できませんでした' : 'フォローに失敗しました', 'error'); }
   };
 
   // オンボーディングの案内（OnboardingTour）で「気になる予定に ♡」をやってもらっているところ。
