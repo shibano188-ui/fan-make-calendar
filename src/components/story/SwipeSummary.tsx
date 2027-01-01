@@ -17,9 +17,9 @@ import Sheet from '../ui/Sheet';
 import NoImageArt from '../item/NoImageArt';
 import { useAuth } from '../../contexts/AuthContext';
 import { listAutoAddRules, hasAutoAddRules, noAutoAddRules } from '../../lib/autoAdd';
-import { hasOshiCards } from '../../lib/nextOne';
+import { hasOshiCards, starterRule, type RuleSource } from '../../lib/nextOne';
 import { markHintsSeen, tourDoneToday } from '../../lib/hintsSeen';
-import { suggestRules } from '../../lib/autoAddSuggest';
+import { openEvents, suggestRules } from '../../lib/autoAddSuggest';
 import { matchesRule, ruleSummary, type AutoAddRule } from '../../lib/autoAddMatch';
 
 // カードを見終えたあとのまとめと、スキップした予定の一覧（2026-12-16 柴野）
@@ -52,7 +52,7 @@ function useNotifying(events: CalendarEvent[]): boolean {
   return notificationsSupported() && events.length > 0 && events.every((e) => isNotifyActive(e.id, instantAlerts));
 }
 
-export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, onClose, onShowPassed, onAutoAdd, starterFor, onOmakase, onCard }: {
+export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, onClose, onShowPassed, onAutoAdd, ruleSource, onOmakase, onCard }: {
   /** この回に ♡ した予定（カードの順） */
   liked: CalendarEvent[];
   /** スキップした予定の数（前の回までの分も含む） */
@@ -64,17 +64,25 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
   onShowPassed: () => void;
   /** すすめた条件で、おまかせ登録を開く */
   onAutoAdd: (rule: AutoAddRule) => void;
-  /** 条件がまだ無い人にすすめる最初の条件（この回の ♡ も入れて決める。lib/nextOne.ts） */
-  starterFor: (liked: CalendarEvent[]) => { rule: AutoAddRule; workName: string } | null;
+  /** 条件を決める材料（この回の ♡ も入れた物。lib/nextOne.ts） */
+  ruleSource: (liked: CalendarEvent[]) => RuleSource;
   /** おまかせへ移るだけ（条件の下書きはしない）。行に書いた条件と、移った先に出る条件が食い違わないように渡す */
   onOmakase: (rule: AutoAddRule) => void;
   /** 推しカードを作る */
   onCard: () => void;
 }) {
   const { user } = useAuth();
-  const suggested = useMemo(() => suggestRules(liked, { goodsOnly: true })[0] ?? null, [liked]);
   // プレミアムの人には「自動で入れる」、無料の人には「候補に出す」（できることをそのまま言う）
   const autoAdd = useFeature('autoAdd');
+  // 条件の有る無しは、出た時の端末の控えで決める（後から変わって並びが動かないように。控えが無ければ、最初の条件と推しカードは出さない）
+  const [rules] = useState(() => (hasAutoAddRules() ? 'some' : noAutoAddRules() ? 'none' : null));
+  const suggested = useMemo(() => {
+    const list = suggestRules(liked, { goodsOnly: true });
+    if (rules !== 'none' || autoAdd) return list[0] ?? null;
+    // 無料で最初の条件になる時は、はじめてすぐ候補が並ぶ物だけ（無ければ下の最初の条件に回す）
+    const src = ruleSource(liked), open = openEvents(src);
+    return list.find((s) => open.some((e) => matchesRule(s.rule, e, src.today))) ?? null;
+  }, [liked, rules, autoAdd]); // eslint-disable-line react-hooks/exhaustive-deps
   // もう同じ条件を持っている人には、すすめない（条件が読めるまでは出さない）
   const [covered, setCovered] = useState<boolean | null>(null);
   useEffect(() => {
@@ -88,11 +96,12 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
     return () => { alive = false; };
   }, [suggested, user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // つぎの1つ。上から当たった1つだけ: ♡ が重なった条件 → 条件が無い人に最初の条件 → 推しカードがまだの人に推しカード。
-  // 条件の有る無しは、出た時の端末の控えで決める（後から変わって並びが動かないように。控えが無ければ、下の2つは出さない）
-  const [rules] = useState(() => (hasAutoAddRules() ? 'some' : noAutoAddRules() ? 'none' : null));
-  const [starter] = useState(() => (rules === 'none' ? starterFor(liked) : null));
+  const [starter] = useState(() => (rules === 'none' ? starterRule(ruleSource(liked)) : null));
   const [rest] = useState(() => !tourDoneToday());
-  const ruleText = (rule: AutoAddRule, workName: string) => `${ruleSummary(rule, workName)}${autoAdd ? 'は、次から自動で入れる' : 'を、候補に出す'}`;
+  // 2行になる時は読点の後ろで折る（会員の「入れる」の終わりの1字だけが落ちないように）
+  const ruleText = (rule: AutoAddRule, workName: string) => (
+    <span>{ruleSummary(rule, workName)}{autoAdd ? 'は、' : 'を、'}<span className="whitespace-nowrap">{autoAdd ? '次から自動で入れる' : '候補に出す'}</span></span>
+  );
   const next = suggested && rules !== 'none' && covered === null ? null
     : suggested && (rules === 'none' || covered === false) ? { name: 'おまかせ', text: ruleText(suggested.rule, suggested.workName), onClick: () => onAutoAdd(suggested.rule) }
     : rest && starter ? { name: 'おまかせ', text: ruleText(starter.rule, starter.workName), onClick: () => { markHintsSeen('oma-go', 'm-autoadd'); onOmakase(starter.rule); } }

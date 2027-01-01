@@ -34,9 +34,10 @@ import {
 import SwipeCards, { type DeckState } from '../components/story/SwipeCards';
 import { PassedSheet } from '../components/story/SwipeSummary';
 import { usePassed } from '../lib/passed';
+import { getLike } from '../lib/likeStore';
 import { useDismissed } from '../lib/dismissed';
 import { saveAutoAddDraft } from '../lib/autoAdd';
-import { starterRule } from '../lib/nextOne';
+import { poolOf } from '../components/autoadd/ruleDraft';
 import { WorkStoryCard, WeekStoryCard, AddWorkCard, STORY_CARD_H, type CardBeta } from '../components/story/WorkStoryCard';
 import { useBeta } from '../lib/beta';
 import { useWorkImagePicker } from '../components/story/useWorkImagePicker';
@@ -165,13 +166,14 @@ export default function Home() {
     return () => { alive = false; };
   }, [today]);
 
-  // 毎朝の通知から開いた時は、いまの一覧が届くまで束を作るのを待つ（控えの一覧には、通知が知らせた新着がまだ入っていない）。
+  // 通知から開いた時は、いまの一覧が届くまで束を作るのを待つ（控えの一覧には、通知が知らせた新着がまだ入っていない）。
   // 通信が遅い・つながらない時は、控えの一覧で開く
   const [noticeReady, setNoticeReady] = useState(false);
   useEffect(() => {
-    if (storyParam !== WEEK_KEY) { setNoticeReady(false); return; }
+    if (!storyParam) { setNoticeReady(false); return; }
     let alive = true;
-    const ready = () => { if (alive) setNoticeReady(true); };
+    // 見た予定は、カードを閉じた時にしか読み直していない。開いたまま押した時に、いま決めた分から始まらないように
+    const ready = () => { if (alive) { setSeen(loadSeenEventIds()); setNoticeReady(true); } };
     const t = setTimeout(ready, 2500);
     refreshExploreEvents(shiftMonths(today, -12), shiftMonths(today, 18))
       .then((d) => { if (!alive) return; setItems(d); setCachedLarge(EXPLORE_EVENTS_KEY, d); })
@@ -300,6 +302,8 @@ export default function Home() {
   // 開いている間は、開いた時点の並びを固定する（「見た」「スキップした」が増えるたびに並びが変わらないように）。
   // 1回に開くのは1作品ぶん（見終えたらまとめを出す。前は次の作品へ続いていた）
   const [story, setStory] = useState<DeckState | null>(null);
+  // 開いたまま同じ束の通知を押すと key が同じで、前の位置のまま中身だけ替わる（最後の1枚なら勝手に閉じる）ので、開くたびに変える
+  const openNo = useRef(0);
   const openStory = (key: string, eventId?: string) => {
     const groups = allGroups;
     const g = groups.findIndex((x) => x.key === key);
@@ -320,6 +324,7 @@ export default function Home() {
       : key === WEEK_KEY ? (resume >= 0 ? resume : 0)
       : groups[g].unseen > 0 ? groups[g].start : Math.max(0, resume);
     setPassedOpen(false);
+    openNo.current++;
     setStory({ group: groups[g], page });
   };
   // 見終えて ♡ が無かったときは、まとめの代わりに一言だけ（スキップした予定はここから見返せる）
@@ -344,10 +349,8 @@ export default function Home() {
 
   // 詳細から戻ってきた
   const resumed = useRef(false);
-  // 今週のまとめを開いたまま通知を押すと key が同じで中身が入れ替わらないので、通知から開くたびに変える
-  const noticeNo = useRef(0);
   useEffect(() => {
-    if (!items || !followsReady || (storyParam === WEEK_KEY && !noticeReady)) return;
+    if (!items || !followsReady || (storyParam && !noticeReady)) return;
     if (resumed.current && !storyParam) return;
     const first = !resumed.current;
     resumed.current = true;
@@ -357,12 +360,18 @@ export default function Home() {
     // 今週のまとめは、毎朝の「今日・明日が予約締切」の行き先。通知に出した分（締切と新着）だけを開く。
     // もう無ければ（締切を過ぎた・見終えた）、続きからではなく先頭（締切の近いもの）から
     if (storyParam === WEEK_KEY) {
-      noticeNo.current++;
       const g = buildNoticeGroup(items, followIds, workGroups, seen, offCards,
         (e) => dismissed.has(e.id) || (premium ? likedIds.has(e.id) : isNotifyActive(e.id, false)));
-      if (g.pages.length) { navigate('/', { replace: true }); setPassedOpen(false); setStory({ group: g, page: 0 }); return; }
+      if (g.pages.length) { navigate('/', { replace: true }); setPassedOpen(false); openNo.current++; setStory({ group: g, page: 0 }); return; }
     }
-    if (storyParam) { navigate('/', { replace: true }); openStory(storyParam, storyParam === WEEK_KEY ? weekGroup.pages[0]?.event.id : undefined); return; }
+    if (storyParam) {
+      navigate('/', { replace: true });
+      // 同じ作品のカードを開いたままなら、いま見ている（まだ決めていない）1枚から続ける。新着はその後ろに入る
+      const last = story?.group.key === storyParam ? loadStoryLast()[storyParam] : undefined;
+      const undecided = last && !passed.has(last) && !(getLike(last)?.liked ?? likedIds.has(last)) ? last : undefined;
+      openStory(storyParam, storyParam === WEEK_KEY ? weekGroup.pages[0]?.event.id : undecided);
+      return;
+    }
     if (first && navType === 'POP' && r) setStory(r);
   }, [items, followsReady, storyParam, noticeReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -544,12 +553,16 @@ export default function Home() {
       )}
 
       {story && (
-        <SwipeCards key={`${story.group.key}:${noticeNo.current}`} group={story.group} initial={story.page} initialChoices={story.choices} likedIds={likedIds} colors={workColorMap} passed={passedEvents}
+        <SwipeCards key={`${story.group.key}:${openNo.current}`} group={story.group} initial={story.page} initialChoices={story.choices} likedIds={likedIds} colors={workColorMap} passed={passedEvents}
           onClose={closeStory} onSeen={onSeen} onLike={onLike}
           onCalendar={() => { closeStory(); navigate('/saved'); }}
-          onAutoAdd={(rule) => { saveAutoAddDraft(rule); closeStory(); navigate('/auto-add'); }}
-          starterFor={(liked) => starterRule(items ?? [], follows, new Set([...likedIds, ...liked.map((e) => e.id)]), isHidden)}
-          onOmakase={(idea) => { closeStory(); navigate('/auto-add', { state: { idea } }); }} onCard={() => { closeStory(); navigate('/card'); }}
+          onAutoAdd={(rule) => { saveAutoAddDraft(rule); closeStory(); navigate('/auto-add', { state: { idea: rule } }); }}
+          ruleSource={(liked) => {
+            const ids = new Set([...likedIds, ...liked.map((e) => e.id)]);
+            return { events: items ?? [], pool: poolOf(items ?? [], follows, user?.id, isHidden), works: follows, likedIds: ids,
+              decided: (e) => ids.has(e.id) || passed.has(e.id), cutoff, premium, today };
+          }}
+          onOmakase={(idea) => { closeStory(); navigate('/auto-add', { state: { idea } }); }} onCard={() => { closeStory(); navigate('/card', { state: { from: 'next' } }); }}
           onSummary={() => { unseenAtOpen.current = 0; }}
           onOpenDetail={(e, at, tab) => {
             storyResume = { group: story.group, page: at.page, choices: at.choices };

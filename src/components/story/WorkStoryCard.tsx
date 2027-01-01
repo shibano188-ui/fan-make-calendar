@@ -127,7 +127,7 @@ export function WorkStoryCard({ group, followDays, next, height, onStory, onPick
         ) : (
           <>
             {heading}
-            <div className="text-[13px] text-label-tertiary mt-1">予定なし</div>
+            <div className="text-[13px] text-label-secondary mt-1">予定なし</div>
           </>
         )}
       </div>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Check } from 'lucide-react';
 import SubPageHeader from '../components/SubPageHeader';
 import Chip from '../components/ui/Chip';
@@ -34,6 +34,7 @@ export default function OshiCardEdit() {
   const { user } = useAuth();
   const [params] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const confirm = useConfirm();
   const toast = useToast();
   const [cards, setCards] = useState(loadCards);
@@ -98,15 +99,19 @@ export default function OshiCardEdit() {
   };
   // 「完了」。戻る矢印も同じで、直した中身は保存して出る（見ただけの新しい札は足さない）
   const leave = async (add = false) => {
+    let kept = true;
     if ((dirty || (add && !saved)) && !save()) {
       // 作品も推しも空にした時・端末がいっぱいの時だけ、保存できずに出る事になる
       if (!(await confirm({ title: '保存せずに戻りますか？', confirmLabel: '戻る' }))) return;
+      kept = false;
       gone.current = true;
       if (card?.photo && card.photo !== saved?.photo) removePhoto(card.photo);
     }
     // 戻った先のマイページが書く前のプロフィールを読まないように、少しだけ待つ
     await Promise.race([writing.current, new Promise((r) => setTimeout(r, 1200))]);
-    back();
+    // ホームの「つぎの1つ」から作った時は、押した所ではなく、カードのあるマイページへ（「X で共有」もそこにある）
+    if (add && kept && (location.state as { from?: string } | null)?.from === 'next') navigate('/mypage', { replace: true });
+    else back();
   };
   // 矢印を通らずに出る時（ブラウザの戻る・通知から別の画面・アプリを閉じる）も保存する
   const flush = useRef(() => {});

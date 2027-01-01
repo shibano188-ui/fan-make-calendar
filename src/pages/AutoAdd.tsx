@@ -2,13 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import { ChevronDown, ChevronRight, Clock, Crown, Heart, Plus, Search } from 'lucide-react';
 import { listAllParticipatedWorks, listExploreEvents, listLikedEventIds, toggleLike, type Work } from '../lib/api';
-import { listAutoAddRules, saveAutoAddRule, setAutoAddRuleEnabled, deleteAutoAddRule, listAutoAdded, likeMany, loadAutoAddDraft, saveAutoAddDraft, AUTO_ADD_FREE_RULES, EMPTY_RULE, type SavedRule } from '../lib/autoAdd';
+import { listAutoAddRules, saveAutoAddRule, setAutoAddRuleEnabled, deleteAutoAddRule, listAutoAdded, likeMany, loadAutoAddDraft, saveAutoAddDraft, AUTO_ADD_FREE_RULES, type SavedRule } from '../lib/autoAdd';
 import { sendLike } from '../lib/likeQueue';
 import { getLike } from '../lib/likeStore';
 import { passEvent, restorePassed, usePassed } from '../lib/passed';
 import { useDismissed } from '../lib/dismissed';
 import { matchesRule, cleanRule, AUTO_ADD_MAX_RULES, type AutoAddRule } from '../lib/autoAddMatch';
-import { firstRule } from '../lib/autoAddSuggest';
+import { firstRuleFor } from '../lib/autoAddSuggest';
 import { markHintsSeen } from '../lib/hintsSeen';
 import { markOmaSeen } from '../lib/omaFresh';
 import { freeCutoff, isStoryNew, nextDateOf, nextFreeDelivery, storySince } from '../lib/story';
@@ -312,9 +312,7 @@ export default function AutoAdd() {
   }, [location.state]);
   const idea = useMemo(() => {
     if (rules?.length !== 0 || !likedIds) return null;
-    const upcoming = pool.filter((e) => matchesRule(EMPTY_RULE, e, today));
-    const open = premium ? undefined : upcoming.filter((e) => undecided(e, likedIds) && !(cutoff && (e.createdAt ?? '') > cutoff));
-    return firstRule({ works, liked: events.filter((e) => likedIds.has(e.id)), upcoming, open, today, given });
+    return firstRuleFor({ events, pool, works, likedIds, decided: (e) => !undecided(e, likedIds), cutoff, premium, today, given });
   }, [rules, events, likedIds, works, pool, today, given, premium, cutoff, passed, removed]); // eslint-disable-line react-hooks/exhaustive-deps
   const startIdea = async (rule: AutoAddRule) => {
     // 描き直しの前に続けて押されても、2つ作らない

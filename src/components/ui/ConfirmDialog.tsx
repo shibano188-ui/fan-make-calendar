@@ -42,6 +42,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
       {children}
       {opts && createPortal(
         <div
+          role="dialog" aria-modal="true" aria-label={opts.title}
           className="fixed inset-0 z-[500] flex items-center justify-center px-8"
           onClick={() => { if (!opts.hideCancel) close(false); }}
         >

@@ -12,6 +12,7 @@ import { loadHintsSeen, markHintsSeen, hintShownToday, markHintShownToday, tourD
 import { loadMoments, noteAppDay, noteExploreDeep, recent, type Moments } from '../lib/moments';
 import { todayStr } from '../design/tokens';
 import { hasAutoAddRules, noAutoAddRules } from '../lib/autoAdd';
+import { hasOshiCards } from '../lib/nextOne';
 import { widgetSupported } from '../lib/widget';
 import { IS_AUTOMATED, logMoment } from '../lib/screenLog';
 import { shouldAskSurvey, surveyShownThisLaunch } from '../lib/survey';
@@ -97,12 +98,6 @@ const PLACED = ['home-search', 'item-himekuri', 'ex-birthday'];
 const HOME_FLOAT = ['oma-go', 'm-autoadd', 'card-go'];
 /** 何日目か。前から使っている人は、使った日数ではなく、おまかせの版にしてから数える */
 const age = (m: Moments): number => (usedBeforeOmakase() ? daysSinceOmakase() + 1 : m.days);
-
-/** 推しカードを1枚でも作ったか。
- *  lib/card/cards.ts と同じ所を読む（カードの部品をここで読み込まないよう、じかに見る） */
-const hasOshiCards = (): boolean => {
-  try { return ((JSON.parse(localStorage.getItem('fan_oshi_cards_v1') ?? '{}') as { cards?: unknown[] }).cards?.length ?? 0) > 0; } catch { return false; }
-};
 
 // 無料で使えるのに気づかれていない機能（上から順に。きっかけの来た物 → day の来た物、を1日に1つずつ）
 const FREE: Hint[] = [
@@ -216,10 +211,12 @@ export default function HintLayer() {
   // この画面でもう1つ出したか（知らせ・アンケートが出た時も）。画面を移ったら数え直す
   const here = useRef(false);
   useEffect(() => { here.current = false; setHint(null); }, [pathname]);
-  // 出ている間にカード・シートが開いたら引っ込める（見たことにはしない。上に重なったまま残っていた）
+  // 出ている間にカード・シート・「その他」が開いたら引っ込める（見たことにはしない。上に重なったまま残っていた）。
+  // 下に浮く物は、同じ所に出るトーストにもゆずる
   useEffect(() => {
     if (!hint) return;
-    const t = setInterval(() => { if (document.querySelector('[role="dialog"]')) setHint(null); }, 500);
+    const over = `[role="dialog"], [role="menu"]${hint.el ? '' : ', [data-toast]'}`;
+    const t = setInterval(() => { if (document.querySelector(over)) setHint(null); }, 200);
     return () => clearInterval(t);
   }, [hint]);
   useExploreDepth(pathname === '/explore' && !premiumUser);
@@ -247,7 +244,7 @@ export default function HintLayer() {
       const survey = !!user && !IS_AUTOMATED && !newsShownThisLaunch() && !!document.querySelector('[data-bottom-nav]') && !surveyShownThisLaunch() && shouldAskSurvey(user.created_at);
       // 知らせ・アンケート・新着を見終えた所の「つぎの1つ」が出た画面では、閉じた後も続けて出さない
       if (survey || document.querySelector('[data-next-one], [role="dialog"][aria-label="新しくなったところ"], [role="dialog"][aria-label="アップデートのお知らせ"]')) { here.current = true; return; }
-      if (document.querySelector('[role="dialog"], [data-search-suggest], [data-post-nudge], [data-launch-splash]') || document.body.dataset.tourStep || newsPending()) { timer = setTimeout(look, 1000); return; }
+      if (document.querySelector('[role="dialog"], [role="menu"], [data-search-suggest], [data-post-nudge], [data-launch-splash]') || document.body.dataset.tourStep || newsPending()) { timer = setTimeout(look, 1000); return; }
       const used = hintShownToday();
       const tourDay = tourDoneToday();
       const seen = loadHintsSeen();
@@ -269,7 +266,7 @@ export default function HintLayer() {
       const found = pick(free.filter((h) => h.when?.(m)))
         ?? (rest && !hold && !premiumUser && premiumRested() ? pick(PREMIUM.filter((h) => h.when?.(m))) : undefined)
         ?? pick(free.filter((h) => h.day != null && h.day <= m.days));
-      if (found) {
+      if (found && !(!found.el && document.querySelector('[data-toast]'))) {
         logMoment(`/hint/${found.h.id}`);
         here.current = true;
         setHint(found);
@@ -324,15 +321,18 @@ function Body({ hint, text }: { hint: Hint; text: string }) {
   return (
     <div className="flex-1 min-w-0">
       {hint.premium && <div className="mb-1"><PremiumTag /></div>}
-      <p className="text-[13px] font-bold leading-snug">{text}</p>
+      {/* 2行になる時は読点で折る（最後の1字だけが落ちないように） */}
+      <p className="text-[13px] font-bold leading-snug">{(text.match(/[^、]+、?/g) ?? [text]).map((t) => <span key={t} className="inline-block">{t}</span>)}</p>
     </div>
   );
 }
 
-/** 指す部品が無いヒント。下のタブの上に浮かせる */
+/** 指す部品が無いヒント。下のバーのすぐ上に浮かせる（カレンダーの1件目の値段と「お店を見る」を隠さない高さ）。
+ *  バーの無い予定の詳細では、購入の帯をよける */
 function HintCard({ hint, text, onClose, onOpen }: { hint: Hint; text: string; onClose: () => void; onOpen?: () => void }) {
+  const bottom = document.querySelector('[data-bottom-nav]') ? 61 : 84;
   return createPortal(
-    <div className="fixed inset-x-0 flex justify-center px-3 pointer-events-none" style={{ zIndex: 241, bottom: 'calc(var(--sab) + 84px)' }}>
+    <div className="fixed inset-x-0 flex justify-center px-3 pointer-events-none" style={{ zIndex: 241, bottom: `calc(var(--sab) + ${bottom}px)` }}>
       <div data-hint-bubble className="pointer-events-auto w-full max-w-[400px] rounded-[16px] pl-3.5 pr-2 py-2.5 shadow-float flex items-center gap-2"
         style={{ backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)', animation: 'tourBubbleIn 0.3s cubic-bezier(0.32,0.72,0,1) both' }}>
         <Body hint={hint} text={text} />
