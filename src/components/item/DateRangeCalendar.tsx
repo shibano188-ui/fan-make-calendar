@@ -23,11 +23,13 @@ type Props = {
   dots?: Record<string, string[]>;
   onTap: (d: string) => void;
   onRange: (a: string, b: string) => void;
+  /** 1日だけを選ぶ（長押しの期間を使わない） */
+  single?: boolean;
   /** 見出しの右（月をめくる矢印の左）に置くもの */
   extra?: ReactNode;
 };
 
-export default function DateRangeCalendar({ start, end, focus, dots, onTap, onRange, extra }: Props) {
+export default function DateRangeCalendar({ start, end, focus, dots, onTap, onRange, single, extra }: Props) {
   const today = todayStr();
   const [month, setMonth] = useState(() => `${(focus || start || today).slice(0, 7)}-01`);
   useEffect(() => { if (focus) setMonth(`${focus.slice(0, 7)}-01`); }, [focus]);
@@ -106,7 +108,7 @@ export default function DateRangeCalendar({ start, end, focus, dots, onTap, onRa
           const d = ((e.target as HTMLElement).closest('[data-pick-day]') as HTMLElement | null)?.dataset.pickDay ?? null;
           press.current = {
             x: e.clientX, y: e.clientY, pid: e.pointerId, moved: false,
-            timer: d ? setTimeout(() => {
+            timer: d && !single ? setTimeout(() => {
               if (!press.current || press.current.moved) return;
               suppress.current = true;
               haptic.select();
