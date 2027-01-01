@@ -2,7 +2,7 @@ import { supabase } from './supabase';
 import { authHeaders } from './apiAuth';
 import { eventFromRow } from './api';
 import { setLike } from './likeStore';
-import { noteLikes } from './mineCache';
+import { noteLikes, peekLikedIds } from './mineCache';
 import { requestDeviceCalendarSync } from './deviceCalendar';
 import { requestGoogleSync } from './googleLink';
 import { cleanRule, ruleFromRow, AUTO_ADD_GOODS_CATEGORIES, AUTO_ADD_EVENT_CATEGORIES, type AutoAddRule } from './autoAddMatch';
@@ -44,6 +44,12 @@ export function peekAutoAddRules(userId: string): SavedRule[] | null {
     const v = JSON.parse(localStorage.getItem(RULES_KEY) ?? 'null') as { uid?: string; rules?: SavedRule[] } | null;
     return v?.uid === userId && Array.isArray(v.rules) ? v.rules : null;
   } catch { return null; }
+}
+/** 画面を控えから始める時の材料（2027-01-02）。rules は控えが0件なら null（ほかの端末で作った条件があるかもしれないので、届くまで「無い」と言わない）。
+ *  控えで描いている間は、条件を作らせない・保存させない（無料の1つの枠が二重になる） */
+export function peekAutoAdd(userId: string): { rules: SavedRule[] | null; likedIds: Set<string> | null } {
+  const rules = peekAutoAddRules(userId);
+  return { rules: rules?.length ? rules : null, likedIds: peekLikedIds(userId) };
 }
 function keepRules(uid: string, rules: SavedRule[]): void {
   try {
