@@ -18,6 +18,7 @@ import { scheduleTrialEndReminder } from './notifications';
 // 有料ゲートに入れる機能は [[2026-07-25-fanhive-premium-mvp]] で確定した6つ＋
 // 「フォロー作品の新着まとめ」（2026-08-04 追加 → [[2026-08-04-new-event-digest-premium]]）。
 
+/** canceled は返金。解約しただけの人は、期限まで active のまま（api/_subscription.ts） */
 export type SubscriptionStatus = 'free' | 'active' | 'grace' | 'canceled';
 
 export type Subscription = {
@@ -26,7 +27,7 @@ export type Subscription = {
   /** 期限。null は無期限（手動付与など） */
   expiresAt: string | null;
   provider: string | null;
-  /** RevenueCat の period_type（TRIAL / NORMAL / INTRO）。無料お試し中かの判定に使う */
+  /** RevenueCat の period_type（TRIAL / NORMAL / INTRO）。解約した人は後ろに _CANCELED が付く。無料お試し中かの判定に使う */
   periodType: string | null;
 };
 
