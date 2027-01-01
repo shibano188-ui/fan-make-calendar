@@ -233,7 +233,7 @@ export default function MyPage() {
     </button>
   ) : (
     <div className="px-1 py-3.5">
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-3">
         <Trash2 size={20} style={{ color: 'var(--color-destructive)' }} />
         <span className="text-[15px] flex-1" style={{ color: 'var(--color-destructive)' }}>アカウントを削除する</span>
       </div>
