@@ -211,10 +211,12 @@ export default function HintLayer() {
   // この画面でもう1つ出したか（知らせ・アンケートが出た時も）。画面を移ったら数え直す
   const here = useRef(false);
   useEffect(() => { here.current = false; setHint(null); }, [pathname]);
-  // 出ている間にカード・シートが開いたら引っ込める（見たことにはしない。上に重なったまま残っていた）
+  // 出ている間にカード・シートが開いたら引っ込める（見たことにはしない。上に重なったまま残っていた）。
+  // 下に浮く物は、同じ所に出るトーストにもゆずる
   useEffect(() => {
     if (!hint) return;
-    const t = setInterval(() => { if (document.querySelector('[role="dialog"]')) setHint(null); }, 500);
+    const over = hint.el ? '[role="dialog"]' : '[role="dialog"], [data-toast]';
+    const t = setInterval(() => { if (document.querySelector(over)) setHint(null); }, 200);
     return () => clearInterval(t);
   }, [hint]);
   useExploreDepth(pathname === '/explore' && !premiumUser);
@@ -264,7 +266,7 @@ export default function HintLayer() {
       const found = pick(free.filter((h) => h.when?.(m)))
         ?? (rest && !hold && !premiumUser && premiumRested() ? pick(PREMIUM.filter((h) => h.when?.(m))) : undefined)
         ?? pick(free.filter((h) => h.day != null && h.day <= m.days));
-      if (found) {
+      if (found && !(!found.el && document.querySelector('[data-toast]'))) {
         logMoment(`/hint/${found.h.id}`);
         here.current = true;
         setHint(found);
