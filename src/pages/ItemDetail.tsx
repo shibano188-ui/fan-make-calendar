@@ -715,9 +715,10 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
             )}
 
             {/* 行く日（期間のある予定のみ・イベント/グッズ共通）。選ぶと自分のカレンダーはその日だけ表示する。
-                2026-11-06 柴野: 日付の入力欄から、会期のカレンダーをタップして選ぶ形に（ボードの試作と同じ）。ふだんはたたんでおく */}
+                2026-11-06 柴野: 日付の入力欄から、会期のカレンダーをタップして選ぶ形に（ボードの試作と同じ）。ふだんはたたんでおく。
+                ♡・通知・共有の下は、自分だけの物の行を細い線で並べる所。当落・支払い・お届けの日の行は、この先頭に足す */}
             {!shared && user && !!eff.endDate && eff.endDate !== eff.date && (
-              <div className="mt-4 rounded-[16px] px-3 py-3" style={{ backgroundColor: 'var(--bg-secondary)', boxShadow: 'inset 0 0 0 0.5px var(--separator)' }}>
+              <div style={{ borderBottom: line }}>
                 <VisitPicker eventId={event.id} date={eff.date} endDate={eff.endDate} visits={visits} userId={user.id} foldable
                   onChange={(next) => {
                     // 行く日を足す＝自分のカレンダーに出したいので、いいねも付く（addEventVisit が付ける）
@@ -728,7 +729,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
             )}
 
             {/* カレンダーに入っている予定だけ、この予定の色とアイコンを選べる */}
-            {!shared && liked && <EventStylePicker eventId={event.id} workId={event.workId} />}
+            {!shared && liked && <div style={{ borderBottom: line }}><EventStylePicker eventId={event.id} workId={event.workId} /></div>}
 
             <PendingProposals event={eff} proposals={proposals} userId={user?.id ?? null}
               onAgree={(p) => { void submitProposal(p.patch, p.evidenceUrls); }} />

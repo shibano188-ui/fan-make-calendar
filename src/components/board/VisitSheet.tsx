@@ -5,6 +5,7 @@ import Sheet from '../ui/Sheet';
 import { todayStr } from '../../design/tokens';
 import { daysBetween } from '../../lib/relativeDay';
 import { haptic } from '../../lib/haptics';
+import { prefersReducedMotion } from '../../lib/fluid';
 import { stripWorkName } from '../../lib/stripWorkName';
 import { addEventVisit, removeEventVisit } from '../../lib/api';
 import { useToast } from '../ui/Toast';
@@ -101,6 +102,11 @@ export function VisitPicker({ eventId, date, endDate, visits, userId, deadlineDa
     el.scrollLeft = i * el.clientWidth;
     setPage(i);
   }, [months.length, open]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 詳細画面では画面の外に開くことがあるので、見える所まで送る
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (foldable && open) rootRef.current?.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  }, [foldable, open]);
   const goPage = (i: number) => {
     const el = pagesRef.current;
     if (!el) return;
@@ -144,21 +150,27 @@ export function VisitPicker({ eventId, date, endDate, visits, userId, deadlineDa
     }
   };
 
+  const note = chosenList.length ? `${chosenList.length}日 選んでいます` : open ? '複数選択可' : '選んだ日だけカレンダーに表示';
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-baseline gap-2 pt-1">
-        <span className="text-[13px] font-bold">行く日</span>
-        <span className="text-[11px] text-label-secondary">{chosenList.length ? `${chosenList.length}日 選んでいます` : open ? '複数選択可' : '選んだ日だけカレンダーに表示'}</span>
-        {foldable && months.length > 0 && (
-          <button className="pressable ml-auto flex items-center gap-0.5 text-[13px] font-bold self-center" aria-expanded={open}
-            onClick={async () => { haptic.select(); if (!open && !chosenList.length && await gate('visits')) return; setOpen((v) => !v); }}>
+    <div ref={rootRef} className={foldable ? 'flex flex-col scroll-mb-28' : 'flex flex-col gap-3'}>
+      {foldable && months.length > 0 ? (
+        <button className="pressable w-full flex items-center gap-2 min-h-[46px] text-left" aria-expanded={open}
+          onClick={async () => { haptic.select(); if (!open && !chosenList.length && await gate('visits')) return; setOpen((v) => !v); }}>
+          <span className="text-[13px] font-bold">行く日</span>
+          <span className="flex-1 min-w-0 truncate text-[11px] text-label-secondary">{note}</span>
+          <span className="flex items-center gap-0.5 text-[13px] font-bold">
             {open ? 'たたむ' : chosenList.length ? '変える' : '選ぶ'}
             <ChevronDown size={16} className="text-label-secondary" style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform .25s' }} />
-          </button>
-        )}
-      </div>
+          </span>
+        </button>
+      ) : (
+        <div className="flex items-baseline gap-2 pt-1">
+          <span className="text-[13px] font-bold">行く日</span>
+          <span className="text-[11px] text-label-secondary">{note}</span>
+        </div>
+      )}
       {chosenList.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
+        <div className={`flex flex-wrap gap-1.5 ${foldable ? 'pb-3' : ''}`}>
           {chosenList.map((d) => {
             const n = daysBetween(today, d);
             return (
@@ -173,7 +185,7 @@ export function VisitPicker({ eventId, date, endDate, visits, userId, deadlineDa
       {months.length === 0 ? (
         <p className="text-[13px] text-label-secondary py-2">会期は終わっています。</p>
       ) : open && (
-        <div className="flex flex-col gap-2">
+        <div className={`flex flex-col gap-2 ${foldable ? 'pb-3' : ''}`}>
           <div className="flex items-center">
             <span className="text-[15px] font-bold">{Number(months[page]?.slice(5, 7))}月</span>
             {months.length > 1 && (
