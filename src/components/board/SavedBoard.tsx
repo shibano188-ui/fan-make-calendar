@@ -316,7 +316,15 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
   };
   // たたんだときに、カレンダーと一覧を上へずらす量
   const shift = folded ? monthH : 0;
-  const slide = { transform: shift ? `translateY(${-shift}px)` : 'none', transition: 'transform .28s cubic-bezier(0.32,0.72,0,1)' };
+  // たたんだ形で始まるとき（詳細から戻ったとき）、ひらいた位置から滑って見えないよう、描き終わるまでは動かさない。
+  // 1回だけ待つと、ずらすのと同じコマに入って滑ることがある
+  const [glide, setGlide] = useState(false);
+  useEffect(() => {
+    let b = 0;
+    const a = requestAnimationFrame(() => { b = requestAnimationFrame(() => setGlide(true)); });
+    return () => { cancelAnimationFrame(a); cancelAnimationFrame(b); };
+  }, []);
+  const slide = { transform: shift ? `translateY(${-shift}px)` : 'none', transition: glide ? 'transform .28s cubic-bezier(0.32,0.72,0,1)' : 'none' };
 
   const monthStart = `${anchor.slice(0, 7)}-01`;
   const weeks = useMemo(() => {
