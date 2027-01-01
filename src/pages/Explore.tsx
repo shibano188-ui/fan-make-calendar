@@ -390,8 +390,9 @@ export default function Explore() {
     if (other) setMode((m) => (m === 'goods' ? 'event' : 'goods'));
   }, [touring, items, modeItems]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 検索の候補（打っている途中から出す・2026-11-07）。かなのままでも当たる
-  const suggest = useSearchSuggest(query, modeItems);
+  // 検索の候補（打っている途中から出す・2026-11-07）。かなのままでも当たる。探す画面なので、まだ入れていない予定が先
+  const isLiked = useCallback((e: CalendarEvent) => getLike(e.id)?.liked ?? likedIds.has(e.id), [likedIds]);
+  const suggest = useSearchSuggest(query, modeItems, { liked: isLiked });
 
   const queryItems = useMemo(() => {
     // かなのまま（変換の前）でも当たるように、ひらがな・カタカナをそろえ、作品の読みも見る（2026-11-07）
@@ -743,7 +744,6 @@ export default function Explore() {
     toast('探すから非表示にしました', 'success', { label: '元に戻す', onClick: () => restoreEvent(e.id) });
   };
   // 右へ払うと ♡（カレンダーに追加）。もう入っていれば何もしない（外すのはカレンダーの画面で）
-  const isLiked = (e: CalendarEvent) => getLike(e.id)?.liked ?? likedIds.has(e.id);
   const onSwipeLike = async (e: CalendarEvent) => {
     if (!user) return;
     if (isLiked(e)) { toast('もうカレンダーに入っています'); return; }
