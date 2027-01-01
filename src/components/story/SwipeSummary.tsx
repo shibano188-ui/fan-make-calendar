@@ -66,8 +66,8 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
   onAutoAdd: (rule: AutoAddRule) => void;
   /** 条件がまだ無い人にすすめる最初の条件（この回の ♡ も入れて決める。lib/nextOne.ts） */
   starterFor: (liked: CalendarEvent[]) => { rule: AutoAddRule; workName: string } | null;
-  /** おまかせへ移るだけ（条件の下書きはしない） */
-  onOmakase: () => void;
+  /** おまかせへ移るだけ（条件の下書きはしない）。行に書いた条件と、移った先に出る条件が食い違わないように渡す */
+  onOmakase: (rule: AutoAddRule) => void;
   /** 推しカードを作る */
   onCard: () => void;
 }) {
@@ -95,7 +95,7 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
   const ruleText = (rule: AutoAddRule, workName: string) => `${ruleSummary(rule, workName)}${autoAdd ? 'は、次から自動で入れる' : 'を、候補に出す'}`;
   const next = suggested && rules !== 'none' && covered === null ? null
     : suggested && (rules === 'none' || covered === false) ? { name: 'おまかせ', text: ruleText(suggested.rule, suggested.workName), onClick: () => onAutoAdd(suggested.rule) }
-    : rest && starter ? { name: 'おまかせ', text: ruleText(starter.rule, starter.workName), onClick: () => { markHintsSeen('oma-go', 'm-autoadd'); onOmakase(); } }
+    : rest && starter ? { name: 'おまかせ', text: ruleText(starter.rule, starter.workName), onClick: () => { markHintsSeen('oma-go', 'm-autoadd'); onOmakase(starter.rule); } }
     : rest && rules === 'some' && !hasOshiCards() ? { name: '推しカード', text: '推しを1枚にして、X で共有', onClick: () => { markHintsSeen('card-go'); onCard(); } }
     : null;
   const notifying = useNotifying(liked);

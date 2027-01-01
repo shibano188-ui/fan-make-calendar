@@ -115,7 +115,7 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
   onAutoAdd: (rule: AutoAddRule) => void;
   /** まとめの「つぎの1つ」（SwipeSummary） */
   starterFor: (liked: CalendarEvent[]) => { rule: AutoAddRule; workName: string } | null;
-  onOmakase: () => void;
+  onOmakase: (rule: AutoAddRule) => void;
   onCard: () => void;
   /** まとめが初めて出た時 */
   onSummary: () => void;
@@ -631,7 +631,7 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
         <SwipeSummary liked={likedNow} passedCount={passed.length} colorOf={colorOf}
           onUndo={undo} onCalendar={() => void leaveAfterSaved(onCalendar)} onClose={() => onClose()} onShowPassed={() => setPassedOpen(true)}
           onAutoAdd={(rule) => void leaveAfterSaved(() => onAutoAdd(rule))} starterFor={starterFor}
-          onOmakase={() => void leaveAfterSaved(onOmakase)} onCard={() => void leaveAfterSaved(onCard)} />
+          onOmakase={(rule) => void leaveAfterSaved(() => onOmakase(rule))} onCard={() => void leaveAfterSaved(onCard)} />
       )}
       <PassedSheet open={passedOpen} events={passed} likedIds={likedIds} colorOf={colorOf}
         onClose={() => setPassedOpen(false)} onOpen={(e) => openDetail(e)} onLike={onLike}

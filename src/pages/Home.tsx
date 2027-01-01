@@ -549,7 +549,7 @@ export default function Home() {
           onCalendar={() => { closeStory(); navigate('/saved'); }}
           onAutoAdd={(rule) => { saveAutoAddDraft(rule); closeStory(); navigate('/auto-add'); }}
           starterFor={(liked) => starterRule(items ?? [], follows, new Set([...likedIds, ...liked.map((e) => e.id)]), isHidden)}
-          onOmakase={() => { closeStory(); navigate('/auto-add'); }} onCard={() => { closeStory(); navigate('/card'); }}
+          onOmakase={(idea) => { closeStory(); navigate('/auto-add', { state: { idea } }); }} onCard={() => { closeStory(); navigate('/card'); }}
           onSummary={() => { unseenAtOpen.current = 0; }}
           onOpenDetail={(e, at, tab) => {
             storyResume = { group: story.group, page: at.page, choices: at.choices };
