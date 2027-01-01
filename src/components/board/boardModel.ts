@@ -2,6 +2,7 @@ import type { CalendarEvent } from '../../types';
 import { deriveItemType, todayStr } from '../../design/tokens';
 import { parseCategories } from '../../lib/constants';
 import { priceSpan } from '../../lib/affiliate';
+import { OWN_LABEL, ownDatesOf, type OwnKind } from '../../lib/ownDates';
 
 // カレンダーの「ボード」表示（2026-11-06 柴野）で使う、予定を「その日に何が起きるか」に分ける計算。
 // 月表示の rangesOf（SavedCalendar.tsx）と同じ材料（日付・受付・締切・日程・ピンした日）から作る。
@@ -36,20 +37,30 @@ export type Moment = {
   end?: string;
   /** 日付未定の予定を、自分で仮に置いた日（tentative.ts）。label に「発売 11月下旬」などが入る */
   tentative?: boolean;
+  /** 自分で入れた当落・支払い・お届けの日（ownDates.ts）。mark は「自」 */
+  own?: OwnKind;
 };
+
+/** 締切と同じ赤にする日か（予約の締切と、自分で入れた支払い） */
+export const isDue = (m: Moment) => m.mark === '〆' || m.own === 'pay';
+/** 並べる順。支払いは締切のすぐ後ろ */
+const rank = (m: Moment) => (m.own === 'pay' ? ORDER.indexOf('〆') + 0.5 : ORDER.indexOf(m.mark));
 
 const isGoods = (e: CalendarEvent) => deriveItemType(e) === 'goods';
 /** 期間の終わりの呼び方。グッズは販売終了、グルメ（コラボカフェなど）は終了、イベントは最終日 */
 const endLabel = (e: CalendarEvent) => (!isGoods(e) ? '最終日' : parseCategories(e.category).includes('グルメ') ? '終了' : '販売終了');
 
-/** 予定1件を、起きることごとに分ける */
-export function momentsOf(e: CalendarEvent): Moment[] {
+/** 予定1件を、起きることごとに分ける。own（自分で入れた日の控え）は、カレンダーの画面だけが渡す */
+export function momentsOf(e: CalendarEvent, own?: Record<string, string>): Moment[] {
   const out: Moment[] = [];
   const push = (day: string | null | undefined, mark: Mark, extra: Partial<Moment> = {}) => {
     if (day) out.push({ day, mark, e, ...extra });
   };
   if (e.personal) {
     push(e.date, '自', { end: e.endDate && e.endDate !== e.date ? e.endDate : undefined });
+    // 受付開始・締切も入れられるので、その日にも出す。発売・開催と同じ日なら「自」の1行だけ
+    if (e.preorderStart !== e.date) push(e.preorderStart, '受');
+    if (e.preorderEnd !== e.date) push(e.preorderEnd, '〆');
     return out;
   }
   const goods = isGoods(e);
@@ -89,20 +100,21 @@ export function momentsOf(e: CalendarEvent): Moment[] {
     // 行く日を選んだイベントは出さない（行く日だけを出す。会期はイベントの欄の帯で見える・2026-11-07 柴野）
     if (e.endDate && e.endDate > e.date && (goods || !visits.length)) push(e.endDate, '終', { label: endLabel(e) });
   }
+  if (own) for (const { kind, day } of ownDatesOf(own, e.id)) push(day, '自', { label: OWN_LABEL[kind], own: kind });
   return out;
 }
 
 /** 日ごとの「起きること」。同じ日の中は 行く日 → 締切 → 受付 → イベント → 発売、同じ種類なら値段の高い順 */
-export function buildDays(events: CalendarEvent[]): Map<string, Moment[]> {
+export function buildDays(events: CalendarEvent[], own?: Record<string, string>): Map<string, Moment[]> {
   const days = new Map<string, Moment[]>();
   for (const e of events) {
-    for (const m of momentsOf(e)) {
+    for (const m of momentsOf(e, own)) {
       const list = days.get(m.day);
       if (list) list.push(m); else days.set(m.day, [m]);
     }
   }
   for (const list of days.values()) {
-    list.sort((a, b) => ORDER.indexOf(a.mark) - ORDER.indexOf(b.mark) || (b.e.price ?? 0) - (a.e.price ?? 0));
+    list.sort((a, b) => rank(a) - rank(b) || (b.e.price ?? 0) - (a.e.price ?? 0));
   }
   return days;
 }
@@ -131,7 +143,11 @@ export function vagueLabel(date: string | undefined, label: string, today = toda
 export function undatedMoments(events: CalendarEvent[], today = todayStr()): Moment[] {
   const out: (Moment & { sort: string })[] = [];
   for (const e of events) {
-    if (e.personal) continue;
+    if (e.personal) {
+      // どの日にも出ない自分の予定は、ここに出さないと開く所が無い
+      if (momentsOf(e).length === 0) out.push({ day: '', mark: '自', e, label: '日付未定', sort: '9999' });
+      continue;
+    }
     const goods = isGoods(e);
     const hasSession = e.schedules?.some((s) => s.kind === 'session') ?? false;
     const mark: Mark = goods ? '発' : 'イ';

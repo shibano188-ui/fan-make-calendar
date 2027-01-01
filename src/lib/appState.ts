@@ -120,6 +120,29 @@ export function pushAppState(col: AppStateColumn, value: unknown): void {
     .then(() => {}, () => {});
 }
 
+/** 今の人（未ログインなら null） */
+export const appStateUser = (): string | null => currentUserId;
+
+/** pushAppState と同じ。届いたかを知りたいときに使う */
+export async function pushAppStateDone(col: AppStateColumn, value: unknown): Promise<boolean> {
+  if (!currentUserId || !syncEnabled) return false;
+  try {
+    const { error } = await supabase
+      .from(TABLE)
+      .upsert({ user_id: currentUserId, [col]: value, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+    return !error;
+  } catch { return false; }
+}
+
+/** 1項目の今のサーバーの値。読めなければ null（値が無いのは { value: null }） */
+export async function readAppState(col: AppStateColumn): Promise<{ value: unknown } | null> {
+  if (!currentUserId || !syncEnabled) return null;
+  try {
+    const { data, error } = await supabase.from(TABLE).select(col).eq('user_id', currentUserId).maybeSingle();
+    return error ? null : { value: (data as Record<string, unknown> | null)?.[col] ?? null };
+  } catch { return null; }
+}
+
 /**
  * 起動時の同期。サーバーに値があればそれを採用し、無ければ手元の値を初回アップロードする。
  * 「サーバーに列が null＝一度も同期していない」なので、既存ユーザーの端末データが消えることはない。
@@ -156,8 +179,11 @@ export async function syncAppState(userId: string): Promise<void> {
         if (merged.length > (server as string[]).length) upload[col] = merged;
         continue;
       }
-      const local = localWins ? readLocal(col) : null;
-      if (localWins && !isEmpty(local)) {
+      // 仮置き・当落などの日は、送れなかった分を tentative.ts が覚えていて後で重ねるので、手元を正にしない
+      // （正にすると、その間にほかの端末で入れた日が消える）
+      const keepLocal = localWins && col !== 'tentative_dates';
+      const local = keepLocal ? readLocal(col) : null;
+      if (keepLocal && !isEmpty(local)) {
         upload[col] = local;
       } else if (server == null) {
         // 未同期の項目。手元の値をサーバーへ上げる（空なら上げる必要もない）

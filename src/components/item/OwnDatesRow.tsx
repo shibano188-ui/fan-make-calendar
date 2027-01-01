@@ -1,0 +1,69 @@
+import { useEffect, useRef, useState } from 'react';
+import { ChevronDown, Plus } from 'lucide-react';
+import DateRangeCalendar from './DateRangeCalendar';
+import { Pill, PillRow } from './EventEditForm';
+import { MARKS } from '../board/boardModel';
+import { todayStr } from '../../design/tokens';
+import { haptic } from '../../lib/haptics';
+import { prefersReducedMotion } from '../../lib/fluid';
+import { OWN_KINDS, OWN_LABEL, setOwnDate, useOwnDates, type OwnDate, type OwnKind } from '../../lib/ownDates';
+
+// 詳細の「当落・支払い・お届けの日」。種類を1つ選んで日を押す（♡した人だけ・自分にだけ見える。2027-01-02）。
+// 行とたたみ方は、すぐ下の「行く日」（VisitPicker）にそろえる
+
+/** 「2/20」。今年でなければ年を頭に付ける */
+const short = (d: string, today: string) => `${d.slice(0, 4) !== today.slice(0, 4) ? `${d.slice(0, 4)}/` : ''}${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+
+/** 開いたときに選んでおく種類。これからの日でいちばん近いもの（全部過ぎていれば最後の日） */
+function firstKind(dates: OwnDate[], goods: boolean, today: string): OwnKind {
+  const sorted = [...dates].sort((a, b) => a.day.localeCompare(b.day));
+  return (sorted.find((d) => d.day >= today) ?? sorted[sorted.length - 1])?.kind ?? (goods ? 'pay' : 'lot');
+}
+
+export default function OwnDatesRow({ eventId, goods, onChange }: { eventId: string; goods: boolean; onChange?: () => void }) {
+  const today = todayStr();
+  const dates = useOwnDates(eventId);
+  const [open, setOpen] = useState(false);
+  const [kind, setKind] = useState<OwnKind>('pay');
+  const dayOf = (k: OwnKind) => dates.find((d) => d.kind === k)?.day ?? null;
+  const day = dayOf(kind);
+
+  // 画面の外に開くことがあるので、見える所まで送る
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (open) rootRef.current?.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  }, [open]);
+
+  const dots: Record<string, string[]> = {};
+  for (const d of dates) if (d.kind !== kind) (dots[d.day] ??= []).push(d.kind === 'pay' ? MARKS['〆'].color : 'var(--label-primary)');
+
+  return (
+    <div ref={rootRef} className="flex flex-col scroll-mt-28 scroll-mb-28">
+      <button className="pressable w-full flex items-center gap-2 min-h-[46px] text-left" aria-expanded={open}
+        onClick={() => { haptic.select(); if (!open) setKind(firstKind(dates, goods, today)); setOpen((v) => !v); }}>
+        <span className="flex-1 min-w-0 text-[13px] font-bold">当落・支払い・お届けの日</span>
+        {!open && !dates.length ? <Plus size={16} className="text-label-secondary" /> : (
+          <span className="flex items-center gap-0.5 text-[13px] font-bold">
+            {open ? 'たたむ' : '変える'}
+            <ChevronDown size={16} className="text-label-secondary" style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform .25s' }} />
+          </span>
+        )}
+      </button>
+      {open && (
+        <div className="flex flex-col gap-2 pb-3">
+          <PillRow>
+            {OWN_KINDS.map((k) => {
+              const d = dayOf(k);
+              return <Pill key={k} on={kind === k} onClick={() => setKind(k)}>{OWN_LABEL[k]}{d && <> <span className="num">{short(d, today)}</span></>}</Pill>;
+            })}
+          </PillRow>
+          {/* 開いている間は、右下の ＋α を引っこめる */}
+          <div data-alpha-clear>
+            <DateRangeCalendar single start={day} end={null} focus={day} dots={dots} onRange={() => {}}
+              onTap={(d) => { setOwnDate(eventId, kind, d === day ? null : d); onChange?.(); }} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

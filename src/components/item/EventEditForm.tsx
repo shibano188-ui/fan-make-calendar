@@ -275,12 +275,12 @@ function Value({ active, onClick, placeholder, children }: { active: boolean; on
   );
 }
 
-function PillRow({ children }: { children: ReactNode }) {
+export function PillRow({ children }: { children: ReactNode }) {
   return <div className="flex flex-wrap gap-1.5">{children}</div>;
 }
 
 /** 選ぶ丸い札。選んでいるものは黒（カレンダーで選んだ日と同じ） */
-function Pill({ on, onClick, wide, children }: { on: boolean; onClick: () => void; wide?: boolean; children: ReactNode }) {
+export function Pill({ on, onClick, wide, children }: { on: boolean; onClick: () => void; wide?: boolean; children: ReactNode }) {
   return (
     <button type="button" aria-pressed={on} onClick={() => { haptic.select(); onClick(); }}
       className={`pressable h-8 rounded-full text-[13px] font-bold whitespace-nowrap ${wide ? 'w-full' : 'px-3'}`}
