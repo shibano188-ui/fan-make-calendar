@@ -290,6 +290,11 @@ var BOXES = [
     kind:'bar', keys:[{k:'buy_clicks', name:'購入リンクを押した', c:'#d0a24a'},
                       {k:'searches',   name:'検索した', c:'#5b7f96'}], fmt:NUM },
 
+  { title:'購入リンクの内訳',
+    note:'表示している期間の合計。運営が押した分は除いている（上の「買う気配」は運営も入っている）。' +
+         '成果なし＝アフィリエイトの付いていないリンク。',
+    kind:'table', render:clickTables },
+
   { title:'課金の人数（RevenueCat）',
     note:'縦軸＝その日時点の人数。横軸＝日付。iPhoneとAndroidを合わせた数。' +
          '過去にさかのぼれないので、記録を始めた日から伸びる。',
@@ -432,6 +437,48 @@ function acqTables(days){
   return '<div class="tables"><div><h3>新しく来た人</h3>' + t1 + '</div><div><h3>どこで知ったか（アプリの案内の最後の質問）</h3>' + t4 +
          '</div><div><h3>アプリはストアのどこから入れたか</h3>' + t2 +
          '</div><div><h3>Webはどこから来たか</h3>' + t3 + '</div></div>';
+}
+
+// 購入リンクの内訳（api/_clicks.ts）。店の名前と押した場所は利用者の側から好きな字を入れられる列なので、
+// 必ず esc() を通し、数える入れ物は Object.create(null) にする
+var CLICK_ASP = [['rakuten','楽天'], ['vc','バリューコマース'], ['a8','A8'], ['other','その他'], ['none','成果なし']];
+var CLICK_FROM = Object.assign(Object.create(null), { item:'購入する', links:'購入リンクの一覧', home:'ホームのカード', explore:'探す', saved:'カレンダー' });
+var CLICK_SHOPS = 15;
+function clickTables(days){
+  if(!DATA.clicks) return '<div class="note">データの読み込みに失敗しました</div>';
+  var from = days[0], total = 0, asp = Object.create(null), src = Object.create(null), shop = Object.create(null), tap = Object.create(null);
+  DATA.clicks.clicks.forEach(function(r){
+    if(r.day < from) return;
+    // 商品検索から入れた店と、リンクから判定した店で名前が違う
+    var name = r.shop === 'Yahoo!' ? 'Yahoo!ショッピング' : r.shop;
+    var s = shop[name] || (shop[name] = { n:0, none:0 });
+    total += r.value; s.n += r.value;
+    if(r.asp === 'none') s.none += r.value;
+    asp[r.asp] = (asp[r.asp] || 0) + r.value;
+    src[r.source] = (src[r.source] || 0) + r.value;
+  });
+  DATA.clicks.taps.forEach(function(r){ if(r.day >= from) tap[r.path] = (tap[r.path] || 0) + r.value; });
+  var taps = [['/item/stay','宿'], ['/board/shop','お店を見る']].filter(function(t){ return tap[t[0]]; });
+  if(!total && !taps.length) return '<div class="note">この期間の記録はまだありません。</div>';
+
+  var sumRow = ['<b>合計</b>', '<b>' + NUM(total) + '</b>', ''];
+  var t1 = table(['ASP', '回数', '割合'], CLICK_ASP.filter(function(a){ return a[0] !== 'other' || asp.other; }).map(function(a){
+    return [a[1], NUM(asp[a[0]] || 0), pct(asp[a[0]] || 0, total)];
+  }).concat([sumRow]));
+  var t2 = table(['場所', '回数', '割合'], Object.keys(src).sort(function(a, b){ return src[b] - src[a]; }).map(function(k){
+    return [esc(CLICK_FROM[k] || k), NUM(src[k]), pct(src[k], total)];
+  }).concat([sumRow], taps.map(function(t){ return ['<span class="note">（合計に入れない）' + t[1] + '</span>', NUM(tap[t[0]]), '']; })));
+
+  var names = Object.keys(shop).sort(function(a, b){ return shop[b].n - shop[a].n; });
+  var rows = names.slice(0, CLICK_SHOPS).map(function(k){ return [esc(k), NUM(shop[k].n), NUM(shop[k].none)]; });
+  var rest = names.slice(CLICK_SHOPS);
+  if(rest.length){
+    var n = 0, none = 0;
+    rest.forEach(function(k){ n += shop[k].n; none += shop[k].none; });
+    rows.push(['ほか' + rest.length + '店', NUM(n), NUM(none)]);
+  }
+  return '<div class="tables"><div><h3>ASP別</h3>' + t1 + '</div><div><h3>押した場所別</h3>' + t2 + '</div>' +
+         (rows.length ? '<div><h3>店別</h3>' + table(['店', '回数', '成果なし'], rows) + '</div>' : '') + '</div>';
 }
 
 // ストアの順位（metrics_daily の source = 'rank'。0 は圏外）

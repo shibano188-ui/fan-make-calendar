@@ -5,6 +5,7 @@ import { planEnrich, applyEnrich } from './_enrich.js';
 import { runBot } from './_bot.js';
 import { sendPushes, fcmConfigured, type PushMessage } from './_fcm.js';
 import { priceWatchStatus } from './_pricewatch.js';
+import { clickTallies } from './_clicks.js';
 import { collectAppStore, collectAppStoreAnalytics, collectPlay, collectRanks, type StoreResult } from './_stores.js';
 
 // 指標まわりの入口。Hobbyプランは1デプロイ12関数までで、既に11個あるため
@@ -322,10 +323,10 @@ async function series() {
 
   // 案内の最後の「FanHiveをどこで知りましたか？」の答え（user_acquisition の answer）。
   // 行のまま（日付・答え）渡して画面側で期間に合わせて足す。運営（owner）の分は外す。表がまだ無い環境では空
+  const { data: owners, error: ownersError } = await client.from('app_roles').select('user_id').eq('role', 'owner');
+  const ownerIds = new Set((owners ?? []).map((o) => String(o.user_id)));
   const howFound: { day: string; value: string }[] = [];
   {
-    const { data: owners } = await client.from('app_roles').select('user_id').eq('role', 'owner');
-    const ownerIds = new Set((owners ?? []).map((o) => String(o.user_id)));
     for (let from = 0; ; from += PAGE_SIZE) {
       const { data, error } = await client
         .from('user_acquisition')
@@ -342,6 +343,9 @@ async function series() {
     }
   }
 
+  // 購入リンクの内訳。運営が誰か読めなかったときは、運営の分が混ざった数を出さない
+  const clicks = ownersError ? null : await clickTallies(client, ownerIds).catch(() => null);
+
   const days = [...byDay.keys()].sort();
   const out: Record<string, (number | null)[]> = {};
   for (const m of names) out[m] = days.map((d) => byDay.get(d)?.[m] ?? null);
@@ -349,7 +353,7 @@ async function series() {
   // 値下げ・再入荷の見張りの様子（bot_state。_pricewatch.ts）。読めなければ出さない
   const priceWatch = await priceWatchStatus(client).catch(() => null);
 
-  return { days, series: out, lp, ref, howFound, feedbacks, surveys, priceWatch, updatedAt: new Date().toISOString() };
+  return { days, series: out, lp, ref, howFound, feedbacks, surveys, clicks, priceWatch, updatedAt: new Date().toISOString() };
 }
 
 type SurveyQuestionTally = { title: string; answered: number; counts: [string, number][]; nums: number[] };
