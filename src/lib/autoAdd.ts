@@ -69,12 +69,18 @@ export const canExclude = (): boolean => excludeColumns;
 const noColumn = (error: { code?: string } | null) => error?.code === '42703' || error?.code === 'PGRST204';
 const excludeRow = (r: AutoAddRule) => ({ exclude_categories: r.excludeCategories ?? [], exclude_keywords: r.excludeKeywords ?? [] });
 
+/** 読めなければ最後に読んだ控えを返し、控えも無ければ投げる（「条件が無い」と取り違えると、2つ目の条件を作らせてしまう） */
 export async function listAutoAddRules(userId: string): Promise<SavedRule[]> {
   // 列は名指ししない（除外の列がまだ無い DB でも読めるように）
   const { data, error } = await supabase.from('auto_add_rules')
     .select('*')
     .eq('user_id', userId).order('created_at', { ascending: true });
-  if (error) return [];
+  if (error) {
+    const kept = peekAutoAddRules(userId);
+    if (kept) return kept;
+    if (error.code === '42P01' || error.code === 'PGRST205') return [];   // 表がまだ無い
+    throw error;
+  }
   try { localStorage.setItem(HAS_KEY, data?.length ? '1' : '0'); } catch { /* noop */ }
   if (data?.length) excludeColumns = 'exclude_categories' in data[0] && 'exclude_keywords' in data[0];
   const rules = (data ?? []).map((r): SavedRule => ({

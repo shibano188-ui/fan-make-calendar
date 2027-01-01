@@ -110,6 +110,8 @@ export default function AutoAdd() {
   const today = todayStr();
 
   const [rules, setRules] = useState<SavedRule[] | null>(null);
+  const [rulesFailed, setRulesFailed] = useState(false);
+  const [rulesTry, setRulesTry] = useState(0);
   const [works, setWorks] = useState<Work[]>(() => (user ? getCached<Work[]>(`follows:${user.id}`) ?? [] : []));
   const [worksReady, setWorksReady] = useState(works.length > 0);
   const [events, setEvents] = useState<CalendarEvent[]>(() => getCached<CalendarEvent[]>(EXPLORE_EVENTS_KEY) ?? []);
@@ -135,9 +137,8 @@ export default function AutoAdd() {
     listAllParticipatedWorks(user.id).then((ws) => { setWorks(ws); setCached(`follows:${user.id}`, ws); }).catch(() => {}).finally(() => setWorksReady(true));
   };
   useEffect(() => {
-    if (!user) { setRules([]); setWorksReady(true); setEventsReady(true); setLikedIds(new Set()); return; }
+    if (!user) { setWorksReady(true); setEventsReady(true); setLikedIds(new Set()); return; }
     let alive = true;
-    listAutoAddRules(user.id).then((rs) => { if (alive) setRules(rs); });
     reloadWorks();
     listLikedEventIds(user.id).then((ids) => { if (alive) setLikedIds(ids); }).catch(() => { if (alive) setLikedIds(new Set()); });
     listAutoAdded(user.id).then((es) => { if (alive) setRecent(es); }).catch(() => {});
@@ -145,6 +146,13 @@ export default function AutoAdd() {
     listExploreEvents(shiftMonths(today, -12), shiftMonths(today, 18)).then((es) => { if (alive) setEvents(es); }).catch(() => {}).finally(() => { if (alive) setEventsReady(true); });
     return () => { alive = false; };
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!user) { setRules([]); return; }
+    let alive = true;
+    setRulesFailed(false);
+    listAutoAddRules(user.id).then((rs) => { if (alive) setRules(rs); }).catch(() => { if (alive) setRulesFailed(true); });
+    return () => { alive = false; };
+  }, [user?.id, rulesTry]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 開いたらすぐ「条件を追加」になる入口: 作りかけ（プレミアムの案内へ行く前・ホームのまとめ・作品ごとのスイッチ）／
   // 探すの絞り込み（state.rule）／ほかの画面から（?new=1、作品も決まっているなら &work=<id>）
@@ -324,7 +332,7 @@ export default function AutoAdd() {
   // 最初の案内（OnboardingTour）で、候補のカードに ♡ をやってもらっているところ。カードだけを出す
   // （条件・新着・プレミアムの案内へ飛ぶ物は出さない）。♡ できるカードが無くなったら、今までの「探すで ♡」へ回す
   const deck = free && active.length > 0 && (left > 0 || !finished);
-  const stuck = touring && ready && !deck && !likedNow.length;
+  const stuck = touring && (ready || rulesFailed) && !deck && !likedNow.length;
   useEffect(() => { if (stuck) tourToExplore(); }, [stuck]);
   const atLimit = free && (rules?.length ?? 0) >= AUTO_ADD_FREE_RULES;
   const kept = recent.filter((e) => !removed.has(e.id));
@@ -358,7 +366,11 @@ export default function AutoAdd() {
       </div>
 
       <div className="px-4 pt-1 pb-8">
-        {!ready || (touring && !deck) ? <SkeletonList count={3} /> : !rules.length ? (
+        {rulesFailed && !touring ? (
+          <div className="text-center py-16">
+            <button onClick={() => setRulesTry((n) => n + 1)} className="pressable tap-44 inline-flex items-center px-4 py-2 rounded-full text-[15px] font-bold" style={{ backgroundColor: 'var(--fill-tertiary)' }}>もう一度読み込む</button>
+          </div>
+        ) : !ready || (touring && !deck) ? <SkeletonList count={3} /> : !rules.length ? (
           idea
             ? <FirstRule rule={idea} workName={workName(idea.workId)} color={idea.workId ? colors.get(idea.workId) : undefined} matches={pool.filter((e) => matchesRule(idea, e, today))}
                 premium={premium} busy={starting} onStart={() => void startIdea(idea)} onEdit={() => { haptic.select(); setEditing({ draft: draftFromRule(idea, 'add'), page: 'what' }); }} onNew={() => openNew()} />

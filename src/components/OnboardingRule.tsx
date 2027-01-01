@@ -63,7 +63,7 @@ export default function OnboardingRule({ picked, events: ready, onDone }: {
     if (!user) return;
     let alive = true;
     // もう条件がある人（保存したところで閉じた・前から使っている）には聞かない
-    void listAutoAddRules(user.id).then((rs) => { if (!alive || !rs.length) return; patchTourCards({ rule: rs[0].rule, ruleSaved: true }); onDone(); });
+    void listAutoAddRules(user.id).then((rs) => { if (!alive || !rs.length) return; patchTourCards({ rule: rs[0].rule, ruleSaved: true }); onDone(); }).catch(() => {});
     if (!picked) listAllParticipatedWorks(user.id).then((ws) => { if (alive) { if (ws.length) setWorks(inPickOrder(ws, saved.works)); else onDone(); } }).catch(() => { if (alive) onDone(); });
     return () => { alive = false; };
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
