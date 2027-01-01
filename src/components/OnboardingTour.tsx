@@ -104,6 +104,12 @@ export function finishTourNow(): void {
 /** いいねの知らせ（LIKED_EVENT）の中身。カードからは予定そのものも付けて、保存の通信を待たずに知らせる */
 export type LikedDetail = { id: string; event?: CalendarEvent };
 
+/** カレンダーで見せる・払ってもらう行。発売が「下旬」の予定は、日付未定の欄にも同じ予定が出るので、締切などの日の行を先に */
+export function tourRow(id: string): Element | null {
+  const row = `[data-card-id="${CSS.escape(id)}"]`;
+  return document.querySelector(`[data-board-day] ${row}`) ?? document.querySelector(row);
+}
+
 // 案内の中でいいねした予定。カレンダーは保存済みの予定を取り直して描くが、いいねの保存がまだ届いていなくても
 // その予定を出せるように持っておく（この起動の間だけ）
 let likedEvent: CalendarEvent | null = null;
@@ -345,7 +351,7 @@ function TourLayer({ step, leaving, onNext }: { step: BubbleStep; leaving: boole
   const header = useRect(framed ? findHeader : nothing);
   const nav = useRect(framed ? findNav : nothing);
   // カレンダーに登録されました・これで通知が届きます: 吹き出しを日のパネルの予定のすぐ上に置く（上の見出しの位置だと、見てほしい予定から遠い）
-  const findTourCard = useCallback(() => (id ? document.querySelector(`[data-card-id="${CSS.escape(id)}"]`) : null), [id]);
+  const findTourCard = useCallback(() => (id ? tourRow(id) : null), [id]);
   const findCardBox = useCallback(() => { const el = findTourCard(); return el?.closest('[data-swipe-row]') ?? el; }, [findTourCard]);
   const card = useRect(step === 'calendar' || step === 'done' ? findCardBox : nothing);
   // 日のパネルの見出し（日付）。吹き出しはこれより上に置く（どの日に入ったかを隠さない）
