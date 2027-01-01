@@ -349,7 +349,8 @@ export default function Home() {
     setLikedIds((s) => { const n = new Set(s); if (r.liked) n.add(e.id); else n.delete(e.id); return n; });
     return r;
   };
-  // 新着を見る＝その作品の新着だけ（?new=1。ホームの作品の丸と同じ範囲）。この作品を探す＝その作品の予定すべて。
+  // この作品を探す＝その作品の予定すべて。onlyNew はその作品の新着だけ（?new=1。ホームの作品の丸と同じ範囲。beta のカードの「新着」）。
+  // 「新着を見る」は丸と同じカードを開く（2027-01-02。前は探すへ移っていた）
   // グッズ／イベントは、その中で多いほうで開く（少ないほうで開くと何も出ないことがあった）
   const goExplore = (workId: string, onlyNew: boolean) => {
     const g = workGroups.find((x) => x.workId === workId);
@@ -473,7 +474,7 @@ export default function Home() {
                 next={nexts.get(g.key) ?? { mine: false, main: null, after: [] }}
                 onStory={() => openStory(g.key)}
                 onPickIcon={() => void iconPicker.pick(g.key)}
-                onNew={() => goExplore(g.key, true)}
+                onNew={() => openStory(g.key)}
                 onSearch={() => goExplore(g.key, false)}
                 onOpenEvent={openEvent} beta={cardBeta(g)} />
             );
