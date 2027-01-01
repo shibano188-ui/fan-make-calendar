@@ -679,7 +679,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
             <button key={k} onClick={() => toggleMark(k)} aria-pressed={on}
               className="pressable mx-1 rounded-[16px] pt-1.5 pb-2 flex flex-col items-start pl-2.5 transition-opacity"
               style={{ backgroundColor: on ? 'var(--fill-tertiary)' : undefined, opacity: onlyMarks.size && !on ? 0.4 : 1 }}>
-              <b className="num text-[34px] font-extrabold leading-none" style={{ color: n ? (k === '行' ? '#c89400' : MARKS[k].color) : 'var(--label-tertiary)' }}><RollNumber value={n} rollKey={`week7:${k}`} from="up" /></b>
+              <b className="num text-[34px] font-extrabold leading-none" style={{ color: n ? (k === '行' ? 'var(--cal-visit-text)' : MARKS[k].color) : 'var(--label-tertiary)' }}><RollNumber value={n} rollKey={`week7:${k}`} from="up" /></b>
               <span className="mt-1 text-[11px] font-bold text-label-secondary">{MARKS[k].long}</span>
             </button>
           );
@@ -1139,7 +1139,7 @@ function MarkChip({ mark, label = true, small }: { mark: Mark; label?: boolean; 
     <span className="inline-flex items-center gap-1 flex-shrink-0 text-[11px] font-bold whitespace-nowrap">
       <b className="inline-flex items-center justify-center rounded-[8px]"
         style={{ width: small ? 16 : 18, height: small ? 16 : 18, fontSize: small ? 10 : 11, backgroundColor: k.color, color: k.ink }}>{mark}</b>
-      {label && <span style={{ color: mark === '行' ? '#a07800' : k.color }}>{k.short}</span>}
+      {label && <span style={{ color: mark === '行' ? 'var(--cal-visit-text)' : k.color }}>{k.short}</span>}
     </span>
   );
 }
@@ -1280,7 +1280,7 @@ function Gantt({ list, today, colors, dot, canVisit, onDetail, onVisit, onRemove
                       style={{ left: `${x(v.start)}%`, backgroundColor: MARKS['行'].color, border: '2px solid var(--bg-primary)' }} />
                   ))}
                 </span>
-                <span className="block mt-1 text-[11px]" style={{ color: visits.length ? '#a07800' : 'var(--label-secondary)', fontWeight: visits.length ? 600 : 400 }}>
+                <span className="block mt-1 text-[11px]" style={{ color: visits.length ? 'var(--cal-visit-text)' : 'var(--label-secondary)', fontWeight: visits.length ? 600 : 400 }}>
                   {visits.length
                     ? `行く日 ${visits.map((v) => `${md(v.start)}（${WEEKDAYS[dowOf(v.start)]}）`).join('・')} ›`
                     : `会期 ${mdy(e.date!, today)}〜${mdy(e.endDate!, today)}${canVisit ? '・行く日を選ぶ ›' : ''}`}
