@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { usePremium, freeFollowLimit } from '../lib/premium';
@@ -42,7 +42,8 @@ export default function Premium() {
   const { user } = useAuth();
   const toast = useToast();
   const premium = usePremium();
-  const fact = usePaywallFact(from, user?.id, useSearchParams()[0].get('event'));
+  const late = (useLocation().state as { late?: unknown } | null)?.late;
+  const fact = usePaywallFact(from, user?.id, useSearchParams()[0].get('event'), typeof late === 'number' && late > 0 ? late : undefined);
 
   // 初月無料は**初めて買う人全員**（2026-09-29 柴野。前は Android だけ「5件投稿で初月無料」だった）。
   //  App Store: 導入価格は Apple が「初めての人」を判定して自動で当てる。

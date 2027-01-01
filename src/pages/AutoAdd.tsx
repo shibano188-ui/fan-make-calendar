@@ -344,7 +344,7 @@ export default function AutoAdd() {
 
   /** 9時の締めより後に入った候補の数。ホームの新着の下と同じ言い方・同じ見た目（pages/Home.tsx） */
   const lateLine = FEATURE_PREMIUM && late > 0 ? (
-    <button onClick={() => { haptic.select(); logMoment('/late-new/go-oma'); navigate('/premium?from=newEventDigest'); }}
+    <button onClick={() => { haptic.select(); logMoment('/late-new/go-oma'); navigate('/premium?from=newEventDigest', { state: { late } }); }}
       className="pressable tap-44 flex items-center gap-1.5 text-[13px] text-label-secondary text-left">
       <Clock size={13} aria-hidden className="flex-shrink-0" />
       <span>あと<span className="num font-bold text-label-primary">{late}</span>件は、{todayStr(nextFreeDelivery()) === today ? '今日' : '明日'}9時に表示されます</span>
