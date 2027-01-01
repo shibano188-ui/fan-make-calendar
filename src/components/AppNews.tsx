@@ -8,7 +8,7 @@ import { openInApp } from '../lib/openExternal';
 import { haptic } from '../lib/haptics';
 import { logMoment } from '../lib/screenLog';
 import { SHOW_ONBOARDING, ONBOARDING_KEY } from '../lib/constants';
-import { markHintShownToday, markNewsShownToday } from '../lib/hintsSeen';
+import { markHintShownToday, markHintsSeen, markNewsShownToday } from '../lib/hintsSeen';
 import { takeOverlay, useLeftFirstScreen } from '../lib/firstScreen';
 import { tourBusy } from './OnboardingTour';
 
@@ -136,9 +136,11 @@ export default function AppNews() {
 
   // 知らせを見た日は、ヒントを続けて出さない
   const close = () => { set(NEWS_KEY, NEWS_ID); markHintShownToday(); setShow(null); };
+  // 「あとで」の人に、同じおまかせの話を下の帯でもう1回しない（カレンダーの下の行は残る）
+  const later = () => { markHintsSeen('oma-go', 'm-autoadd'); close(); };
   const go = (to: string, name: string) => { haptic.select(); logMoment(`/news/${name}`); close(); navigate(to); };
   return (
-    <Sheet onClose={close} showClose={false} maxHeight="85dvh" ariaLabel="新しくなったところ">
+    <Sheet onClose={later} showClose={false} maxHeight="85dvh" ariaLabel="新しくなったところ">
       <div className="px-5 pt-1 pb-5">
         <p className="text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>アップデート</p>
         <p className="mt-1 text-[24px] font-extrabold leading-tight">新しくなったところ</p>
@@ -156,7 +158,7 @@ export default function AppNews() {
         </div>
         {/* 一番押されるボタンで、いちばん触ってほしい所へ（2027-01-02。前は閉じるだけだった） */}
         <button onClick={() => go('/auto-add', 'start')} className="pressable mt-4 w-full h-[52px] rounded-full text-[15px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>おまかせをはじめる</button>
-        <button onClick={() => { haptic.select(); close(); }} className="pressable mt-1 w-full h-[44px] text-[15px] font-bold text-label-secondary">あとで</button>
+        <button onClick={() => { haptic.select(); later(); }} className="pressable mt-1 w-full h-[44px] text-[15px] font-bold text-label-secondary">あとで</button>
       </div>
     </Sheet>
   );
