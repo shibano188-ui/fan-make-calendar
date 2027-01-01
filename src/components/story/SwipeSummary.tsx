@@ -92,7 +92,10 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
   const [rules] = useState(() => (hasAutoAddRules() ? 'some' : noAutoAddRules() ? 'none' : null));
   const [starter] = useState(() => (rules === 'none' ? starterFor(liked) : null));
   const [rest] = useState(() => !tourDoneToday());
-  const ruleText = (rule: AutoAddRule, workName: string) => `${ruleSummary(rule, workName)}${autoAdd ? 'は、次から自動で入れる' : 'を、候補に出す'}`;
+  // 2行になる時は読点の後ろで折る（会員の「入れる」の終わりの1字だけが落ちないように）
+  const ruleText = (rule: AutoAddRule, workName: string) => (
+    <span>{ruleSummary(rule, workName)}{autoAdd ? 'は、' : 'を、'}<span className="whitespace-nowrap">{autoAdd ? '次から自動で入れる' : '候補に出す'}</span></span>
+  );
   const next = suggested && rules !== 'none' && covered === null ? null
     : suggested && (rules === 'none' || covered === false) ? { name: 'おまかせ', text: ruleText(suggested.rule, suggested.workName), onClick: () => onAutoAdd(suggested.rule) }
     : rest && starter ? { name: 'おまかせ', text: ruleText(starter.rule, starter.workName), onClick: () => { markHintsSeen('oma-go', 'm-autoadd'); onOmakase(starter.rule); } }
