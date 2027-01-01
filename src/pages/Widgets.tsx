@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
-import { ArrowLeft, Check, ChevronRight, ImagePlus, Sticker } from 'lucide-react';
+import { Check, ChevronRight, ImagePlus, Sticker } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/ui/Toast';
+import SubPageHeader from '../components/SubPageHeader';
 import { haptic } from '../lib/haptics';
 import { logMoment } from '../lib/screenLog';
 import { todayStr } from '../design/tokens';
@@ -171,10 +172,7 @@ export default function Widgets() {
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <div className="mx-auto w-full max-w-app flex-1 flex flex-col">
-        <div className="sticky top-0 z-20 flex items-center gap-1 px-2 py-2 material-bar scroll-edge" style={{ paddingTop: 'calc(var(--sat) + 8px)' }}>
-          <button onClick={() => { haptic.select(); navigate(-1); }} aria-label="戻る" className="pressable tap-44 p-2"><ArrowLeft size={22} /></button>
-          <span className="text-[17px] font-bold flex-1">ウィジェット</span>
-        </div>
+        <SubPageHeader title="ウィジェット" />
 
         <div className="px-4 pb-12">
           {/* ステッカーのボード（切り抜きとボードの入った新しいアプリ・ブラウザの見本） */}

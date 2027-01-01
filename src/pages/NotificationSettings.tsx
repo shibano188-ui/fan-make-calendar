@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Bell, BellOff, Check, ChevronRight, Crown, Heart, Sparkles, TrendingDown, Zap } from 'lucide-react';
+import { Bell, BellOff, Check, ChevronRight, Crown, Heart, Sparkles, TrendingDown, Zap } from 'lucide-react';
 import { App } from '@capacitor/app';
 import { listSavedEvents, listAllParticipatedWorks, type Work } from '../lib/api';
 import { getCached, setCached } from '../lib/swrCache';
@@ -15,6 +15,7 @@ import { FEATURE_PREMIUM } from '../lib/constants';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/ui/Toast';
 import Toggle from '../components/ui/Toggle';
+import SubPageHeader from '../components/SubPageHeader';
 import { haptic } from '../lib/haptics';
 
 // 通知の設定をまとめたページ。マイページから開く。
@@ -171,10 +172,7 @@ export default function NotificationSettings() {
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <div className="mx-auto w-full max-w-app flex-1 flex flex-col">
-        <div className="sticky top-0 z-20 flex items-center gap-1 px-2 py-2 material-bar scroll-edge" style={{ paddingTop: 'calc(var(--sat) + 8px)' }}>
-          <button onClick={() => { haptic.select(); navigate(-1); }} aria-label="戻る" className="pressable tap-44 p-2"><ArrowLeft size={22} /></button>
-          <span className="text-[17px] font-bold flex-1">通知</span>
-        </div>
+        <SubPageHeader title="通知" />
 
         <div className="px-3 pt-2 pb-10">
           {/* 1. この端末に届くか。OFF のときは、その場で直せるならボタンを出す */}

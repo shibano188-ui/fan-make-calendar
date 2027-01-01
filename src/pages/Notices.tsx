@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, TrendingDown, PackageCheck, BellRing, AlarmClock, Sparkles, MessageCircle, CalendarPlus } from 'lucide-react';
+import { TrendingDown, PackageCheck, BellRing, AlarmClock, Sparkles, MessageCircle, CalendarPlus } from 'lucide-react';
 import { listNotices, type Notice, type NoticeKind } from '../lib/api';
 import { getNoticesSeenAt, markNoticesSeen } from '../lib/notices';
 import { useAuth } from '../contexts/AuthContext';
+import SubPageHeader from '../components/SubPageHeader';
 import { haptic } from '../lib/haptics';
 import { openExternal } from '../lib/openExternal';
 import { SkeletonList } from '../components/ui/Skeleton';
@@ -50,10 +51,7 @@ export default function Notices() {
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <div className="mx-auto w-full max-w-app flex-1 flex flex-col">
-        <div className="sticky top-0 z-20 flex items-center gap-1 px-2 py-2 material-bar scroll-edge" style={{ paddingTop: 'calc(var(--sat) + 8px)' }}>
-          <button onClick={() => { haptic.select(); navigate(-1); }} aria-label="戻る" className="pressable tap-44 p-2"><ArrowLeft size={22} /></button>
-          <span className="text-[17px] font-bold flex-1">お知らせ</span>
-        </div>
+        <SubPageHeader title="お知らせ" />
 
         <div className="px-3 pt-2 pb-8 flex flex-col gap-2">
           {notices === null ? (

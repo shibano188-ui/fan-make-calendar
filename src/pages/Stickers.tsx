@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Check, ImagePlus, Shuffle, X } from 'lucide-react';
+import { Check, ImagePlus, Shuffle, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/ui/Toast';
 import Cutter from '../components/stickers/Cutter';
+import SubPageHeader from '../components/SubPageHeader';
 import { haptic } from '../lib/haptics';
 import { logMoment } from '../lib/screenLog';
 import { todayStr } from '../design/tokens';
@@ -32,7 +32,6 @@ function Pick<T extends string>({ label, list, value, onPick }: { label: string;
 }
 
 export default function Stickers() {
-  const navigate = useNavigate();
   const toast = useToast();
   const { user } = useAuth();
   const today = todayStr();
@@ -120,10 +119,7 @@ export default function Stickers() {
   return (
     <div className="min-h-screen" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <div className="mx-auto w-full max-w-app">
-        <div className="sticky top-0 z-20 flex items-center gap-1 px-2 py-2 material-bar scroll-edge" style={{ paddingTop: 'calc(var(--sat) + 8px)' }}>
-          <button onClick={() => { haptic.select(); navigate(-1); }} aria-label="戻る" className="pressable tap-44 p-2"><ArrowLeft size={22} /></button>
-          <span className="text-[17px] font-bold flex-1">ステッカーボード</span>
-        </div>
+        <SubPageHeader title="ステッカーボード" />
 
         <div className="px-4 pb-12">
           <div className="pt-3"><Pick label="大きさ" list={SIZES} value={size} onPick={setSize} /></div>
