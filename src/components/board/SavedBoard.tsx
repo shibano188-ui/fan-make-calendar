@@ -66,6 +66,8 @@ type Props = {
   todayTick?: number;
   /** 自分用の予定を足す（カレンダーが開いているときだけ、カレンダーの右下にボタンを出す） */
   onAddPersonal?: () => void;
+  /** 増えたらアイコンのシートを開く（上のバーの「その他」から） */
+  iconsTick?: number;
   /** スクロールで自動でたたむか（案内の間は止める。案内が行を真ん中へ送ったときにたたまれて、ずれないように） */
   autoFold?: boolean;
   /** 増えたらカレンダーをたたむ（案内が♡した予定を見せるとき） */
@@ -76,13 +78,17 @@ type Props = {
   tourId?: string | null;
   /** 詳細から戻ってきたとき（POP）。見ていた位置・カレンダーのたたみ具合を戻す */
   restore?: boolean;
+  /** 週の帯にたたんだ形で始める（起動して最初に出たとき）。出す予定が無ければ月のまま */
+  startFolded?: boolean;
+  /** 検索・絞り込み・作品の並びで予定を減らしているか（今日に隠れた予定があるかもしれないので「予定なし」を出さない） */
+  narrowed?: boolean;
   /** 「これから7日」の下に置くもの（おまかせ登録のはじめかた） */
   nudge?: React.ReactNode;
 };
 
 type SheetState = { kind: 'day'; day: string } | { kind: 'undated' } | { kind: 'icons' } | { kind: 'visit'; id: string } | { kind: 'money' } | null;
 
-export default function SavedBoard({ events, anchor, setAnchor, workImages, stickyTop, onOpen: openDetail, onRemove, userId, onVisits, todayTick = 0, onAddPersonal, autoFold = true, foldTick = 0, lockFold = false, tourId = null, restore = false, nudge }: Props) {
+export default function SavedBoard({ events, anchor, setAnchor, workImages, stickyTop, onOpen, onRemove, userId, onVisits, todayTick = 0, onAddPersonal, iconsTick = 0, autoFold = true, foldTick = 0, lockFold = false, tourId = null, restore = false, startFolded = false, narrowed = false, nudge }: Props) {
   const today = todayStr();
   const toast = useToast();
   const navigate = useNavigate();
@@ -95,11 +101,12 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
     return m;
   }, [records, today]);
   const [recDay, setRecDay] = useState<string | null>(null);
-  // 詳細から戻ったときの位置（詳細へ行く直前に覚える）。2026-11-08 柴野: 戻るとカレンダーが開いて一番上に戻っていた
+  // 詳細などから戻ったときの位置（画面が消える直前に覚える）。2026-11-08 柴野: 戻るとカレンダーが開いて一番上に戻っていた
   const back = useRef<ReturnPoint | null>(restore ? readReturn() : null).current;
   const [onlyMarks, setOnlyMarks] = useState<Set<Mark>>(() => new Set(back?.marks ?? []));
   const [evOpen, setEvOpen] = useState(back?.evOpen ?? false);
   const [sheet, setSheet] = useState<SheetState>(null);
+  useEffect(() => { if (iconsTick) setSheet({ kind: 'icons' }); }, [iconsTick]);
 
   // 日付未定（下旬・春頃・日付なし）と、そのうち自分で仮に置いたもの
   const tentative = useTentative();
@@ -160,7 +167,8 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
   const BAR = 76; // たたんだときに残る帯（週の7日＋つまみ）の高さ
   const monthRef = useRef<HTMLDivElement>(null);
   const [monthH, setMonthH] = useState(0);
-  const [folded, setFolded] = useState(back?.folded ?? false);
+  const [folded, setFolded] = useState(() => back?.folded
+    ?? (startFolded && (future.length > 0 || !!days.get(today)?.length || ganttList.length > 0 || undated.length > 0)));
   const foldedRef = useRef(folded);
   foldedRef.current = folded;
   const autoFoldRef = useRef(autoFold);
@@ -309,14 +317,25 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
   }, [todayTick]);
 
   const fold = () => setFolded(true);
-  // 詳細を開く。戻ってきたときのために、今の位置とたたみ具合・絞り込みを覚えておく
-  const onOpen = (e: CalendarEvent, query?: string) => {
+  // 戻ってきたときのために、画面が消える直前の位置とたたみ具合・絞り込みを覚えておく。
+  // 出口（予定・検索の候補・上のバー・プレミアムの案内・ヒント）ごとに書くと抜けるので、ここの1か所だけで覚える。
+  // useEffect の後片付けでは遅い（次の画面が出て、スクロールが変わった後になる）
+  const rememberRef = useRef(() => {});
+  rememberRef.current = () => {
     try { sessionStorage.setItem(RETURN_KEY, JSON.stringify({ y: window.scrollY, folded, evOpen, marks: [...onlyMarks] } satisfies ReturnPoint)); } catch { /* noop */ }
-    openDetail(e, query);
   };
+  useLayoutEffect(() => () => rememberRef.current(), []);
   // たたんだときに、カレンダーと一覧を上へずらす量
   const shift = folded ? monthH : 0;
-  const slide = { transform: shift ? `translateY(${-shift}px)` : 'none', transition: 'transform .28s cubic-bezier(0.32,0.72,0,1)' };
+  // たたんだ形で始まるとき（詳細から戻ったとき）、ひらいた位置から滑って見えないよう、描き終わるまでは動かさない。
+  // 1回だけ待つと、ずらすのと同じコマに入って滑ることがある
+  const [glide, setGlide] = useState(false);
+  useEffect(() => {
+    let b = 0;
+    const a = requestAnimationFrame(() => { b = requestAnimationFrame(() => setGlide(true)); });
+    return () => { cancelAnimationFrame(a); cancelAnimationFrame(b); };
+  }, []);
+  const slide = { transform: shift ? `translateY(${-shift}px)` : 'none', transition: glide ? 'transform .28s cubic-bezier(0.32,0.72,0,1)' : 'none' };
 
   const monthStart = `${anchor.slice(0, 7)}-01`;
   const weeks = useMemo(() => {
@@ -587,7 +606,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
   return (
     <PicColor.Provider value={colors}>
     <div ref={rootRef} className="pb-6">
-      {recDay && <RecordMonthSheet day={recDay} recs={records} onClose={() => setRecDay(null)} onOpenEvent={(id) => { setRecDay(null); const e = events.find((x) => x.id === id) ?? records.find((r) => r.eventId === id)?.event; if (e) openDetail(e); }} />}
+      {recDay && <RecordMonthSheet day={recDay} recs={records} onClose={() => setRecDay(null)} onOpenEvent={(id) => { setRecDay(null); const e = events.find((x) => x.id === id) ?? records.find((r) => r.eventId === id)?.event; if (e) onOpen(e); }} />}
       {/* ── 月のカレンダー。高さは変えず、上部バーの下へ滑り込んで「週の帯」だけを残す ── */}
       <div {...calTouch} data-tour="calendar" className="sticky z-10"
         // 地の色は、見えている部分（開いているときは月、たたんだら帯）にだけ塗る。たたんで上へずらした月が、
@@ -614,13 +633,10 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
             <div className="flex-1 flex items-center gap-x-3 gap-y-1 flex-wrap content-center text-[11px] text-label-secondary">
               <span className="flex items-center gap-1"><b style={{ color: MARKS['〆'].color }}>〆</b>締切</span>
               <span className="flex items-center gap-1"><i className="w-[10px] h-[10px] rounded-full" style={{ boxShadow: `inset 0 0 0 1.5px ${MARKS['イ'].color}` }} />イベント</span>
-              {works.length > 0 && (
-                <button data-hint="cal-icons" className="pressable ml-auto font-bold text-label-primary" onClick={() => { haptic.select(); setSheet({ kind: 'icons' }); }}>アイコン</button>
-              )}
               {/* 自分用の予定を足す。2026-11-07 デザインの一新: 右下に浮かせず、凡例の行の右端に置く */}
               {onAddPersonal && (
                 <button aria-label="自分の予定を追加" data-tour="personal"
-                  className={`pressable ${works.length > 0 ? '' : 'ml-auto'} flex items-center gap-1 h-7 pl-2 pr-2.5 rounded-full text-[13px] font-bold`}
+                  className="pressable ml-auto flex items-center gap-1 h-7 pl-2 pr-2.5 rounded-full text-[13px] font-bold"
                   style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}
                   onClick={() => { haptic.select(); onAddPersonal(); }}>
                   <CalendarPlus size={14} aria-hidden />自分の予定
@@ -702,6 +718,10 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
           </section>
         )}
         {todayList.length > 0 && <Group list={todayList} today={today} dot={dot} onOpen={onOpen} onRemove={onRemove} onDrag={startDrag} onAll={() => setSheet({ kind: 'day', day: today })} />}
+        {/* 空白だと読み込めていないように見える。縦は点、左はイベントの箱の字にそろえる */}
+        {!ganttList.length && !todayList.length && !onlyMarks.size && !narrowed && (future.length > 0 || undated.length > 0) && (
+          <span className="pt-4 pl-3 text-[13px] leading-5 text-label-secondary">予定なし</span>
+        )}
       </DayRow>
 
       {/* ── これからの日 ── */}

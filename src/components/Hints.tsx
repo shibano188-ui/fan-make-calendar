@@ -126,7 +126,7 @@ const FREE: Hint[] = [
   // 絵が大きい予定では、共有のボタンが画面の下に隠れている。開いただけで伝わるように、そのときは下に浮かせて出す（2026-12-29）
   { id: 'himekuri-go', path: '/item/', first: true, also: ['item-himekuri'], action: 'つくる', go: (p) => p.replace('/item/', '/himekuri/'),
     when: () => !loadHintsSeen().has('item-himekuri') && !!document.querySelector('[data-hint="item-himekuri"]'), text: () => '日めくりカレンダーをつくれます' },
-  { id: 'cal-personal', path: '/saved', find: visible('[data-tour="personal"]'), day: 5, text: () => '自分だけの予定も入れられます' },
+  { id: 'cal-personal', path: '/saved', find: () => visible('[data-tour="personal"]')() ?? visible('button[aria-label="その他"]')(), day: 5, text: () => '自分だけの予定も入れられます' },
   { id: 'cal-custom', path: '/saved', find: visible('button[aria-label="その他"]'), day: 6, text: () => 'テーマや作品の色を変えられます' },
   // 予定の詳細の右下「＋α」（日付・リンク・在庫・詳細を、だれでも足したり直したりできる）。丸いボタンだけで言葉が無く、
   // 最初の案内にも出てこないので、気づかれていなかった（2026-12-17 柴野）。画面の一番下にあるので visible() は使わない

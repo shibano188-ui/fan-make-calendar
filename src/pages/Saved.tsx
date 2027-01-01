@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate, useNavigationType } from 'react-router-dom';
-import { SlidersHorizontal, Crown, Palette, MoreHorizontal, Images } from 'lucide-react';
+import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
+import { SlidersHorizontal, CalendarPlus, Crown, Palette, MoreHorizontal, Images } from 'lucide-react';
 import type { CalendarEvent, EventVisit } from '../types';
 import Chip from '../components/ui/Chip';
 import WorkChipsRow from '../components/WorkChipsRow';
@@ -18,7 +18,7 @@ import { loadWorkImages } from '../lib/workImages';
 import { useTheme } from '../contexts/ThemeContext';
 import { EventStyleSheet } from '../components/item/EventStylePicker';
 import { peekSaved, loadSaved, updateSaved } from '../lib/savedStore';
-import { parseCategories, isNotifyOn, setNotifyOn, isNotifyActive, loadMutedEventIds, setMutedEventId, FEATURE_PREMIUM } from '../lib/constants';
+import { parseCategories, isNotifyOn, setNotifyOn, isNotifyActive, loadMutedEventIds, setMutedEventId, FEATURE_PREMIUM, isBootAtStart, clearBootAtStart } from '../lib/constants';
 
 import { buildWorkColorMap } from '../lib/workColors';
 import { logSearch } from '../lib/dataLogs';
@@ -77,6 +77,8 @@ export default function Saved() {
   const [anchor, setAnchor] = useState<string>(todayStr());
   // ボードで見出しの「今日」を押した回数（押したらボードの一番上へ戻る）
   const [todayTick, setTodayTick] = useState(0);
+  // 「その他」の「アイコン」を押した回数（押したらボードがアイコンのシートを開く）
+  const [iconsTick, setIconsTick] = useState(0);
   const premium = usePremium();
 
   // 探すと同じ絞り込み
@@ -142,7 +144,12 @@ export default function Saved() {
 
   // 詳細から戻ってきたとき（POP）は、ボードが見ていた位置へ戻す（2026-11-08 柴野）。タブから開いたときは一番上から
   const navType = useNavigationType();
-  const restoreBoard = useRef(navType === 'POP').current;
+  // 起動して最初に出たときだけ、週の帯から始める（2027-01）。起動も POP になるので分けて、前の控えは読まない。
+  // key も見るのは、起動してすぐ通知などで別の画面へ移り、後で下のバーから来たときを入れないため
+  const { key: locationKey } = useLocation();
+  const boot = useRef(isBootAtStart() && locationKey === 'default').current;
+  useEffect(() => { clearBootAtStart(); }, []);
+  const restoreBoard = useRef(navType === 'POP' && !boot).current;
 
   // 開いたら最上部から表示（戻ってきたときはボードが位置を戻すので、ここでは動かさない）
   useEffect(() => {
@@ -398,6 +405,15 @@ export default function Saved() {
   const clearAll = () => { clearFilters(); setTab('all'); };
 
 
+  const addPersonal = () => {
+    navigate(`/personal/new?date=${anchor.slice(0, 7) === today.slice(0, 7) ? today : `${anchor.slice(0, 7)}-01`}`);
+  };
+
+  // 作品の並びは2作品から（1つでは絞れない）。1作品でも、隠している作品がある間は戻せるように出す。
+  // 戻した後もこの画面にいる間は出したまま（押した札が消えて、下が跳ねないように）
+  const chipsRef = useRef(false);
+  if (followedWorks.length > 1 || (followedWorks.length === 1 && excludedWorks.size > 0)) chipsRef.current = true;
+
   const headerH = useStickyTop(headerRef);
   const typing = useTyping();
   const screenH = useRef(window.innerHeight);
@@ -459,7 +475,8 @@ export default function Saved() {
                 style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>{activeCount}</span>
             )}
           </IconButton>
-          {/* その他: カスタマイズ（テーマ・背景・色）と、無料の人にはプレミアム（いつものカレンダーへの自動同期） */}
+          {/* その他: 自分の予定・アイコン・カスタマイズ（テーマ・背景・色）と、無料の人にはプレミアム（いつものカレンダーへの自動同期）。
+              週の帯では凡例の行が隠れるので、自分の予定はここにも置く */}
           <IconButton label="その他" pressed={!!menuAt}
             onClick={(el) => {
               const r = el.getBoundingClientRect();
@@ -472,6 +489,13 @@ export default function Saved() {
               <div className="fixed inset-0" style={{ zIndex: 200 }} onClick={() => setMenuAt(null)} />
               <div className="fixed min-w-[220px] rounded-[16px] py-1.5 shadow-float" role="menu"
                 style={{ zIndex: 201, top: menuAt.top, right: menuAt.right, backgroundColor: 'var(--bg-primary)', border: '0.5px solid var(--separator)' }}>
+                <MenuItem icon={<CalendarPlus size={18} aria-hidden />} label="自分の予定を追加"
+                  onClick={() => { setMenuAt(null); addPersonal(); }} />
+                {shown.some((e) => e.workId) && (
+                  // 絵は、カレンダーの作品の点と同じ丸
+                  <MenuItem icon={<span className="w-[18px] h-[18px] flex items-center justify-center" aria-hidden><i className="w-[10px] h-[10px] rounded-full bg-current" /></span>} label="アイコン"
+                    onClick={() => { setMenuAt(null); setIconsTick((n) => n + 1); }} />
+                )}
                 <MenuItem icon={<Palette size={18} aria-hidden />} label="テーマ・見た目"
                   onClick={() => { setMenuAt(null); navigate('/customize'); }} />
                 {FEATURE_PREMIUM && !premium && (
@@ -486,7 +510,7 @@ export default function Saved() {
         </div>
 
         {/* 作品の並び。入りきらない分は右端の︾で広げて選ぶ */}
-        {followedWorks.length > 0 && (
+        {followedWorks.length > 0 && chipsRef.current && (
           <WorkChipsRow works={followedWorks} colors={followedColor} images={workImages} excluded={excludedWorks}
             onToggle={(id) => toggleIn(setExcludedWorks, id)} onShowAll={() => setExcludedWorks(new Set())} />
         )}
@@ -536,9 +560,10 @@ export default function Saved() {
           autoFold={!tourStep} foldTick={foldTick}
           lockFold={tourStep === 'calendar' || tourStep === 'bell' || tourStep === 'done'}
           tourId={tourStep === 'calendar' || tourStep === 'bell' || tourStep === 'done' ? tourEvent?.id ?? null : null}
-          restore={restoreBoard && !tourStep}
+          restore={restoreBoard && !tourStep} startFolded={boot && !tourStep}
+          narrowed={filtered.length < (items ?? []).filter((e) => !isHidden(e)).length}
           nudge={tourStep ? null : <AutoAddNudge events={shown} workIds={followedIds} userId={user?.id} premium={premium} />}
-          onAddPersonal={() => navigate(`/personal/new?date=${anchor.slice(0, 7) === today.slice(0, 7) ? today : `${anchor.slice(0, 7)}-01`}`)} />
+          onAddPersonal={addPersonal} iconsTick={iconsTick} />
       )}
       {styling && <EventStyleSheet eventId={styling.id} workId={styling.workId} onClose={() => setStyling(null)} onChange={() => setStyleTick((t) => t + 1)} />}
     </div>
