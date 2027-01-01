@@ -80,8 +80,6 @@ type Props = {
   restore?: boolean;
   /** 週の帯にたたんだ形で始める（起動して最初に出たとき）。出す予定が無ければ月のまま */
   startFolded?: boolean;
-  /** 親がほかの画面へ送る前に呼ぶ。今の位置・たたみ具合を覚える */
-  rememberRef?: React.MutableRefObject<() => void>;
   /** 検索・絞り込み・作品の並びで予定を減らしているか（今日に隠れた予定があるかもしれないので「予定なし」を出さない） */
   narrowed?: boolean;
   /** 「これから7日」の下に置くもの（おまかせ登録のはじめかた） */
@@ -90,7 +88,7 @@ type Props = {
 
 type SheetState = { kind: 'day'; day: string } | { kind: 'undated' } | { kind: 'icons' } | { kind: 'visit'; id: string } | { kind: 'money' } | null;
 
-export default function SavedBoard({ events, anchor, setAnchor, workImages, stickyTop, onOpen: openDetail, onRemove, userId, onVisits, todayTick = 0, onAddPersonal, iconsTick = 0, autoFold = true, foldTick = 0, lockFold = false, tourId = null, restore = false, startFolded = false, rememberRef, narrowed = false, nudge }: Props) {
+export default function SavedBoard({ events, anchor, setAnchor, workImages, stickyTop, onOpen, onRemove, userId, onVisits, todayTick = 0, onAddPersonal, iconsTick = 0, autoFold = true, foldTick = 0, lockFold = false, tourId = null, restore = false, startFolded = false, narrowed = false, nudge }: Props) {
   const today = todayStr();
   const toast = useToast();
   const navigate = useNavigate();
@@ -103,7 +101,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
     return m;
   }, [records, today]);
   const [recDay, setRecDay] = useState<string | null>(null);
-  // 詳細から戻ったときの位置（詳細へ行く直前に覚える）。2026-11-08 柴野: 戻るとカレンダーが開いて一番上に戻っていた
+  // 詳細などから戻ったときの位置（画面が消える直前に覚える）。2026-11-08 柴野: 戻るとカレンダーが開いて一番上に戻っていた
   const back = useRef<ReturnPoint | null>(restore ? readReturn() : null).current;
   const [onlyMarks, setOnlyMarks] = useState<Set<Mark>>(() => new Set(back?.marks ?? []));
   const [evOpen, setEvOpen] = useState(back?.evOpen ?? false);
@@ -319,12 +317,14 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
   }, [todayTick]);
 
   const fold = () => setFolded(true);
-  // ほかの画面へ行く前に、戻ってきたときのために、今の位置とたたみ具合・絞り込みを覚えておく
-  const remember = () => {
+  // 戻ってきたときのために、画面が消える直前の位置とたたみ具合・絞り込みを覚えておく。
+  // 出口（予定・検索の候補・上のバー・プレミアムの案内・ヒント）ごとに書くと抜けるので、ここの1か所だけで覚える。
+  // useEffect の後片付けでは遅い（次の画面が出て、スクロールが変わった後になる）
+  const rememberRef = useRef(() => {});
+  rememberRef.current = () => {
     try { sessionStorage.setItem(RETURN_KEY, JSON.stringify({ y: window.scrollY, folded, evOpen, marks: [...onlyMarks] } satisfies ReturnPoint)); } catch { /* noop */ }
   };
-  useEffect(() => { if (rememberRef) rememberRef.current = remember; });
-  const onOpen = (e: CalendarEvent, query?: string) => { remember(); openDetail(e, query); };
+  useLayoutEffect(() => () => rememberRef.current(), []);
   // たたんだときに、カレンダーと一覧を上へずらす量
   const shift = folded ? monthH : 0;
   // たたんだ形で始まるとき（詳細から戻ったとき）、ひらいた位置から滑って見えないよう、描き終わるまでは動かさない。
@@ -606,7 +606,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
   return (
     <PicColor.Provider value={colors}>
     <div ref={rootRef} className="pb-6">
-      {recDay && <RecordMonthSheet day={recDay} recs={records} onClose={() => setRecDay(null)} onOpenEvent={(id) => { setRecDay(null); const e = events.find((x) => x.id === id) ?? records.find((r) => r.eventId === id)?.event; if (e) openDetail(e); }} />}
+      {recDay && <RecordMonthSheet day={recDay} recs={records} onClose={() => setRecDay(null)} onOpenEvent={(id) => { setRecDay(null); const e = events.find((x) => x.id === id) ?? records.find((r) => r.eventId === id)?.event; if (e) onOpen(e); }} />}
       {/* ── 月のカレンダー。高さは変えず、上部バーの下へ滑り込んで「週の帯」だけを残す ── */}
       <div {...calTouch} data-tour="calendar" className="sticky z-10"
         // 地の色は、見えている部分（開いているときは月、たたんだら帯）にだけ塗る。たたんで上へずらした月が、

@@ -150,8 +150,6 @@ export default function Saved() {
   const boot = useRef(isBootAtStart() && locationKey === 'default').current;
   useEffect(() => { clearBootAtStart(); }, []);
   const restoreBoard = useRef(navType === 'POP' && !boot).current;
-  // 上のバーからほかの画面へ行く前に、ボードの位置とたたみ具合を覚える（戻ったときに、帯だったのが月で出ないように）
-  const rememberBoard = useRef<() => void>(() => {});
 
   // 開いたら最上部から表示（戻ってきたときはボードが位置を戻すので、ここでは動かさない）
   useEffect(() => {
@@ -408,7 +406,6 @@ export default function Saved() {
 
 
   const addPersonal = () => {
-    rememberBoard.current();
     navigate(`/personal/new?date=${anchor.slice(0, 7) === today.slice(0, 7) ? today : `${anchor.slice(0, 7)}-01`}`);
   };
 
@@ -426,7 +423,6 @@ export default function Saved() {
   // つくれる画像は3つ。その月の予定（まとめ）は、前からのボタンの行き先
   const makeImage = async () => {
     const picked = await actionSheet({ title: '画像をつくる', options: [{ id: 'matome', label: `${month}月の予定` }, { id: 'himekuri', label: '日めくりカレンダー' }, { id: 'card', label: '推しカード' }] });
-    if (picked) rememberBoard.current();
     if (picked === 'matome') navigate(`/matome?m=${year}-${month}`);
     else if (picked === 'himekuri') navigate('/himekuri');
     else if (picked === 'card') navigate(loadCards().length ? '/mypage' : '/card');
@@ -501,10 +497,10 @@ export default function Saved() {
                     onClick={() => { setMenuAt(null); setIconsTick((n) => n + 1); }} />
                 )}
                 <MenuItem icon={<Palette size={18} aria-hidden />} label="テーマ・見た目"
-                  onClick={() => { setMenuAt(null); rememberBoard.current(); navigate('/customize'); }} />
+                  onClick={() => { setMenuAt(null); navigate('/customize'); }} />
                 {FEATURE_PREMIUM && !premium && (
                   <MenuItem icon={<Crown size={18} aria-hidden />} label="プレミアム" sub="いつものカレンダーに自動同期"
-                    onClick={() => { setMenuAt(null); rememberBoard.current(); navigate('/premium?from=calendarAutoSync'); }} />
+                    onClick={() => { setMenuAt(null); navigate('/premium?from=calendarAutoSync'); }} />
                 )}
               </div>
             </>,
@@ -564,7 +560,7 @@ export default function Saved() {
           autoFold={!tourStep} foldTick={foldTick}
           lockFold={tourStep === 'calendar' || tourStep === 'bell' || tourStep === 'done'}
           tourId={tourStep === 'calendar' || tourStep === 'bell' || tourStep === 'done' ? tourEvent?.id ?? null : null}
-          restore={restoreBoard && !tourStep} startFolded={boot && !tourStep} rememberRef={rememberBoard}
+          restore={restoreBoard && !tourStep} startFolded={boot && !tourStep}
           narrowed={filtered.length < (items ?? []).filter((e) => !isHidden(e)).length}
           nudge={tourStep ? null : <AutoAddNudge events={shown} workIds={followedIds} userId={user?.id} premium={premium} />}
           onAddPersonal={addPersonal} iconsTick={iconsTick} />
