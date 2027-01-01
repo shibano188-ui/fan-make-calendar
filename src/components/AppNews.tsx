@@ -117,7 +117,6 @@ export default function AppNews() {
       <div className="px-5 pt-1 pb-5">
         <p className="text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>アップデート</p>
         <p className="mt-1 text-[24px] font-extrabold leading-tight">新しくなったところ</p>
-        <p className="mt-2 text-[13px] text-label-secondary">みなさんの声から生まれた機能です</p>
         <div className="mt-3">
           {ROWS.map((r) => (
             <button key={r.name} onClick={() => go(r.to, r.name)} className="pressable w-full flex items-center gap-3.5 min-h-[64px] text-left border-b border-subtle last:border-b-0">
@@ -130,7 +129,9 @@ export default function AppNews() {
             </button>
           ))}
         </div>
-        <button onClick={() => { haptic.select(); close(); }} className="pressable mt-4 w-full h-[52px] rounded-full text-[15px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>はじめる</button>
+        {/* 一番押されるボタンで、いちばん触ってほしい所へ（2027-01-02。前は閉じるだけだった） */}
+        <button onClick={() => go('/auto-add', 'start')} className="pressable mt-4 w-full h-[52px] rounded-full text-[15px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>おまかせをはじめる</button>
+        <button onClick={() => { haptic.select(); close(); }} className="pressable mt-1 w-full h-[44px] text-[15px] font-bold text-label-secondary">あとで</button>
       </div>
     </Sheet>
   );
