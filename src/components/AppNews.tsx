@@ -30,8 +30,11 @@ const onboarded = () => !SHOW_ONBOARDING || !!get(ONBOARDING_KEY);
 // この起動で、知らせを出すかどうかを決め終えたか・出したか
 let decided = false;
 let shown = false;
+let featureShown = false;
 /** この起動で知らせを出したか。運営からのお知らせ（SupportNoticeSheet）は、続けて出さずに次の起動へ回す */
 export const newsShownThisLaunch = (): boolean => shown;
+/** そのうち、新機能の紹介を出したか（「最新版が利用可能です」は含まない）。ホームの自動のプレミアムの案内は、続けて出さずに次の起動へ回す */
+export const featureNewsShownThisLaunch = (): boolean => featureShown;
 /** 知らせを出すか確かめているところ（下のバーの出る画面で）。ヒント（Hints.tsx）はこの間は待つ。
  *  待たないと、先に出たヒントが知らせに隠れて、その日の1つを使ってしまう。紹介がまだの人は、ほかの画面へ移っている間も待つ（同じ日に2つにしない） */
 export const newsPending = (): boolean => !decided && !!platform() && (TAB_ROOTS.includes(window.location.pathname) || (onboarded() && get(NEWS_KEY) !== NEWS_ID));
@@ -86,7 +89,7 @@ export default function AppNews() {
         return;
       }
       // 同じ日に、投稿の声かけ（PostNudge）を続けて出さない
-      if (get(NEWS_KEY) !== NEWS_ID) { markNewsShownToday(); shown = true; setShow({ kind: 'news' }); }
+      if (get(NEWS_KEY) !== NEWS_ID) { markNewsShownToday(); shown = true; featureShown = true; setShow({ kind: 'news' }); }
     }, 1500);
     // 決める前に予定の詳細などへ移ったら、下のバーの画面に戻った時にもう一度確かめる
     return () => { live = false; clearTimeout(timer); if (!decided) checked.current = false; };
@@ -117,7 +120,6 @@ export default function AppNews() {
       <div className="px-5 pt-1 pb-5">
         <p className="text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>アップデート</p>
         <p className="mt-1 text-[24px] font-extrabold leading-tight">新しくなったところ</p>
-        <p className="mt-2 text-[13px] text-label-secondary">みなさんの声から生まれた機能です</p>
         <div className="mt-3">
           {ROWS.map((r) => (
             <button key={r.name} onClick={() => go(r.to, r.name)} className="pressable w-full flex items-center gap-3.5 min-h-[64px] text-left border-b border-subtle last:border-b-0">
@@ -130,7 +132,9 @@ export default function AppNews() {
             </button>
           ))}
         </div>
-        <button onClick={() => { haptic.select(); close(); }} className="pressable mt-4 w-full h-[52px] rounded-full text-[15px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>はじめる</button>
+        {/* 一番押されるボタンで、いちばん触ってほしい所へ（2027-01-02。前は閉じるだけだった） */}
+        <button onClick={() => go('/auto-add', 'start')} className="pressable mt-4 w-full h-[52px] rounded-full text-[15px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>おまかせをはじめる</button>
+        <button onClick={() => { haptic.select(); close(); }} className="pressable mt-1 w-full h-[44px] text-[15px] font-bold text-label-secondary">あとで</button>
       </div>
     </Sheet>
   );

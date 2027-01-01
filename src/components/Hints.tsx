@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Crown, X } from 'lucide-react';
 import { useTourStep } from './OnboardingTour';
-import { newsPending } from './AppNews';
+import { newsPending, newsShownThisLaunch } from './AppNews';
 import { postNudgeDue } from '../lib/postNudge';
 import { haptic } from '../lib/haptics';
 import { ONBOARDING_KEY } from '../lib/constants';
@@ -242,9 +242,10 @@ export default function HintLayer() {
       // シート・ダイアログ・検索の候補・案内・投稿の声かけが出ている間は待つ
       // （起動画面が覆っている間も。部品が隠れて見えず、あとの順のヒントが先に今日の1つを使ってしまう）
       // アンケートが開く前にも出さない（一瞬だけ見えて隠れる）。下のバーの画面で開いた時だけ出るので、ほかの画面では待たない
-      const survey = !!user && !IS_AUTOMATED && !!document.querySelector('[data-bottom-nav]') && !surveyShownThisLaunch() && shouldAskSurvey(user.created_at);
-      // 知らせ・アンケートが出た画面では、閉じた後も続けて出さない
-      if (survey || document.querySelector('[role="dialog"][aria-label="新しくなったところ"], [role="dialog"][aria-label="アップデートのお知らせ"]')) { here.current = true; return; }
+      // 更新の知らせを出した起動では、アンケートは出ない（SurveySheet）ので、ヒントも止めない
+      const survey = !!user && !IS_AUTOMATED && !newsShownThisLaunch() && !!document.querySelector('[data-bottom-nav]') && !surveyShownThisLaunch() && shouldAskSurvey(user.created_at);
+      // 知らせ・アンケート・新着を見終えた所の「つぎの1つ」が出た画面では、閉じた後も続けて出さない
+      if (survey || document.querySelector('[data-next-one], [role="dialog"][aria-label="新しくなったところ"], [role="dialog"][aria-label="アップデートのお知らせ"]')) { here.current = true; return; }
       if (document.querySelector('[role="dialog"], [data-search-suggest], [data-post-nudge], [data-launch-splash]') || document.body.dataset.tourStep || newsPending()) { timer = setTimeout(look, 1000); return; }
       const used = hintShownToday();
       const tourDay = tourDoneToday();

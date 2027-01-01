@@ -122,6 +122,32 @@ export function buildWeekGroup(items: CalendarEvent[], followIds: Set<string>, s
   };
 }
 
+/** 毎朝の通知（「今日が予約締切 2件・新しい予定が3件」）から開いた時の今週のまとめ（2027-01-02）。通知の数とめくる枚数を合わせるため、
+ *  今日・明日の締切 → 通知が数えた新着 だけにする（前は今週発売・人気まで全部めくった）。締切は開いた時の今日・明日で数え直す。
+ *  新着は、通知と同じく朝9時の24時間前から数える（開いた時刻から数えると、夜に開いた時に前の日の昼の投稿が落ちる）。
+ *  reminded: 締切が別に届く予定（通知のまとめの側でも除いている。api/notify-new-events.ts の alreadyReminded） */
+export function buildNoticeGroup(items: CalendarEvent[], followIds: Set<string>, works: StoryGroup[], seen: Set<string>,
+  isHidden: (e: CalendarEvent) => boolean, reminded: (e: CalendarEvent) => boolean): StoryGroup {
+  const today = todayStr();
+  const tomorrow = todayStr(new Date(Date.now() + DAY));
+  const now = new Date().toTimeString().slice(0, 5);
+  const due = (e: CalendarEvent) => `${e.preorderEnd} ${e.preorderEndTime?.slice(0, 5) ?? '23:59'}`;
+  const deadlines = items
+    .filter((e) => e.workId && followIds.has(e.workId) && !isHidden(e) && !reminded(e) && upcoming(e, today)
+      && (e.preorderEnd === today || e.preorderEnd === tomorrow) && due(e) >= `${today} ${now}`)
+    .sort((a, b) => due(a).localeCompare(due(b)))
+    .map((event): StoryPage => ({ event, badge: event.preorderEnd === today ? '今日締切' : '締切まであと1日' }));
+  const ids = new Set(deadlines.map((p) => p.event.id));
+  const since = Date.parse(freeCutoff()) - DAY;
+  const fresh = works.filter((g) => g.unseen > 0).flatMap((g) => g.pages.slice(g.start))
+    .filter(({ event: e }) => !ids.has(e.id) && Date.parse(e.restockedAt ?? e.createdAt ?? '') >= since);
+  const pages = [...deadlines, ...fresh];
+  return {
+    key: WEEK_KEY, workId: null, title: '今週のまとめ', color: 'var(--accent-color)',
+    pages, start: 0, unseen: pages.filter((p) => !seen.has(seenKeyOf(p.event))).length,
+  };
+}
+
 /** まだ ♡ していない、フォロー中の作品のこれからの予定（2026-12-17 柴野「いいねをどんどんして便利さを体験してもらうのが足りない」）。
  *  ♡ が少ない人に、ホームから新着と同じカードで ♡ してもらう。近い順（締切・発売の近いものから）に30件まで。
  *  誕生日は毎年あって数も多く、♡ で入れるものでもないので外す */

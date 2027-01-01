@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import { backValue, rememberBackValue } from '../lib/scrollMemory';
-import { TrendingDown, ChevronRight, Heart, Clock, Crown } from 'lucide-react';
+import { TrendingDown, ChevronRight, Clock, Crown } from 'lucide-react';
 import type { CalendarEvent } from '../types';
 import { deriveItemType, deriveStatus, todayStr } from '../design/tokens';
-import { loadSeenEventIds, addSeenEventId, seenKeyOf, FOLLOWS_EVENT, PAYWALL_SEEN_KEY, ONBOARDING_KEY, FEATURE_PREMIUM } from '../lib/constants';
+import { loadSeenEventIds, addSeenEventId, seenKeyOf, FOLLOWS_EVENT, PAYWALL_SEEN_KEY, ONBOARDING_KEY, FEATURE_PREMIUM, isNotifyActive } from '../lib/constants';
 import { Capacitor } from '@capacitor/core';
 import { useTourStep } from '../components/OnboardingTour';
+import { featureNewsShownThisLaunch, newsPending } from '../components/AppNews';
 import { hasPendingEvent } from '../lib/deepLink';
-import { listExploreEvents, listAllParticipatedWorks, listFollowDates, toggleLike, listLikedEventIds, listMyPriceChanges, type Work } from '../lib/api';
+import { listExploreEvents, refreshExploreEvents, listAllParticipatedWorks, listFollowDates, toggleLike, listLikedEventIds, listMyPriceChanges, type Work } from '../lib/api';
 import { useFeature, usePremium, isPremiumCached, freeFollowLimit } from '../lib/premium';
 import { unseenChanges } from '../lib/priceAlerts';
 import { getCached, setCached, loadCachedLarge, setCachedLarge, EXPLORE_EVENTS_KEY } from '../lib/swrCache';
@@ -24,15 +25,18 @@ import { useToast } from '../components/ui/Toast';
 import { SkeletonList } from '../components/ui/Skeleton';
 import WorkFollowSheet from '../components/WorkFollowSheet';
 import ExpandingSearch from '../components/ui/ExpandingSearch';
+import RollNumber from '../components/ui/RollNumber';
 import { loadWorkImages } from '../lib/workImages';
 import {
   storySince, freeCutoff, buildWorkGroups, buildWeekGroup, workNext, daysBetween, loadStoryLast, saveStoryLast,
-  loadStreak, currentStreak, markStreakToday, buildCatchUpGroup, WEEK_KEY, type StoryGroup,
+  loadStreak, currentStreak, markStreakToday, buildCatchUpGroup, buildNoticeGroup, WEEK_KEY, type StoryGroup,
 } from '../lib/story';
 import SwipeCards, { type DeckState } from '../components/story/SwipeCards';
 import { PassedSheet } from '../components/story/SwipeSummary';
 import { usePassed } from '../lib/passed';
+import { useDismissed } from '../lib/dismissed';
 import { saveAutoAddDraft } from '../lib/autoAdd';
+import { starterRule } from '../lib/nextOne';
 import { WorkStoryCard, WeekStoryCard, AddWorkCard, STORY_CARD_H, type CardBeta } from '../components/story/WorkStoryCard';
 import { useBeta } from '../lib/beta';
 import { useWorkImagePicker } from '../components/story/useWorkImagePicker';
@@ -61,11 +65,34 @@ function shiftMonths(base: string, n: number): string {
 // 束ごと覚える（作り直すと、この回にスキップしたカードが消えて「戻す」で取り消せなくなる）
 let storyResume: DeckState | null = null;
 
+/** 大きな数字の1行（「7 件の新着」）。note は下の小さな字。onPress が無ければ灰色で、押せない（見終えた「0 件の新着」） */
+function CountRow({ value, rollKey, label, note, onPress }: {
+  value: number; rollKey: string; label: string; note: string | null; onPress?: () => void;
+}) {
+  const row = 'mx-4 mt-1 w-[calc(100%-32px)] flex items-end gap-3 text-left';
+  const inner = (
+    <>
+      <span className="num text-[60px] font-extrabold leading-[0.82]" style={onPress ? undefined : { color: 'var(--label-tertiary)' }}>
+        <RollNumber value={value} rollKey={rollKey} from="up" />
+      </span>
+      <span className="flex-1 min-w-0 pb-0.5">
+        <span className={`block text-[17px] font-extrabold leading-tight ${onPress ? '' : 'text-label-secondary'}`}>{label}</span>
+        {note && <span className="block text-[13px] text-label-secondary">{note}</span>}
+      </span>
+      {onPress && <ChevronRight size={20} aria-hidden className="text-label-tertiary flex-shrink-0 mb-1" />}
+    </>
+  );
+  return onPress
+    ? <button onClick={() => { haptic.select(); onPress(); }} className={`pressable ${row}`}>{inner}</button>
+    : <div className={row}>{inner}</div>;
+}
 
 export default function Home() {
   const navigate = useNavigate();
   const navType = useNavigationType();
   const [searchParams] = useSearchParams();
+  // 通知から ?story=<作品> で開いた。ホームを開いたまま通知を押したときもここで開く（前は開いた直後の1回しか見ていなかった）
+  const storyParam = searchParams.get('story');
   const { user, loading: authLoading } = useAuth();
   const { isHidden } = useHiddenContent(user?.id);
   const toast = useToast();
@@ -79,7 +106,14 @@ export default function Home() {
     try { if (localStorage.getItem(PAYWALL_SEEN_KEY) || !localStorage.getItem(ONBOARDING_KEY)) return; } catch { return; }
     if (hasPendingEvent()) return;
     // 会員の判定がサーバーで確定するのを待つ（端末の覚えが古いと、買った人に出てしまう）
-    const t = setTimeout(() => { if (!isPremiumCached()) navigate('/premium?from=intro'); }, 2500);
+    // 更新の知らせが決まるのも待ち（長くても10秒）、新機能の紹介を出した起動では出さない（次の起動で出る。覆う物は1回の起動に1つ）
+    let waits = 0;
+    const open = () => {
+      if (featureNewsShownThisLaunch()) return;
+      if (newsPending() && waits < 10) { waits++; t = setTimeout(open, 1000); return; }
+      if (!isPremiumCached()) navigate('/premium?from=intro');
+    };
+    let t = setTimeout(open, 2500);
     return () => clearTimeout(t);
   }, [premium, tourStep, navigate]);
   const [items, setItems] = useState<CalendarEvent[] | null>(null);
@@ -130,6 +164,20 @@ export default function Home() {
       .catch(() => { if (alive) setItems((prev) => prev ?? []); });
     return () => { alive = false; };
   }, [today]);
+
+  // 毎朝の通知から開いた時は、いまの一覧が届くまで束を作るのを待つ（控えの一覧には、通知が知らせた新着がまだ入っていない）。
+  // 通信が遅い・つながらない時は、控えの一覧で開く
+  const [noticeReady, setNoticeReady] = useState(false);
+  useEffect(() => {
+    if (storyParam !== WEEK_KEY) { setNoticeReady(false); return; }
+    let alive = true;
+    const ready = () => { if (alive) setNoticeReady(true); };
+    const t = setTimeout(ready, 2500);
+    refreshExploreEvents(shiftMonths(today, -12), shiftMonths(today, 18))
+      .then((d) => { if (!alive) return; setItems(d); setCachedLarge(EXPLORE_EVENTS_KEY, d); })
+      .catch(() => {}).finally(ready);
+    return () => { alive = false; clearTimeout(t); };
+  }, [storyParam, today]);
 
   const reloadFollows = () => {
     if (!user) return;
@@ -185,10 +233,12 @@ export default function Home() {
   // ─── ストーリー ───────────────────────────────────────────────
   const workColorMap = useMemo(() => buildWorkColorMap(follows), [follows]);
   // 無料の人は毎朝9時までの投稿だけ。課金の人は投稿された時点で入る
-  const cutoff = useMemo(() => (premium ? null : freeCutoff()), [premium, today]);
+  // 朝9時より前から開いたままの画面で9時の通知を押した時も、その9時までを入れる（noticeReady）
+  const cutoff = useMemo(() => (premium ? null : freeCutoff()), [premium, today, noticeReady]); // eslint-disable-line react-hooks/exhaustive-deps
   const since = useMemo(() => storySince(), []);
   // カードでスキップした予定は、もうカードに出さない（探す・カレンダー・「次の締切・発売」には出る）
   const passed = usePassed();
+  const dismissed = useDismissed();
   const offCards = useCallback((e: CalendarEvent) => isHidden(e) || passed.has(e.id), [isHidden, passed]);
   const workGroups = useMemo(() => buildWorkGroups(items ?? [], follows, {
     seen, since, cutoff, colors: workColorMap, images: workImages, isHidden: offCards,
@@ -239,6 +289,7 @@ export default function Home() {
     return { n, when: (todayStr(nextFreeDelivery()) === today ? '今日' : '明日') as '今日' | '明日' };
   }, [cutoff, items, followsReady, followIds, isHidden, today]);
   useEffect(() => { if (lateNew) noteLateNew(lateNew.n, lateNew.when); }, [lateNew]);
+  const hasLate = FEATURE_PREMIUM && !!lateNew && lateNew.n > 0;
   // 作品ごとの「次の予定」
   const nexts = useMemo(() => {
     const byWork = new Map<string, CalendarEvent[]>();
@@ -277,28 +328,43 @@ export default function Home() {
     setSeen(loadSeenEventIds());
     if (passedNow) toast(`${passedNow}件をスキップしました`, 'success', { label: '見る', onClick: () => setPassedOpen(true) });
   };
+  // カードを閉じた時に、新着が0になっていたら震わせる（数字は回って灰色の0で止まる）。
+  // 開いた時の数と比べる（スキップした分は、開いている間に減っていく）。見終えたまとめを出した回は、そこで震えているので鳴らさない
+  const unseenAtOpen = useRef(0);
+  useEffect(() => {
+    if (story) { unseenAtOpen.current = unseenTotal; return; }
+    if (unseenAtOpen.current > 0 && unseenTotal === 0) haptic.success();
+    unseenAtOpen.current = 0;
+  }, [story]); // eslint-disable-line react-hooks/exhaustive-deps
   const onSeen = (e: CalendarEvent) => {
     if (story) saveStoryLast(story.group.key, e.id);
     addSeenEventId(seenKeyOf(e));
     setStreak(currentStreak(markStreakToday()));
   };
 
-  // 通知から ?story=<作品> で開いた。ホームを開いたまま通知を押したときもここで開く（前は開いた直後の1回しか見ていなかった）
-  const storyParam = searchParams.get('story');
   // 詳細から戻ってきた
   const resumed = useRef(false);
+  // 今週のまとめを開いたまま通知を押すと key が同じで中身が入れ替わらないので、通知から開くたびに変える
+  const noticeNo = useRef(0);
   useEffect(() => {
-    if (!items || !followsReady) return;
+    if (!items || !followsReady || (storyParam === WEEK_KEY && !noticeReady)) return;
     if (resumed.current && !storyParam) return;
     const first = !resumed.current;
     resumed.current = true;
     // 覚えた束は「戻る」で帰ってきたときにだけ使う（ほかの道で来たら捨てる。残すと、後の「戻る」で急に開く）
     const r = storyResume;
     storyResume = null;
-    // 今週のまとめは、続きからではなく先頭（締切の近いもの）から（毎朝の「今日・明日が予約締切」の行き先）
+    // 今週のまとめは、毎朝の「今日・明日が予約締切」の行き先。通知に出した分（締切と新着）だけを開く。
+    // もう無ければ（締切を過ぎた・見終えた）、続きからではなく先頭（締切の近いもの）から
+    if (storyParam === WEEK_KEY) {
+      noticeNo.current++;
+      const g = buildNoticeGroup(items, followIds, workGroups, seen, offCards,
+        (e) => dismissed.has(e.id) || (premium ? likedIds.has(e.id) : isNotifyActive(e.id, false)));
+      if (g.pages.length) { navigate('/', { replace: true }); setPassedOpen(false); setStory({ group: g, page: 0 }); return; }
+    }
     if (storyParam) { navigate('/', { replace: true }); openStory(storyParam, storyParam === WEEK_KEY ? weekGroup.pages[0]?.event.id : undefined); return; }
     if (first && navType === 'POP' && r) setStory(r);
-  }, [items, followsReady, storyParam]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [items, followsReady, storyParam, noticeReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 新着が1件も無い日は、ホームを開くだけで連続記録を伸ばす
   useEffect(() => {
@@ -349,7 +415,8 @@ export default function Home() {
     setLikedIds((s) => { const n = new Set(s); if (r.liked) n.add(e.id); else n.delete(e.id); return n; });
     return r;
   };
-  // 新着を見る＝その作品の新着だけ（?new=1。ホームの作品の丸と同じ範囲）。この作品を探す＝その作品の予定すべて。
+  // この作品を探す＝その作品の予定すべて。onlyNew はその作品の新着だけ（?new=1。ホームの作品の丸と同じ範囲。beta のカードの「新着」）。
+  // 「新着を見る」は丸と同じカードを開く（2027-01-02。前は探すへ移っていた）
   // グッズ／イベントは、その中で多いほうで開く（少ないほうで開くと何も出ないことがあった）
   const goExplore = (workId: string, onlyNew: boolean) => {
     const g = workGroups.find((x) => x.workId === workId);
@@ -416,43 +483,30 @@ export default function Home() {
       <WorkFollowSheet open={followSheetOpen} onClose={() => setFollowSheetOpen(false)} onChanged={reloadFollows} />
       {iconPicker.input}
 
-      {/* まだ見ていない新着の数を大きな数字で。見るたびに減る。押すと新着のある最初の作品から見られる。
+      {/* 数を言う行は1つだけ（2027-01-02。前は新着・9時の待ち・これからの予定の3つが重なる日があった）。
+          新着があれば新着、無くて ♡ がまだ少ない人には、これからの予定。数は見るたびに減り、見終えたら灰色の0で残る。
           2026-11-07 デザインの一新: プロフィールの券と課金の入口はマイページへ移し、ここは新着だけにした */}
-      {!loading && unseenTotal > 0 && (
-        <button onClick={() => { haptic.select(); const g = workGroups.find((x) => x.unseen > 0); if (g) openStory(g.key); }}
-          className="pressable mx-4 mt-1 w-[calc(100%-32px)] flex items-end gap-3 text-left">
-          <span className="num text-[60px] font-extrabold leading-[0.82]">{unseenTotal}</span>
-          <span className="flex-1 min-w-0 pb-0.5">
-            <span className="block text-[17px] font-extrabold leading-tight">件の新着</span>
-            {/* 「ストーリー」は Instagram の呼び名なので出さず、何ができるかで書く（2026-10-04 柴野） */}
-            <span className="block text-[13px] text-label-secondary">作品を押してチェック</span>
-          </span>
-          <ChevronRight size={20} aria-hidden className="text-label-tertiary flex-shrink-0 mb-1" />
-        </button>
-      )}
-      {/* 無料の人の、9時の締めより後に入った新着。数だけ見せて、すぐ見たい人を案内へ */}
-      {!loading && FEATURE_PREMIUM && lateNew && lateNew.n > 0 && (
+      {!loading && (unseenTotal > 0 ? (
+        // 押すと新着のある最初の作品から見られる。
+        // 「ストーリー」は Instagram の呼び名なので出さず、何ができるかで書く（2026-10-04 柴野）
+        <CountRow value={unseenTotal} rollKey="home:new" label="件の新着" note={hasLate ? null : '作品を押してチェック'}
+          onPress={() => { const g = workGroups.find((x) => x.unseen > 0); if (g) openStory(g.key); }} />
+      ) : showCatchUp ? (
+        <CountRow value={catchUp.pages.length} rollKey="home:catchup" label="これからの予定" note={hasLate ? null : '♡ するとカレンダーに入ります'}
+          onPress={() => { setPassedOpen(false); setStory({ group: catchUp, page: 0 }); }} />
+      ) : follows.length > 0 ? (
+        <CountRow value={0} rollKey="home:new" label="件の新着" note={null} />
+      ) : null)}
+      {/* 無料の人の、9時の締めより後に入った新着。数だけ見せて、すぐ見たい人を案内へ。ある日は、小さな1行はこれだけ。
+          上下の余白は押せる広さのため（下のカードの並びと重なるので前に出す） */}
+      {!loading && hasLate && lateNew && (
         <button onClick={() => { haptic.select(); logMoment('/late-new/go'); navigate('/premium?from=newEventDigest'); }}
-          className="pressable mx-4 mt-2 flex items-center gap-1.5 text-[13px] text-label-secondary text-left">
+          className="pressable relative z-[1] mx-4 -mt-1 -mb-3 py-3 flex items-center gap-1.5 text-[13px] text-label-secondary text-left">
           <Clock size={13} aria-hidden className="flex-shrink-0" />
           <span>あと<span className="num font-bold text-label-primary">{lateNew.n}</span>件は、{lateNew.when}9時に表示されます</span>
           <span className="inline-flex items-center gap-0.5 font-bold flex-shrink-0" style={{ color: 'var(--accent-text)' }}>
             <Crown size={12} aria-hidden />すぐ見る
           </span>
-        </button>
-      )}
-      {!loading && showCatchUp && (
-        <button onClick={() => { haptic.select(); setPassedOpen(false); setStory({ group: catchUp, page: 0 }); }}
-          className="pressable mx-4 mt-3 w-[calc(100%-32px)] flex items-center gap-3 p-3 rounded-[16px] text-left"
-          style={{ backgroundColor: 'var(--bg-secondary)' }}>
-          <span className="w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
-            <Heart size={22} fill="currentColor" style={{ animation: 'heartBeatSoft 1.6s ease-in-out infinite' }} />
-          </span>
-          <span className="flex-1 min-w-0">
-            <span className="block text-[15px] font-extrabold leading-tight">これからの予定 <span className="num">{catchUp.pages.length}</span>件</span>
-            <span className="block text-[13px] text-label-secondary mt-0.5">♡ するとカレンダーに入ります</span>
-          </span>
-          <ChevronRight size={20} aria-hidden className="text-label-tertiary flex-shrink-0" />
         </button>
       )}
       {alertRow}
@@ -473,7 +527,7 @@ export default function Home() {
                 next={nexts.get(g.key) ?? { mine: false, main: null, after: [] }}
                 onStory={() => openStory(g.key)}
                 onPickIcon={() => void iconPicker.pick(g.key)}
-                onNew={() => goExplore(g.key, true)}
+                onNew={() => openStory(g.key)}
                 onSearch={() => goExplore(g.key, false)}
                 onOpenEvent={openEvent} beta={cardBeta(g)} />
             );
@@ -490,12 +544,16 @@ export default function Home() {
       )}
 
       {story && (
-        <SwipeCards key={story.group.key} group={story.group} initial={story.page} initialChoices={story.choices} likedIds={likedIds} colors={workColorMap} passed={passedEvents}
+        <SwipeCards key={`${story.group.key}:${noticeNo.current}`} group={story.group} initial={story.page} initialChoices={story.choices} likedIds={likedIds} colors={workColorMap} passed={passedEvents}
           onClose={closeStory} onSeen={onSeen} onLike={onLike}
           onCalendar={() => { closeStory(); navigate('/saved'); }}
           onAutoAdd={(rule) => { saveAutoAddDraft(rule); closeStory(); navigate('/auto-add'); }}
+          starterFor={(liked) => starterRule(items ?? [], follows, new Set([...likedIds, ...liked.map((e) => e.id)]), isHidden)}
+          onOmakase={(idea) => { closeStory(); navigate('/auto-add', { state: { idea } }); }} onCard={() => { closeStory(); navigate('/card'); }}
+          onSummary={() => { unseenAtOpen.current = 0; }}
           onOpenDetail={(e, at, tab) => {
             storyResume = { group: story.group, page: at.page, choices: at.choices };
+            unseenAtOpen.current = 0;
             setStory(null);
             navigate(`/item/${e.id}${tab ? `?tab=${tab}` : ''}`);
           }} />
