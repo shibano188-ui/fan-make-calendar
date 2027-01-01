@@ -245,15 +245,15 @@ export default function Premium() {
                   : ' 購入はアプリ版からお願いします。')}
               </p>
               {LAB && from === 'noAds' && adPrice !== null && !adsGone && (
-                <button onClick={onBuyNoAds} disabled={busy} className="pressable tap-44 block mx-auto py-1 text-[13px] underline disabled:opacity-50">
+                <button onClick={onBuyNoAds} disabled={busy} className="pressable tap-44 z-10 block mx-auto py-1 text-[13px] underline disabled:opacity-50">
                   広告だけ消す {yen(adPrice)}（買い切り）
                 </button>
               )}
               <div className="flex items-center justify-center gap-3 mt-1.5 text-[11px]">
-                <button onClick={() => { haptic.select(); setCompare(true); }} className="pressable underline text-label-secondary">無料と比べる</button>
-                <SiteLink path="/terms.html">利用規約</SiteLink>
-                <SiteLink path="/privacy.html">プライバシー</SiteLink>
-                <button onClick={onRestore} className="pressable underline">購入を復元</button>
+                <button onClick={() => { haptic.select(); setCompare(true); }} className="pressable tap-44 underline text-label-secondary">無料と比べる</button>
+                <SiteLink path="/terms.html" className="tap-44">利用規約</SiteLink>
+                <SiteLink path="/privacy.html" className="tap-44">プライバシー</SiteLink>
+                <button onClick={onRestore} className="pressable tap-44 underline">購入を復元</button>
               </div>
             </div>
           </>
