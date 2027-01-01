@@ -274,8 +274,11 @@ export function WeekStoryCard({ group, height, counts, onStory }: {
         )}
       </span>
       <span className="block mx-3 pt-2.5 pb-[11px] border-t border-subtle mt-2">
+        {/* 黄色は、まだ見ていない予定がある時だけ（作品カードの「新着を見る」と同じ） */}
         <span className="w-full h-[34px] rounded-full text-[13px] font-bold flex items-center justify-center"
-          style={group.pages.length ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-tertiary)' }}>
+          style={group.unseen > 0 ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }
+            : group.pages.length ? { color: 'var(--label-secondary)' }
+            : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-tertiary)' }}>
           {group.pages.length ? 'まとめて見る' : '今週はなし'}
         </span>
       </span>
