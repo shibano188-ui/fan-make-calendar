@@ -232,7 +232,7 @@ export function Sentence({ d, page, color, works, matches, ready, small, note, g
     : n > 3 ? `${d.categories.slice(0, 2).join('・')}ほか${n - 2}種類` : d.categories.join('・');
   const slot = (p: EditorPage, text: string, empty: string) => (
     <button onClick={() => go?.(p)} disabled={!go || (!text && p !== 'work' && !hasWork(d))}
-      className="inline text-left font-extrabold leading-[1.5]"
+      className={`inline text-left font-extrabold leading-[1.5] ${p === 'work' ? 'mr-1.5' : ''}`}
       style={{
         color: text ? 'var(--label-primary)' : 'var(--label-tertiary)',
         textDecorationLine: go ? 'underline' : 'none', textDecorationStyle: text ? 'solid' : 'dashed', textDecorationThickness: 2, textUnderlineOffset: 6,
@@ -244,7 +244,7 @@ export function Sentence({ d, page, color, works, matches, ready, small, note, g
     <div className={`${cardRadius} px-4 ${small ? 'py-2.5' : 'pt-3 pb-3'} mt-1`} style={{ backgroundColor: tintOf(color), transition: 'background-color .2s' }}>
       <p className="text-[20px] break-words">
         {slot('work', d.allWorks ? 'フォロー中の作品' : works.join('・'), '作品')}
-        <span className="text-[15px] font-bold mx-1.5" style={{ color: inkOf(color) }}>の</span>
+        <span className="text-[15px] font-bold mr-1.5" style={{ color: inkOf(color) }}>の</span>
         {d.keywords.length > 0 && <>{slot('who', d.keywords.join('・'), '')}<span className="inline-block w-2" /></>}
         {slot('what', what, '何を')}
       </p>
