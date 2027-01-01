@@ -37,6 +37,7 @@ import { usePassed } from '../lib/passed';
 import { useDismissed } from '../lib/dismissed';
 import { saveAutoAddDraft } from '../lib/autoAdd';
 import { starterRule } from '../lib/nextOne';
+import { poolOf } from '../components/autoadd/ruleDraft';
 import { WorkStoryCard, WeekStoryCard, AddWorkCard, STORY_CARD_H, type CardBeta } from '../components/story/WorkStoryCard';
 import { useBeta } from '../lib/beta';
 import { useWorkImagePicker } from '../components/story/useWorkImagePicker';
@@ -548,7 +549,11 @@ export default function Home() {
           onClose={closeStory} onSeen={onSeen} onLike={onLike}
           onCalendar={() => { closeStory(); navigate('/saved'); }}
           onAutoAdd={(rule) => { saveAutoAddDraft(rule); closeStory(); navigate('/auto-add'); }}
-          starterFor={(liked) => starterRule(items ?? [], follows, new Set([...likedIds, ...liked.map((e) => e.id)]), isHidden)}
+          starterFor={(liked) => {
+            const ids = new Set([...likedIds, ...liked.map((e) => e.id)]);
+            return starterRule({ events: items ?? [], pool: poolOf(items ?? [], follows, user?.id, isHidden), works: follows, likedIds: ids,
+              decided: (e) => ids.has(e.id) || passed.has(e.id), cutoff, premium, today });
+          }}
           onOmakase={(idea) => { closeStory(); navigate('/auto-add', { state: { idea } }); }} onCard={() => { closeStory(); navigate('/card'); }}
           onSummary={() => { unseenAtOpen.current = 0; }}
           onOpenDetail={(e, at, tab) => {
