@@ -34,8 +34,8 @@ export const TOKUDAI_INKS: TokudaiInk[] = [
 export const NIFUDA_MORE: NifudaInk[] = LAB ? [
   { id: 'tamago', name: 'たまご', p: '#f8f2e0', a: '#f6c62e', b: '#1f4aa8' },
   { id: 'mikan', name: 'みかん', p: '#f8f1e2', a: '#ff9a4d', b: '#0f5f64' },
+  { id: 'cocoa', name: 'ここあ', p: '#3a2621', a: '#24827b', b: '#f3e4cc', dark: true },
   { id: 'kraft', name: 'くらふと', p: '#e3cfa6', a: '#ef6b45', b: '#1e2a4a' },
-  { id: 'cocoa', name: 'ここあ', p: '#3a2621', a: '#e2663c', b: '#f3e4cc', dark: true },
 ] : [];
 export const TOKUDAI_MORE: TokudaiInk[] = LAB ? [
   { id: 'tamago', name: 'たまご', p: '#f7d44c', k: '#1f49a8', s: '#142a66' },
