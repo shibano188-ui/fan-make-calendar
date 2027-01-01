@@ -6,7 +6,7 @@ import { useTourStep } from './OnboardingTour';
 import { newsPending, newsShownThisLaunch } from './AppNews';
 import { postNudgeDue } from '../lib/postNudge';
 import { haptic } from '../lib/haptics';
-import { ONBOARDING_KEY } from '../lib/constants';
+import { ONBOARDING_KEY, LIKED_EVENT, NOTIFY_CHANGE_EVENT, BELL_EVENT } from '../lib/constants';
 import { usePremium, PREMIUM_FEATURES } from '../lib/premium';
 import { loadHintsSeen, markHintsSeen, hintShownToday, markHintShownToday, tourDoneToday, usedBeforeOmakase, daysSinceOmakase } from '../lib/hintsSeen';
 import { loadMoments, noteAppDay, noteExploreDeep, recent, type Moments } from '../lib/moments';
@@ -204,6 +204,8 @@ const SEEN_AFTER_MS = 2500;
 const GLANCE_MS = 600;
 const TICK_MS = 200;
 const SCROLL_OFF = 24;
+/** 保存・投稿する画面 */
+const SAVED_FROM = ['/post', '/personal/', '/birthday'];
 
 export default function HintLayer() {
   const { pathname } = useLocation();
@@ -231,7 +233,13 @@ export default function HintLayer() {
   };
   /** 消す。目に入るだけの間は出ていたら、見た事にする（同じ物を画面ごとにくり返さない） */
   const retire = () => { if (shownMs.current >= GLANCE_MS) markSeen(); setHint(null); };
-  useEffect(() => { retire(); here.current = false; }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 保存・投稿してすぐの画面では出さない（入れた物を見ている所にかぶせない）
+  const prevPath = useRef(pathname);
+  useEffect(() => {
+    retire();
+    here.current = prevPath.current !== pathname && SAVED_FROM.some((p) => prevPath.current.startsWith(p));
+    prevPath.current = pathname;
+  }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   // 出ている間にカード・シート・「その他」が開いたら引っ込める（見たことにはしない。上に重なったまま残っていた）。
   // 下に浮く物は、同じ所に出るトーストにもゆずる。読めるだけ出ていたら、閉じなくても見た事にする（帯は出たまま）
   useEffect(() => {
@@ -254,6 +262,13 @@ export default function HintLayer() {
     window.addEventListener('scroll', on, { passive: true });
     return () => window.removeEventListener('scroll', on);
   }, [hint]);
+  // ♡・通知を押したら引っ込める（次にやる事へ進んでいる）
+  useEffect(() => {
+    if (!hint) return;
+    const acts = [LIKED_EVENT, NOTIFY_CHANGE_EVENT, BELL_EVENT];
+    acts.forEach((a) => window.addEventListener(a, retire));
+    return () => acts.forEach((a) => window.removeEventListener(a, retire));
+  }, [hint]);
   useExploreDepth(pathname === '/explore' && !premiumUser);
 
   // 出せるヒントを探す（画面に部品が見えるまで・きっかけが来るまで待つ）。この画面でもう出していたら探さない
@@ -269,8 +284,8 @@ export default function HintLayer() {
       // アンケートが開く前にも出さない（一瞬だけ見えて隠れる）。下のバーの画面で開いた時だけ出るので、ほかの画面では待たない
       // 更新の知らせを出した起動では、アンケートは出ない（SurveySheet）ので、ヒントも止めない
       const survey = !!user && !IS_AUTOMATED && !newsShownThisLaunch() && !!document.querySelector('[data-bottom-nav]') && !surveyShownThisLaunch() && shouldAskSurvey(user.created_at);
-      // 知らせ・アンケート・新着を見終えた所の「つぎの1つ」が出た画面では、閉じた後も続けて出さない
-      if (survey || document.querySelector('[data-next-one], [role="dialog"][aria-label="新しくなったところ"], [role="dialog"][aria-label="アップデートのお知らせ"], [role="dialog"][aria-label="アンケート"]')) { here.current = true; return; }
+      // 知らせ・アンケート・新着を見終えた所の「つぎの1つ」・「〜しました」の一言が出た画面では、閉じた後も続けて出さない
+      if (survey || document.querySelector('[data-toast], [data-next-one], [role="dialog"][aria-label="新しくなったところ"], [role="dialog"][aria-label="アップデートのお知らせ"], [role="dialog"][aria-label="アンケート"]')) { here.current = true; return; }
       if (document.querySelector('[role="dialog"], [role="menu"], [data-search-suggest], [data-post-nudge], [data-launch-splash]') || document.body.dataset.tourStep || newsPending()) { timer = setTimeout(look, 1000); return; }
       const used = hintShownToday();
       const tourDay = tourDoneToday();
@@ -293,7 +308,7 @@ export default function HintLayer() {
       const found = pick(free.filter((h) => h.when?.(m)))
         ?? (rest && !hold && !premiumUser && premiumRested() ? pick(PREMIUM.filter((h) => h.when?.(m))) : undefined)
         ?? pick(free.filter((h) => h.day != null && h.day <= m.days));
-      if (found && !(!found.el && document.querySelector('[data-toast]'))) {
+      if (found) {
         logMoment(`/hint/${found.h.id}`);
         here.current = true;
         setHint(found);
