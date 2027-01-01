@@ -24,7 +24,7 @@ import CalendarSubscribe from '../components/CalendarSubscribe';
 import AccountSheet from '../components/AccountSheet';
 import { accountState, accountEmail, signOutAccount, deleteAccount } from '../lib/account';
 import OshiCards from '../components/card/OshiCards';
-import { loadCards, saveCardName } from '../lib/card/cards';
+import { loadCards, saveCardName, type OshiCard } from '../lib/card/cards';
 import type { AchievementStats } from '../lib/achievements';
 import { REGIONS } from '../lib/prefectures';
 import { clearAccountScopedCache, FEATURE_GOOGLE_CALENDAR, FEATURE_PREMIUM, ANON_NAME, DEFAULT_AVATAR } from '../lib/constants';
@@ -76,7 +76,9 @@ export default function MyPage() {
   // 推しカードに出す名前（打っている途中の字ではなく、保存してある名前）と、材料がそろったか
   const [shownName, setShownName] = useState('');
   const [cardReady, setCardReady] = useState(false);
-  const [hasCard] = useState(() => loadCards().length > 0);
+  const [firstCard] = useState<OshiCard | undefined>(() => loadCards()[0]);
+  // 札を出すかは、保存してある推しで決める（打っている途中で空にしても札が消えないように）
+  const [shownOshi, setShownOshi] = useState('');
   // 通知の許可（マイページの「通知」の行に、届かない状態のときだけ OFF を出す）
   const [notifPerm, setNotifPerm] = useState<'granted' | 'denied' | 'prompt' | 'unsupported' | null>(null);
   useEffect(() => { notificationPermission().then(setNotifPerm).catch(() => {}); }, []);
@@ -139,7 +141,7 @@ export default function MyPage() {
     getHomePrefecture(user.id).then((p) => { if (alive) { setHomePref(p ?? ''); setShownPref(p ?? ''); } }).catch(() => {});
     const follows = listAllParticipatedWorks(user.id).then((ws) => { if (alive) setWorks(ws); });
     listBlockedUsers(user.id).then((bs) => alive && setBlockedUsers(bs)).catch(() => {});
-    const extras = getProfileExtras(user.id).then((x) => { if (!alive) return; setBio(x.bio ?? ''); setOshi(x.oshi ?? ''); setFavWorks(x.favWorks ?? ''); });
+    const extras = getProfileExtras(user.id).then((x) => { if (!alive) return; setBio(x.bio ?? ''); setOshi(x.oshi ?? ''); setShownOshi(x.oshi ?? ''); setFavWorks(x.favWorks ?? ''); });
     // 読めなかった時（圏外など）は、推しカードは前の名前の控えで描く
     Promise.all([profile, follows, extras]).then(() => { if (alive) setCardReady(true); }).catch(() => {});
     return () => { alive = false; };
@@ -154,7 +156,7 @@ export default function MyPage() {
     try {
       if (field === 'name') { await saveDisplayName(user.id, name.trim()); setShownName(name.trim()); saveCardName(name.trim()); toast('表示名を保存しました'); }
       else if (field === 'pref') { await saveHomePrefecture(user.id, homePref || null); setShownPref(homePref); toast('ホーム県を保存しました'); }
-      else { await saveProfileExtras(user.id, { bio, oshi, favWorks }); toast('プロフィールを保存しました'); }
+      else { await saveProfileExtras(user.id, { bio, oshi, favWorks }); setShownOshi(oshi.trim()); toast('プロフィールを保存しました'); }
     } catch (e) {
       toast(e instanceof Error && e.message === 'reserved_name' ? '「FanHive」「公式」「運営」は表示名に使えません' : '保存できませんでした');
     }
@@ -183,6 +185,8 @@ export default function MyPage() {
     await unblock(b.userId).catch(() => {});
   };
 
+  const showOshi = !firstCard || (firstCard.kind === 'works' && !!shownOshi);
+
   // インライン編集の箱。ホーム県は「その他」の行のすぐ下、ほかは名前の下に出す（行の名前と重なるので、県は見出しなし）
   const editPanel = editingField && (
     <div className="mt-3 rounded-[12px] border border-subtle p-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
@@ -209,7 +213,7 @@ export default function MyPage() {
           style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--input-text)' }} />
       )}
       <div className="flex gap-2 mt-2.5">
-        <button onClick={() => { haptic.select(); setEditingField(null); }}
+        <button onClick={() => { haptic.select(); if (editingField === 'oshi') setOshi(shownOshi); setEditingField(null); }}
           className="pressable flex-1 py-2 rounded-[12px] text-[13px]"
           style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>キャンセル</button>
         <button onClick={onSaveField}
@@ -285,8 +289,9 @@ export default function MyPage() {
           )}
         </div>
       </div>
-      {/* 推し・好きな作品（タップで編集。未設定はゴーストチップ）。推しカードがある人は、推しと作品がカードに出ている */}
-      {!hasCard && (
+      {/* 推し・好きな作品（タップで編集。未設定はゴーストチップ）。推しカードがある人は、推しと作品がカードに出ている。
+          1枚目が「作品をならべる」の人は、前に書いた推しがカードに出ないのに、名前を押した窓には出続けるので、推しの札だけ残す */}
+      {showOshi && (
         <div className="mt-2 flex flex-wrap gap-1.5">
           <button onClick={() => { haptic.select(); setEditingField('oshi'); }}
             className="pressable px-3 h-[30px] rounded-full text-[13px] font-bold max-w-full truncate"
@@ -295,13 +300,15 @@ export default function MyPage() {
               : { boxShadow: 'inset 0 0 0 1px var(--border-default)', color: 'var(--label-secondary)' }}>
             {oshi ? `推し: ${oshi}` : '＋ 推し'}
           </button>
-          <button onClick={() => { haptic.select(); setEditingField('fav'); }}
-            className="pressable px-3 h-[30px] rounded-full text-[13px] font-bold max-w-full truncate"
-            style={favWorks
-              ? { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }
-              : { boxShadow: 'inset 0 0 0 1px var(--border-default)', color: 'var(--label-secondary)' }}>
-            {favWorks ? `好きな作品: ${favWorks}` : '＋ 好きな作品'}
-          </button>
+          {!firstCard && (
+            <button onClick={() => { haptic.select(); setEditingField('fav'); }}
+              className="pressable px-3 h-[30px] rounded-full text-[13px] font-bold max-w-full truncate"
+              style={favWorks
+                ? { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }
+                : { boxShadow: 'inset 0 0 0 1px var(--border-default)', color: 'var(--label-secondary)' }}>
+              {favWorks ? `好きな作品: ${favWorks}` : '＋ 好きな作品'}
+            </button>
+          )}
         </div>
       )}
 
