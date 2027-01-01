@@ -15,6 +15,7 @@ import { getProfileExtras, getUserPublicProfile, listAllParticipatedWorks, saveP
 import { useBackToClose } from '../lib/backStack';
 import { removePhoto } from '../lib/card';
 import { artOf, CARD_MAX, cardName, GOODS_MAX, isBlank, LEN, loadCards, lookOf, monthGoods, newCard, pickedGoods, POINT_MAX, profileOf, removeCard, saveCard, saveCardName, WORKS_MAX, type OshiCard } from '../lib/card/cards';
+import { useTryInk } from '../lib/card/tryInk';
 import { haptic } from '../lib/haptics';
 import { loadSaved } from '../lib/savedStore';
 import { logMoment } from '../lib/screenLog';
@@ -74,6 +75,8 @@ export default function OshiCardEdit() {
   // リンクから直接開いた時は戻り先が無いので、マイページへ
   const back = () => { if (((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) navigate(-1); else navigate('/mypage', { replace: true }); };
   const set = (p: Partial<OshiCard>) => setCard((c) => (c ? { ...c, ...p } : c));
+
+  const ink = useTryInk(card ? lookOf(card) : { style: 'nifuda', ink: 'kinari' }, (style, ink) => set({ style, ink }));
 
   const gone = useRef(false);
   const writing = useRef<Promise<void>>(Promise.resolve());
@@ -138,11 +141,11 @@ export default function OshiCardEdit() {
         <button onClick={() => { haptic.select(); void leave(true); }} disabled={!card || isBlank(card)} className="pressable mr-2 rounded-full px-4 h-[34px] text-[13px] font-bold disabled:opacity-40"
           style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>完了</button>
       } />
-      <CardTop><CardImage art={art} look={card ? lookOf(card) : { style: 'nifuda', ink: 'kinari' }} alt="推しカード" onDraw={setBlob} /></CardTop>
+      <CardTop><CardImage art={art} look={ink.look} alt="推しカード" onDraw={setBlob} /></CardTop>
       {card && (
         <>
-          <div className="mt-2"><CardActions art={art} look={lookOf(card)} ready={!!art && !!blob} from="edit" onBefore={save} /></div>
-          <div className="mt-5 px-4"><StylePicker art={art} look={lookOf(card)} onChange={(style, ink) => set({ style, ink })} /></div>
+          <div className="mt-2"><CardActions art={art} look={ink.look} ready={!!art && !!blob} from="edit" onBefore={save} buy={ink.buy} /></div>
+          <div className="mt-5 px-4"><StylePicker art={art} look={ink.look} onChange={ink.pick} /></div>
           {first && <p className="mt-4 px-4 text-[11px] text-label-secondary">プロフィールに表示されます</p>}
 
           <div className="px-4 mt-3">

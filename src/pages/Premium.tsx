@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Capacitor } from '@capacitor/core';
 import { X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { usePremium, freeFollowLimit } from '../lib/premium';
@@ -11,6 +10,9 @@ import { useToast } from '../components/ui/Toast';
 import { haptic } from '../lib/haptics';
 import { PAYWALL_SEEN_KEY } from '../lib/constants';
 import { BANNER_ADS } from '../lib/ads';
+import { AUTO_ADD_MAX_RULES } from '../lib/autoAddMatch';
+import { LAB } from '../lib/lab';
+import { buyOnce, useOffer, useOwned } from '../lib/onetime';
 import { PremiumSlides } from '../components/premium/PremiumSlides';
 import Sheet from '../components/ui/Sheet';
 import SiteLink from '../components/SiteLink';
@@ -45,11 +47,8 @@ export default function Premium() {
   // 初月無料は**初めて買う人全員**（2026-09-29 柴野。前は Android だけ「5件投稿で初月無料」だった）。
   //  App Store: 導入価格は Apple が「初めての人」を判定して自動で当てる。
   //  Play: 「デベロッパー指定」の特典をアプリから明示的に当てる。買ったことがある人には当てない（trialAvailable）。
-  const ios = Capacitor.getPlatform() === 'ios';
 
   const [plan, setPlan] = useState<PlanId>('monthly');  // 既定は月払い（2026-08-10 本人確定）
-  // iOSは価格を隠さない。月/年を最初から両方出す（3.1.2(c)）
-  const [allPlans, setAllPlans] = useState(ios);
   const [busy, setBusy] = useState(false);
   // 初月無料が付くか。確かめ終えるまでは付く前提で出す（ほとんどの人は初めて買う）
   const [trial, setTrial] = useState(trialAssumed);
@@ -73,12 +72,24 @@ export default function Premium() {
   //  Android: 2026-09-21 本人判断。自分で気づいて ON にしないと無料にならない作りは詐欺的。
   //       対象の人には黙って初月無料を当てる。
   const selected = planOf(plan);
-  const shown = allPlans ? PLANS : PLANS.filter((p) => p.id === plan);
 
   // 2026-11-26 柴野: 文字が多すぎて読む気が失せる（オンボーディングの最後に急に出る）。説明は絵のスライドに一言ずつ、
   // 文字は購入ボタンと、審査で要る金額・期間の1行だけにする。無料との細かい差は「無料と比べる」のシートへ
   const [compare, setCompare] = useState(false);
   const limit = freeFollowLimit();
+
+  // 広告だけ消す（買い切り）。広告を消したくて来た人にだけ、字の1行で見せる
+  const adPrice = useOffer('noAds'), adsGone = useOwned('noAds');
+  const onBuyNoAds = async () => {
+    haptic.select();
+    setBusy(true);
+    try {
+      const r = await buyOnce('noAds');
+      // 言葉は出さない。戻ったホームで、下の声かけに重なって読めなくなる（広告が無い事で分かる）
+      if (r === 'done') close();
+      else if (r === 'failed') toast('購入できませんでした。時間をおいてお試しください');
+    } finally { setBusy(false); }
+  };
 
   const onBuy = async () => {
     haptic.select();
@@ -134,10 +145,10 @@ export default function Premium() {
   const table: [string, string, string][] = [
     // 無料でも、ベルを押した予定の受付開始は前もって・当日の朝に届く。再入荷は朝のまとめに件数が入る（12/19 に今の動きに合わせた）
     // おまかせ（2026-12-16）。無料は、合う予定が候補に並ぶので自分で ♡
-    ['おまかせの条件', '1つ', '無制限'],
+    ['おまかせの条件', '1つ', `${AUTO_ADD_MAX_RULES}個まで`],
     ['条件に合う予定', '自分で ♡', '自動で入る'],
     ['フォローできる作品', `${limit}作品まで`, '無制限'],
-    ...(BANNER_ADS ? [['広告', '表示', '非表示'] as [string, string, string]] : []),
+    ...(BANNER_ADS && !adsGone ? [['広告', '表示', '非表示'] as [string, string, string]] : []),
     ['受付開始の通知', '前もって・当日', '始まった瞬間'],
     ['新着', '毎朝9時', 'すぐ・選べる'],
     ['値下げ・再入荷の通知', '再入荷を朝に', 'すぐ'],
@@ -196,8 +207,9 @@ export default function Premium() {
 
             {/* 購入。プラン・金額・期間・規約はボタンのすぐそばに置く（別画面に逃がすと審査で落ちる） */}
             <div className="px-5 pt-2" style={{ paddingBottom: 'max(16px, var(--sab))' }}>
+              {/* 価格は隠さず、どの端末でも月/年を最初から両方出す（iOS は 3.1.2(c)。2027-01-01 から Android も） */}
               <div className="flex gap-2">
-                {shown.map((p) => {
+                {PLANS.map((p) => {
                   const on = p.id === plan;
                   return (
                     <button key={p.id} onClick={() => { haptic.select(); setPlan(p.id); }} aria-pressed={on}
@@ -213,12 +225,6 @@ export default function Premium() {
                   );
                 })}
               </div>
-              {!allPlans && (
-                <button onClick={() => { haptic.select(); setAllPlans(true); }}
-                  className="pressable w-full text-[13px] text-label-secondary py-1.5">
-                  年払いも見る
-                </button>
-              )}
               <button onClick={onBuy} disabled={busy}
                 className="pressable w-full py-3.5 mt-2 rounded-full text-[17px] font-bold disabled:opacity-50"
                 style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
@@ -230,6 +236,11 @@ export default function Premium() {
                   ? ' ただいまお支払いの準備中です。'
                   : ' 購入はアプリ版からお願いします。')}
               </p>
+              {LAB && from === 'noAds' && adPrice !== null && !adsGone && (
+                <button onClick={onBuyNoAds} disabled={busy} className="pressable tap-44 block mx-auto py-1 text-[13px] underline disabled:opacity-50">
+                  広告だけ消す {yen(adPrice)}（買い切り）
+                </button>
+              )}
               <div className="flex items-center justify-center gap-3 mt-1.5 text-[11px]">
                 <button onClick={() => { haptic.select(); setCompare(true); }} className="pressable underline text-label-secondary">無料と比べる</button>
                 <SiteLink path="/terms.html">利用規約</SiteLink>

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { BANNER_ADS } from './ads';
+import { useOwned } from './onetime';
 import { supabase } from './supabase';
 import { scheduleTrialEndReminder } from './notifications';
 
@@ -103,7 +104,7 @@ export const PREMIUM_FEATURE_ORDER: PremiumFeature[] = [
 /** 案内画面に出す一行説明。使う人の言葉で書く（機能名だけでは何が嬉しいか伝わらない）。
  */
 export const PREMIUM_FEATURE_NOTES: Record<PremiumFeature, string> = {
-  autoAdd: '条件に合う新しい予定が、自動でカレンダーに入ります。条件の数に上限はありません。',
+  autoAdd: '条件に合う新しい予定が、自動でカレンダーに入ります。',
   instantAlerts: '受付開始の時刻が決まっている予定は、始まった時刻にお知らせします。',
   priceAlerts: 'いいねしたグッズが過去最安になったときと、在庫が戻ったときに届きます。',
   newEventDigest: '新着を朝9時まで待たずに見られます。通知の届き方は作品ごとに選べます。',
@@ -219,10 +220,11 @@ export function usePremium(): boolean {
   return useSyncExternalStore(subscribe, () => premium, () => premium);
 }
 
-/** その機能が使えるか。今は全機能が同一プランなので実質 usePremium と同じだが、
- *  プランを分けたときに呼び出し側を書き換えずに済むよう機能名で問い合わせる形にしておく。 */
-export function useFeature(_feature: PremiumFeature): boolean {
-  return usePremium();
+/** その機能が使えるか。プランは1つなので usePremium と同じ。広告なしだけは、買い切りの人も使える */
+export function useFeature(feature: PremiumFeature): boolean {
+  // ⚠️ `||` の右でフックを呼ぶと、呼ばれない回があり順序が崩れる。先に2つとも呼ぶ
+  const premium = usePremium(), noAds = useOwned('noAds');
+  return premium || (feature === 'noAds' && noAds);
 }
 
 /** 受付開始の即時通知（instantAlerts）を案内してよい予定か（2026-10-05）。

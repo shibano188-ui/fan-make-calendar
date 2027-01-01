@@ -13,6 +13,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { getEventById, getWorkById, listEventSchedules, listEventVisits } from '../lib/api';
 import { removePhoto } from '../lib/card';
 import { dayArt, daysOf, hasPrice, LEN } from '../lib/card/cards';
+import { useTryInk } from '../lib/card/tryInk';
 import type { CardStyle } from '../lib/card/types';
 import { haptic } from '../lib/haptics';
 import { loadSaved } from '../lib/savedStore';
@@ -96,16 +97,16 @@ function Make({ id }: { id: string }) {
   const days = useMemo(() => (ev ? daysOf(ev) : []), [ev]);
   const day = days.find((d) => d.verb === verb) ?? days[0];
   const art = useMemo(() => (ev && day ? dayArt(ev, work, day, { word, price }) : null), [ev, work, day, word, price]);
-  const full = { ...look, photo: photo.id, at: photo.at };
+  const ink = useTryInk({ ...look, photo: photo.id, at: photo.at }, (style, ink) => { const v = { style, ink }; setLook(v); try { localStorage.setItem(LOOK_KEY, JSON.stringify(v)); } catch { /* 次も最初の組で開くだけ */ } });
   if (ev === undefined) return <div className="flex justify-center pt-16"><LineLoader /></div>;
   if (!ev) return <Message>見つかりませんでした</Message>;
   if (!day) return <Message>これからの日付がありません</Message>;
   return (
     <>
-      <CardTop><CardImage art={art} look={full} alt="日めくりカレンダー" onDraw={setBlob} /></CardTop>
-      <div className="mt-2"><CardActions art={art} look={full} ready={!!blob} from="item" /></div>
+      <CardTop><CardImage art={art} look={ink.look} alt="日めくりカレンダー" onDraw={setBlob} /></CardTop>
+      <div className="mt-2"><CardActions art={art} look={ink.look} ready={!!blob} from="item" buy={ink.buy} /></div>
       <div className="mt-5 px-4">
-        <StylePicker art={art} look={full} onChange={(style, ink) => { const v = { style, ink }; setLook(v); try { localStorage.setItem(LOOK_KEY, JSON.stringify(v)); } catch { /* 次も最初の組で開くだけ */ } }} />
+        <StylePicker art={art} look={ink.look} onChange={ink.pick} />
       </div>
       <div className="mt-5 px-4">
         {days.length > 1 && (
