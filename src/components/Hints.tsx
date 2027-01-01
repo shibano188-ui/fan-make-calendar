@@ -211,11 +211,11 @@ export default function HintLayer() {
   // この画面でもう1つ出したか（知らせ・アンケートが出た時も）。画面を移ったら数え直す
   const here = useRef(false);
   useEffect(() => { here.current = false; setHint(null); }, [pathname]);
-  // 出ている間にカード・シートが開いたら引っ込める（見たことにはしない。上に重なったまま残っていた）。
+  // 出ている間にカード・シート・「その他」が開いたら引っ込める（見たことにはしない。上に重なったまま残っていた）。
   // 下に浮く物は、同じ所に出るトーストにもゆずる
   useEffect(() => {
     if (!hint) return;
-    const over = hint.el ? '[role="dialog"]' : '[role="dialog"], [data-toast]';
+    const over = `[role="dialog"], [role="menu"]${hint.el ? '' : ', [data-toast]'}`;
     const t = setInterval(() => { if (document.querySelector(over)) setHint(null); }, 200);
     return () => clearInterval(t);
   }, [hint]);
@@ -244,7 +244,7 @@ export default function HintLayer() {
       const survey = !!user && !IS_AUTOMATED && !newsShownThisLaunch() && !!document.querySelector('[data-bottom-nav]') && !surveyShownThisLaunch() && shouldAskSurvey(user.created_at);
       // 知らせ・アンケート・新着を見終えた所の「つぎの1つ」が出た画面では、閉じた後も続けて出さない
       if (survey || document.querySelector('[data-next-one], [role="dialog"][aria-label="新しくなったところ"], [role="dialog"][aria-label="アップデートのお知らせ"]')) { here.current = true; return; }
-      if (document.querySelector('[role="dialog"], [data-search-suggest], [data-post-nudge], [data-launch-splash]') || document.body.dataset.tourStep || newsPending()) { timer = setTimeout(look, 1000); return; }
+      if (document.querySelector('[role="dialog"], [role="menu"], [data-search-suggest], [data-post-nudge], [data-launch-splash]') || document.body.dataset.tourStep || newsPending()) { timer = setTimeout(look, 1000); return; }
       const used = hintShownToday();
       const tourDay = tourDoneToday();
       const seen = loadHintsSeen();
