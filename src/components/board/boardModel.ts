@@ -50,6 +50,9 @@ export function momentsOf(e: CalendarEvent): Moment[] {
   };
   if (e.personal) {
     push(e.date, '自', { end: e.endDate && e.endDate !== e.date ? e.endDate : undefined });
+    // 受付開始・締切も入れられるので、その日にも出す。発売・開催と同じ日なら「自」の1行だけ
+    if (e.preorderStart !== e.date) push(e.preorderStart, '受');
+    if (e.preorderEnd !== e.date) push(e.preorderEnd, '〆');
     return out;
   }
   const goods = isGoods(e);
