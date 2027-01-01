@@ -172,17 +172,18 @@ export default function Home() {
   }, [today]);
 
   // 通知から開いた時は、いまの一覧が届くまで束を作るのを待つ（控えの一覧には、通知が知らせた新着がまだ入っていない）。
-  // 通信が遅い・つながらない時は、控えの一覧で開く
-  const [noticeReady, setNoticeReady] = useState(false);
+  // 通信が遅い・つながらない時（stale）は、控えの一覧で開く。通知の分がもう無いと決めてよいのは、取り直せた時（fresh）だけ
+  const [noticeReady, setNoticeReady] = useState<false | 'fresh' | 'stale'>(false);
   useEffect(() => {
     if (!storyParam) { setNoticeReady(false); return; }
     let alive = true;
     // 見た予定は、カードを閉じた時にしか読み直していない。開いたまま押した時に、いま決めた分から始まらないように
-    const ready = () => { if (alive) { setSeen(loadSeenEventIds()); setNoticeReady(true); } };
-    const t = setTimeout(ready, 2500);
+    const ready = (how: 'fresh' | 'stale') => { if (alive) { setSeen(loadSeenEventIds()); setNoticeReady(how); } };
+    const t = setTimeout(() => ready('stale'), 2500);
     refreshExploreEvents(shiftMonths(today, -12), shiftMonths(today, 18))
-      .then((d) => { if (!alive) return; setItems(d); setCachedLarge(EXPLORE_EVENTS_KEY, d); })
-      .catch(() => {}).finally(ready);
+      // 控えで開いた後に届いた分も、ホームの数とカードに入れる（開いているカードの束は変わらない）
+      .then((d) => { setItems(d); setCachedLarge(EXPLORE_EVENTS_KEY, d); ready('fresh'); })
+      .catch(() => ready('stale'));
     return () => { alive = false; clearTimeout(t); };
   }, [storyParam, today]);
 
@@ -311,11 +312,12 @@ export default function Home() {
   const [story, setStory] = useState<DeckState | null>(null);
   // 開いたまま同じ束の通知を押すと key が同じで、前の位置のまま中身だけ替わる（最後の1枚なら勝手に閉じる）ので、開くたびに変える
   const openNo = useRef(0);
-  const openStory = (key: string, eventId?: string) => {
+  // unread: 一覧をまだ読めていない。無いとは言い切れないので、空でも「まだありません」と言わない
+  const openStory = (key: string, eventId?: string, unread = false) => {
     const groups = allGroups;
     const g = groups.findIndex((x) => x.key === key);
     if (g < 0) return;
-    if (!groups[g].pages.length) { toast(key === WEEK_KEY ? '今週の予定はまだありません' : '新着はまだありません'); return; }
+    if (!groups[g].pages.length) { if (!unread) toast(key === WEEK_KEY ? '今週の予定はまだありません' : '新着はまだありません'); return; }
     // どこから開くか（2026-12-03 柴野「閉じてもう一度開くと、常に最初から」）
     //   ・戻ってきた・押した予定があればそこ
     //   ・今週のまとめは、最後に見ていた予定から（中身は新着ではないので、探すで見ただけで「見た」になっていて、
@@ -364,23 +366,27 @@ export default function Home() {
     // 覚えた束は「戻る」で帰ってきたときにだけ使う（ほかの道で来たら捨てる。残すと、後の「戻る」で急に開く）
     const r = storyResume;
     storyResume = null;
+    // フォローが空なのは、読めなかった時（通知が届くのはフォローしている人だけ）
+    const fresh = noticeReady === 'fresh' && follows.length > 0;
     // 今週のまとめは、毎朝の「今日・明日が予約締切」の行き先。通知に出した分（締切と新着）だけを開く。
     // もう無ければ（古い通知を後から押した・締切を過ぎた・見終えた）、関係の無いカードは開かずカレンダーへ（2027-01-02）
     if (storyParam === WEEK_KEY) {
       const g = buildNoticeGroup(items, followIds, workGroups, seen, offCards,
         (e) => dismissed.has(e.id) || (premium ? likedIds.has(e.id) : isNotifyActive(e.id, false)));
-      if (!g.pages.length) { navigate('/saved', { replace: true }); return; }
-      navigate('/', { replace: true }); setPassedOpen(false); openNo.current++; setStory({ group: g, page: 0 });
+      if (!g.pages.length && fresh) { navigate('/saved', { replace: true }); return; }
+      navigate('/', { replace: true });
+      if (!g.pages.length) { openStory(WEEK_KEY, weekGroup.pages[0]?.event.id, true); return; }
+      setPassedOpen(false); openNo.current++; setStory({ group: g, page: 0 });
       return;
     }
     if (storyParam) {
       const same = story?.group.key === storyParam;
-      if (!same && !workGroups.find((g) => g.key === storyParam)?.unseen) { navigate('/saved', { replace: true }); return; }
+      if (!same && fresh && !workGroups.find((g) => g.key === storyParam)?.unseen) { navigate('/saved', { replace: true }); return; }
       navigate('/', { replace: true });
       // 同じ作品のカードを開いたままなら、いま見ている（まだ決めていない）1枚から続ける。新着はその後ろに入る
       const last = same ? loadStoryLast()[storyParam] : undefined;
       const undecided = last && !passed.has(last) && !(getLike(last)?.liked ?? likedIds.has(last)) ? last : undefined;
-      openStory(storyParam, undecided);
+      openStory(storyParam, undecided, !fresh);
       return;
     }
     if (first && navType === 'POP' && r) setStory(r);
