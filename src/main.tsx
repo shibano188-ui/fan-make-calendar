@@ -14,7 +14,7 @@ import './index.css';
 import './design/skins.css';
 import App from './App';
 import ErrorBoundary from './components/ErrorBoundary';
-import { cleanupLikeSessions, ONBOARDING_KEY, SHOW_ONBOARDING, START_PATH } from './lib/constants';
+import { cleanupLikeSessions, markBootAtStart, ONBOARDING_KEY, SHOW_ONBOARDING, START_PATH } from './lib/constants';
 import { installAppUpdate } from './lib/appUpdate';
 
 if (new URLSearchParams(window.location.search).get('reset') === 'true') {
@@ -47,6 +47,7 @@ if (
   !(SHOW_ONBOARDING && !localStorage.getItem(ONBOARDING_KEY))
 ) {
   window.history.replaceState(null, '', START_PATH);
+  markBootAtStart();
 }
 
 // 最初に出す画面のプログラムを、枠（AppShell）を待たずに読み始める（12/19 軽量化）。

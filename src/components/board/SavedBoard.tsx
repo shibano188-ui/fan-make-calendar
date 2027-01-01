@@ -76,13 +76,17 @@ type Props = {
   tourId?: string | null;
   /** 詳細から戻ってきたとき（POP）。見ていた位置・カレンダーのたたみ具合を戻す */
   restore?: boolean;
+  /** 週の帯にたたんだ形で始める（起動して最初に出たとき）。出す予定が無ければ月のまま */
+  startFolded?: boolean;
+  /** 親がほかの画面へ送る前に呼ぶ。今の位置・たたみ具合を覚える */
+  rememberRef?: React.MutableRefObject<() => void>;
   /** 「これから7日」の下に置くもの（おまかせ登録のはじめかた） */
   nudge?: React.ReactNode;
 };
 
 type SheetState = { kind: 'day'; day: string } | { kind: 'undated' } | { kind: 'icons' } | { kind: 'visit'; id: string } | { kind: 'money' } | null;
 
-export default function SavedBoard({ events, anchor, setAnchor, workImages, stickyTop, onOpen: openDetail, onRemove, userId, onVisits, todayTick = 0, onAddPersonal, autoFold = true, foldTick = 0, lockFold = false, tourId = null, restore = false, nudge }: Props) {
+export default function SavedBoard({ events, anchor, setAnchor, workImages, stickyTop, onOpen: openDetail, onRemove, userId, onVisits, todayTick = 0, onAddPersonal, autoFold = true, foldTick = 0, lockFold = false, tourId = null, restore = false, startFolded = false, rememberRef, nudge }: Props) {
   const today = todayStr();
   const toast = useToast();
   const navigate = useNavigate();
@@ -160,7 +164,8 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
   const BAR = 76; // たたんだときに残る帯（週の7日＋つまみ）の高さ
   const monthRef = useRef<HTMLDivElement>(null);
   const [monthH, setMonthH] = useState(0);
-  const [folded, setFolded] = useState(back?.folded ?? false);
+  const [folded, setFolded] = useState(() => back?.folded
+    ?? (startFolded && (future.length > 0 || !!days.get(today)?.length || ganttList.length > 0 || undated.length > 0)));
   const foldedRef = useRef(folded);
   foldedRef.current = folded;
   const autoFoldRef = useRef(autoFold);
@@ -309,11 +314,12 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
   }, [todayTick]);
 
   const fold = () => setFolded(true);
-  // 詳細を開く。戻ってきたときのために、今の位置とたたみ具合・絞り込みを覚えておく
-  const onOpen = (e: CalendarEvent, query?: string) => {
+  // ほかの画面へ行く前に、戻ってきたときのために、今の位置とたたみ具合・絞り込みを覚えておく
+  const remember = () => {
     try { sessionStorage.setItem(RETURN_KEY, JSON.stringify({ y: window.scrollY, folded, evOpen, marks: [...onlyMarks] } satisfies ReturnPoint)); } catch { /* noop */ }
-    openDetail(e, query);
   };
+  useEffect(() => { if (rememberRef) rememberRef.current = remember; });
+  const onOpen = (e: CalendarEvent, query?: string) => { remember(); openDetail(e, query); };
   // たたんだときに、カレンダーと一覧を上へずらす量
   const shift = folded ? monthH : 0;
   // たたんだ形で始まるとき（詳細から戻ったとき）、ひらいた位置から滑って見えないよう、描き終わるまでは動かさない。

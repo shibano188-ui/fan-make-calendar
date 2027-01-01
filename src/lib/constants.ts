@@ -49,6 +49,12 @@ export const FOLLOWS_EVENT = 'fan-follows';
  *  ホームに戻すなら '/' にする。 */
 export const START_PATH: string = '/saved';
 
+// 起動して START_PATH に差し替えた印。カレンダーが最初の1回だけ読む（週の帯から始めるため）
+let bootAtStart = false;
+export const markBootAtStart = () => { bootAtStart = true; };
+export const isBootAtStart = () => bootAtStart;
+export const clearBootAtStart = () => { bootAtStart = false; };
+
 // ─── 一度きりのヒント（コンテキスト内チュートリアル用） ─────────────────
 // 初めて呼ばれたときだけ true（＝ヒントを出す）。以後は false。端末ごと・localStorage。
 export function oneShotTip(key: string): boolean {

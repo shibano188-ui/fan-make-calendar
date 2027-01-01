@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useNavigate, useNavigationType } from 'react-router-dom';
+import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { SlidersHorizontal, Crown, Palette, MoreHorizontal, Images } from 'lucide-react';
 import type { CalendarEvent, EventVisit } from '../types';
 import Chip from '../components/ui/Chip';
@@ -18,7 +18,7 @@ import { loadWorkImages } from '../lib/workImages';
 import { useTheme } from '../contexts/ThemeContext';
 import { EventStyleSheet } from '../components/item/EventStylePicker';
 import { peekSaved, loadSaved, updateSaved } from '../lib/savedStore';
-import { parseCategories, isNotifyOn, setNotifyOn, isNotifyActive, loadMutedEventIds, setMutedEventId, FEATURE_PREMIUM } from '../lib/constants';
+import { parseCategories, isNotifyOn, setNotifyOn, isNotifyActive, loadMutedEventIds, setMutedEventId, FEATURE_PREMIUM, isBootAtStart, clearBootAtStart } from '../lib/constants';
 
 import { buildWorkColorMap } from '../lib/workColors';
 import { logSearch } from '../lib/dataLogs';
@@ -142,7 +142,14 @@ export default function Saved() {
 
   // 詳細から戻ってきたとき（POP）は、ボードが見ていた位置へ戻す（2026-11-08 柴野）。タブから開いたときは一番上から
   const navType = useNavigationType();
-  const restoreBoard = useRef(navType === 'POP').current;
+  // 起動して最初に出たときだけ、週の帯から始める（2027-01）。起動も POP になるので分けて、前の控えは読まない。
+  // key も見るのは、起動してすぐ通知などで別の画面へ移り、後で下のバーから来たときを入れないため
+  const { key: locationKey } = useLocation();
+  const boot = useRef(isBootAtStart() && locationKey === 'default').current;
+  useEffect(() => { clearBootAtStart(); }, []);
+  const restoreBoard = useRef(navType === 'POP' && !boot).current;
+  // 上のバーからほかの画面へ行く前に、ボードの位置とたたみ具合を覚える（戻ったときに、帯だったのが月で出ないように）
+  const rememberBoard = useRef<() => void>(() => {});
 
   // 開いたら最上部から表示（戻ってきたときはボードが位置を戻すので、ここでは動かさない）
   useEffect(() => {
@@ -398,6 +405,11 @@ export default function Saved() {
   const clearAll = () => { clearFilters(); setTab('all'); };
 
 
+  const addPersonal = () => {
+    rememberBoard.current();
+    navigate(`/personal/new?date=${anchor.slice(0, 7) === today.slice(0, 7) ? today : `${anchor.slice(0, 7)}-01`}`);
+  };
+
   const headerH = useStickyTop(headerRef);
   const typing = useTyping();
   const screenH = useRef(window.innerHeight);
@@ -407,6 +419,7 @@ export default function Saved() {
   // つくれる画像は3つ。その月の予定（まとめ）は、前からのボタンの行き先
   const makeImage = async () => {
     const picked = await actionSheet({ title: '画像をつくる', options: [{ id: 'matome', label: `${month}月の予定` }, { id: 'himekuri', label: '日めくりカレンダー' }, { id: 'card', label: '推しカード' }] });
+    if (picked) rememberBoard.current();
     if (picked === 'matome') navigate(`/matome?m=${year}-${month}`);
     else if (picked === 'himekuri') navigate('/himekuri');
     else if (picked === 'card') navigate(loadCards().length ? '/mypage' : '/card');
@@ -473,10 +486,10 @@ export default function Saved() {
               <div className="fixed min-w-[220px] rounded-[16px] py-1.5 shadow-float" role="menu"
                 style={{ zIndex: 201, top: menuAt.top, right: menuAt.right, backgroundColor: 'var(--bg-primary)', border: '0.5px solid var(--separator)' }}>
                 <MenuItem icon={<Palette size={18} aria-hidden />} label="テーマ・見た目"
-                  onClick={() => { setMenuAt(null); navigate('/customize'); }} />
+                  onClick={() => { setMenuAt(null); rememberBoard.current(); navigate('/customize'); }} />
                 {FEATURE_PREMIUM && !premium && (
                   <MenuItem icon={<Crown size={18} aria-hidden />} label="プレミアム" sub="いつものカレンダーに自動同期"
-                    onClick={() => { setMenuAt(null); navigate('/premium?from=calendarAutoSync'); }} />
+                    onClick={() => { setMenuAt(null); rememberBoard.current(); navigate('/premium?from=calendarAutoSync'); }} />
                 )}
               </div>
             </>,
@@ -536,9 +549,9 @@ export default function Saved() {
           autoFold={!tourStep} foldTick={foldTick}
           lockFold={tourStep === 'calendar' || tourStep === 'bell' || tourStep === 'done'}
           tourId={tourStep === 'calendar' || tourStep === 'bell' || tourStep === 'done' ? tourEvent?.id ?? null : null}
-          restore={restoreBoard && !tourStep}
+          restore={restoreBoard && !tourStep} startFolded={boot && !tourStep} rememberRef={rememberBoard}
           nudge={tourStep ? null : <AutoAddNudge events={shown} workIds={followedIds} userId={user?.id} premium={premium} />}
-          onAddPersonal={() => navigate(`/personal/new?date=${anchor.slice(0, 7) === today.slice(0, 7) ? today : `${anchor.slice(0, 7)}-01`}`)} />
+          onAddPersonal={addPersonal} />
       )}
       {styling && <EventStyleSheet eventId={styling.id} workId={styling.workId} onClose={() => setStyling(null)} onChange={() => setStyleTick((t) => t + 1)} />}
     </div>
