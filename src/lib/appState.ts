@@ -179,8 +179,11 @@ export async function syncAppState(userId: string): Promise<void> {
         if (merged.length > (server as string[]).length) upload[col] = merged;
         continue;
       }
-      const local = localWins ? readLocal(col) : null;
-      if (localWins && !isEmpty(local)) {
+      // 仮置き・当落などの日は、送れなかった分を tentative.ts が覚えていて後で重ねるので、手元を正にしない
+      // （正にすると、その間にほかの端末で入れた日が消える）
+      const keepLocal = localWins && col !== 'tentative_dates';
+      const local = keepLocal ? readLocal(col) : null;
+      if (keepLocal && !isEmpty(local)) {
         upload[col] = local;
       } else if (server == null) {
         // 未同期の項目。手元の値をサーバーへ上げる（空なら上げる必要もない）
