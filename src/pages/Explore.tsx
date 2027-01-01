@@ -12,6 +12,7 @@ import WorkChipsRow from '../components/WorkChipsRow';
 import { loadSharedFilters, saveSharedFilters } from '../lib/sharedFilters';
 import { loadWorkImages } from '../lib/workImages';
 import { SkeletonList } from '../components/ui/Skeleton';
+import LoadFailed from '../components/ui/LoadFailed';
 import { deriveItemType, deriveStatus, todayStr, STATUS, type ItemStatus, type ItemType } from '../design/tokens';
 import { listExploreEvents, listPastExploreEvents, getHomePrefecture, searchWorks, listAllParticipatedWorks, upsertParticipation, leaveCalendar, toggleLike, toggleCalendarAdd, listLikedEventIds, type Work } from '../lib/api';
 import { parseCategories, loadSeenEventIds, saveSeenEventIds, isNewItem, seenKeyOf, GOODS_TAG } from '../lib/constants';
@@ -21,7 +22,7 @@ import { logSearch } from '../lib/dataLogs';
 import { addToCalendar } from '../lib/googleCalendar';
 import { useToast } from '../components/ui/Toast';
 import { REGIONS, ADJACENT } from '../lib/prefectures';
-import { useAuth } from '../contexts/AuthContext';
+import { useLoadGate } from '../hooks/useLoadGate';
 import { useHiddenContent } from '../hooks/useHiddenContent';
 import { haptic } from '../lib/haptics';
 import AutoAddNudge from '../components/autoadd/AutoAddNudge';
@@ -74,7 +75,7 @@ export default function Explore() {
     else navigate('/', { replace: true });
   };
   const [searchParams] = useSearchParams();
-  const { user, loading: authLoading } = useAuth();
+  const { user, lost, tries, retry } = useLoadGate();
   const { isHidden } = useHiddenContent(user?.id);
   const toast = useToast();
   const premium = usePremium();
@@ -98,6 +99,7 @@ export default function Explore() {
   const noBirthday = searchParams.get('birthday') === '0';
   const [mode, setMode] = useState<ItemType>(paramMode === 'goods' || paramMode === 'event' ? paramMode : (_ss.mode ?? 'goods'));
   const [baseItems, setItems] = useState<CalendarEvent[] | null>(null);
+  const [itemsFailed, setItemsFailed] = useState(false);
   // 終わった予定。「過去」を押したときだけ取って、これからの一覧に足す（2026-11-13 転送量を減らすため）
   const [pastItems, setPastItems] = useState<CalendarEvent[] | null>(null);
   const items = useMemo(() => {
@@ -129,6 +131,7 @@ export default function Explore() {
   // フォロー中の作品を読み終えたか。一覧はキャッシュから先に出るので、読み終える前に「0作品」として
   // フォローしていない人向けの案内が一瞬出ていた（2026-10-04 柴野「ヒヤヒヤする」）。読み終えるまでは読み込み中を出す
   const [followsReady, setFollowsReady] = useState(false);
+  const [followsFailed, setFollowsFailed] = useState(false);
   // 上部の作品の並びに出す、フォロー中の作品（名前つき）
   const [followedWorks, setFollowedWorks] = useState<Work[]>([]);
   const [workImages, setWorkImages] = useState<Record<string, string>>(loadWorkImages);
@@ -289,27 +292,29 @@ export default function Explore() {
     const from = shiftMonths(today, -12), to = shiftMonths(today, 18);
     // 期間は日付で変わるが、キーは固定（昨日の一覧でも、取り直すまでの間に出すには十分）
     const key = EXPLORE_EVENTS_KEY;
+    setItemsFailed(false);
     // キャッシュを即表示し、裏で再取得して最新化（Homeタブと共有）
     const cached = getCached<CalendarEvent[]>(key);
     if (cached) setItems(cached);
     else void loadCachedLarge<CalendarEvent[]>(key).then((v) => { if (alive && v) setItems((prev) => prev ?? v); });
     listExploreEvents(from, to)
       .then((data) => { if (!alive) return; setItems(data); setCachedLarge(key, data); })
-      .catch(() => { if (alive) setItems((prev) => prev ?? []); });
+      .catch(() => { if (alive) setItemsFailed(true); });
     return () => { alive = false; };
-  }, [today]);
+  }, [today, tries]);
 
   useEffect(() => { if (user) getHomePrefecture(user.id).then(setHomePref).catch(() => {}); }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const reloadFollows = () => {
     if (!user) return;
+    setFollowsFailed(false);
     const fkey = `follows:${user.id}`;
     const cachedF = getCached<Work[]>(fkey);
     if (cachedF) { setFollowed(new Set(cachedF.map((w) => w.id))); setFollowedWorks(cachedF); setFollowsReady(true); }
-    listAllParticipatedWorks(user.id).then((ws) => { setFollowed(new Set(ws.map((w) => w.id))); setFollowedWorks(ws); setCached(fkey, ws); })
-      .catch(() => {}).finally(() => setFollowsReady(true));
+    listAllParticipatedWorks(user.id).then((ws) => { setFollowed(new Set(ws.map((w) => w.id))); setFollowedWorks(ws); setCached(fkey, ws); setFollowsReady(true); })
+      .catch(() => setFollowsFailed(true));
   };
-  useEffect(() => { reloadFollows(); }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { reloadFollows(); }, [user?.id, tries]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!user) return;
@@ -712,6 +717,9 @@ export default function Explore() {
     toast(r === 'google' ? 'Googleカレンダーに追加しました' : r === 'ics' ? 'カレンダーに追加しました' : '日付未定のため追加できません', r === 'google' || r === 'ics' ? undefined : 'error');
   };
 
+  // 読めなかった時だけ（控えで中身が出ていれば、裏の取り直しの失敗は言わない）。誕生日のタブは作品だけあれば出せる
+  const followsLost = !followsReady && (lost || followsFailed);
+  const listLost = followsLost || (items === null && (lost || itemsFailed));
   const gridClass = 'flex flex-col';
   const workColorMap = useMemo(() => buildWorkColorMap([...followed].map((id) => ({ id }))), [followed]);
 
@@ -901,10 +909,12 @@ export default function Explore() {
           if (filterOpen) { e.stopPropagation(); haptic.select(); setFilterOpen(false); }
         }}
       >
-        {tab === 'birthday' ? (
+        {tab === 'birthday' ? followsLost ? <LoadFailed onRetry={retry} /> : !followsReady ? <SkeletonList count={4} /> : (
           <BirthdayShelf workIds={[...followed]} excludedWorks={excludedWorks} colors={workColorMap}
             onOpen={(e) => navigate(`/item/${e.id}`)} />
-        ) : items === null || (!followsReady && (authLoading || !!user)) ? (
+        ) : listLost ? (
+          <LoadFailed onRetry={retry} />
+        ) : items === null || !followsReady ? (
           <SkeletonList count={4} />
         ) : visible.length === 0 ? (
           followed.size === 0 ? (
