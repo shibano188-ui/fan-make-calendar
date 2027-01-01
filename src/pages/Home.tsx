@@ -4,7 +4,7 @@ import { backValue, rememberBackValue } from '../lib/scrollMemory';
 import { TrendingDown, ChevronRight, Clock, Crown } from 'lucide-react';
 import type { CalendarEvent } from '../types';
 import { deriveItemType, deriveStatus, todayStr } from '../design/tokens';
-import { loadSeenEventIds, addSeenEventId, seenKeyOf, FOLLOWS_EVENT, PAYWALL_SEEN_KEY, ONBOARDING_KEY, FEATURE_PREMIUM } from '../lib/constants';
+import { loadSeenEventIds, addSeenEventId, seenKeyOf, FOLLOWS_EVENT, PAYWALL_SEEN_KEY, ONBOARDING_KEY, FEATURE_PREMIUM, isNotifyActive } from '../lib/constants';
 import { Capacitor } from '@capacitor/core';
 import { useTourStep } from '../components/OnboardingTour';
 import { featureNewsShownThisLaunch, newsPending } from '../components/AppNews';
@@ -29,11 +29,12 @@ import RollNumber from '../components/ui/RollNumber';
 import { loadWorkImages } from '../lib/workImages';
 import {
   storySince, freeCutoff, buildWorkGroups, buildWeekGroup, workNext, daysBetween, loadStoryLast, saveStoryLast,
-  loadStreak, currentStreak, markStreakToday, buildCatchUpGroup, WEEK_KEY, type StoryGroup,
+  loadStreak, currentStreak, markStreakToday, buildCatchUpGroup, buildNoticeGroup, WEEK_KEY, type StoryGroup,
 } from '../lib/story';
 import SwipeCards, { type DeckState } from '../components/story/SwipeCards';
 import { PassedSheet } from '../components/story/SwipeSummary';
 import { usePassed } from '../lib/passed';
+import { useDismissed } from '../lib/dismissed';
 import { saveAutoAddDraft } from '../lib/autoAdd';
 import { starterRule } from '../lib/nextOne';
 import { WorkStoryCard, WeekStoryCard, AddWorkCard, STORY_CARD_H, type CardBeta } from '../components/story/WorkStoryCard';
@@ -220,6 +221,7 @@ export default function Home() {
   const since = useMemo(() => storySince(), []);
   // カードでスキップした予定は、もうカードに出さない（探す・カレンダー・「次の締切・発売」には出る）
   const passed = usePassed();
+  const dismissed = useDismissed();
   const offCards = useCallback((e: CalendarEvent) => isHidden(e) || passed.has(e.id), [isHidden, passed]);
   const workGroups = useMemo(() => buildWorkGroups(items ?? [], follows, {
     seen, since, cutoff, colors: workColorMap, images: workImages, isHidden: offCards,
@@ -335,7 +337,13 @@ export default function Home() {
     // 覚えた束は「戻る」で帰ってきたときにだけ使う（ほかの道で来たら捨てる。残すと、後の「戻る」で急に開く）
     const r = storyResume;
     storyResume = null;
-    // 今週のまとめは、続きからではなく先頭（締切の近いもの）から（毎朝の「今日・明日が予約締切」の行き先）
+    // 今週のまとめは、毎朝の「今日・明日が予約締切」の行き先。通知に出した分（締切と新着）だけを開く。
+    // もう無ければ（締切を過ぎた・見終えた）、続きからではなく先頭（締切の近いもの）から
+    if (storyParam === WEEK_KEY) {
+      const g = buildNoticeGroup(items, followIds, workGroups, seen, offCards,
+        (e) => dismissed.has(e.id) || (premium ? likedIds.has(e.id) : isNotifyActive(e.id, false)));
+      if (g.pages.length) { navigate('/', { replace: true }); setPassedOpen(false); setStory({ group: g, page: 0 }); return; }
+    }
     if (storyParam) { navigate('/', { replace: true }); openStory(storyParam, storyParam === WEEK_KEY ? weekGroup.pages[0]?.event.id : undefined); return; }
     if (first && navType === 'POP' && r) setStory(r);
   }, [items, followsReady, storyParam]); // eslint-disable-line react-hooks/exhaustive-deps
