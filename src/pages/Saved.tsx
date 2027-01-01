@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
-import { SlidersHorizontal, Crown, Palette, MoreHorizontal, Images } from 'lucide-react';
+import { SlidersHorizontal, CalendarPlus, Crown, Palette, MoreHorizontal, Images } from 'lucide-react';
 import type { CalendarEvent, EventVisit } from '../types';
 import Chip from '../components/ui/Chip';
 import WorkChipsRow from '../components/WorkChipsRow';
@@ -77,6 +77,8 @@ export default function Saved() {
   const [anchor, setAnchor] = useState<string>(todayStr());
   // ボードで見出しの「今日」を押した回数（押したらボードの一番上へ戻る）
   const [todayTick, setTodayTick] = useState(0);
+  // 「その他」の「アイコン」を押した回数（押したらボードがアイコンのシートを開く）
+  const [iconsTick, setIconsTick] = useState(0);
   const premium = usePremium();
 
   // 探すと同じ絞り込み
@@ -477,7 +479,8 @@ export default function Saved() {
                 style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>{activeCount}</span>
             )}
           </IconButton>
-          {/* その他: カスタマイズ（テーマ・背景・色）と、無料の人にはプレミアム（いつものカレンダーへの自動同期） */}
+          {/* その他: 自分の予定・アイコン・カスタマイズ（テーマ・背景・色）と、無料の人にはプレミアム（いつものカレンダーへの自動同期）。
+              週の帯では凡例の行が隠れるので、自分の予定はここにも置く */}
           <IconButton label="その他" pressed={!!menuAt}
             onClick={(el) => {
               const r = el.getBoundingClientRect();
@@ -490,6 +493,13 @@ export default function Saved() {
               <div className="fixed inset-0" style={{ zIndex: 200 }} onClick={() => setMenuAt(null)} />
               <div className="fixed min-w-[220px] rounded-[16px] py-1.5 shadow-float" role="menu"
                 style={{ zIndex: 201, top: menuAt.top, right: menuAt.right, backgroundColor: 'var(--bg-primary)', border: '0.5px solid var(--separator)' }}>
+                <MenuItem icon={<CalendarPlus size={18} aria-hidden />} label="自分の予定を追加"
+                  onClick={() => { setMenuAt(null); addPersonal(); }} />
+                {shown.some((e) => e.workId) && (
+                  // 絵は、カレンダーの作品の点と同じ丸
+                  <MenuItem icon={<span className="w-[18px] h-[18px] flex items-center justify-center" aria-hidden><i className="w-[10px] h-[10px] rounded-full bg-current" /></span>} label="アイコン"
+                    onClick={() => { setMenuAt(null); setIconsTick((n) => n + 1); }} />
+                )}
                 <MenuItem icon={<Palette size={18} aria-hidden />} label="テーマ・見た目"
                   onClick={() => { setMenuAt(null); rememberBoard.current(); navigate('/customize'); }} />
                 {FEATURE_PREMIUM && !premium && (
@@ -557,7 +567,7 @@ export default function Saved() {
           restore={restoreBoard && !tourStep} startFolded={boot && !tourStep} rememberRef={rememberBoard}
           narrowed={filtered.length < (items ?? []).filter((e) => !isHidden(e)).length}
           nudge={tourStep ? null : <AutoAddNudge events={shown} workIds={followedIds} userId={user?.id} premium={premium} />}
-          onAddPersonal={addPersonal} />
+          onAddPersonal={addPersonal} iconsTick={iconsTick} />
       )}
       {styling && <EventStyleSheet eventId={styling.id} workId={styling.workId} onClose={() => setStyling(null)} onChange={() => setStyleTick((t) => t + 1)} />}
     </div>

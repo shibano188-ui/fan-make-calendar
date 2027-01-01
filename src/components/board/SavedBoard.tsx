@@ -66,6 +66,8 @@ type Props = {
   todayTick?: number;
   /** 自分用の予定を足す（カレンダーが開いているときだけ、カレンダーの右下にボタンを出す） */
   onAddPersonal?: () => void;
+  /** 増えたらアイコンのシートを開く（上のバーの「その他」から） */
+  iconsTick?: number;
   /** スクロールで自動でたたむか（案内の間は止める。案内が行を真ん中へ送ったときにたたまれて、ずれないように） */
   autoFold?: boolean;
   /** 増えたらカレンダーをたたむ（案内が♡した予定を見せるとき） */
@@ -88,7 +90,7 @@ type Props = {
 
 type SheetState = { kind: 'day'; day: string } | { kind: 'undated' } | { kind: 'icons' } | { kind: 'visit'; id: string } | { kind: 'money' } | null;
 
-export default function SavedBoard({ events, anchor, setAnchor, workImages, stickyTop, onOpen: openDetail, onRemove, userId, onVisits, todayTick = 0, onAddPersonal, autoFold = true, foldTick = 0, lockFold = false, tourId = null, restore = false, startFolded = false, rememberRef, narrowed = false, nudge }: Props) {
+export default function SavedBoard({ events, anchor, setAnchor, workImages, stickyTop, onOpen: openDetail, onRemove, userId, onVisits, todayTick = 0, onAddPersonal, iconsTick = 0, autoFold = true, foldTick = 0, lockFold = false, tourId = null, restore = false, startFolded = false, rememberRef, narrowed = false, nudge }: Props) {
   const today = todayStr();
   const toast = useToast();
   const navigate = useNavigate();
@@ -106,6 +108,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
   const [onlyMarks, setOnlyMarks] = useState<Set<Mark>>(() => new Set(back?.marks ?? []));
   const [evOpen, setEvOpen] = useState(back?.evOpen ?? false);
   const [sheet, setSheet] = useState<SheetState>(null);
+  useEffect(() => { if (iconsTick) setSheet({ kind: 'icons' }); }, [iconsTick]);
 
   // 日付未定（下旬・春頃・日付なし）と、そのうち自分で仮に置いたもの
   const tentative = useTentative();
@@ -630,13 +633,10 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
             <div className="flex-1 flex items-center gap-x-3 gap-y-1 flex-wrap content-center text-[11px] text-label-secondary">
               <span className="flex items-center gap-1"><b style={{ color: MARKS['〆'].color }}>〆</b>締切</span>
               <span className="flex items-center gap-1"><i className="w-[10px] h-[10px] rounded-full" style={{ boxShadow: `inset 0 0 0 1.5px ${MARKS['イ'].color}` }} />イベント</span>
-              {works.length > 0 && (
-                <button data-hint="cal-icons" className="pressable ml-auto font-bold text-label-primary" onClick={() => { haptic.select(); setSheet({ kind: 'icons' }); }}>アイコン</button>
-              )}
               {/* 自分用の予定を足す。2026-11-07 デザインの一新: 右下に浮かせず、凡例の行の右端に置く */}
               {onAddPersonal && (
                 <button aria-label="自分の予定を追加" data-tour="personal"
-                  className={`pressable ${works.length > 0 ? '' : 'ml-auto'} flex items-center gap-1 h-7 pl-2 pr-2.5 rounded-full text-[13px] font-bold`}
+                  className="pressable ml-auto flex items-center gap-1 h-7 pl-2 pr-2.5 rounded-full text-[13px] font-bold"
                   style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}
                   onClick={() => { haptic.select(); onAddPersonal(); }}>
                   <CalendarPlus size={14} aria-hidden />自分の予定
