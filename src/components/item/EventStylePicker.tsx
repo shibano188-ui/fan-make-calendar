@@ -90,12 +90,12 @@ export default function EventStylePicker({ eventId, workId }: { eventId: string;
   const mark = premium ? loadEventMark(eventId) : null;
   const workColor = workId ? buildWorkColorMap([{ id: workId }]).get(workId) : undefined;
   return (
-    <div className="mt-2">
+    <div>
       <button onClick={async () => { haptic.select(); if (await gate('eventStyle')) return; setOpen(true); }}
-        className="pressable w-full flex items-center gap-2 min-h-[44px] text-[13px] font-bold text-label-secondary">
+        className="pressable w-full flex items-center gap-2 min-h-[46px] text-left text-[13px] font-bold">
+        <span className="flex-1 min-w-0">予定の色とアイコン</span>
         <span className="w-4 h-4 rounded-full flex items-center justify-center text-[11px] text-[#141414]" style={{ backgroundColor: color ?? workColor ?? 'var(--accent-color)' }}>{mark}</span>
-        予定の色とアイコン
-        <ChevronRight size={15} className="ml-auto" />
+        <ChevronRight size={16} className="text-label-secondary" />
       </button>
       {open && <EventStyleSheet eventId={eventId} workId={workId} onClose={() => setOpen(false)} onChange={() => setTick((t) => t + 1)} />}
     </div>

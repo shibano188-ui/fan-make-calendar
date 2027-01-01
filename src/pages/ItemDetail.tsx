@@ -498,7 +498,8 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                 {(getOffers(eff).length > 0 || stay) && <PrBadge />}
                 {workName && <span className="truncate">{workName}</span>}
                 {workName && cats.length > 0 && <span className="flex-shrink-0 text-label-tertiary" aria-hidden>·</span>}
-                {cats.length > 0 && <span className="flex-shrink-0">{cats.join('・')}</span>}
+                {/* 入りきらない時は、作品名より先に種類を切る（最初の1つは残す） */}
+                {cats.length > 0 && <span className="truncate" style={{ flex: `1 0 ${Math.min(5, cats.join('・').length)}em` }}>{cats.join('・')}</span>}
               </div>
               {event.workId && !shared && (
                 <button onClick={(ev) => void onFollow(ev.currentTarget)} className="pressable flex-shrink-0 h-7 px-3 rounded-full text-[13px] font-bold"
@@ -707,17 +708,18 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                 <NotifyBell event={eff} liked={liked} onSave={onLike} variant="labeled" />
                 {/* 「X で共有もできます」は、場面ごとのヒント（Hints.tsx の item-share）で、このボタンが画面に見えたときに出す。
                     前はいいねした予定を開いた瞬間に出ていて、ボタンが画面の下に隠れていても出ていた（2026-11-07 柴野） */}
-                <button data-hint={canHimekuri && liked ? 'item-himekuri' : 'item-share'} onClick={onShare} className="pressable tap-44 flex flex-col items-center gap-0.5" aria-label="共有">
+                <button data-alpha-clear data-hint={canHimekuri && liked ? 'item-himekuri' : 'item-share'} onClick={onShare} className="pressable tap-44 flex flex-col items-center gap-0.5" aria-label="共有">
                   <Share2 size={22} className="text-label-secondary" />
                   <span className="text-[11px] text-label-tertiary leading-none">共有</span>
                 </button>
               </div>
             )}
 
-            {/* 行く日（期間のある予定のみ・イベント/グッズ共通）。選ぶと自分のカレンダーはその日だけ表示する。
-                2026-11-06 柴野: 日付の入力欄から、会期のカレンダーをタップして選ぶ形に（ボードの試作と同じ）。ふだんはたたんでおく */}
-            {!shared && user && !!eff.endDate && eff.endDate !== eff.date && (
-              <div className="mt-4 rounded-[16px] px-3 py-3" style={{ backgroundColor: 'var(--bg-secondary)', boxShadow: 'inset 0 0 0 0.5px var(--separator)' }}>
+            {/* 行く日（期間のある予定のみ・イベント/グッズ共通。会期が終わったら選べないので出さない）。選ぶと自分のカレンダーはその日だけ表示する。
+                2026-11-06 柴野: 日付の入力欄から、会期のカレンダーをタップして選ぶ形に（ボードの試作と同じ）。ふだんはたたんでおく。
+                ♡・通知・共有の下は、自分だけの物の行を細い線で並べる所。当落・支払い・お届けの日の行は、この先頭に足す */}
+            {!shared && user && !!eff.endDate && eff.endDate !== eff.date && eff.endDate >= todayStr() && (
+              <div style={{ borderBottom: line }}>
                 <VisitPicker eventId={event.id} date={eff.date} endDate={eff.endDate} visits={visits} userId={user.id} foldable
                   onChange={(next) => {
                     // 行く日を足す＝自分のカレンダーに出したいので、いいねも付く（addEventVisit が付ける）
@@ -728,7 +730,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
             )}
 
             {/* カレンダーに入っている予定だけ、この予定の色とアイコンを選べる */}
-            {!shared && liked && <EventStylePicker eventId={event.id} workId={event.workId} />}
+            {!shared && liked && <div style={{ borderBottom: line }}><EventStylePicker eventId={event.id} workId={event.workId} /></div>}
 
             <PendingProposals event={eff} proposals={proposals} userId={user?.id ?? null}
               onAgree={(p) => { void submitProposal(p.patch, p.evidenceUrls); }} />
@@ -923,7 +925,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
             （2026-12-16 前はバーの上に重ねていて、下の「共有」を隠していた） */}
         {user && (shared || buyMode === 'none') && (
           <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-app z-30 pointer-events-none" style={{ paddingBottom: `calc(var(--sab) + ${shared ? 88 : 28}px)` }}>
-            <div className="flex justify-end px-4"><AlphaButton float onClick={() => { haptic.select(); setAddOpen(true); }} /></div>
+            <div className="flex justify-end px-4"><FloatingAlpha onClick={() => { haptic.select(); setAddOpen(true); }} /></div>
           </div>
         )}
       </div>
@@ -1050,6 +1052,34 @@ function Contributors({ authorId, authorName, others, onOpen }: {
     <div className="mt-1">
       {row(authorId, authorName ?? ANON_NAME, '投稿')}
       {others.slice(0, 20).map((id) => row(id, names[id] ?? '…', '情報を追加'))}
+    </div>
+  );
+}
+
+/** 右下に浮かせた ＋α。小さい画面で「共有」や行く日のカレンダー（data-alpha-clear）に重なる間は引っこめる（下のボタンが押せなくなるため） */
+function FloatingAlpha({ onClick }: { onClick: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    const check = () => {
+      const a = ref.current?.getBoundingClientRect();
+      if (!a) return;
+      setAway([...document.querySelectorAll('[data-alpha-clear]')].some((el) => {
+        const r = el.getBoundingClientRect();
+        return r.right > a.left && r.left < a.right && r.bottom > a.top && r.top < a.bottom;
+      }));
+    };
+    check();
+    window.addEventListener('scroll', check, { passive: true });
+    window.addEventListener('resize', check);
+    // 絵が届いた時・行く日を開いた時は、送らなくても位置が変わる
+    const ro = new ResizeObserver(check);
+    ro.observe(document.body);
+    return () => { window.removeEventListener('scroll', check); window.removeEventListener('resize', check); ro.disconnect(); };
+  }, []);
+  return (
+    <div ref={ref} style={{ opacity: away ? 0 : 1, visibility: away ? 'hidden' : 'visible', transition: 'opacity .15s, visibility .15s' }}>
+      <AlphaButton float onClick={onClick} />
     </div>
   );
 }

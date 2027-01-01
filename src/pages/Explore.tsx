@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { ticketFaces } from '../components/item/TicketArt';
 import { useNavigate, useSearchParams, useNavigationType, useLocation } from 'react-router-dom';
-import { ArrowDown, ArrowUp, CalendarPlus, ChevronRight, EyeOff, Heart, Plus, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, CalendarPlus, ChevronRight, EyeOff, Heart, Plus, SlidersHorizontal, X } from 'lucide-react';
 import { ruleFromFilters, saveAutoAddDraft } from '../lib/autoAdd';
 import type { CalendarEvent } from '../types';
 import ItemCard from '../components/item/ItemCard';
@@ -66,6 +66,13 @@ export default function Explore() {
   const navigate = useNavigate();
   const navType = useNavigationType(); // POP=戻る(復元) / PUSH=新規遷移(今日へ)
   const location = useLocation();
+  // 直接開いた人は履歴が無いので、ホームへ出す（ItemDetail の goBack と同じ）
+  const goBack = () => {
+    haptic.select();
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+    if (idx > 0) navigate(-1);
+    else navigate('/', { replace: true });
+  };
   const [searchParams] = useSearchParams();
   const { user, loading: authLoading } = useAuth();
   const { isHidden } = useHiddenContent(user?.id);
@@ -756,6 +763,8 @@ export default function Explore() {
       <div ref={headerRef} className="px-4 pb-2 sticky top-0 z-20" data-skin-bar="main" style={{ paddingTop: adPad, backgroundColor: 'var(--bg-primary)' }}>
         {/* 上段: 見出し・検索（虫眼鏡から広がる）・絞り込み。2026-11-07 デザインの一新でボタンを2つに絞った */}
         <div className="flex items-center gap-1 h-11">
+          {/* 欄の外に置く（見出しの中だと、検索を開いた時に矢印ごと消える）。案内の間は幕の下で押せないので出さない */}
+          {!touring && <button onClick={goBack} aria-label="戻る" className="pressable tap-44 p-2 -ml-2"><ArrowLeft size={22} /></button>}
           <ExpandingSearch value={query} onChange={setQuery} placeholder={newOnly ? 'グッズ・イベントを検索' : mode === 'goods' ? 'グッズを検索' : 'イベントを検索'}
             title={<h1 className="text-[24px] font-extrabold">探す</h1>} sideRef={sideRef}
             suggest={<SuggestList query={query} works={suggest.works} events={suggest.events}
