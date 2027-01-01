@@ -8,6 +8,7 @@ import { markHintShownToday } from '../../lib/hintsSeen';
 import { newsPending } from '../AppNews';
 import { shouldAskSurvey, surveyShownThisLaunch } from '../../lib/survey';
 import { loadPostNudge as loadState, savePostNudge as saveState, postNudgeDue, POST_NUDGE_MAX as MAX_TIMES } from '../../lib/postNudge';
+import { coversDueToday } from '../../lib/dueToday';
 import { haptic } from '../../lib/haptics';
 
 // 「予定を投稿してみませんか？」の声かけ（2026-12-17 柴野「＋を知らない人が多そう。全員に出したい」）。
@@ -57,6 +58,8 @@ export default function PostNudge({ onTry }: { onTry: () => void }) {
       if (foregroundSec < SHOW_AFTER_SEC) return;
       // 出してよい場面になるまで待つ
       if (tourRef.current || document.body.dataset.tourStep || !PATHS.includes(pathRef.current)) return;
+      // 今日の締切の行に重ねない。ほかの画面へ移れば、その日のうちに出る
+      if (coversDueToday(pathRef.current, user.id)) return;
       if (document.querySelector('[role="dialog"], [data-search-suggest], [data-hint-bubble]') || newsPending()) return;
       // アンケートを出す・出した起動では出さない（次の起動でまた）
       if (surveyShownThisLaunch() || shouldAskSurvey(user.created_at)) { clearInterval(timer); return; }

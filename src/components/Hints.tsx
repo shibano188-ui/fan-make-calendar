@@ -18,9 +18,7 @@ import { IS_AUTOMATED, logMoment } from '../lib/screenLog';
 import { shouldAskSurvey, surveyShownThisLaunch } from '../lib/survey';
 import { useAuth } from '../contexts/AuthContext';
 import { accountState } from '../lib/account';
-import { leftFirstScreen } from '../lib/firstScreen';
-import { peekSaved } from '../lib/savedStore';
-import type { CalendarEvent } from '../types';
+import { coversDueToday } from '../lib/dueToday';
 
 // 場面ごとのヒント（2026-11-07 柴野）。最初の案内（OnboardingTour）は「♡・カレンダー・ベル」だけにして、ほかはここで1回ずつ。
 //   ・**1日に1つだけ**（2026-12-16 柴野「連続でヒントが出るならそれはオンボーディングと同じ」）。最初の案内を終えた日も出さない
@@ -201,17 +199,6 @@ function useExploreDepth(on: boolean) {
   }, [on]);
 }
 
-/** 今日が締切か受付開始の予定があるか。見方はカレンダーの行（board/boardModel の momentsOf の 〆・受）と同じ
- *  （あちらは起動で読む束に入れたくないので、ここに小さく持つ） */
-function dueToday(events: CalendarEvent[], today: string): boolean {
-  return events.some((e) => {
-    // 自分の予定は、当日と同じ日の締切・受付を分けて出さない
-    if (e.personal) return e.date !== today && (e.preorderStart === today || e.preorderEnd === today);
-    const pre = (e.schedules ?? []).filter((s) => s.kind === 'preorder');
-    return pre.length ? pre.some((s) => s.start === today || s.end === today) : e.preorderStart === today || e.preorderEnd === today;
-  });
-}
-
 type Shown = { h: Hint; el: Element | null };
 /** 読めるだけ出ていた＝見た事にする。その前に画面を移った・送った時も、目に入るだけ（GLANCE_MS）出ていたら同じ */
 const SEEN_AFTER_MS = 2500;
@@ -293,8 +280,8 @@ export default function HintLayer() {
     if (!onboarded) return;
     let timer: ReturnType<typeof setTimeout>;
     const look = () => {
-      // 起動して最初のカレンダーで、今日に締切か受付開始がある日は出さない（下に浮く帯が、その行に重なる）。ほかの画面では、その日のうちに出る
-      if (!leftFirstScreen() && pathname === '/saved' && user && dueToday(peekSaved(user.id) ?? [], todayStr())) { here.current = true; return; }
+      // 今日の締切の行に重ねない（lib/dueToday.ts）
+      if (user && coversDueToday(pathname, user.id)) { here.current = true; return; }
       // シート・ダイアログ・検索の候補・案内・投稿の声かけが出ている間は待つ
       // （起動画面が覆っている間も。部品が隠れて見えず、あとの順のヒントが先に今日の1つを使ってしまう）
       // アンケートが開く前にも出さない（一瞬だけ見えて隠れる）。下のバーの画面で開いた時だけ出るので、ほかの画面では待たない
