@@ -8,7 +8,7 @@ import StaffEditPanel from '../components/item/StaffEditPanel';
 import { getEventById, getWorkById, getDisplayName, toggleLike, getCalendarAddData, toggleCalendarAdd, listOfferContribs, addOfferContrib, removeOfferContrib, listStockReports, addStockReport, removeStockReport, reportEvent, listEventEdits, addEventEdit, removeEventEdit, applyEdits, listAllParticipatedWorks, upsertParticipation, leaveCalendar, listEventVisits, listEventSchedules, addEventSchedules, removeEventSchedule, getMyStaffRole, getPersonalEvent, proposeEdit, listEditProposals, type EditProposal, type OfferContrib, type StockReport, type EventEdit, type EventPatch } from '../lib/api';
 import { addToCalendar } from '../lib/googleCalendar';
 import { useToast } from '../components/ui/Toast';
-import { parseCategories, addSeenEventId, seenKeyOf, ANON_NAME, isOfficialUser, FEATURE_PREMIUM, parseLinks } from '../lib/constants';
+import { parseCategories, addSeenEventId, seenKeyOf, ANON_NAME, isOfficialUser, FEATURE_PREMIUM, parseLinks, isNotifyActive, loadBellPrefs, isNotifyOn } from '../lib/constants';
 import OfficialBadge from '../components/ui/OfficialBadge';
 import { deriveItemType, deriveStatus, itemDateLines, todayStr, isDateUncertain, stageFlow } from '../design/tokens';
 import PrBadge from '../components/PrBadge';
@@ -22,6 +22,7 @@ import { checkStockNote } from '../lib/stockCheck';
 import StageStepper from '../components/item/StageStepper';
 import { useAuth } from '../contexts/AuthContext';
 import { useHiddenContent } from '../hooks/useHiddenContent';
+import { notificationPermission, notificationsSupported, scheduleForEvent } from '../lib/notifications';
 import { haptic } from '../lib/haptics';
 import { likeEffect } from '../lib/likeEffect';
 import { useLike, setLike, getLike } from '../lib/likeStore';
@@ -274,6 +275,16 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
     if (!user) return;
     // 続けて押しても順番に保存する（lib/likeQueue.ts）
     await sendLike(eff, !liked, liked, (want) => toggleLike(event.id, user.id, want));
+  };
+
+  // 入れた日の通知は、この予定のベルに従う（ON にはしない・許可も聞かない）。ON ならその場で組み直す
+  const onOwnDate = async () => {
+    if (!notificationsSupported() || !isNotifyActive(event.id, instantAlerts)) return;
+    // プレミアムで、通知の設定で端末の通知を外している人には出さない（rescheduleAll と同じ）
+    if (!loadBellPrefs().reminder && !isNotifyOn(event.id)) return;
+    try {
+      if ((await notificationPermission()) === 'granted') await scheduleForEvent({ ...eff, schedules, visits });
+    } catch { /* 次の起動で組み直す */ }
   };
 
   const onCalendar = async () => {
@@ -724,7 +735,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
 
             {/* お届けは発売の後に来るので、過ぎた予定にも出す */}
             {!shared && user && liked && !birthday && (
-              <div style={{ borderBottom: line }}><OwnDatesRow key={event.id} eventId={event.id} goods={type === 'goods'} /></div>
+              <div style={{ borderBottom: line }}><OwnDatesRow key={event.id} eventId={event.id} goods={type === 'goods'} onChange={onOwnDate} /></div>
             )}
 
             {/* 行く日（期間のある予定のみ・イベント/グッズ共通。会期が終わったら選べないので出さない）。選ぶと自分のカレンダーはその日だけ表示する。

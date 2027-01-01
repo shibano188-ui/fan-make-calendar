@@ -1,6 +1,6 @@
 // ローカル通知（ネイティブのみ）。
 // 対象は「いいね済み × ベルON × 未来の日付」の予定。サーバー不要で端末にスケジュールする。
-// トリガー: 予約受付開始 / 予約締切 / 発売・開催 の、◯日前（設定）と当日の朝9時。
+// トリガー: 予約受付開始 / 予約締切 / 発売・開催 / 自分で入れた当落・支払い・お届けの日 の、◯日前（設定）と当日の朝9時。
 // 時刻が分かっていれば、その1時間前にも出す（受付開始・締切・発売で揃える。2026-10-05 柴野）。
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
@@ -10,6 +10,8 @@ import { isNotifyOn, loadBellPrefs, loadMutedEventIds, loadNotifyEventIds, loadN
 import { waitForTrackingDialog } from './att';
 import { isPremiumCached } from './premium';
 import { pushReady } from './push';
+import { OWN_KINDS, OWN_LABEL, ownDatesOf, ownKey } from './ownDates';
+import { readTentative } from './tentative';
 
 /** サーバーが同じ通知をプッシュで送るか（プレミアム かつ この端末に届く見込みがある）。
  *  そのときだけ端末からは出さない（二重に鳴らさない）。届かない端末では端末から出す（2026-12-05） */
@@ -43,7 +45,7 @@ function morningOf(dateStr: string, dayOffset = 0, hour = 9): Date {
   return d;
 }
 
-/** key は通知IDの元。日程の分は `<予定のid>:<日程のid>` にして、本体の通知と重ならないようにする */
+/** key は通知IDの元。日程の分は `<予定のid>:<日程のid>`、自分で入れた日は `<予定のid>:<種類>` にして、本体の通知と重ならないようにする */
 type Trigger = { kind: Kind; at: Date; title: string; body: string; key?: string };
 
 /** 時刻が分かっている予定を、何分前に知らせるか。種類ごとに違うと「いつ来るのか」が分からなくなるので1つにする */
@@ -85,6 +87,12 @@ function triggersFor(e: CalendarEvent): Trigger[] {
   const onsaleWord = isGoods ? '発売' : '開催';
   const lead = loadNotifyLeadDays(); // マイページの「◯日前」設定
   out.push(...scheduleTriggers(e, tag, lead));
+  // 自分で入れた日。サーバーは知らないので、プレミアムでも端末から出す
+  for (const { kind, day } of ownDatesOf(readTentative(), e.id)) {
+    const key = ownKey(e.id, kind), word = `${OWN_LABEL[kind]}の日`;
+    if (lead > 0) out.push({ key, kind: 'd1', at: morningOf(day, -lead), title: `${tag}${word}まであと${lead}日`, body: `「${e.title}」` });
+    out.push({ key, kind: 'd0', at: morningOf(day), title: `${tag}本日は${word}です`, body: `「${e.title}」` });
+  }
   const hasSession = e.schedules?.some((s) => s.kind === 'session');
   const hasPreorder = e.schedules?.some((s) => s.kind === 'preorder');
 
@@ -223,7 +231,8 @@ export async function scheduleTrialEndReminder(expiresAt: string | null, isTrial
 /** 1予定分の通知を全キャンセル。 */
 export async function cancelForEvent(eventId: string, scheduleIds: string[] = []): Promise<void> {
   if (!native()) return;
-  const keys = [eventId, ...scheduleIds.map((s) => `${eventId}:${s}`)];
+  // 自分で入れた日は、今入っていなくても消す（消した後・日を変えた後に前の通知が残らないように）
+  const keys = [eventId, ...scheduleIds.map((s) => `${eventId}:${s}`), ...OWN_KINDS.map((k) => ownKey(eventId, k))];
   await LocalNotifications.cancel({ notifications: keys.flatMap((key) => KINDS.map((k) => ({ id: notifId(key, k) }))) });
 }
 
