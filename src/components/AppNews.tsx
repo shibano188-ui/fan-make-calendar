@@ -10,6 +10,7 @@ import { logMoment } from '../lib/screenLog';
 import { SHOW_ONBOARDING, ONBOARDING_KEY } from '../lib/constants';
 import { markHintShownToday, markHintsSeen, markNewsShownToday } from '../lib/hintsSeen';
 import { takeOverlay, useLeftFirstScreen } from '../lib/firstScreen';
+import { hasOshiCards } from '../lib/nextOne';
 import { tourBusy } from './OnboardingTour';
 
 // アプリを開いたときに1つだけ出す知らせ（2026-12-20 柴野）。
@@ -44,7 +45,7 @@ export const newsPending = (): boolean => !decided && !!platform() && (TAB_ROOTS
 // 知らせに並べる物。くどくならないよう、触ってほしい2つだけ（2026-12-28 メンバーのメモ「1つ、2つに絞って確実に使わせる」）
 const ROWS: { icon: ReactNode; title: string; text: string; to: string; name: string }[] = [
   { icon: <TrayIcon size={24} />, title: 'おまかせ', text: '作品と種類を選ぶと、新しい予定が届く', to: '/auto-add', name: 'omakase' },
-  { icon: <IdCard size={22} />, title: '推しカード', text: '推しを1枚にして、X で共有', to: '/mypage', name: 'card' },
+  { icon: <IdCard size={22} />, title: '推しカード', text: '推しを1枚にして、X で共有', to: '/mypage', name: 'card' }, // まだ無い人は作る画面へ
 ];
 // 前の知らせ（'2026-12-big'・2026-12-20）に並べていた物。ウィジェットとステッカーは、描ける版のアプリ（widgetSupported）だけ
 //   ホーム画面にウィジェット「開かなくても、締切まであと何日か分かる」/widgets（LayoutGrid）
@@ -138,7 +139,7 @@ export default function AppNews() {
   const close = () => { set(NEWS_KEY, NEWS_ID); markHintShownToday(); setShow(null); };
   // 「あとで」の人に、同じおまかせの話を下の帯でもう1回しない（カレンダーの下の行は残る）
   const later = () => { markHintsSeen('oma-go', 'm-autoadd'); close(); };
-  const go = (to: string, name: string) => { haptic.select(); logMoment(`/news/${name}`); close(); navigate(to); };
+  const go = (to: string, name: string) => { haptic.select(); logMoment(`/news/${name}`); close(); navigate(to, to === '/card' ? { state: { from: 'next' } } : undefined); };
   return (
     <Sheet onClose={later} showClose={false} maxHeight="85dvh" ariaLabel="新しくなったところ">
       <div className="px-5 pt-1 pb-5">
@@ -146,7 +147,7 @@ export default function AppNews() {
         <p className="mt-1 text-[24px] font-extrabold leading-tight">新しくなったところ</p>
         <div className="mt-3">
           {ROWS.map((r) => (
-            <button key={r.name} onClick={() => go(r.to, r.name)} className="pressable w-full flex items-center gap-3.5 min-h-[64px] text-left border-b border-subtle last:border-b-0">
+            <button key={r.name} onClick={() => go(r.name === 'card' && !hasOshiCards() ? '/card' : r.to, r.name)} className="pressable w-full flex items-center gap-3.5 min-h-[64px] text-left border-b border-subtle last:border-b-0">
               <span className="w-11 h-11 rounded-[14px] flex-shrink-0 flex items-center justify-center" style={{ backgroundColor: 'var(--fill-tertiary)' }} aria-hidden>{r.icon}</span>
               <span className="flex-1 min-w-0">
                 <span className="block text-[15px] font-bold">{r.title}</span>

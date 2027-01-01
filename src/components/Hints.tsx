@@ -117,7 +117,7 @@ const FREE: Hint[] = [
     when: () => noAutoAddRules() && !visible('[data-autoadd-nudge]')(), text: () => '新しい予定を、自動でカレンダーに入れられます' },
   { id: 'oma-go', path: ['/', '/saved'], freeOnly: true, go: '/auto-add', action: '選ぶ', first: true, also: ['oma-add'],
     when: () => noAutoAddRules() && !visible('[data-autoadd-nudge]')(), text: () => '作品と種類を選ぶと、新しい予定が届く' },
-  { id: 'card-go', path: ['/', '/saved'], go: '/mypage', action: 'つくる', first: true,
+  { id: 'card-go', path: ['/', '/saved'], go: '/card', action: 'つくる', first: true,
     when: (m) => m.days >= 2 && !hasOshiCards(), text: () => '推しカードをつくれます' },
   { id: 'my-card', path: '/mypage', find: visible('[data-hint="my-card-edit"]'), first: true,
     when: () => hasOshiCards() && loadHintsSeen().has('my-card-share'), text: () => 'デザインや色を変えられます' },
@@ -340,7 +340,8 @@ export default function HintLayer() {
   if (!hint || tour) return null;
   const close = () => { haptic.select(); markSeen(); setHint(null); };
   const dest = hint.h.premium ? `/premium?from=${hint.h.premium}` : typeof hint.h.go === 'function' ? hint.h.go(pathname) : hint.h.go;
-  const open = dest ? () => { close(); logMoment(`/hint/${hint.h.id}/go`); navigate(dest); } : undefined;
+  // 推しカードは、作り終えたらカードのあるマイページへ帰る（作らずに戻れば、ここへ。OshiCardEdit の back）
+  const open = dest ? () => { close(); logMoment(`/hint/${hint.h.id}/go`); navigate(dest, dest === '/card' ? { state: { from: 'next' } } : undefined); } : undefined;
   const text = hint.h.text(loadMoments());
   return hint.el
     ? <HintBubble key={hint.h.id} hint={hint.h} text={text} el={hint.el} onClose={close} onOpen={open} />
