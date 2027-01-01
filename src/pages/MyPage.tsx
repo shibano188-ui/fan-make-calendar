@@ -191,6 +191,10 @@ export default function MyPage() {
             <span className="text-[17px] font-bold truncate">{name || '名無しさん'}</span>
             <Pencil size={12} className="text-label-tertiary flex-shrink-0" />
           </button>
+          {/* 投稿した人にだけ（まだの人に大きな「0」を見せない） */}
+          {stats && stats.posted >= 1 && (
+            <p className="mt-1 text-[13px] text-label-secondary truncate">投稿 <span className="num">{stats.posted}</span>　もらったいいね <span className="num">{stats.received}</span></p>
+          )}
           {bio && (
             <button onClick={() => { haptic.select(); setEditingField('bio'); }} className="pressable mt-1 max-w-full text-left">
               <span className="text-[13px] text-label-secondary line-clamp-1">💬 {bio}</span>
@@ -274,19 +278,6 @@ export default function MyPage() {
 
       {/* 推しカード（2026-12-28）。前はここにファンスターの星形のグラフがあった（components/FanStarChart.tsx に残してある） */}
       <OshiCards userId={user?.id} name={cardReady ? shownName : null} oshi={oshi} favWorks={favWorks} works={cardReady ? works.map((w) => w.name) : null} />
-
-      {/* 統計 */}
-      {stats && (
-        // 2026-11-07 デザインの一新: 箱をやめ、数字だけを大きく並べる
-        <div className="mt-4 grid grid-cols-3 py-3" style={{ borderTop: '0.5px solid var(--separator)', borderBottom: '0.5px solid var(--separator)' }}>
-          {[['投稿', stats.posted], ['もらったいいね', stats.received], ['フォロー作品', stats.works]].map(([label, v]) => (
-            <div key={label} className="text-center">
-              <div className="num text-[28px] font-extrabold leading-none">{v}</div>
-              <div className="mt-1 text-[11px] font-bold text-label-secondary">{label}</div>
-            </div>
-          ))}
-        </div>
-      )}
 
       {/* プレミアムの入口。設定リストの中に埋めると「設定項目のひとつ」にしか見えず、
           一番下だと見つけられない。無料の人には何が良くなるかを添えたカードとして出し、
