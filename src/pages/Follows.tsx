@@ -28,7 +28,7 @@ export default function Follows() {
   const [sheetOpen, setSheetOpen] = useState(params.get('add') === '1');
   const [busyId, setBusyId] = useState<string | null>(null);
   const premium = usePremium();
-  const autoAdd = useAutoAddRules(user?.id);
+  const autoAdd = useAutoAddRules(premium ? user?.id : undefined);
   // 作品の色・画像（通知の設定の「作品ごと」と同じ四角）。名前だけより見分けやすい（2026-12-05）
   const workColors = buildWorkColorMap(follows ?? []);
   const workImages = loadWorkImages();
@@ -88,7 +88,7 @@ export default function Follows() {
             <div className="flex flex-col">
               {follows.map((w) => {
                 return (
-                  <div key={w.id} className="pt-3.5 pb-2.5 border-b border-subtle">
+                  <div key={w.id} className={`border-b border-subtle ${premium ? 'pt-3.5 pb-2.5' : 'py-3'}`}>
                     <div className="flex items-center gap-1">
                     <button onClick={() => { haptic.select(); navigate(`/explore?q=${encodeURIComponent(w.name)}`); }}
                       className="pressable flex-1 min-w-0 flex items-center gap-2.5 text-left">
@@ -104,8 +104,8 @@ export default function Follows() {
                       <Check size={13} /> フォロー中
                     </button>
                     </div>
-                    {/* おまかせ登録を、作品ごとに押すだけで（2026-12-16） */}
-                    <div className="mt-1.5 pl-[42px]"><WorkAutoAdd workId={w.id} {...autoAdd} /></div>
+                    {/* おまかせ登録を、作品ごとに押すだけで（2026-12-16）。無料の条件は候補に出るだけで、自動では入らないので出さない（2027-01-02） */}
+                    {premium && <div className="mt-1.5 pl-[42px]"><WorkAutoAdd workId={w.id} {...autoAdd} /></div>}
                   </div>
                 );
               })}
