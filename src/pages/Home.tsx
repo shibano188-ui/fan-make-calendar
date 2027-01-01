@@ -25,6 +25,7 @@ import { haptic } from '../lib/haptics';
 import { useAdBannerState } from '../lib/useAdBanner';
 import { useToast } from '../components/ui/Toast';
 import { SkeletonList } from '../components/ui/Skeleton';
+import { markPageLoading } from '../components/LaunchSplash';
 import WorkFollowSheet from '../components/WorkFollowSheet';
 import RollNumber from '../components/ui/RollNumber';
 import { loadWorkImages } from '../lib/workImages';
@@ -184,6 +185,16 @@ export default function Home() {
       .catch(() => {}).finally(ready);
     return () => { alive = false; clearTimeout(t); };
   }, [storyParam, today]);
+
+  // カードの束が決まるまでは、起動の絵を消さない（長くても上の2.5秒）。前は「21 これからの予定」→「0 件の新着」→ カードと、
+  // 開くまでに数字が2回変わっていた
+  useEffect(() => {
+    if (!storyParam) return;
+    let release: (() => void) | null = markPageLoading();
+    const off = () => { release?.(); release = null; };
+    const t = setTimeout(off, 2500);
+    return () => { clearTimeout(t); off(); };
+  }, [storyParam]);
 
   const reloadFollows = () => {
     if (!user) return;
@@ -441,7 +452,8 @@ export default function Home() {
   // 作品カードの横の位置も、戻ってきたときは前の位置へ（前は先頭の「今週のまとめ」に戻っていた）
   const { key: locKey } = useLocation();
   const cardsX = useRef(backValue<number>('home_cards_x', locKey, navType === 'POP'));
-  const loadingCards = items === null || (!followsReady && (authLoading || !!user));
+  // 通知から開いて束を決めている間も、読み込み中にしておく（アプリを開いたまま押した時も、数字が続けて変わらないように）
+  const loading = items === null || ((!followsReady || !!storyParam) && (authLoading || !!user));
   useLayoutEffect(() => {
     const el = cardsRef.current;
     if (!el) return;
@@ -449,7 +461,7 @@ export default function Home() {
     const on = () => rememberBackValue('home_cards_x', locKey, el.scrollLeft);
     el.addEventListener('scroll', on, { passive: true });
     return () => el.removeEventListener('scroll', on);
-  }, [loadingCards, locKey]);
+  }, [loading, locKey]);
 
   // 値下がり・再入荷があればその件数（中身は専用ページ）。2026-11-07 デザインの一新: 見出しの下に1行で出す。
   // 受け取れることの案内（プレミアム）はマイページへ移した
@@ -466,7 +478,6 @@ export default function Home() {
 
   // 広告バナー: ステータスバー直下に表示し、ヘッダー余白をバナー高さ分広げて被りを防ぐ。
   const { pad: adPad, shown: adShown } = useAdBannerState();
-  const loading = items === null || (!followsReady && (authLoading || !!user));
   // 無料の人の次の9時が今日か明日か（9時より前に開いたら今日）
 
   return (
