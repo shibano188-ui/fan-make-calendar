@@ -15,7 +15,7 @@ import { priceSpan, resolveBuy } from '../../lib/affiliate';
 import { stripWorkName } from '../../lib/stripWorkName';
 import { buildWorkColorMap, eventStyleOf, eventColorFrom } from '../../lib/workColors';
 import { usePremium } from '../../lib/premium';
-import { MARKS, buildDays, longEvents, undatedMoments, splitTentative, monthMoney, type Mark, type Moment, type MoneyItem, type MoneyMark, type MoneySum } from './boardModel';
+import { MARKS, buildDays, isDue, longEvents, undatedMoments, splitTentative, monthMoney, type Mark, type Moment, type MoneyItem, type MoneyMark, type MoneySum } from './boardModel';
 import WorkIconSheet, { type BoardWork } from './WorkIconSheet';
 import { useWorkIcons, WorkDot } from './WorkDot';
 import VisitSheet from './VisitSheet';
@@ -113,10 +113,10 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
   const undatedAll = useMemo(() => undatedMoments(events, today), [events, today]);
   const { placed, rest: unplaced } = useMemo(() => splitTentative(undatedAll, tentative, today), [undatedAll, tentative, today]);
   const allDays = useMemo(() => {
-    const m = buildDays(events);
+    const m = buildDays(events, tentative);
     for (const x of placed) { const l = m.get(x.day); if (l) l.push(x); else m.set(x.day, [x]); }
     return m;
-  }, [events, placed]);
+  }, [events, placed, tentative]);
   // 「これから7日」で選んだ種類だけにする（数は選ぶ前のまま出す）
   const days = useMemo(() => {
     if (!onlyMarks.size) return allDays;
@@ -522,7 +522,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
   const visitEvent = sheet?.kind === 'visit' ? events.find((e) => e.id === sheet.id) : undefined;
   const deadlineDays = useMemo(() => {
     const s = new Set<string>();
-    for (const [d, list] of allDays) if (list.some((m) => m.mark === '〆')) s.add(d);
+    for (const [d, list] of allDays) if (list.some(isDue)) s.add(d);
     return s;
   }, [allDays]);
 
@@ -726,7 +726,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
 
       {/* ── これからの日 ── */}
       {future.map((d, i) => (
-        <DayRow key={d} day={d} today={today} hot={hot?.kind === 'on' && hot.day === d} last={i === future.length - 1} due={days.get(d)!.some((m) => m.mark === '〆' && !m.tentative)}
+        <DayRow key={d} day={d} today={today} hot={hot?.kind === 'on' && hot.day === d} last={i === future.length - 1} due={days.get(d)!.some(isDue)}
           guess={days.get(d)!.every((m) => m.tentative)}>
           <Group list={days.get(d)!} today={today} dot={dot} onOpen={onOpen} onRemove={onRemove} onDrag={startDrag} onAll={() => setSheet({ kind: 'day', day: d })} />
         </DayRow>
@@ -984,7 +984,7 @@ function DayCell({ d, dow, today, list: all, active, event, outside, compact, do
   const drop = arrive ? { animationDelay: `${arrive.delay}ms` } : undefined;
   // 日付と輪は、点が着く瞬間に合わせる
   const landed = arrive ? { animationDelay: `${arrive.delay + 250}ms` } : undefined;
-  const deadline = list.some((m) => m.mark === '〆');
+  const deadline = list.some(isDue);
   const isToday = d === today, past = d < today;
   return (
     <button type="button" data-cal-day={d} onClick={() => onPick(d)} aria-label={`${md(d)}${list.length ? `・予定${list.length}件` : ''}${deadline ? '・締切あり' : ''}`}
@@ -1018,7 +1018,7 @@ function relLabel(day: string, today: string): string {
 // ─ 日ごとの行 ─
 
 /** 左に「あと○日」（大きな数字）と日付、縦の線でつなぎ、右に中身。2026-11-07 デザインの一新: 数字を主役にした */
-function DayRow({ day, today, last, hot, guess, due, children }: { day: string | null; today: string; last?: boolean; /** 締切のある日か（赤は締切だけ） */ due?: boolean; hot?: boolean; guess?: boolean; children: ReactNode }) {
+function DayRow({ day, today, last, hot, guess, due, children }: { day: string | null; today: string; last?: boolean; /** 締切・支払いのある日か（赤はこの2つだけ） */ due?: boolean; hot?: boolean; guess?: boolean; children: ReactNode }) {
   const isToday = day === today;
   const n = day ? daysBetween(today, day) : 0;
   const soon = day && !isToday && n <= 3 && due;
@@ -1210,7 +1210,7 @@ function ItemRow({ m, today, dot, onOpen, onRemove, hideMark, onDrag }: {
         <span className="min-w-0 flex-1 flex flex-col gap-1">
           <span className="flex items-center gap-1.5 min-w-0 text-[11px] text-label-secondary">
             {!hideMark && <MarkChip mark={m.mark} label={!m.label} />}
-            {m.label && <span className="font-bold text-label-primary truncate flex-shrink-0 max-w-[40%]">{m.label}</span>}
+            {m.label && <span className="font-bold text-label-primary truncate flex-shrink-0 max-w-[40%]" style={m.own === 'pay' ? { color: MARKS['〆'].color } : undefined}>{m.label}</span>}
             <span className="flex items-center gap-1 min-w-0">{dot(e.workId, 15, e.id)}<span className="truncate">{e.workName}</span></span>
           </span>
           <span className="text-[15px] font-bold leading-snug line-clamp-2">
