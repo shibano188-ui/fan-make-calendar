@@ -10,7 +10,7 @@ import CalendarSubscribe from '../components/CalendarSubscribe';
 import Sheet from '../components/ui/Sheet';
 import AccountSheet from '../components/AccountSheet';
 import WorkFollowSheet from '../components/WorkFollowSheet';
-import { accountEmail, accountState } from '../lib/account';
+import { accountState } from '../lib/account';
 import { useToast } from '../components/ui/Toast';
 import { haptic } from '../lib/haptics';
 
@@ -97,7 +97,7 @@ export default function PremiumWelcome() {
           {row('作品を足す', { first: !ads, state: '無制限', onClick: () => { haptic.select(); setFollowOpen(true); } })}
           {row('おまかせ', { state: '自動で入る', onClick: () => { haptic.select(); navigate('/auto-add'); } })}
           {row('メールアドレスを登録', linked
-            ? { state: accountEmail(user) ?? '済み' }
+            ? { state: '済み' }
             : { onClick: () => { haptic.select(); setLinkOpen(true); } })}
           {row('通知を許可', perm === 'granted' ? { state: '済み' }
             : perm === 'denied' ? { state: '端末の設定でON' }
