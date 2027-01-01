@@ -134,6 +134,15 @@ export async function pushAppStateDone(col: AppStateColumn, value: unknown): Pro
   } catch { return false; }
 }
 
+/** 1項目の今のサーバーの値。読めなければ null（値が無いのは { value: null }） */
+export async function readAppState(col: AppStateColumn): Promise<{ value: unknown } | null> {
+  if (!currentUserId || !syncEnabled) return null;
+  try {
+    const { data, error } = await supabase.from(TABLE).select(col).eq('user_id', currentUserId).maybeSingle();
+    return error ? null : { value: (data as Record<string, unknown> | null)?.[col] ?? null };
+  } catch { return null; }
+}
+
 /**
  * 起動時の同期。サーバーに値があればそれを採用し、無ければ手元の値を初回アップロードする。
  * 「サーバーに列が null＝一度も同期していない」なので、既存ユーザーの端末データが消えることはない。
