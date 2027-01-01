@@ -1267,9 +1267,8 @@ export async function likeEvent(eventId: string, userId: string): Promise<void> 
   if (error && error.code !== '23505') throw error;
   noteLikes(userId, [eventId], true);
   if (error) return;
-  const { count } = await supabase
-    .from('likes').select('*', { count: 'exact', head: true }).eq('event_id', eventId);
-  await supabase.from('events').update({ like_count: count ?? 0 }).eq('id', eventId);
+  // events を直接 UPDATE しない（他人の投稿では黙って弾かれる。自分の投稿でも、数えられなかった時に 0 を書いていた）。toggleLike と同じ
+  await supabase.rpc('sync_like_count', { p_event_id: eventId });
   requestGoogleSync();
 }
 
