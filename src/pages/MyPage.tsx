@@ -26,8 +26,7 @@ import AccountSheet from '../components/AccountSheet';
 import { accountState, accountEmail, signOutAccount, deleteAccount } from '../lib/account';
 import OshiCards from '../components/card/OshiCards';
 import { saveCardName } from '../lib/card/cards';
-import { calcTitle, calcGrade, type AchievementStats } from '../lib/achievements';
-import { listMyNushi, shortWorkName, NUSHI_BADGE_LIMIT, type WorkNushi } from '../lib/ranking';
+import type { AchievementStats } from '../lib/achievements';
 import { REGIONS } from '../lib/prefectures';
 import { clearAccountScopedCache, FEATURE_GOOGLE_CALENDAR, FEATURE_PREMIUM, ANON_NAME, DEFAULT_AVATAR } from '../lib/constants';
 import { isGoogleConfigured, isGoogleLinked, linkGoogle, unlinkGoogle } from '../lib/googleCalendar';
@@ -63,7 +62,6 @@ export default function MyPage() {
   const toast = useToast();
   const navigate = useNavigate();
   const [stats, setStats] = useState<AchievementStats | null>(null);
-  const [nushi, setNushi] = useState<WorkNushi[]>([]);
   const [avatar, setAvatar] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [homePref, setHomePref] = useState('');
@@ -134,8 +132,6 @@ export default function MyPage() {
     const extras = getProfileExtras(user.id).then((x) => { if (!alive) return; setBio(x.bio ?? ''); setOshi(x.oshi ?? ''); setFavWorks(x.favWorks ?? ''); });
     // 読めなかった時（圏外など）は、推しカードは前の名前の控えで描く
     Promise.all([profile, follows, extras]).then(() => { if (alive) setCardReady(true); }).catch(() => {});
-    // ランキングとヌシ。落ちてもプロフィールは出す（順位が出ないだけ）
-    listMyNushi(user.id).then((ns) => alive && setNushi(ns)).catch(() => {});
     return () => { alive = false; };
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -153,9 +149,6 @@ export default function MyPage() {
       toast(e instanceof Error && e.message === 'reserved_name' ? '「FanHive」「公式」「運営」は表示名に使えません' : '保存できませんでした');
     }
   };
-
-  const title = stats ? calcTitle(stats) : '';
-  const grade = stats ? calcGrade(stats) : 0;
 
   const onPickAvatar = async (emoji: string) => {
     haptic.select();
@@ -198,31 +191,6 @@ export default function MyPage() {
             <span className="text-[17px] font-bold truncate">{name || '名無しさん'}</span>
             <Pencil size={12} className="text-label-tertiary flex-shrink-0" />
           </button>
-          <div className="mt-1 flex items-center gap-2">
-            {title && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[13px] font-bold"
-                style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>
-                <Crown size={13} strokeWidth={2.5} style={{ color: 'var(--accent-color)' }} /> {title}
-              </span>
-            )}
-            {stats && <span className="text-[13px] text-label-tertiary">Gr.{grade}</span>}
-          </div>
-          {/* ヌシは既存の称号と**行を分ける**。あちらは全体の実績＝縦の成長、
-              こちらは作品ごとの立ち位置＝横の居場所で、別物なので混ぜると読めない。 */}
-          {nushi.length > 0 && (
-            <div className="mt-1 flex flex-wrap items-center gap-1">
-              {nushi.slice(0, NUSHI_BADGE_LIMIT).map((n) => (
-                <span key={n.workId}
-                  className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] font-bold"
-                  style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 16%, transparent)', color: 'var(--accent-text)' }}>
-                  <Crown size={10} strokeWidth={2.5} />{shortWorkName(n.workName)}のヌシ
-                </span>
-              ))}
-              {nushi.length > NUSHI_BADGE_LIMIT && (
-                <span className="text-[11px] text-label-tertiary">他{nushi.length - NUSHI_BADGE_LIMIT}件</span>
-              )}
-            </div>
-          )}
           {bio && (
             <button onClick={() => { haptic.select(); setEditingField('bio'); }} className="pressable mt-1 max-w-full text-left">
               <span className="text-[13px] text-label-secondary line-clamp-1">💬 {bio}</span>
