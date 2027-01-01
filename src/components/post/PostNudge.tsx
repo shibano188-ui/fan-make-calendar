@@ -98,14 +98,21 @@ export default function PostNudge({ onTry }: { onTry: () => void }) {
     return () => clearInterval(timer);
   }, [open]);
 
-  // 下のタブの4画面から離れたら閉じる（見えていた回は、上で数えてある）
-  useEffect(() => { if (open && !PATHS.includes(pathname)) setOpen(false); }, [pathname, open]);
-
-  if (!open) return null;
+  // ほかの画面へ移ったら閉じる・画面を送り始めたら引っ込める（見えていた回は、上で数えてある）。前は4つのタブについて回っていた
+  useEffect(() => { setOpen(false); }, [pathname]);
   const close = (then?: () => void) => {
     setLeaving(true);
     setTimeout(() => { setOpen(false); setLeaving(false); then?.(); }, 200);
   };
+  useEffect(() => {
+    if (!open) return;
+    const y = window.scrollY;
+    const on = () => { if (Math.abs(window.scrollY - y) > 24) { window.removeEventListener('scroll', on); close(); } };
+    window.addEventListener('scroll', on, { passive: true });
+    return () => window.removeEventListener('scroll', on);
+  }, [open]);
+
+  if (!open) return null;
   return (
     <div className="absolute inset-x-0 bottom-full flex justify-center px-3 pb-2.5 pointer-events-none">
       <div data-post-nudge className="pointer-events-auto w-full max-w-[420px] rounded-[16px] pl-3 pr-2 py-2.5 shadow-float flex items-center gap-3"
