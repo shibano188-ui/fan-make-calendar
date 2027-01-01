@@ -62,6 +62,8 @@ function loadExploreSession() {
 
 /** 探すの一覧で、おまかせ登録のはじめかたを出す位置（これからの予定の何件目のあと） */
 const NUDGE_AT = 5;
+/** 予定がまだ無い作品の案内を出す位置。一覧の上に後から入れると、予定を押し下げたうえに見出しの裏へ隠れていた */
+const EMPTY_AT = 10;
 
 export default function Explore() {
   const navigate = useNavigate();
@@ -721,6 +723,7 @@ export default function Explore() {
   const followsLost = !followsReady && (lost || followsFailed);
   const listLost = followsLost || (items === null && (lost || itemsFailed));
   const gridClass = 'flex flex-col';
+  const emptyNudge = !touring && !!items?.length && <EmptyWorkNudge works={emptyWorks} />;
   const workColorMap = useMemo(() => buildWorkColorMap([...followed].map((id) => ({ id }))), [followed]);
 
   // content-visibility: 画面外カードの描画・レイアウト計算をスキップして長いリストを軽くする。
@@ -896,12 +899,6 @@ export default function Explore() {
         </p>
       )}
 
-      {tab === 'list' && items && items.length > 0 && followsReady && (
-        <div className="px-4">
-          <EmptyWorkNudge works={emptyWorks} />
-        </div>
-      )}
-
       <div
         className="px-4 pb-4"
         onClickCapture={(e) => {
@@ -927,7 +924,7 @@ export default function Explore() {
               </button>
             </div>
           ) : (
-            <div className="text-center py-16">
+            <><div className="text-center py-16">
               <p className="text-label-secondary text-[13px]">{newOnly && !query ? '新着はまだありません' : `該当する${newOnly ? '予定' : mode === 'goods' ? 'グッズ' : 'イベント'}がありません`}</p>
               {/* 案内の途中で、いいねできる予定がどこにも無いときの逃げ道（スキップの無い案内で閉じ込めないため） */}
               {touring && !tourFallbackWorkId && (
@@ -937,7 +934,7 @@ export default function Explore() {
                   はじめる
                 </button>
               )}
-            </div>
+            </div>{emptyNudge}</>
           )
         ) : (
           <>
@@ -950,14 +947,16 @@ export default function Explore() {
             </div>
             {upcoming.length > 0
               ? <><div className={gridClass}>
-                  {shownUpcoming.slice(0, NUDGE_AT).map(renderCard)}
-                  {/* おまかせ登録のはじめかた（2026-12-17）。何件か見て、探すのが手間だと感じるあたりに1つだけ */}
-                  {user && !touring && shownUpcoming.length > NUDGE_AT && (
-                    <div className="pb-3"><AutoAddNudge place="explore" events={likedItems} fallback={upcoming} workIds={followed} userId={user.id} premium={premium} /></div>
-                  )}
-                  {shownUpcoming.slice(NUDGE_AT).map(renderCard)}
+                  {shownUpcoming.flatMap((e, i) => [
+                    renderCard(e),
+                    // おまかせ登録のはじめかた（2026-12-17）。何件か見て、探すのが手間だと感じるあたりに1つだけ
+                    i === NUDGE_AT - 1 && user && !touring && shownUpcoming.length > NUDGE_AT && (
+                      <div key="auto-add" className="pb-3"><AutoAddNudge place="explore" events={likedItems} fallback={upcoming} workIds={followed} userId={user.id} premium={premium} /></div>
+                    ),
+                    i === Math.min(EMPTY_AT, upcoming.length) - 1 && <div key="empty-work">{emptyNudge}</div>,
+                  ])}
                 </div><div ref={bottomSentinel} /></>
-              : <p className="text-center text-label-tertiary text-[13px] py-6">これからの{mode === 'goods' ? 'グッズ' : 'イベント'}はありません</p>}
+              : <><p className="text-center text-label-tertiary text-[13px] py-6">これからの{mode === 'goods' ? 'グッズ' : 'イベント'}はありません</p>{emptyNudge}</>}
           </>
         )}
         {tab === 'list' && dismissedHere.length > 0 && (
