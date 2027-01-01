@@ -7,7 +7,7 @@ import { clearPendingSurvey, markSurveyShown, shouldAskSurvey, takePendingSurvey
 import { sendFeedback } from '../lib/api';
 import { IS_AUTOMATED } from '../lib/screenLog';
 import SurveyFlow from './survey/SurveyFlow';
-import { newsShownThisLaunch } from './AppNews';
+import { newsPending, newsShownThisLaunch } from './AppNews';
 import { markHintShownToday } from '../lib/hintsSeen';
 
 // アンケート。アプリを開いたときに出す（いつ出すかは lib/survey.ts）。
@@ -16,6 +16,8 @@ import { markHintShownToday } from '../lib/hintsSeen';
 
 const DELAY_MS = 2500;
 const RETRY_MS = 1500;
+/** 更新の知らせが決まるのを待つ回数。版を確かめる通信が返らなくても、いつまでも待たない */
+const NEWS_WAITS = 7;
 
 export default function SurveySheet() {
   const { user } = useAuth();
@@ -35,9 +37,12 @@ export default function SurveySheet() {
   useEffect(() => {
     if (!user || IS_AUTOMATED || !shouldAskSurvey(user.created_at)) return;
     let t = 0;
+    let waits = 0;
     const tryOpen = () => {
       // 更新の知らせを出した起動では続けて出さない（次に開いたときに出る）
       if (newsShownThisLaunch()) return;
+      // まだ決まっていなければ待つ（待たないと、アンケートの後に知らせが続けて出る）
+      if (newsPending() && waits < NEWS_WAITS) { waits++; t = window.setTimeout(tryOpen, RETRY_MS); return; }
       if (document.querySelector('[role="dialog"][aria-modal="true"]')) { t = window.setTimeout(tryOpen, RETRY_MS); return; }
       markSurveyShown();
       setOpen(true);

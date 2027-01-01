@@ -7,6 +7,7 @@ import { deriveItemType, deriveStatus, todayStr } from '../design/tokens';
 import { loadSeenEventIds, addSeenEventId, seenKeyOf, FOLLOWS_EVENT, PAYWALL_SEEN_KEY, ONBOARDING_KEY, FEATURE_PREMIUM } from '../lib/constants';
 import { Capacitor } from '@capacitor/core';
 import { useTourStep } from '../components/OnboardingTour';
+import { featureNewsShownThisLaunch, newsPending } from '../components/AppNews';
 import { hasPendingEvent } from '../lib/deepLink';
 import { listExploreEvents, listAllParticipatedWorks, listFollowDates, toggleLike, listLikedEventIds, listMyPriceChanges, type Work } from '../lib/api';
 import { useFeature, usePremium, isPremiumCached, freeFollowLimit } from '../lib/premium';
@@ -101,7 +102,14 @@ export default function Home() {
     try { if (localStorage.getItem(PAYWALL_SEEN_KEY) || !localStorage.getItem(ONBOARDING_KEY)) return; } catch { return; }
     if (hasPendingEvent()) return;
     // 会員の判定がサーバーで確定するのを待つ（端末の覚えが古いと、買った人に出てしまう）
-    const t = setTimeout(() => { if (!isPremiumCached()) navigate('/premium?from=intro'); }, 2500);
+    // 更新の知らせが決まるのも待ち（長くても10秒）、新機能の紹介を出した起動では出さない（次の起動で出る。覆う物は1回の起動に1つ）
+    let waits = 0;
+    const open = () => {
+      if (featureNewsShownThisLaunch()) return;
+      if (newsPending() && waits < 10) { waits++; t = setTimeout(open, 1000); return; }
+      if (!isPremiumCached()) navigate('/premium?from=intro');
+    };
+    let t = setTimeout(open, 2500);
     return () => clearTimeout(t);
   }, [premium, tourStep, navigate]);
   const [items, setItems] = useState<CalendarEvent[] | null>(null);
