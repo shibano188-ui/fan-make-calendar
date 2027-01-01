@@ -9,13 +9,14 @@ import { IS_AUTOMATED } from '../lib/screenLog';
 import SurveyFlow from './survey/SurveyFlow';
 import { newsPending, newsShownThisLaunch } from './AppNews';
 import { markHintShownToday } from '../lib/hintsSeen';
-import { takeOverlay } from '../lib/firstScreen';
+import { onLeftFirstScreen, takeOverlay } from '../lib/firstScreen';
 
-// アンケート。アプリを開いたときに出す（いつ出すかは lib/survey.ts）。
+// アンケート。だれに出すかは lib/survey.ts。起動して最初の画面（ふつうはカレンダー）には出さず、
+// ほかの画面へ移った時に出す（2027-01-02。前は今日の予定が見えて約1秒で覆っていた）。
 // 2026-12-05 柴野: 答えるまで閉じられない全画面にした（前は下からのカードで「あとで」を選べた）。
 // お知らせのカード（SupportNoticeSheet）やストーリーなど、ほかに開いているものがあれば閉じるのを待ってから出す
 
-const DELAY_MS = 2500;
+const DELAY_MS = 400;
 const RETRY_MS = 1500;
 /** 更新の知らせが決まるのを待つ回数。版を確かめる通信が返らなくても、いつまでも待たない */
 const NEWS_WAITS = 7;
@@ -44,14 +45,15 @@ export default function SurveySheet() {
       if (newsShownThisLaunch()) return;
       // まだ決まっていなければ待つ（待たないと、アンケートの後に知らせが続けて出る）
       if (newsPending() && waits < NEWS_WAITS) { waits++; t = window.setTimeout(tryOpen, RETRY_MS); return; }
-      if (document.querySelector('[role="dialog"][aria-modal="true"]')) { t = window.setTimeout(tryOpen, RETRY_MS); return; }
+      // 通知から開いたカードの束が出る前も待つ
+      if (document.querySelector('[role="dialog"][aria-modal="true"]') || new URLSearchParams(window.location.search).has('story')) { t = window.setTimeout(tryOpen, RETRY_MS); return; }
       // この起動でもう何かをかぶせていたら、次の起動へ
       if (!takeOverlay('survey')) return;
       markSurveyShown();
       setOpen(true);
     };
-    t = window.setTimeout(tryOpen, DELAY_MS);
-    return () => clearTimeout(t);
+    const off = onLeftFirstScreen(() => { t = window.setTimeout(tryOpen, DELAY_MS); });
+    return () => { off(); clearTimeout(t); };
   }, [user]);
 
   if (!open) return null;

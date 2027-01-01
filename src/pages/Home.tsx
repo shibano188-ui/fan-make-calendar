@@ -8,7 +8,7 @@ import { loadSeenEventIds, addSeenEventId, seenKeyOf, FOLLOWS_EVENT, PAYWALL_SEE
 import { Capacitor } from '@capacitor/core';
 import { useTourStep } from '../components/OnboardingTour';
 import { featureNewsShownThisLaunch, newsPending } from '../components/AppNews';
-import { takeOverlay } from '../lib/firstScreen';
+import { leftFirstScreen, takeOverlay } from '../lib/firstScreen';
 import { shouldAskSurvey } from '../lib/survey';
 import { hasPendingEvent } from '../lib/deepLink';
 import { listExploreEvents, refreshExploreEvents, listAllParticipatedWorks, listFollowDates, toggleLike, listLikedEventIds, listMyPriceChanges, type Work } from '../lib/api';
@@ -107,7 +107,8 @@ export default function Home() {
   useEffect(() => {
     if (!FEATURE_PREMIUM || !Capacitor.isNativePlatform() || premium || tourStep) return;
     try { if (localStorage.getItem(PAYWALL_SEEN_KEY) || !localStorage.getItem(ONBOARDING_KEY)) return; } catch { return; }
-    if (hasPendingEvent()) return;
+    // 起動して最初の画面がホームの時（通知から開いた）は、その上にかぶせない
+    if (hasPendingEvent() || !leftFirstScreen()) return;
     // アンケートがまだの人は、そちらが先（1回の起動にかぶせる物は1つまで。lib/firstScreen.ts）
     if (!user || shouldAskSurvey(user.created_at)) return;
     // 会員の判定がサーバーで確定するのを待つ（端末の覚えが古いと、買った人に出てしまう）

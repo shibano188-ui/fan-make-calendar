@@ -243,7 +243,7 @@ export default function HintLayer() {
       // 更新の知らせを出した起動では、アンケートは出ない（SurveySheet）ので、ヒントも止めない
       const survey = !!user && !IS_AUTOMATED && !newsShownThisLaunch() && !!document.querySelector('[data-bottom-nav]') && !surveyShownThisLaunch() && shouldAskSurvey(user.created_at);
       // 知らせ・アンケート・新着を見終えた所の「つぎの1つ」が出た画面では、閉じた後も続けて出さない
-      if (survey || document.querySelector('[data-next-one], [role="dialog"][aria-label="新しくなったところ"], [role="dialog"][aria-label="アップデートのお知らせ"]')) { here.current = true; return; }
+      if (survey || document.querySelector('[data-next-one], [role="dialog"][aria-label="新しくなったところ"], [role="dialog"][aria-label="アップデートのお知らせ"], [role="dialog"][aria-label="アンケート"]')) { here.current = true; return; }
       if (document.querySelector('[role="dialog"], [role="menu"], [data-search-suggest], [data-post-nudge], [data-launch-splash]') || document.body.dataset.tourStep || newsPending()) { timer = setTimeout(look, 1000); return; }
       const used = hintShownToday();
       const tourDay = tourDoneToday();

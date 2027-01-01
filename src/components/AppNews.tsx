@@ -9,12 +9,13 @@ import { haptic } from '../lib/haptics';
 import { logMoment } from '../lib/screenLog';
 import { SHOW_ONBOARDING, ONBOARDING_KEY } from '../lib/constants';
 import { markHintShownToday, markNewsShownToday } from '../lib/hintsSeen';
-import { takeOverlay } from '../lib/firstScreen';
+import { takeOverlay, useLeftFirstScreen } from '../lib/firstScreen';
 import { tourBusy } from './OnboardingTour';
 
 // アプリを開いたときに1つだけ出す知らせ（2026-12-20 柴野）。
 // ・ストアに新しい版がある → 「最新版が利用可能です」（1日1回まで）
 // ・新しい版で使い始めた人 → 新機能の紹介（1回だけ）。くどくならないよう、1枚に短く並べて、押せばその画面へ
+// 2027-01-02: 起動して最初の画面（ふつうはカレンダー）の上には出さず、ほかの画面へ移ってから出す（lib/firstScreen.ts）
 // 最初の案内（オンボーディング）の途中・まだの人には出さない。案内で同じことを見せているので、案内の前に入れた人は「見た」にする
 
 /** 新機能の紹介の番号。次の紹介を作るときは変える（変えると、もう一度全員に1回出る） */
@@ -59,6 +60,10 @@ export default function AppNews() {
   const [show, setShow] = useState<Show | null>(null);
   // 1回の起動で1回だけ確かめる。state にすると、立てたときに下の effect が片付けられて、確かめた結果を捨ててしまう
   const checked = useRef(false);
+  const found = useRef(false);
+  // 出すと決めた物。最初の画面からほかの画面へ移るまで持っておく
+  const [due, setDue] = useState<Show | null>(null);
+  const left = useLeftFirstScreen();
   const atTab = TAB_ROOTS.includes(pathname);
 
   useEffect(() => {
@@ -77,25 +82,40 @@ export default function AppNews() {
       if (!onboarded() || tourBusy()) { decided = true; return; }
       checked.current = true;
       const [mine, latest] = await Promise.all([appVersion(), storeVersion(p)]);
-      // 版を確かめている間にアンケートなどが開いていたら、閉じるのを待つ（重ねて出さない）
-      while (live && document.querySelector('[role="dialog"]')) await new Promise((r) => setTimeout(r, 1000));
       if (!live) return;
-      decided = true;
       if (mine && latest && newer(latest, mine)) {
         const last = Number(get(UPDATE_KEY)?.split('@')[1] ?? 0);
-        if (get(UPDATE_KEY)?.startsWith(`${latest}@`) && Date.now() - last < DAY) return;
-        if (!takeOverlay('update')) return;
-        markNewsShownToday();
-        shown = true;
-        setShow({ kind: 'update', p, latest });
+        if (get(UPDATE_KEY)?.startsWith(`${latest}@`) && Date.now() - last < DAY) { decided = true; return; }
+        found.current = true;
+        setDue({ kind: 'update', p, latest });
         return;
       }
-      // 同じ日に、投稿の声かけ（PostNudge）を続けて出さない
-      if (get(NEWS_KEY) !== NEWS_ID && takeOverlay('news')) { markNewsShownToday(); shown = true; featureShown = true; setShow({ kind: 'news' }); }
+      if (get(NEWS_KEY) === NEWS_ID) { decided = true; return; }
+      found.current = true;
+      setDue({ kind: 'news' });
     }, 1500);
     // 決める前に予定の詳細などへ移ったら、下のバーの画面に戻った時にもう一度確かめる
-    return () => { live = false; clearTimeout(timer); if (!decided) checked.current = false; };
+    return () => { live = false; clearTimeout(timer); if (!decided && !found.current) checked.current = false; };
   }, [atTab]);
+
+  useEffect(() => {
+    if (!due || !atTab || !left) return;
+    let timer = 0;
+    const open = () => {
+      // カード・シートが開いていれば、閉じるのを待つ（重ねて出さない）
+      if (tourBusy() || document.querySelector('[role="dialog"]') || new URLSearchParams(window.location.search).has('story')) { timer = window.setTimeout(open, 1000); return; }
+      decided = true;
+      setDue(null);
+      if (!takeOverlay(due.kind)) return;
+      // 同じ日に、投稿の声かけ（PostNudge）を続けて出さない
+      markNewsShownToday();
+      shown = true;
+      featureShown = due.kind === 'news';
+      setShow(due);
+    };
+    timer = window.setTimeout(open, 400);
+    return () => clearTimeout(timer);
+  }, [due, atTab, left]);
 
   if (!show) return null;
 
