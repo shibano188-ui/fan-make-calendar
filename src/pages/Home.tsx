@@ -166,11 +166,11 @@ export default function Home() {
     return () => { alive = false; };
   }, [today]);
 
-  // 毎朝の通知から開いた時は、いまの一覧が届くまで束を作るのを待つ（控えの一覧には、通知が知らせた新着がまだ入っていない）。
+  // 通知から開いた時は、いまの一覧が届くまで束を作るのを待つ（控えの一覧には、通知が知らせた新着がまだ入っていない）。
   // 通信が遅い・つながらない時は、控えの一覧で開く
   const [noticeReady, setNoticeReady] = useState(false);
   useEffect(() => {
-    if (storyParam !== WEEK_KEY) { setNoticeReady(false); return; }
+    if (!storyParam) { setNoticeReady(false); return; }
     let alive = true;
     const ready = () => { if (alive) setNoticeReady(true); };
     const t = setTimeout(ready, 2500);
@@ -348,7 +348,7 @@ export default function Home() {
   // 今週のまとめを開いたまま通知を押すと key が同じで中身が入れ替わらないので、通知から開くたびに変える
   const noticeNo = useRef(0);
   useEffect(() => {
-    if (!items || !followsReady || (storyParam === WEEK_KEY && !noticeReady)) return;
+    if (!items || !followsReady || (storyParam && !noticeReady)) return;
     if (resumed.current && !storyParam) return;
     const first = !resumed.current;
     resumed.current = true;
