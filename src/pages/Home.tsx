@@ -548,7 +548,7 @@ export default function Home() {
         <SwipeCards key={`${story.group.key}:${noticeNo.current}`} group={story.group} initial={story.page} initialChoices={story.choices} likedIds={likedIds} colors={workColorMap} passed={passedEvents}
           onClose={closeStory} onSeen={onSeen} onLike={onLike}
           onCalendar={() => { closeStory(); navigate('/saved'); }}
-          onAutoAdd={(rule) => { saveAutoAddDraft(rule); closeStory(); navigate('/auto-add'); }}
+          onAutoAdd={(rule) => { saveAutoAddDraft(rule); closeStory(); navigate('/auto-add', { state: { idea: rule } }); }}
           starterFor={(liked) => {
             const ids = new Set([...likedIds, ...liked.map((e) => e.id)]);
             return starterRule({ events: items ?? [], pool: poolOf(items ?? [], follows, user?.id, isHidden), works: follows, likedIds: ids,
