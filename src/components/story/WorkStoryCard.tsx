@@ -241,47 +241,44 @@ export function WeekStoryCard({ group, height, counts, onStory }: {
   group: StoryGroup; height: number; counts: { deadline: number; release: number; popular: number }; onStory: () => void;
 }) {
   // 今週の予定の画像は、空いた高さのぶんだけ段を並べる（1段 = カードの幅の3分の1 ＋ すき間）
-  const fit = useFitRows(48, 4, [height, group.pages.length]);
+  const fit = useFitRows<HTMLSpanElement, HTMLSpanElement>(48, 4, [height, group.pages.length]);
   // 今週のまとめに並ぶ順で。画像のある予定を先に、無いものは作品の色の絵で
   const colors = buildWorkColorMap();
   const thumbs = group.pages.map(({ event: e }) => ({ id: e.id, src: displayImageUrls(e.imageUrl, e.authorId)[0], category: e.category, color: eventColorFrom(colors, e) }))
     .sort((a, b) => Number(!!b.src) - Number(!!a.src));
   const rows = [['締切間近', counts.deadline], ['今週発売', counts.release], ['人気', counts.popular]] as const;
   return (
-    <CardFrame height={height} badge={
+    // どこを押しても行き先は同じなので、カード全体で1つのボタン（中は全部 span）
+    <CardFrame height={height} label="今週のまとめを1件ずつ見る" onPress={() => { haptic.select(); onStory(); }} badge={
       <BadgeSlot>
-        <button onClick={() => { haptic.select(); onStory(); }} aria-label="今週のまとめを1件ずつ見る" className="pressable rounded-full">
-          <WorkBadge title={group.title} color={group.color} size={BADGE} label="今週" ring={group.pages.length ? (group.unseen > 0 ? 'unseen' : 'seen') : undefined} />
-        </button>
+        <WorkBadge title={group.title} color={group.color} size={BADGE} label="今週" ring={group.pages.length ? (group.unseen > 0 ? 'unseen' : 'seen') : undefined} />
       </BadgeSlot>
     }>
-      
-      <div className="px-3 pt-1 text-center text-[15px] font-bold">今週のまとめ</div>
-      <div ref={fit.boxRef} className="mx-3 mt-1.5 pt-1.5 border-t border-subtle flex-1 min-h-0 flex flex-col overflow-hidden">
-        <div ref={fit.usedRef} className="flex flex-col pb-1.5">
-        {rows.map(([label, n]) => (
-          <div key={label} className="flex items-baseline justify-between h-[31px]">
-            <span className="text-[13px] text-label-secondary">{label}</span>
-            <span className="num text-[24px] font-extrabold" style={{ color: n ? 'var(--label-primary)' : 'var(--label-tertiary)' }}>{n}</span>
-          </div>
-        ))}
-        </div>
-        {/* 今週の予定の画像。背の高い画面で空いた高さのぶんだけ（2026-10-05）。押すとまとめが開く */}
+      <span className="block px-3 pt-1 text-center text-[15px] font-bold">今週のまとめ</span>
+      <span ref={fit.boxRef} className="mx-3 mt-1.5 pt-1.5 border-t border-subtle flex-1 min-h-0 flex flex-col overflow-hidden">
+        <span ref={fit.usedRef} className="flex flex-col pb-1.5">
+          {rows.map(([label, n]) => (
+            <span key={label} className="flex items-baseline justify-between h-[31px]">
+              <span className="text-[13px] text-label-secondary">{label}</span>
+              <span className="num text-[24px] font-extrabold" style={{ color: n ? 'var(--label-primary)' : 'var(--label-tertiary)' }}>{n}</span>
+            </span>
+          ))}
+        </span>
+        {/* 今週の予定の画像。背の高い画面で空いた高さのぶんだけ（2026-10-05） */}
         {fit.rows > 0 && thumbs.length > 0 && (
-          <button onClick={() => { haptic.select(); onStory(); }} aria-label="今週のまとめを1件ずつ見る" className="pressable grid grid-cols-3 gap-1">
+          <span className="grid grid-cols-3 gap-1">
             {thumbs.slice(0, fit.rows * 3).map((t, i) => (
               <span key={`${t.id}:${i}`} className="aspect-square rounded-[8px] overflow-hidden bg-fill-3 flex items-center justify-center"><Thumb src={t.src} category={t.category} color={t.color} /></span>
             ))}
-          </button>
+          </span>
         )}
-      </div>
-      <div className="mx-3 pt-2.5 pb-[11px] border-t border-subtle mt-2">
-        <button onClick={() => { haptic.select(); onStory(); }} disabled={!group.pages.length}
-          className="pressable w-full h-[34px] rounded-full text-[13px] font-bold"
+      </span>
+      <span className="block mx-3 pt-2.5 pb-[11px] border-t border-subtle mt-2">
+        <span className="w-full h-[34px] rounded-full text-[13px] font-bold flex items-center justify-center"
           style={group.pages.length ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-tertiary)' }}>
           {group.pages.length ? 'まとめて見る' : '今週はなし'}
-        </button>
-      </div>
+        </span>
+      </span>
     </CardFrame>
   );
 }
@@ -380,21 +377,27 @@ function FitTitle({ text }: { text: string }) {
 /** 1画面に2枚と、3枚目の端が少し見える幅（横に続くと分かるように） */
 const CARD_W = 'calc((100% - 36px) / 2.14)';
 
-function CardFrame({ height, badge, children }: { height: number; badge?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <div className="snap-start flex-shrink-0 relative" style={{ width: CARD_W, height, paddingTop: BADGE / 2 }}>
+/** onPress を渡すと、丸も含めてカード全体が1つのボタンになる（中にボタンは置けない） */
+function CardFrame({ height, badge, onPress, label, children }: { height: number; badge?: React.ReactNode; onPress?: () => void; label?: string; children: React.ReactNode }) {
+  const style = { width: CARD_W, height, paddingTop: BADGE / 2 };
+  const Box = onPress ? 'span' : 'div';
+  const inner = (
+    <>
       {/* data-skin-part='card': テーマ（角の形・縁・影・飾り）をほかのカードと同じように当てるための印 */}
-      <div data-skin-part="card" className="h-full rounded-[16px] flex flex-col" style={{ backgroundColor: 'var(--bg-primary)', border: '1px solid var(--border-default)', paddingTop: BADGE / 2 }}>
+      <Box data-skin-part="card" className="h-full rounded-[16px] flex flex-col" style={{ backgroundColor: 'var(--bg-primary)', border: '1px solid var(--border-default)', paddingTop: BADGE / 2 }}>
         {children}
-      </div>
+      </Box>
       {/* アイコンはカードの外に置く。中に置くと、テーマがカードの形を切り抜いたとき（角を落とす形など）に
           はみ出した部分ごと切り取られて押せなくなる（2026-10-05） */}
       {badge}
-    </div>
+    </>
   );
+  return onPress
+    ? <button onClick={onPress} aria-label={label} className="pressable snap-start flex-shrink-0 relative block text-left" style={style}>{inner}</button>
+    : <div className="snap-start flex-shrink-0 relative" style={style}>{inner}</div>;
 }
 
 /** 丸をカードの上辺の真ん中に、半分はみ出させて置く */
 function BadgeSlot({ children }: { children: React.ReactNode }) {
-  return <div className="absolute left-1/2 -translate-x-1/2 top-0">{children}</div>;
+  return <span className="absolute left-1/2 -translate-x-1/2 top-0">{children}</span>;
 }
