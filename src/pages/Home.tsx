@@ -554,7 +554,7 @@ export default function Home() {
             return starterRule({ events: items ?? [], pool: poolOf(items ?? [], follows, user?.id, isHidden), works: follows, likedIds: ids,
               decided: (e) => ids.has(e.id) || passed.has(e.id), cutoff, premium, today });
           }}
-          onOmakase={(idea) => { closeStory(); navigate('/auto-add', { state: { idea } }); }} onCard={() => { closeStory(); navigate('/card'); }}
+          onOmakase={(idea) => { closeStory(); navigate('/auto-add', { state: { idea } }); }} onCard={() => { closeStory(); navigate('/card', { state: { from: 'next' } }); }}
           onSummary={() => { unseenAtOpen.current = 0; }}
           onOpenDetail={(e, at, tab) => {
             storyResume = { group: story.group, page: at.page, choices: at.choices };
