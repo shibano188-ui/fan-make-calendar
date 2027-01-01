@@ -104,7 +104,8 @@ function TabButton({ label, icon: Icon, active, onClick, path, idx, heart }: {
   label: string; icon: LucideIcon; active: boolean; onClick: () => void; path: string; idx: number; heart?: boolean;
 }) {
   const iconRef = useRef<SVGSVGElement>(null);
-  const tray = heart === undefined ? {} : { heart };
+  // ♡ は、今いないタブでも濃くする（皿と同じ薄さだと、乗っているかが分からない）
+  const tray = heart === undefined ? {} : { heart, heartColor: 'var(--label-primary)' };
   const press = () => {
     // 動きは飾り。失敗してもタブは切り替える
     try {
