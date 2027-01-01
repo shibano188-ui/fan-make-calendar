@@ -325,10 +325,12 @@ function Body({ hint, text }: { hint: Hint; text: string }) {
   );
 }
 
-/** 指す部品が無いヒント。下のタブの上に浮かせる */
+/** 指す部品が無いヒント。下のバーのすぐ上に浮かせる（カレンダーの1件目の値段と「お店を見る」を隠さない高さ）。
+ *  バーの無い予定の詳細では、購入の帯をよける */
 function HintCard({ hint, text, onClose, onOpen }: { hint: Hint; text: string; onClose: () => void; onOpen?: () => void }) {
+  const bottom = document.querySelector('[data-bottom-nav]') ? 61 : 84;
   return createPortal(
-    <div className="fixed inset-x-0 flex justify-center px-3 pointer-events-none" style={{ zIndex: 241, bottom: 'calc(var(--sab) + 84px)' }}>
+    <div className="fixed inset-x-0 flex justify-center px-3 pointer-events-none" style={{ zIndex: 241, bottom: `calc(var(--sab) + ${bottom}px)` }}>
       <div data-hint-bubble className="pointer-events-auto w-full max-w-[400px] rounded-[16px] pl-3.5 pr-2 py-2.5 shadow-float flex items-center gap-2"
         style={{ backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)', animation: 'tourBubbleIn 0.3s cubic-bezier(0.32,0.72,0,1) both' }}>
         <Body hint={hint} text={text} />
