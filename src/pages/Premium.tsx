@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { usePremium, freeFollowLimit } from '../lib/premium';
+import { usePremium, isPremiumCached, freeFollowLimit } from '../lib/premium';
+import { AUTO_ADD_FREE_RULES, peekAutoAddRules, saveAutoAddDraft } from '../lib/autoAdd';
 import { logMoment } from '../lib/screenLog';
 import { usePaywallFact } from '../lib/paywallFact';
 import { PLANS, planOf, trialAvailable, trialAssumed, manageSubscriptionURL, billingSupported, billingNotConfigured, startPurchase, restorePurchase, lastPurchaseError, yen, type PlanId } from '../lib/billing';
@@ -58,6 +59,12 @@ export default function Premium() {
   useEffect(() => { window.scrollTo(0, 0); }, []);
   // 一度見たら、ホームから自動では出さない（Home.tsx）
   useEffect(() => { try { localStorage.setItem(PAYWALL_SEEN_KEY, '1'); } catch { /* ignore */ } }, []);
+  // 2つ目の条件を作っていて、買わずに閉じた人は、作りかけではなくおまかせの一覧に戻す（2027-01-02。作りかけに戻ると、もう1回戻らないと帰れない）。
+  // × でも端末の戻るでも効くよう、離れる時に消す。pathname を見るのは、開発の StrictMode が出したまま1回走らせるため
+  useEffect(() => () => {
+    if (from !== 'autoAdd' || window.location.pathname === '/premium' || isPremiumCached()) return;
+    if (user && (peekAutoAddRules(user.id)?.length ?? 0) >= AUTO_ADD_FREE_RULES) saveAutoAddDraft(null);
+  }, [from, user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // どの入口から開かれたかを残す（機能の名前だけ。lib/screenLog.ts）
   useEffect(() => { logMoment(`/premium/from/${(from ?? 'none').replace(/[^A-Za-z]/g, '').slice(0, 30) || 'none'}`); }, [from]);
 
