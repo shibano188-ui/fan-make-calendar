@@ -103,7 +103,7 @@ export const PREMIUM_FEATURE_ORDER: PremiumFeature[] = [
 /** 案内画面に出す一行説明。使う人の言葉で書く（機能名だけでは何が嬉しいか伝わらない）。
  */
 export const PREMIUM_FEATURE_NOTES: Record<PremiumFeature, string> = {
-  autoAdd: '条件に合う新しい予定が、自動でカレンダーに入ります。条件の数に上限はありません。',
+  autoAdd: '条件に合う新しい予定が、自動でカレンダーに入ります。',
   instantAlerts: '受付開始の時刻が決まっている予定は、始まった時刻にお知らせします。',
   priceAlerts: 'いいねしたグッズが過去最安になったときと、在庫が戻ったときに届きます。',
   newEventDigest: '新着を朝9時まで待たずに見られます。通知の届き方は作品ごとに選べます。',

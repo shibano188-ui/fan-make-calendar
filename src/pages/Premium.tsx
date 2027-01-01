@@ -11,6 +11,7 @@ import { useToast } from '../components/ui/Toast';
 import { haptic } from '../lib/haptics';
 import { PAYWALL_SEEN_KEY } from '../lib/constants';
 import { BANNER_ADS } from '../lib/ads';
+import { AUTO_ADD_MAX_RULES } from '../lib/autoAddMatch';
 import { PremiumSlides } from '../components/premium/PremiumSlides';
 import Sheet from '../components/ui/Sheet';
 import SiteLink from '../components/SiteLink';
@@ -134,7 +135,7 @@ export default function Premium() {
   const table: [string, string, string][] = [
     // 無料でも、ベルを押した予定の受付開始は前もって・当日の朝に届く。再入荷は朝のまとめに件数が入る（12/19 に今の動きに合わせた）
     // おまかせ（2026-12-16）。無料は、合う予定が候補に並ぶので自分で ♡
-    ['おまかせの条件', '1つ', '無制限'],
+    ['おまかせの条件', '1つ', `${AUTO_ADD_MAX_RULES}個まで`],
     ['条件に合う予定', '自分で ♡', '自動で入る'],
     ['フォローできる作品', `${limit}作品まで`, '無制限'],
     ...(BANNER_ADS ? [['広告', '表示', '非表示'] as [string, string, string]] : []),
