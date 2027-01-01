@@ -21,6 +21,10 @@ function categoriesDisjoint(a?: string | null, b?: string | null): boolean {
   return !ac.some(c => bc.includes(c));
 }
 
+/** 表がまだ無い DB（SQL を流す前）。この時だけ「無い」として進む。ほかの失敗は投げる
+ *  （失敗を「0件」で返すと、端末の控え・締切の通知・端末のカレンダーまで空にそろえてしまう。2027-01-02） */
+const noTable = (error: { code?: string } | null): boolean => error?.code === '42P01' || error?.code === 'PGRST205';
+
 export type Work = {
   id: string;
   name: string;
@@ -123,10 +127,12 @@ export async function getOrCreateWork(name: string): Promise<Work> {
 async function resolveAuthorNames(events: CalendarEvent[]): Promise<CalendarEvent[]> {
   const authorIds = [...new Set(events.map(e => e.authorId).filter((id): id is string => !!id))];
   if (authorIds.length === 0) return events;
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('user_settings')
     .select('user_id, display_name')
     .in('user_id', authorIds);
+  // 読めなかった時は名前を付けずに返す（「名無しさん」と控えに書かない）
+  if (error) return events;
   const nameMap = Object.fromEntries(
     (data ?? []).map(d => [d.user_id as string, (d.display_name as string | null) ?? ANON_NAME]),
   );
@@ -152,10 +158,12 @@ function normalizePrefecture(p: string | null | undefined): string | undefined {
 let editsByEvent = new Map<string, EventEdit[]>();
 let editsLoad: Promise<void> | null = null;
 export function ensureEventEdits(): Promise<void> {
-  editsLoad ??= (async () => {
-    const { data } = await supabase
+  if (editsLoad) return editsLoad;
+  const load = (async () => {
+    const { data, error } = await supabase
       .from('event_edits').select('id, event_id, patch, created_by, created_at')
       .order('created_at', { ascending: true });
+    if (error && !noTable(error)) throw error;
     const next = new Map<string, EventEdit[]>();
     for (const r of data ?? []) {
       const eventId = r.event_id as string;
@@ -170,7 +178,10 @@ export function ensureEventEdits(): Promise<void> {
     }
     editsByEvent = next;
   })();
-  return editsLoad;
+  editsLoad = load;
+  // 失敗した回は覚えない（覚えると、直す前の日付がその起動の間ずっと出る）
+  load.catch(() => { if (editsLoad === load) editsLoad = null; });
+  return load;
 }
 /** 修正・取り消し・復活の直後に一覧へ戻っても最新になるよう、次の取得で読み直させる。 */
 function invalidateEventEdits(): void { editsLoad = null; invalidateExploreEvents(); }
@@ -1436,11 +1447,14 @@ export async function listLikedEventIds(userId: string): Promise<Set<string>> {
 // 以前は「自分が投稿した予定」も無条件に足していたので、投稿すると必ずカレンダーに入り、外せなかった。
 // 投稿時に入れるかどうかは投稿フォームのトグル（＝保存＝いいね）で決める。
 export async function listSavedEvents(userId: string): Promise<CalendarEvent[]> {
+  // どれか1つでも読めなければ投げる（欠けた一覧を控えに書かない・欠けた物で通知を組み直さない）
   const [, likesRes, visitsRes] = await Promise.all([
     ensureEventEdits(), // 共同編集の修正を重ねた実効値で返す（rowToEvent より先に終わっている必要がある）
     supabase.from('likes').select('event_id, events!likes_event_id_fkey(*, works(name))').eq('user_id', userId),
     supabase.from('event_visits').select('id, event_id, start_date, end_date').eq('user_id', userId),
   ]);
+  if (likesRes.error) throw likesRes.error;
+  if (visitsRes.error && !noTable(visitsRes.error)) throw visitsRes.error;
   const likedIds = new Set((likesRes.data ?? []).map((r) => r.event_id as string));
   const rows: Record<string, unknown>[] = [
     ...(likesRes.data ?? [])
@@ -1465,11 +1479,11 @@ export async function listSavedEvents(userId: string): Promise<CalendarEvent[]> 
   }
   // 日程（複数部・二次受付など。カレンダーと通知の両方で使う）・投稿者の名前・自分用の予定は、互いを待たずに同時に取る
   // （前は順番に待っていて、♡からカレンダーまでが重かった・12/19 軽量化）。
-  // 自分用の予定は、テーブルがまだ無い環境（SQL未適用）では黙って空にする
+  // 自分用の予定は、テーブルがまだ無い環境（SQL未適用）でだけ空にする
   const [scheds, named, personal] = await Promise.all([
     listEventSchedules([...map.keys()]),
     resolveAuthorNames([...map.values()]),
-    listPersonalEvents(userId).catch(() => [] as CalendarEvent[]),
+    listPersonalEvents(userId).catch((e): CalendarEvent[] => { if (noTable(e as { code?: string })) return []; throw e; }),
   ]);
   const byId = new Map(named.map((e) => [e.id, e]));
   for (const s of scheds) {
@@ -1495,9 +1509,14 @@ function toSchedule(r: Record<string, unknown>): EventSchedule & { eventId: stri
 
 export async function listEventSchedules(eventIds: string[]): Promise<(EventSchedule & { eventId: string })[]> {
   if (eventIds.length === 0) return [];
-  const { data, error } = await supabase.from('event_schedules').select('*').in('event_id', eventIds).order('start_date').order('start_time');
-  if (error) return [];
-  return (data ?? []).map((r) => toSchedule(r as Record<string, unknown>));
+  // id は URL に並ぶので、♡ が多い人でも長くなりすぎないよう100件ずつに分ける
+  const chunks = Array.from({ length: Math.ceil(eventIds.length / 100) }, (_, i) => eventIds.slice(i * 100, i * 100 + 100));
+  const got = await Promise.all(chunks.map((ids) =>
+    supabase.from('event_schedules').select('*').in('event_id', ids).order('start_date').order('start_time')));
+  return got.flatMap(({ data, error }) => {
+    if (error && !noTable(error)) throw error;
+    return (data ?? []).map((r) => toSchedule(r as Record<string, unknown>));
+  });
 }
 
 export async function addEventSchedules(eventId: string, items: EventScheduleInput[]): Promise<EventSchedule[]> {
@@ -1802,6 +1821,7 @@ function isExploreRow(r: Record<string, unknown>, from: string, to: string, star
 /** 前回の一覧に、cursor より後に変わった・消えた予定だけを重ねる。修正（event_edits）が足された予定も取り直す */
 async function fetchExploreDiff(from: string, to: string, stored: CalendarEvent[], cursor: string): Promise<{ events: CalendarEvent[]; cursor: string | null }> {
   const editsReady = ensureEventEdits();
+  editsReady.catch(() => {});   // 失敗は下の await で受ける（先にほかが失敗した時に、受け手の無い失敗にしない）
   const today = todayStr();
   const start = from > today ? from : today;
   const [next, changed, deleted, edits] = await Promise.all([
@@ -1885,6 +1905,7 @@ async function rowsToExploreEvents(groups: Record<string, unknown>[][]): Promise
 async function fetchExploreEvents(from: string, to: string): Promise<CalendarEvent[]> {
   // 共同編集の修正を重ねた実効値で返す。重ねるのは受け取ったあとなので、予定の取得と同時に走らせる
   const editsReady = ensureEventEdits();
+  editsReady.catch(() => {});   // 失敗は下の await で受ける（先にほかが失敗した時に、受け手の無い失敗にしない）
   const today = todayStr();
   const start = from > today ? from : today;
   // これからの予定（終わりが今日以降）
@@ -1929,6 +1950,7 @@ export function listPastExploreEvents(from: string): Promise<CalendarEvent[]> {
   if (hit) return hit;
   const load = (async () => {
     const editsReady = ensureEventEdits();
+    editsReady.catch(() => {});   // 失敗は下の await で受ける（先にほかが失敗した時に、受け手の無い失敗にしない）
     const rows = await fetchAllPages((q) => q
       .gte('event_date', from)
       .lt('event_date', today)
@@ -2236,7 +2258,7 @@ export async function listAllParticipatedWorks(userId: string): Promise<Work[]> 
     .eq('user_id', userId)
     .order('last_visited_at', { ascending: false });
 
-  if (error) return [];
+  if (error) throw error;
 
   // 自分で並べ替えていればその順。していなければ最後に見た順のまま
   return sortByWorkOrder((data ?? [])

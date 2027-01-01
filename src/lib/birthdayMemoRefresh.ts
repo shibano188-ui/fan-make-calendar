@@ -19,11 +19,10 @@ export async function refreshBirthdayMemo(userId: string | null): Promise<void> 
   // 待っている間に（作品を続けて選んで）また呼ばれていたら、後の分に任せる
   if (me !== turn || !events.length) return;
   const [works, isHidden] = await Promise.all([
-    userId ? listAllParticipatedWorks(userId) : [],
+    // 読めなかった時は、前の控えがあればそちらを使う
+    userId ? listAllParticipatedWorks(userId).catch((e) => { if (cached) return cached; throw e; }) : [],
     userId ? loadHiddenContent(userId) : () => false,
   ]);
-  // 取れなかった時も空で返るので、前の控えがあればそちらを使う
-  const follows = works.length ? works : cached ?? [];
-  if (userId) setCached(key, follows);
-  saveBirthdayMemo(events.filter((e) => !isHidden(e)), new Set(follows.map((w) => w.id)), buildWorkColorMap());
+  if (userId) setCached(key, works);
+  saveBirthdayMemo(events.filter((e) => !isHidden(e)), new Set(works.map((w) => w.id)), buildWorkColorMap());
 }
