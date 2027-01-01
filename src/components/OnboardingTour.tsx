@@ -11,6 +11,7 @@ import { haptic } from '../lib/haptics';
 import { logScreen } from '../lib/screenLog';
 import { markHintShownToday, markHintsSeen, markTourDoneToday } from '../lib/hintsSeen';
 import { todayStr } from '../design/tokens';
+import { daysBetween } from '../lib/relativeDay';
 import { loadTourCards, resetTourCards } from '../lib/tourCards';
 import { usePremium } from '../lib/premium';
 import TrayIcon from './nav/TrayIcon';
@@ -125,6 +126,9 @@ export function startTour(works: Work[], events: CalendarEvent[] | null): void {
   writeStep(works.length ? 'rule' : 'like');
 }
 
+/** 締切がこれから（今日を含む）の予定か */
+const hasDue = (e: CalendarEvent): boolean => !!e.preorderEnd && e.preorderEnd >= todayStr();
+
 /** カードのあと。♡ した予定があれば、カレンダーで見せる1件を決めてそこへ。events は、この起動で読めている予定 */
 function afterCards(events: CalendarEvent[]): void {
   if (current !== 'cards') return;
@@ -132,9 +136,11 @@ function afterCards(events: CalendarEvent[]): void {
   // もうカードを払った人に、ホームの新着のカードで同じ手本（story/SwipeCards の幕）を出さない
   if (done.length) markHintsSeen('swipe-cards');
   if (!likes.length) { writeStep(later ? 'source' : 'like'); return; }
-  // カレンダーのその日に並ぶ物を見せたいので、日付の決まった予定を先に
+  // 通知を入れてもらうのは、締切の一番近い予定（急ぐ物に入れてもらう。前は発売日の決まった物を先に選んでいて、あと2日の締切が
+  // 吹き出しの下に隠れていた）。締切のある物が無ければ、カレンダーのその日に並ぶ、日付の決まった予定を先に
   const liked = likes.map((id) => events.find((e) => e.id === id)).filter((e): e is CalendarEvent => !!e);
-  const show = liked.find((e) => e.date && !e.dateLabel && e.date >= todayStr()) ?? liked[0];
+  const due = liked.filter(hasDue).sort((a, b) => a.preorderEnd!.localeCompare(b.preorderEnd!))[0];
+  const show = due ?? liked.find((e) => e.date && !e.dateLabel && e.date >= todayStr()) ?? liked[0];
   likedEvent = show ? { ...show, likedByMe: true } : null;
   try { localStorage.setItem(TOUR_EVENT_KEY, show?.id ?? likes[0]); } catch { /* 無くてもカレンダーは開ける */ }
   // 条件を保存できていないときは「届きます」と言わない。「あとで」の人は、早く終わりたいので飛ばす
@@ -180,10 +186,14 @@ const SOURCES: { label: string; value: string }[] = [
 // ベルを押したあと、通知が許可されなかったか（「これで通知が届きます」と言わないため）
 let notifyDenied = false;
 
-/** 「これで通知が届きます」の本文。いつ届くかは通知の設定（何日前）に合わせる */
-function doneBody(): string {
+/** 「これで通知が届きます」の本文。通知の設定（何日前）のうち、その予定で本当に届く分だけを言う
+ *  （締切まで2日の予定に「3日前と当日の朝」と言わない。今日が締切・日付未定なら何も言わない） */
+function doneBody(): string | undefined {
+  const day = likedEvent && (hasDue(likedEvent) ? likedEvent.preorderEnd : likedEvent.dateLabel ? null : likedEvent.date);
+  const left = day ? daysBetween(todayStr(), day) : 0;
+  if (left <= 0) return undefined;
   const lead = loadNotifyLeadDays();
-  const when = lead > 0 ? `${lead}日前と当日の朝` : '当日の朝';
+  const when = lead > 0 && left > lead ? `${lead}日前と当日の朝` : '当日の朝';
   return `${when}にお知らせします`;
 }
 
@@ -259,6 +269,8 @@ export default function OnboardingTour() {
 
   const finish = async () => {
     finishing = true;
+    // 案内で送った分を戻す（カレンダーは、消える時の位置を覚えていて、上の切れた所から始まっていた）
+    window.scrollTo(0, 0);
     try { localStorage.setItem(ONBOARDING_KEY, '1'); } catch { /* ignore */ }
     // 案内を終えた日は、場面ごとのヒントを出さない（続けて出ると、案内がまだ続いているように見える）
     markHintShownToday();
@@ -343,6 +355,16 @@ function TourLayer({ step, leaving, onNext }: { step: BubbleStep; leaving: boole
   const findSwipeBox = useCallback(() => { const el = findTourCard(); return el?.closest('[data-swipe-row]') ?? el; }, [findTourCard]);
   const target = useRect(step === 'bell' ? findSwipeBox : step === 'calview' ? findCalendar : step === 'tray' ? (premium ? findCalendarTab : findTray) : step === 'oma' ? findDeck : nothing);
   const deckLike = useRect(step === 'oma' ? findDeckLike : nothing);
+
+  // 予定を見せる・払う段の間は、縦に動かさない（動かすと、払う行が見出しの裏へ入る）。画面の側から送る分は止まらない
+  const still = step === 'calendar' || step === 'bell';
+  useEffect(() => {
+    if (!still) return;
+    const stop = (e: Event) => { if (e.cancelable) e.preventDefault(); };
+    window.addEventListener('touchmove', stop, { passive: false });
+    window.addEventListener('wheel', stop, { passive: false });
+    return () => { window.removeEventListener('touchmove', stop); window.removeEventListener('wheel', stop); };
+  }, [still]);
 
   // カレンダーは、画面が一番上へ戻ってから光らせる（少し待つ）
   const [settled, setSettled] = useState(step !== 'calview');
@@ -481,7 +503,7 @@ function Bubble({ step, arrow, arrowX, onNext }: { step: BubbleStep; arrow?: 'up
     : step === 'done' ? doneBody()
     : step === 'like' && noWorkPicked ? '予定の多い作品を表示しています'
     // 日付未定（下旬・春頃など）の予定は「日付未定」の欄に入る
-    : step === 'calendar' && likedEvent && (!likedEvent.date || likedEvent.dateLabel) ? '日付が決まると、その日に並びます'
+    : step === 'calendar' && likedEvent && !hasDue(likedEvent) && (!likedEvent.date || likedEvent.dateLabel) ? '日付が決まると、その日に並びます'
     : COPY[step].body;
   return <TourBubble key={step} icon={Icon} title={title} body={body} arrow={arrow} arrowX={arrowX} onNext={onNext} />;
 }
