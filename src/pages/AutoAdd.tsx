@@ -2,13 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import { ChevronDown, ChevronRight, Clock, Crown, Heart, Plus, Search } from 'lucide-react';
 import { listAllParticipatedWorks, listExploreEvents, listLikedEventIds, toggleLike, type Work } from '../lib/api';
-import { listAutoAddRules, saveAutoAddRule, setAutoAddRuleEnabled, deleteAutoAddRule, listAutoAdded, likeMany, loadAutoAddDraft, saveAutoAddDraft, AUTO_ADD_FREE_RULES, type SavedRule } from '../lib/autoAdd';
+import { listAutoAddRules, saveAutoAddRule, setAutoAddRuleEnabled, deleteAutoAddRule, listAutoAdded, likeMany, loadAutoAddDraft, saveAutoAddDraft, AUTO_ADD_FREE_RULES, EMPTY_RULE, type SavedRule } from '../lib/autoAdd';
 import { sendLike } from '../lib/likeQueue';
 import { getLike } from '../lib/likeStore';
 import { passEvent, restorePassed, usePassed } from '../lib/passed';
 import { useDismissed } from '../lib/dismissed';
 import { matchesRule, cleanRule, AUTO_ADD_MAX_RULES, type AutoAddRule } from '../lib/autoAddMatch';
-import { suggestRules } from '../lib/autoAddSuggest';
+import { firstRule } from '../lib/autoAddSuggest';
+import { markHintsSeen } from '../lib/hintsSeen';
+import { markOmaSeen } from '../lib/omaFresh';
 import { freeCutoff, isStoryNew, nextDateOf, nextFreeDelivery, storySince } from '../lib/story';
 import { getCached, setCached, EXPLORE_EVENTS_KEY } from '../lib/swrCache';
 import { addSeenEventId, loadSeenEventIds, seenKeyOf, FEATURE_PREMIUM, LIKED_EVENT } from '../lib/constants';
@@ -26,7 +28,7 @@ import Sheet from '../components/ui/Sheet';
 import WorkFollowSheet from '../components/WorkFollowSheet';
 import AutoAddDemo from '../components/autoadd/AutoAddDemo';
 import CandidateDeck from '../components/autoadd/CandidateDeck';
-import RuleEditor from '../components/autoadd/RuleEditor';
+import RuleEditor, { Sentence } from '../components/autoadd/RuleEditor';
 import NextTimeAsk from '../components/autoadd/NextTimeAsk';
 import { noteDecided, dropDecided } from '../lib/autoAddLearn';
 import { blankDraft, draftFromRule, poolOf, type EditorPage, type RuleDraft } from '../components/autoadd/ruleDraft';
@@ -57,9 +59,11 @@ import type { CalendarEvent } from '../types';
 //
 // 2026-12-28 下のタブになった（柴野「探すのタブをおまかせに」）。画面を作り直した:
 //   ・頭の説明はやめて、開いたらすぐ触れる物を置く。無料は候補のカードを1枚ずつ（スキップ・戻す・いいね）、プレミアムは入った予定の数
-//   ・条件を選ぶ所は1ページに1つずつ（components/autoadd/RuleEditor.tsx）。条件が1つも無ければ「どの作品」から始まる
+//   ・条件を選ぶ所は1ページに1つずつ（components/autoadd/RuleEditor.tsx）。条件が1つも無ければ「どの作品」から始まる（2027-01-02 に変えた。下）
 //   ・探す（/explore）へは、右上の虫めがねと「ほかの新着」から。?new=1&work=<作品> で、作品を選んだ状態から条件を追加できる
 //   無料とプレミアムの線は、上の「決まった形」のまま
+// 2027-01-02 条件が1つも無い人には、「どの作品」の一覧の代わりに、出来上がった条件を1つと「これではじめる」を出す（lib/autoAddSuggest の firstRule）。
+//   押すまで保存しない。箱を押すと、その中身のまま条件を作る画面が開く
 // 2026-12-28 柴野「無料は、新着の更新が毎朝9時のみにした方がいいのかな」: 無料の人の候補も、ホームの新着と同じ決まり
 // （lib/story の freeCutoff）で、9時より後に投稿された予定は次の9時から出す。待っている分は件数だけ見せる
 
@@ -106,6 +110,8 @@ export default function AutoAdd() {
   const today = todayStr();
 
   const [rules, setRules] = useState<SavedRule[] | null>(null);
+  const [rulesFailed, setRulesFailed] = useState(false);
+  const [rulesTry, setRulesTry] = useState(0);
   const [works, setWorks] = useState<Work[]>(() => (user ? getCached<Work[]>(`follows:${user.id}`) ?? [] : []));
   const [worksReady, setWorksReady] = useState(works.length > 0);
   const [events, setEvents] = useState<CalendarEvent[]>(() => getCached<CalendarEvent[]>(EXPLORE_EVENTS_KEY) ?? []);
@@ -121,6 +127,8 @@ export default function AutoAdd() {
   const [followOpen, setFollowOpen] = useState(false);
   const [openRules, setOpenRules] = useState(false);
   const [starting, setStarting] = useState(false);
+  const startingNow = useRef(false);
+  const demoPlayed = useRef(false);
 
   useEffect(() => { keptHistory = history; }, [history]);
 
@@ -129,9 +137,8 @@ export default function AutoAdd() {
     listAllParticipatedWorks(user.id).then((ws) => { setWorks(ws); setCached(`follows:${user.id}`, ws); }).catch(() => {}).finally(() => setWorksReady(true));
   };
   useEffect(() => {
-    if (!user) { setRules([]); setWorksReady(true); setEventsReady(true); setLikedIds(new Set()); return; }
+    if (!user) { setWorksReady(true); setEventsReady(true); setLikedIds(new Set()); return; }
     let alive = true;
-    listAutoAddRules(user.id).then((rs) => { if (alive) setRules(rs); });
     reloadWorks();
     listLikedEventIds(user.id).then((ids) => { if (alive) setLikedIds(ids); }).catch(() => { if (alive) setLikedIds(new Set()); });
     listAutoAdded(user.id).then((es) => { if (alive) setRecent(es); }).catch(() => {});
@@ -139,6 +146,13 @@ export default function AutoAdd() {
     listExploreEvents(shiftMonths(today, -12), shiftMonths(today, 18)).then((es) => { if (alive) setEvents(es); }).catch(() => {}).finally(() => { if (alive) setEventsReady(true); });
     return () => { alive = false; };
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!user) { setRules([]); return; }
+    let alive = true;
+    setRulesFailed(false);
+    listAutoAddRules(user.id).then((rs) => { if (alive) setRules(rs); }).catch(() => { if (alive) setRulesFailed(true); });
+    return () => { alive = false; };
+  }, [user?.id, rulesTry]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 開いたらすぐ「条件を追加」になる入口: 作りかけ（プレミアムの案内へ行く前・ホームのまとめ・作品ごとのスイッチ）／
   // 探すの絞り込み（state.rule）／ほかの画面から（?new=1、作品も決まっているなら &work=<id>）
@@ -173,17 +187,19 @@ export default function AutoAdd() {
   // 無料の人の締めの時刻。最初の案内の途中は待たせない。描くたびに見て、開いたまま9時をまたいでも出てくるように
   const touring = useTourStep() === 'oma';
   const cutoff = premium || touring ? null : freeCutoff();
+  /** まだ ♡ もスキップもしていない */
+  const undecided = (e: CalendarEvent, liked: Set<string>) => !(getLike(e.id)?.liked ?? liked.has(e.id)) && !passed.has(e.id) && !removed.has(e.id);
   // 候補: 合う予定のうち、まだ決めていない物を近い日の順に。late は、次の9時を待っている数
   const { candidates, late } = useMemo(() => {
     if (!likedIds) return { candidates: null, late: 0 };
     const near = new Map(matched.map((e) => [e.id, nextDateOf(e, today)?.date ?? '9999']));
-    const open = matched.filter((e) => !(getLike(e.id)?.liked ?? likedIds.has(e.id)) && !passed.has(e.id) && !removed.has(e.id));
+    const open = matched.filter((e) => undecided(e, likedIds));
     const shown = cutoff ? open.filter((e) => (e.createdAt ?? '') <= cutoff) : open;
     return {
       late: open.length - shown.length,
       candidates: shown.sort((a, b) => near.get(a.id)!.localeCompare(near.get(b.id)!) || (b.createdAt ?? '').localeCompare(a.createdAt ?? '') || a.id.localeCompare(b.id)),
     };
-  }, [matched, likedIds, passed, removed, today, cutoff]);
+  }, [matched, likedIds, passed, removed, today, cutoff]); // eslint-disable-line react-hooks/exhaustive-deps
   // この30日に出た予定のうち合うもの（古い順）。30日に1件も無い狭い条件は90日で見せる
   const demo = useMemo(() => {
     const within = (days: number) => {
@@ -202,6 +218,7 @@ export default function AutoAdd() {
   }, [events, works, matched, isHidden, dismissed, seen, premium]);
 
   const toPremium = () => { haptic.select(); logMoment('/gate/autoAdd'); navigate('/premium?from=autoAdd'); };
+  const demoToPremium = () => { toPremium(); logMoment('/gate/autoAdd/demo'); };
   const openItem = (e: CalendarEvent) => { haptic.select(); navigate(`/item/${e.id}`); };
 
   /** ♡ を付ける・外す（＝カレンダーに入れる・外す）。保存できなければ元に戻して知らせる */
@@ -231,6 +248,8 @@ export default function AutoAdd() {
   const onUndo = () => {
     const last = history[history.length - 1];
     if (!last) return;
+    // 図は1回だけ流す。戻して、もう一度見終えた時は動かさない
+    if (!deck) demoPlayed.current = true;
     if (last.dir > 0) like(last.e, false); else restorePassed(last.e.id);
     dropDecided(last.e.id);
     setHistory((h) => h.slice(0, -1));
@@ -286,14 +305,24 @@ export default function AutoAdd() {
     setRecent((es) => [...added.map((e) => ({ ...e, likedByMe: true })), ...es.filter((e) => !added.some((a) => a.id === e.id))]);
   };
 
-  // よく ♡ する組み合わせ（条件が1つも無い人に。押すとその場ではじまる）
-  const ideas = useMemo(() => (rules?.length === 0 && likedIds
-    ? suggestRules(events.filter((e) => likedIds.has(e.id)), { works: new Set(works.map((w) => w.id)) }).slice(0, 3) : []), [rules, events, likedIds, works]);
+  // 条件が1つも無い人に見せる、出来上がった条件。「これではじめる」を押した時に初めて保存する。ほかの画面は state.idea で名指しできる
+  const given = useMemo(() => {
+    const raw = (location.state as { idea?: unknown } | null)?.idea;
+    return raw && typeof raw === 'object' ? cleanRule(raw as Record<string, unknown>) : null;
+  }, [location.state]);
+  const idea = useMemo(() => {
+    if (rules?.length !== 0 || !likedIds) return null;
+    const upcoming = pool.filter((e) => matchesRule(EMPTY_RULE, e, today));
+    const open = premium ? undefined : upcoming.filter((e) => undecided(e, likedIds) && !(cutoff && (e.createdAt ?? '') > cutoff));
+    return firstRule({ works, liked: events.filter((e) => likedIds.has(e.id)), upcoming, open, today, given });
+  }, [rules, events, likedIds, works, pool, today, given, premium, cutoff, passed, removed]); // eslint-disable-line react-hooks/exhaustive-deps
   const startIdea = async (rule: AutoAddRule) => {
-    if (!user || starting) return;
-    haptic.select();
+    // 描き直しの前に続けて押されても、2つ作らない
+    if (!user || startingNow.current) return;
+    startingNow.current = true;
     setStarting(true);
     const s = await saveAutoAddRule(user.id, rule, 'add').catch(() => null);
+    startingNow.current = false;
     setStarting(false);
     if (!s) { toast('登録できませんでした。時間をおいてお試しください', 'error'); return; }
     haptic.success();
@@ -303,10 +332,13 @@ export default function AutoAdd() {
   };
 
   const ready = rules !== null && worksReady && eventsReady && likedIds !== null;
+  // ここまで見た（下のバーの受け皿の ♡ を消す）。案内の途中に見せた9時より後の物は、次の9時にまた候補になるので数えない
+  const seenUntil = premium ? null : freeCutoff();
+  useEffect(() => { if (ready && user) markOmaSeen(user.id, events, seenUntil); }, [ready, user?.id, events, seenUntil]); // eslint-disable-line react-hooks/exhaustive-deps
   // 最初の案内（OnboardingTour）で、候補のカードに ♡ をやってもらっているところ。カードだけを出す
   // （条件・新着・プレミアムの案内へ飛ぶ物は出さない）。♡ できるカードが無くなったら、今までの「探すで ♡」へ回す
   const deck = free && active.length > 0 && (left > 0 || !finished);
-  const stuck = touring && ready && !deck && !likedNow.length;
+  const stuck = touring && (ready || rulesFailed) && !deck && !likedNow.length;
   useEffect(() => { if (stuck) tourToExplore(); }, [stuck]);
   const atLimit = free && (rules?.length ?? 0) >= AUTO_ADD_FREE_RULES;
   const kept = recent.filter((e) => !removed.has(e.id));
@@ -340,10 +372,15 @@ export default function AutoAdd() {
       </div>
 
       <div className="px-4 pt-1 pb-8">
-        {!ready || (touring && !deck) ? <SkeletonList count={3} /> : !rules.length ? (
-          <Empty works={works} colors={colors} ideas={ideas} busy={starting} onIdea={(r) => void startIdea(r)}
-            onWork={(id) => openNew(id ? { works: [id] } : { allWorks: true }, 'what')} onFollow={() => { haptic.select(); setFollowOpen(true); }}
-            count={(id) => pool.filter((e) => e.workId === id && matchesRule({ workId: null, kind: null, categories: [], keywords: [], preorderOnly: false, prefectures: [] }, e, today)).length} />
+        {rulesFailed && !touring ? (
+          <div className="text-center py-16">
+            <button onClick={() => setRulesTry((n) => n + 1)} className="pressable tap-44 inline-flex items-center px-4 py-2 rounded-full text-[15px] font-bold" style={{ backgroundColor: 'var(--fill-tertiary)' }}>もう一度読み込む</button>
+          </div>
+        ) : !ready || (touring && !deck) ? <SkeletonList count={3} /> : !rules.length ? (
+          idea
+            ? <FirstRule rule={idea} workName={workName(idea.workId)} color={idea.workId ? colors.get(idea.workId) : undefined} matches={pool.filter((e) => matchesRule(idea, e, today))}
+                premium={premium} busy={starting} onStart={() => void startIdea(idea)} onEdit={() => { haptic.select(); setEditing({ draft: draftFromRule(idea, 'add'), page: 'what' }); }} onNew={() => openNew()} />
+            : <NoFollow onFollow={() => { haptic.select(); setFollowOpen(true); }} />
         ) : (
           <>
             {free && active.length > 0 && (deck ? (
@@ -367,12 +404,13 @@ export default function AutoAdd() {
             {/* 無料の人へのプレミアムの案内は、ここに1つだけ。王冠の行（続けてスキップした物）が出ている間は、中の箱を出さない */}
             {user && (
               <NextTimeAsk userId={user.id} premium={premium} rules={active} events={events} likedIds={likedIds} decided={history.length} workName={workName} onSaved={putRules} onPremium={toPremium}>
-                {free && active.length > 0 && FEATURE_PREMIUM && (!deck && history.length > 0 ? (
-                  <GoldLine className="mt-3" text={[`新しい${kindsText(active.map((r) => r.rule))}を`, '自動で入れる']} onClick={toPremium} />
-                ) : demo.events.length > 0 ? (
-                  <div role="button" tabIndex={0} onClick={toPremium} onKeyDown={(e) => { if (e.key === 'Enter') toPremium(); }} className="pressable mt-5">
-                    <AutoAddDemo events={demo.events} days={demo.days} mode="add" free renderThumb={(e, size) => <Thumb e={e} size={size} />} />
+                {/* カードがある間は出さない（2027-01-02。カードを主役にする） */}
+                {free && active.length > 0 && FEATURE_PREMIUM && !deck && (demo.events.length > 0 ? (
+                  <div role="button" tabIndex={0} onClick={demoToPremium} onKeyDown={(e) => { if (e.key === 'Enter') demoToPremium(); }} className="pressable mt-5">
+                    <AutoAddDemo events={demo.events} days={demo.days} mode="add" free still={demoPlayed.current} renderThumb={(e, size) => <Thumb e={e} size={size} />} />
                   </div>
+                ) : history.length > 0 ? (
+                  <GoldLine className="mt-3" text={[`新しい${kindsText(active.map((r) => r.rule))}を`, '自動で入れる']} onClick={toPremium} />
                 ) : <GoldLine className="mt-4" text={['プレミアムなら、', '出るたびに自動で入ります']} onClick={toPremium} />)}
               </NextTimeAsk>
             )}
@@ -520,49 +558,42 @@ function AddedSheet({ recent, removed, candidates, onClose, onOpenItem, onRemove
   );
 }
 
-/** 条件が1つも無い人。説明の代わりに「どの作品」から始まる */
-function Empty({ works, colors, ideas, busy, count, onIdea, onWork, onFollow }: {
-  works: Work[]; colors: Map<string, string>; ideas: ReturnType<typeof suggestRules>; busy: boolean; count: (id: string) => number;
-  onIdea: (r: AutoAddRule) => void; onWork: (id: string | null) => void; onFollow: () => void;
+/** 条件が1つも無い人に見せる、出来上がった条件。箱を押すと、その中身のまま条件を作る画面へ */
+function FirstRule({ rule, workName, color, matches, premium, busy, onStart, onEdit, onNew }: {
+  rule: AutoAddRule; workName: string | null; color?: string; matches: CalendarEvent[]; premium: boolean; busy: boolean;
+  onStart: () => void; onEdit: () => void; onNew: () => void;
 }) {
-  if (!works.length) {
-    return (
-      <div className="text-center py-16">
-        <p className="text-label-secondary text-[13px]">フォロー中の作品はありません</p>
-        <button onClick={onFollow} className="pressable mt-4 inline-flex items-center gap-1 px-4 py-2 rounded-full text-[15px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}><Plus size={16} /> 作品をフォロー</button>
-      </div>
-    );
-  }
-  const box = 'pressable w-full min-h-[52px] rounded-[18px] flex items-center gap-2.5 px-3.5 py-2 text-left';
-  const line = { boxShadow: 'inset 0 0 0 1px var(--border-default)' };
-  const rows = works.map((w) => ({ w, n: count(w.id) })).sort((a, b) => Number(b.n > 0) - Number(a.n > 0));
+  // ヒント「作品と種類を選ぶだけ」と同じ事をこの箱が言うので、少し見えていたらヒントは見たことにする（components/Hints.tsx）
+  useEffect(() => {
+    const t = setTimeout(() => markHintsSeen('oma-add', 'oma-go', 'm-autoadd'), 2500);
+    return () => clearTimeout(t);
+  }, []);
+  const edit = () => { if (!busy) onEdit(); };
   return (
     <>
-      {ideas.length > 0 && (
-        <>
-          <p className="mb-2 text-[13px] font-bold text-label-secondary">よく♡する組み合わせ</p>
-          <div className="flex flex-col gap-2 mb-6">
-            {ideas.map((s) => (
-              <button key={`${s.workId}|${s.category}`} disabled={busy} onClick={() => onIdea(s.rule)} className={box} style={line}>
-                <RuleThumb rule={s.rule} color={colors.get(s.workId)} size={38} />
-                <RuleSentence rule={s.rule} workName={s.workName} className="flex-1 min-w-0 text-[15px] font-bold" />
-                <span className="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}><Plus size={17} strokeWidth={2.6} /></span>
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-      <h2 data-hint="oma-add" className="mb-3 text-[22px] font-extrabold">どの作品</h2>
-      <div className="flex flex-col gap-2">
-        <button onClick={() => onWork(null)} className={box} style={line}><span className="flex-1 text-[15px] font-bold">フォロー中すべて</span><ChevronRight size={18} className="text-label-tertiary" /></button>
-        {rows.map(({ w, n }) => (
-          <button key={w.id} onClick={() => onWork(w.id)} className={box} style={line}>
-            <i className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: colors.get(w.id) }} />
-            <span className="flex-1 min-w-0 text-[15px] font-bold leading-tight break-words">{w.name}</span>
-            {n > 0 && <span className="num text-[15px] font-bold text-label-tertiary">{n}</span>}
-          </button>
-        ))}
+      <div role="button" tabIndex={0} onClick={edit} onKeyDown={(e) => { if (e.key === 'Enter') edit(); }} className="pressable">
+        {/* 中の字は押せないボタンなので、押した事が外の箱へ届くようにする（iOS）。会員は、押すと自動で入り始めることを先に見せる */}
+        <div className="pointer-events-none">
+          <Sentence d={draftFromRule(rule, 'add')} page="what" color={color} works={workName ? [workName] : []} matches={matches} ready
+            note={premium ? howText({ mode: 'add' }, true) : undefined} />
+        </div>
       </div>
+      <button onClick={onStart} disabled={busy} className="pressable w-full mt-3 h-[52px] rounded-full flex items-center justify-center text-[15px] font-bold disabled:opacity-40"
+        style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
+        これではじめる
+      </button>
+      <button onClick={onNew} disabled={busy} className="pressable w-full mt-2 h-[52px] rounded-full flex items-center justify-center gap-1.5 text-[15px] font-bold" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
+        <Plus size={18} />条件を追加
+      </button>
     </>
+  );
+}
+
+function NoFollow({ onFollow }: { onFollow: () => void }) {
+  return (
+    <div className="text-center py-16">
+      <p className="text-label-secondary text-[13px]">フォロー中の作品はありません</p>
+      <button onClick={onFollow} className="pressable mt-4 inline-flex items-center gap-1 px-4 py-2 rounded-full text-[15px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}><Plus size={16} /> 作品をフォロー</button>
+    </div>
   );
 }

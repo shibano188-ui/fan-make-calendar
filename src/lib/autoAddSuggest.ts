@@ -1,5 +1,5 @@
 import { EMPTY_RULE } from './autoAdd';
-import { eventCategories, AUTO_ADD_GOODS_CATEGORIES, AUTO_ADD_EVENT_CATEGORIES, type AutoAddRule } from './autoAddMatch';
+import { eventCategories, matchesRule, AUTO_ADD_GOODS_CATEGORIES, AUTO_ADD_EVENT_CATEGORIES, type AutoAddRule } from './autoAddMatch';
 import type { CalendarEvent } from '../types';
 
 // ♡ した予定から「作品×種類」の条件を作る（2026-12-16 大型アップデート）。
@@ -25,4 +25,29 @@ export function suggestRules(liked: CalendarEvent[], opts: { min?: number; works
   return [...groups.values()]
     .filter((g) => g.events.length >= (opts.min ?? 2) && !opts.have?.some((r) => (!r.workId || r.workId === g.workId) && (!r.categories.length || r.categories.includes(g.category))))
     .sort((a, b) => b.events.length - a.events.length);
+}
+
+/** 条件が無い人のおまかせに出す、出来上がった条件の1つ（押すまで保存しない）。
+ *  押したらすぐ候補が並ぶように、まだ決めていない予定（open）が残っている物から選ぶ。どれにも残っていなければ、残りを見ずに選ぶ。
+ *  ほかの画面が渡した条件 → よく ♡ する組み合わせ → ♡ の一番多い作品の「予定ぜんぶ」（同じ数なら、今ある予定の多い作品・フォローの並びの先） */
+export function firstRule({ works, liked, upcoming, open, today, given }: {
+  works: { id: string }[];
+  /** ♡ した予定 */
+  liked: CalendarEvent[];
+  /** おまかせの対象になる、これからの予定 */
+  upcoming: CalendarEvent[];
+  /** そのうち、はじめたらすぐ候補に並ぶ物。候補が主役でない会員は渡さない */
+  open?: CalendarEvent[];
+  today: string;
+  given?: AutoAddRule | null;
+}): AutoAddRule | null {
+  if (!works.length) return null;
+  const followed = new Set(works.map((w) => w.id));
+  if (given && (!given.workId || followed.has(given.workId))) return given;
+  const count = (list: CalendarEvent[], id: string) => list.filter((e) => e.workId === id).length;
+  const often = suggestRules(liked, { works: followed }).map((s) => s.rule);
+  const whole = works.map((w) => ({ id: w.id, liked: count(liked, w.id), upcoming: count(upcoming, w.id) }))
+    .sort((a, b) => b.liked - a.liked || b.upcoming - a.upcoming).map((w): AutoAddRule => ({ ...EMPTY_RULE, workId: w.id }));
+  const all = [...often, ...whole];
+  return all.find((r) => open?.some((e) => matchesRule(r, e, today))) ?? all[0];
 }

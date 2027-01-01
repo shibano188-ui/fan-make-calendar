@@ -222,27 +222,29 @@ function BarButton({ main, disabled, onClick, children }: { main?: boolean; disa
 }
 
 /** 選ぶたびに出来ていく文と、いまある予定の数。文の中を押すと、そのページへ（go が無ければ見せるだけ。最初の案内） */
-export function Sentence({ d, page, color, works, matches, ready, small, go }: {
+export function Sentence({ d, page, color, works, matches, ready, small, note, go }: {
   d: RuleDraft; page: EditorPage; color?: string; works: string[]; matches: CalendarEvent[]; ready: boolean; small?: boolean; go?: (p: EditorPage) => void;
+  /** 2行目の右端に添える字（受注・地域などがあれば、そちらを出す） */
+  note?: string;
 }) {
   const n = d.categories.length;
   const what = d.whole === 'goods' ? 'グッズ' : d.whole === 'event' ? 'イベント' : d.whole === 'all' ? (d.keywords.length ? 'ぜんぶ' : '予定ぜんぶ')
     : n > 3 ? `${d.categories.slice(0, 2).join('・')}ほか${n - 2}種類` : d.categories.join('・');
   const slot = (p: EditorPage, text: string, empty: string) => (
     <button onClick={() => go?.(p)} disabled={!go || (!text && p !== 'work' && !hasWork(d))}
-      className="inline text-left font-extrabold leading-[1.5]"
+      className={`inline text-left font-extrabold leading-[1.5] ${p === 'work' ? 'mr-1.5' : ''}`}
       style={{
         color: text ? 'var(--label-primary)' : 'var(--label-tertiary)',
         textDecorationLine: go ? 'underline' : 'none', textDecorationStyle: text ? 'solid' : 'dashed', textDecorationThickness: 2, textUnderlineOffset: 6,
         textDecorationColor: page === p ? (color ?? 'var(--accent-color)') : 'var(--border-default)',
       }}>{text || empty}</button>
   );
-  const tail = tailText(toRules(d)[0]);
+  const tail = tailText(toRules(d)[0]) || note;
   return (
     <div className={`${cardRadius} px-4 ${small ? 'py-2.5' : 'pt-3 pb-3'} mt-1`} style={{ backgroundColor: tintOf(color), transition: 'background-color .2s' }}>
       <p className="text-[20px] break-words">
         {slot('work', d.allWorks ? 'フォロー中の作品' : works.join('・'), '作品')}
-        <span className="text-[15px] font-bold mx-1.5" style={{ color: inkOf(color) }}>の</span>
+        <span className="text-[15px] font-bold mr-1.5" style={{ color: inkOf(color) }}>の</span>
         {d.keywords.length > 0 && <>{slot('who', d.keywords.join('・'), '')}<span className="inline-block w-2" /></>}
         {slot('what', what, '何を')}
       </p>
@@ -250,7 +252,7 @@ export function Sentence({ d, page, color, works, matches, ready, small, go }: {
         <div className="flex items-center gap-2 mt-2.5 min-h-[30px] text-[13px]" style={{ color: inkOf(color) }}>
           {ready && (
             <>
-              {matches.length > 0 && <span className="flex flex-shrink-0">{matches.slice(0, tail ? 2 : 4).map((e, i) => <span key={e.id} className="rounded-[9px]" style={{ marginLeft: i ? -6 : 0, boxShadow: '0 0 0 1.5px var(--bg-primary)' }}><Thumb e={e} size={28} radius={9} /></span>)}</span>}
+              {matches.length > 0 && <span className="flex flex-shrink-0">{matches.slice(0, tail && tail !== note ? 2 : 4).map((e, i) => <span key={e.id} className="rounded-[9px]" style={{ marginLeft: i ? -6 : 0, boxShadow: '0 0 0 1.5px var(--bg-primary)' }}><Thumb e={e} size={28} radius={9} /></span>)}</span>}
               <span className="flex-shrink-0">今ある予定 <b className="num text-[15px]" style={{ color: 'var(--label-primary)' }}>{matches.length}</b>件</span>
             </>
           )}
