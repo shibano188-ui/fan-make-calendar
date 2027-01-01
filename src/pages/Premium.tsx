@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Capacitor } from '@capacitor/core';
 import { X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { usePremium, freeFollowLimit } from '../lib/premium';
@@ -46,11 +45,8 @@ export default function Premium() {
   // 初月無料は**初めて買う人全員**（2026-09-29 柴野。前は Android だけ「5件投稿で初月無料」だった）。
   //  App Store: 導入価格は Apple が「初めての人」を判定して自動で当てる。
   //  Play: 「デベロッパー指定」の特典をアプリから明示的に当てる。買ったことがある人には当てない（trialAvailable）。
-  const ios = Capacitor.getPlatform() === 'ios';
 
   const [plan, setPlan] = useState<PlanId>('monthly');  // 既定は月払い（2026-08-10 本人確定）
-  // iOSは価格を隠さない。月/年を最初から両方出す（3.1.2(c)）
-  const [allPlans, setAllPlans] = useState(ios);
   const [busy, setBusy] = useState(false);
   // 初月無料が付くか。確かめ終えるまでは付く前提で出す（ほとんどの人は初めて買う）
   const [trial, setTrial] = useState(trialAssumed);
@@ -74,7 +70,6 @@ export default function Premium() {
   //  Android: 2026-09-21 本人判断。自分で気づいて ON にしないと無料にならない作りは詐欺的。
   //       対象の人には黙って初月無料を当てる。
   const selected = planOf(plan);
-  const shown = allPlans ? PLANS : PLANS.filter((p) => p.id === plan);
 
   // 2026-11-26 柴野: 文字が多すぎて読む気が失せる（オンボーディングの最後に急に出る）。説明は絵のスライドに一言ずつ、
   // 文字は購入ボタンと、審査で要る金額・期間の1行だけにする。無料との細かい差は「無料と比べる」のシートへ
@@ -197,8 +192,9 @@ export default function Premium() {
 
             {/* 購入。プラン・金額・期間・規約はボタンのすぐそばに置く（別画面に逃がすと審査で落ちる） */}
             <div className="px-5 pt-2" style={{ paddingBottom: 'max(16px, var(--sab))' }}>
+              {/* 価格は隠さず、どの端末でも月/年を最初から両方出す（iOS は 3.1.2(c)。2027-01-01 から Android も） */}
               <div className="flex gap-2">
-                {shown.map((p) => {
+                {PLANS.map((p) => {
                   const on = p.id === plan;
                   return (
                     <button key={p.id} onClick={() => { haptic.select(); setPlan(p.id); }} aria-pressed={on}
@@ -214,12 +210,6 @@ export default function Premium() {
                   );
                 })}
               </div>
-              {!allPlans && (
-                <button onClick={() => { haptic.select(); setAllPlans(true); }}
-                  className="pressable w-full text-[13px] text-label-secondary py-1.5">
-                  年払いも見る
-                </button>
-              )}
               <button onClick={onBuy} disabled={busy}
                 className="pressable w-full py-3.5 mt-2 rounded-full text-[17px] font-bold disabled:opacity-50"
                 style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
