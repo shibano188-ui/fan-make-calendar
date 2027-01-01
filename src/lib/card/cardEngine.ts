@@ -3,7 +3,7 @@ import { fontBytes, hasGlyph, missing, netMiss, outline, ready, tidy } from './f
 import { S, union } from './geom';
 import { makeLetters, PAUSE } from './letters';
 import { drawNifuda, forgetChars, LOUD, NIFUDA_CHARS, NIFUDA_TONE, type Tone } from './nifuda';
-import { NIFUDA_INKS, TOKUDAI_INKS } from './palettes';
+import { NIFUDA_ALL, TOKUDAI_ALL } from './palettes';
 import { makeTokudai, type Sheet } from './tokudai';
 import { CARD_H, CARD_W, type Art, type CardPhoto, type CardStyle } from './types';
 
@@ -79,7 +79,7 @@ function paint(s: Sheet, ink: { p: string; k: string; s: string }, photo: CardPh
 /** 1枚を描く（1080×1350）。ink は色の組の番号 */
 export async function drawCard(art: Art, style: CardStyle, ink: number, photo: CardPhoto | null = null, tone: Tone = NIFUDA_TONE): Promise<HTMLCanvasElement> {
   const a = clean(art);
-  if (style === 'tokudai') return paint(await tokudaiSheet(a, !!photo && a.kind !== 'works'), TOKUDAI_INKS[ink] ?? TOKUDAI_INKS[0], photo);
-  await nifudaReady(a); return drawNifuda(a, NIFUDA_INKS[ink] ?? NIFUDA_INKS[0], a.kind === 'works' ? null : photo, tone, a.kind === 'day' ? a.no : 0);
+  if (style === 'tokudai') return paint(await tokudaiSheet(a, !!photo && a.kind !== 'works'), TOKUDAI_ALL[ink] ?? TOKUDAI_ALL[0], photo);
+  await nifudaReady(a); return drawNifuda(a, NIFUDA_ALL[ink] ?? NIFUDA_ALL[0], a.kind === 'works' ? null : photo, tone, a.kind === 'day' ? a.no : 0);
 }
 export { fontBytes, LOUD, netMiss };
