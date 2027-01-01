@@ -15,6 +15,8 @@ import { sendLike } from '../../lib/likeQueue';
 import { likeEffect } from '../../lib/likeEffect';
 import { passEvent, restorePassed } from '../../lib/passed';
 import { spring, project, createVelocityTracker, prefersReducedMotion, type SpringHandle } from '../../lib/fluid';
+import { logBuyClick } from '../../lib/dataLogs';
+import { useAuth } from '../../contexts/AuthContext';
 import { useShareEvent } from '../../hooks/useShareEvent';
 import { haptic } from '../../lib/haptics';
 import { setStoryAdsSuppressed } from '../../lib/adSuppress';
@@ -653,6 +655,7 @@ function Card({ page, role, cardRef, weekly, color, likedInit, promo, onClick, o
   onClick: (ev: React.MouseEvent) => void; onShare: () => void; onShops: () => void; onPromo: () => void;
 }) {
   const e = page.event;
+  const { user } = useAuth();
   const { liked } = useLike(e.id, { liked: likedInit, count: e.likes ?? 0 });
   const img = displayImageUrls(e.imageUrl, e.authorId)[0];
   // 画像は読み終えてから出す。読めなかったら画像なしの絵にする
@@ -726,7 +729,7 @@ function Card({ page, role, cardRef, weekly, color, likedInit, promo, onClick, o
               const b = !isStockStale(e, o) && stockBadge(o);
               const tone = b && (b.tone === 'ok' ? 'var(--color-success)' : b.tone === 'out' ? 'var(--color-destructive)' : 'var(--status-info)');
               return (
-                <a key={`${i}-${o.url}`} href={offerUrl(o)} target="_blank" rel="noopener nofollow" draggable={false} onClick={() => haptic.select()}
+                <a key={`${i}-${o.url}`} href={offerUrl(o)} target="_blank" rel="noopener nofollow" draggable={false} onClick={() => { haptic.select(); logBuyClick(e.id, o, 'home', user?.id); }}
                   className="pressable flex items-center gap-2 rounded-[12px] px-3 py-2" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
                   <span className="flex-1 min-w-0 text-[13px] truncate" style={b && b.tone === 'out' ? { opacity: 0.55 } : undefined}>
                     {o.label && <span className="font-bold">{o.label}<span className="text-label-tertiary font-normal"> ・ </span></span>}
