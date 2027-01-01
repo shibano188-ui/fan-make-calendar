@@ -339,7 +339,7 @@ export default function Explore() {
     if (!user) return;
     const has = followed.has(w.id);
     // 解除は常に可。追加だけ無料プランの上限で止める（今フォロー中のものは取り上げない）
-    if (!has && await followGate(followed.size)) return;
+    if (!has) { saveReturnPoint(topShown()); if (await followGate(followed.size)) return; }
     haptic.select();
     setFollowed((prev) => { const n = new Set(prev); has ? n.delete(w.id) : n.add(w.id); return n; });
     setFollowedWorks((prev) => has ? prev.filter((x) => x.id !== w.id) : [...prev, w]);
@@ -730,6 +730,8 @@ export default function Explore() {
     const el = document.querySelector<HTMLElement>(`[data-event-id="${id}"]`);
     if (el) sessionStorage.setItem('explore_anchor', JSON.stringify({ id, top: el.getBoundingClientRect().top }));
   };
+  /** 予定を押さずに離れる時の目印: 見出しの下で一番上に見えている予定 */
+  const topShown = () => [...document.querySelectorAll<HTMLElement>('[data-event-id]')].find((el) => el.getBoundingClientRect().top > 100)?.dataset.eventId ?? '';
   // 左へ払うと探すから隠す（興味なし）。トーストの「元に戻す」か、一覧の下の「非表示にした予定」から戻せる
   const onDismiss = (e: CalendarEvent) => {
     // 隠した予定は見たことにする（新着の数に残ると、探すでは隠れているのにホームの新着が減らない）
@@ -774,7 +776,7 @@ export default function Explore() {
               onEvent={(e) => { saveReturnPoint(e.id); navigate(`/item/${e.id}`); }}
               onAll={() => (document.activeElement as HTMLElement | null)?.blur()} />} />
           <SearchSideButtons ref={sideRef} gap={2}>
-          <button onClick={async () => { haptic.select(); if (!filterOpen && activeCount === 0 && await gate('filters')) return; setFilterOpen((v) => !v); }}
+          <button onClick={async () => { haptic.select(); if (!filterOpen && activeCount === 0) { saveReturnPoint(topShown()); if (await gate('filters')) return; } setFilterOpen((v) => !v); }}
             aria-label="絞り込み" aria-pressed={filterOpen}
             className="pressable tap-44 w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
             style={activeCount > 0

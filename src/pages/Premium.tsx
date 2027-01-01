@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { X } from 'lucide-react';
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { ChevronRight, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { usePremium, freeFollowLimit } from '../lib/premium';
+import { usePremium, isPremiumCached, freeFollowLimit } from '../lib/premium';
+import { AUTO_ADD_FREE_RULES, peekAutoAddRules, saveAutoAddDraft } from '../lib/autoAdd';
 import { logMoment } from '../lib/screenLog';
 import { usePaywallFact } from '../lib/paywallFact';
 import { PLANS, planOf, trialAvailable, trialAssumed, manageSubscriptionURL, billingSupported, billingNotConfigured, startPurchase, restorePurchase, lastPurchaseError, yen, type PlanId } from '../lib/billing';
@@ -30,8 +31,7 @@ import { openExternal } from '../lib/openExternal';
 //  - 利用規約とプライバシーポリシーへの機能するリンクを同じ画面に置く。別画面送りは不可
 //  - そのリンクはボタンではなくリンクの見た目にする
 //  - **購入に会員登録を要求しない**（5.1.1(v)）。この画面には登録の入口を置かない。
-//    引き継ぎのメール登録は購入後の `/premium/welcome`（加入済みなら「引き継ぎ・通知・
-//    カレンダーの設定」から何度でも開ける）とマイページに置く
+//    引き継ぎのメール登録は購入後の `/premium/welcome` とマイページに置く
 //
 // 塗り面はほとんど使わない。区切りは罫線と余白で作り、色はCTAと見出しのアクセントだけに使う。
 
@@ -42,7 +42,9 @@ export default function Premium() {
   const { user } = useAuth();
   const toast = useToast();
   const premium = usePremium();
-  const fact = usePaywallFact(from, user?.id, useSearchParams()[0].get('event'));
+  const [wasPremium] = useState(premium);
+  const late = (useLocation().state as { late?: unknown } | null)?.late;
+  const fact = usePaywallFact(from, user?.id, useSearchParams()[0].get('event'), typeof late === 'number' && late > 0 ? late : undefined);
 
   // 初月無料は**初めて買う人全員**（2026-09-29 柴野。前は Android だけ「5件投稿で初月無料」だった）。
   //  App Store: 導入価格は Apple が「初めての人」を判定して自動で当てる。
@@ -57,6 +59,12 @@ export default function Premium() {
   useEffect(() => { window.scrollTo(0, 0); }, []);
   // 一度見たら、ホームから自動では出さない（Home.tsx）
   useEffect(() => { try { localStorage.setItem(PAYWALL_SEEN_KEY, '1'); } catch { /* ignore */ } }, []);
+  // 2つ目の条件を作っていて、買わずに閉じた人は、作りかけではなくおまかせの一覧に戻す（2027-01-02。作りかけに戻ると、もう1回戻らないと帰れない）。
+  // × でも端末の戻るでも効くよう、離れる時に消す。pathname を見るのは、開発の StrictMode が出したまま1回走らせるため
+  useEffect(() => () => {
+    if (from !== 'autoAdd' || window.location.pathname === '/premium' || isPremiumCached()) return;
+    if (user && (peekAutoAddRules(user.id)?.length ?? 0) >= AUTO_ADD_FREE_RULES) saveAutoAddDraft(null);
+  }, [from, user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // どの入口から開かれたかを残す（機能の名前だけ。lib/screenLog.ts）
   useEffect(() => { logMoment(`/premium/from/${(from ?? 'none').replace(/[^A-Za-z]/g, '').slice(0, 30) || 'none'}`); }, [from]);
 
@@ -162,6 +170,9 @@ export default function Premium() {
     ['カレンダー連携', 'なし', '自動で同期'],
   ];
 
+  // 前に会員だった人が入れ直すと、最初の案内の最後にここへ来る。解約の行は見せず、カレンダーから始める
+  if (wasPremium && from === 'tour') return <Navigate to="/saved" replace />;
+
   return (
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <div className="mx-auto w-full max-w-app flex-1 flex flex-col min-h-screen">
@@ -172,29 +183,20 @@ export default function Premium() {
           <span className="text-[15px] font-bold pr-4">プレミアム</span>
         </div>
 
-        {premium ? (
-          <div className="px-5 pb-6">
-            <PremiumSlides from={from} />
-            <div className="mt-8 border-t border-subtle pt-4">
-              <p className="text-[15px] font-bold">プレミアムを利用中です</p>
-              <button onClick={() => { haptic.select(); void manageSubscriptionURL().then(openExternal); }}
-                className="pressable text-[13px] text-label-secondary underline mt-1">
-                解約・支払い方法の変更
+        {/* busy: 購入の途中は会員の印が先に付くので、買った直後の画面へ移るまで会員の形を出さない */}
+        {premium && !busy ? (
+          <div className="px-5 pt-4 pb-6">
+            <p className="text-[17px] font-bold mb-2">プレミアムを利用中です</p>
+            {([
+              ['解約・支払い方法の変更', () => { void manageSubscriptionURL().then(openExternal); }],
+              ['無料と比べる', () => setCompare(true)],
+            ] as [string, () => void][]).map(([label, onClick], i) => (
+              <button key={label} onClick={() => { haptic.select(); onClick(); }}
+                className={`pressable w-full flex items-center gap-2 min-h-[52px] text-left ${i ? 'border-t border-subtle' : ''}`}>
+                <span className="text-[15px] flex-1">{label}</span>
+                <ChevronRight size={16} className="text-label-tertiary" />
               </button>
-              <button onClick={() => { haptic.select(); navigate('/auto-add'); }}
-                className="pressable w-full flex items-center gap-2 mt-4 px-3 py-2.5 rounded-[12px] text-left"
-                style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                <span className="text-[15px] flex-1">おまかせ</span>
-                <span className="text-[11px] text-label-tertiary">開く</span>
-              </button>
-              {/* 加入直後の設定を飛ばした人の受け皿。ここから何度でも開ける */}
-              <button onClick={() => { haptic.select(); navigate('/premium/welcome?step=settings'); }}
-                className="pressable w-full flex items-center gap-2 mt-2 px-3 py-2.5 rounded-[12px] text-left"
-                style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                <span className="text-[15px] flex-1">引き継ぎ・通知・カレンダーの設定</span>
-                <span className="text-[11px] text-label-tertiary">開く</span>
-              </button>
-            </div>
+            ))}
           </div>
         ) : (
           <>
@@ -237,15 +239,15 @@ export default function Premium() {
                   : ' 購入はアプリ版からお願いします。')}
               </p>
               {LAB && from === 'noAds' && adPrice !== null && !adsGone && (
-                <button onClick={onBuyNoAds} disabled={busy} className="pressable tap-44 block mx-auto py-1 text-[13px] underline disabled:opacity-50">
+                <button onClick={onBuyNoAds} disabled={busy} className="pressable tap-44 z-10 block mx-auto py-1 text-[13px] underline disabled:opacity-50">
                   広告だけ消す {yen(adPrice)}（買い切り）
                 </button>
               )}
               <div className="flex items-center justify-center gap-3 mt-1.5 text-[11px]">
-                <button onClick={() => { haptic.select(); setCompare(true); }} className="pressable underline text-label-secondary">無料と比べる</button>
-                <SiteLink path="/terms.html">利用規約</SiteLink>
-                <SiteLink path="/privacy.html">プライバシー</SiteLink>
-                <button onClick={onRestore} className="pressable underline">購入を復元</button>
+                <button onClick={() => { haptic.select(); setCompare(true); }} className="pressable tap-44 underline text-label-secondary">無料と比べる</button>
+                <SiteLink path="/terms.html" className="tap-44">利用規約</SiteLink>
+                <SiteLink path="/privacy.html" className="tap-44">プライバシー</SiteLink>
+                <button onClick={onRestore} className="pressable tap-44 underline">購入を復元</button>
               </div>
             </div>
           </>
@@ -255,7 +257,7 @@ export default function Premium() {
       {/* 無料との細かい差。読みたい人だけ開く */}
       <Sheet open={compare} onClose={() => setCompare(false)} title="無料と比べる">
         <div className="px-4 pb-6">
-          <div className="flex text-[11px] text-label-tertiary pb-1.5 border-b border-subtle">
+          <div className="flex text-[11px] text-label-secondary pb-1.5 border-b border-subtle">
             <span className="flex-1" />
             <span className="w-[80px] text-center">無料</span>
             <span className="w-[82px] text-center font-bold" style={{ color: 'var(--accent-text)' }}>プレミアム</span>
@@ -264,7 +266,7 @@ export default function Premium() {
             <div key={label} className="flex items-center py-2.5 border-b border-subtle">
               <span className="flex-1 text-[13px]">{label}</span>
               {/* 狭い列で「何個でも・自/動」と語の途中で折れていたので、折れるなら「・」の後で（無料の列も同じ） */}
-              <span className="w-[80px] text-center text-[13px] text-label-tertiary">
+              <span className="w-[80px] text-center text-[13px] text-label-secondary">
                 {free.split('・').map((w, i, a) => <span key={i} className="inline-block">{w}{i < a.length - 1 ? '・' : ''}</span>)}
               </span>
               <span className="w-[82px] text-center text-[13px] font-bold">
