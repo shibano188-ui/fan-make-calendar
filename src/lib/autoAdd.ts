@@ -2,6 +2,7 @@ import { supabase } from './supabase';
 import { authHeaders } from './apiAuth';
 import { eventFromRow } from './api';
 import { setLike } from './likeStore';
+import { noteLikes } from './mineCache';
 import { requestDeviceCalendarSync } from './deviceCalendar';
 import { requestGoogleSync } from './googleLink';
 import { cleanRule, ruleFromRow, AUTO_ADD_GOODS_CATEGORIES, AUTO_ADD_EVENT_CATEGORIES, type AutoAddRule } from './autoAddMatch';
@@ -205,6 +206,7 @@ export async function likeMany(userId: string, eventIds: string[], ruleId: strin
   if (!fresh.length) return 0;
   const { error } = await supabase.from('likes').insert(fresh.map((event_id) => ({ event_id, user_id: userId })));
   if (error) return 0;
+  noteLikes(userId, fresh, true);
   // おまかせで入った予定の一覧に出す。自分で入れた分なので通知は要らない（notified_at を入れておく）
   const now = new Date().toISOString();
   await supabase.from('auto_add_log')

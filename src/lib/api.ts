@@ -10,6 +10,7 @@ import { requestGoogleSync } from './googleLink';
 import { noteLiked } from './moments';
 import { noteArrival, dropArrival } from './calArrivals';
 import { getLike } from './likeStore';
+import { keepFollows, keepLikedIds, noteFollow, noteLikes, peekLikedIds } from './mineCache';
 import { todayStr } from '../design/tokens';
 import { loadCachedLarge, setCachedLarge, EXPLORE_EVENTS_KEY } from './swrCache';
 
@@ -875,6 +876,8 @@ const likeIndex = new Map<string, CalendarEvent>();
 function indexEvents(list: CalendarEvent[]): void {
   for (const e of list) likeIndex.set(e.id, e);
 }
+/** この起動で読んだ予定を id で引く（lib/peekEvent.ts） */
+export const peekIndexed = (id: string): CalendarEvent | null => likeIndex.get(id) ?? null;
 
 /** want を渡すとその状態にする（画面の表示が古くても、押した人の意図と逆にならない）。無ければ反転する。
  *  保存できなければ投げる（読んでから書くと、圏外で読みのやり直しに7秒かかり、失敗に気づけるのが遅れるので、want があれば先に読まない） */
@@ -901,6 +904,7 @@ export async function toggleLike(eventId: string, userId: string, want?: boolean
     const { error } = await supabase.from('likes').delete().eq('event_id', eventId).eq('user_id', userId);
     if (error) throw error;
   }
+  noteLikes(userId, [eventId], liked);
 
   // 画面に返す件数は likes を直接数える（ここは誰でも読めるので必ず正しい）。
   // ここから先は保存できた後なので、失敗しても投げない（数えられなければ、いま見えている数のまま）
@@ -1249,8 +1253,9 @@ export async function likeEvent(eventId: string, userId: string): Promise<void> 
   if (readError) throw readError;
   if (existing) return;
   const { error } = await supabase.from('likes').insert({ event_id: eventId, user_id: userId });
-  if (error?.code === '23505') return;
-  if (error) throw error;
+  if (error && error.code !== '23505') throw error;
+  noteLikes(userId, [eventId], true);
+  if (error) return;
   const { count } = await supabase
     .from('likes').select('*', { count: 'exact', head: true }).eq('event_id', eventId);
   await supabase.from('events').update({ like_count: count ?? 0 }).eq('id', eventId);
@@ -1388,17 +1393,17 @@ export async function removeStockReport(id: string): Promise<void> {
  *  null は「本当に無い」だけ（行が無い・id の形でない）。読めなければ投げる */
 export async function getEventById(eventId: string, userId?: string, opts?: { raw?: boolean }): Promise<CalendarEvent | null> {
   if (!opts?.raw) await ensureEventEdits(); // 共同編集の修正を重ねた実効値で返す
-  const { data, error } = await supabase.from('events').select('*').eq('id', eventId).single();
+  // 自分の ♡ は、予定を待たずに一緒に聞く
+  const [{ data, error }, like] = await Promise.all([
+    supabase.from('events').select('*').eq('id', eventId).single(),
+    userId ? supabase.from('likes').select('id').eq('event_id', eventId).eq('user_id', userId).maybeSingle() : null,
+  ]);
   if (error?.code === 'PGRST116' || error?.code === '22P02') return null;
   if (error) throw error;
   const row = data as Record<string, unknown>;
   const ev = opts?.raw ? buildEvent(row) : rowToEvent(row);
   likeIndex.set(ev.id, ev);
-  if (userId) {
-    const { data: like } = await supabase
-      .from('likes').select('id').eq('event_id', eventId).eq('user_id', userId).maybeSingle();
-    ev.likedByMe = !!like;
-  }
+  if (userId && like) ev.likedByMe = like.error ? !!peekLikedIds(userId)?.has(eventId) : !!like.data;
   return ev;
 }
 
@@ -1468,7 +1473,9 @@ export async function listAllParticipatedWorkEvents(
 export async function listLikedEventIds(userId: string): Promise<Set<string>> {
   const { data, error } = await supabase.from('likes').select('event_id').eq('user_id', userId);
   if (error) throw error;
-  return new Set((data ?? []).map((r) => r.event_id as string));
+  const ids = new Set((data ?? []).map((r) => r.event_id as string));
+  keepLikedIds(userId, ids);
+  return ids;
 }
 
 // いいね（保存）タブ: 自分がいいねした予定 ＋ 自分が投稿した予定 を取得（重複排除）。
@@ -1490,6 +1497,7 @@ export async function listSavedEvents(userId: string): Promise<CalendarEvent[]> 
   if (likesRes.error) throw likesRes.error;
   if (visitsRes.error && !noTable(visitsRes.error)) throw visitsRes.error;
   const likedIds = new Set((likesRes.data ?? []).map((r) => r.event_id as string));
+  keepLikedIds(userId, likedIds);
   const rows: Record<string, unknown>[] = [
     ...(likesRes.data ?? [])
       .map((r) => (r as Record<string, unknown>).events as Record<string, unknown> | null)
@@ -2187,6 +2195,7 @@ export async function upsertParticipation(workId: string, userId: string): Promi
       { onConflict: 'work_id,user_id' },
     );
   if (error) throw error;
+  noteFollow(userId, workId, true);
 }
 
 export async function leaveCalendar(workId: string, userId: string): Promise<void> {
@@ -2196,6 +2205,7 @@ export async function leaveCalendar(workId: string, userId: string): Promise<voi
     .eq('work_id', workId)
     .eq('user_id', userId);
   if (error) throw error;
+  noteFollow(userId, workId, false);
 }
 
 // ─── 発見タブ: 参加中の全作品の今日以降のイベント ────────────────
@@ -2298,12 +2308,14 @@ export async function listAllParticipatedWorks(userId: string): Promise<Work[]> 
   if (error) throw error;
 
   // 自分で並べ替えていればその順。していなければ最後に見た順のまま
-  return sortByWorkOrder((data ?? [])
+  const works = sortByWorkOrder((data ?? [])
     .filter(p => p.works)
     .map(p => {
       const w = p.works as unknown as { id: string; name: string; participant_count: number };
       return { id: w.id, name: w.name, participantCount: w.participant_count };
     }));
+  keepFollows(userId, works);
+  return works;
 }
 
 /** 作品をフォローした日（ホームの「◯日フォロー中」）。participations.created_at を使う。
