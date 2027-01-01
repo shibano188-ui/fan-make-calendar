@@ -336,7 +336,8 @@ export default function Explore() {
     haptic.select();
     setFollowed((prev) => { const n = new Set(prev); has ? n.delete(w.id) : n.add(w.id); return n; });
     setFollowedWorks((prev) => has ? prev.filter((x) => x.id !== w.id) : [...prev, w]);
-    try { if (has) await leaveCalendar(w.id, user.id); else await upsertParticipation(w.id, user.id); } catch { /* noop */ }
+    try { if (has) await leaveCalendar(w.id, user.id); else await upsertParticipation(w.id, user.id); }
+    catch { setFollowed(followed); setFollowedWorks(followedWorks); toast(has ? '解除できませんでした' : 'フォローに失敗しました', 'error'); }
   };
 
   // オンボーディングの案内（OnboardingTour）で「気になる予定に ♡」をやってもらっているところ。

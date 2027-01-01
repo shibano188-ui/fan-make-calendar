@@ -310,7 +310,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
       if (prev) { await leaveCalendar(event.workId, user.id); setFollowCount((n) => Math.max(0, n - 1)); }
       else { await upsertParticipation(event.workId, user.id); setFollowCount((n) => n + 1); }
       toast(prev ? 'フォローを解除しました' : 'フォローしました');
-    } catch { setFollowing(prev); }
+    } catch { setFollowing(prev); toast(prev ? '解除できませんでした' : 'フォローに失敗しました', 'error'); }
   };
   // 通知から開いた予定を買いに行って戻ってきたら、評価をお願いする良い場面（lib/review.ts）
   const openBuy = () => { haptic.select(); if (buyUrl) { noteBuyTap(event); openBuyLink(event, 'item', user?.id); } };
@@ -362,7 +362,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
   const onRemoveContrib = async (cid: string) => {
     haptic.select();
     setContribs((prev) => prev.filter((c) => c.id !== cid));
-    await removeOfferContrib(cid);
+    await removeOfferContrib(cid).catch(() => { setContribs(contribs); toast('消せませんでした', 'error'); });
   };
   // 購入リンクの取り消し（誰でも可・共同編集）。events.offers は書き換えず日付編集と同じ
   // パッチとして記録するので、編集履歴に残り「戻す」で復活できる。
@@ -413,7 +413,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
   const onRemoveStock = async (rid: string) => {
     haptic.select();
     setStockReports((prev) => prev.filter((r) => r.id !== rid));
-    await removeStockReport(rid);
+    await removeStockReport(rid).catch(() => { setStockReports(stockReports); toast('消せませんでした', 'error'); });
   };
   const onReport = async () => {
     if (!user || reported) return;
@@ -438,7 +438,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
   const onRevertEdit = async (eid: string) => {
     haptic.select();
     setEdits((prev) => prev.filter((e) => e.id !== eid));
-    await removeEventEdit(eid);
+    await removeEventEdit(eid).catch(() => { setEdits(edits); toast('取り消せませんでした', 'error'); });
   };
 
   // ソース（どこで知ったか）。編集履歴のパッチから並べる（古い順）

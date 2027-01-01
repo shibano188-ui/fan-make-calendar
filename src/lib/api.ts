@@ -957,7 +957,9 @@ async function ensureSettingsRow(userId: string): Promise<void> {
   if (settingsRowReady.has(userId)) return;
   const { error } = await supabase.from('user_settings')
     .upsert({ user_id: userId, theme: null, font: null, accent_color: null }, { onConflict: 'user_id', ignoreDuplicates: true });
-  if (!error) settingsRowReady.add(userId);
+  // 行を作れないまま続けて書くと、列の既定値（黒）の行ができるので、ここで止める
+  if (error) throw error;
+  settingsRowReady.add(userId);
 }
 
 export async function getDisplayName(userId: string): Promise<string | null> {
@@ -973,12 +975,13 @@ export async function saveDisplayName(userId: string, name: string): Promise<voi
   // 「FanHive」「公式」「運営」は公式アカウントと見分けがつかなくなるので使えない（constants.ts）
   if (!isOfficialUser(userId) && isReservedDisplayName(name)) throw new Error('reserved_name');
   await ensureSettingsRow(userId);
-  await supabase
+  const { error } = await supabase
     .from('user_settings')
     .upsert(
       { user_id: userId, display_name: name.trim() || null, updated_at: new Date().toISOString() },
       { onConflict: 'user_id' },
     );
+  if (error) throw error;
 }
 
 // 居住地は本人にしか見せない。user_settings は公開プロフィール用に他人もselectできるため、
@@ -994,12 +997,13 @@ export async function getHomePrefecture(userId: string): Promise<string | null> 
 }
 
 export async function saveHomePrefecture(userId: string, prefecture: string | null): Promise<void> {
-  await supabase
+  const { error } = await supabase
     .from('user_private')
     .upsert(
       { user_id: userId, home_prefecture: prefecture, updated_at: new Date().toISOString() },
       { onConflict: 'user_id' },
     );
+  if (error) throw error;
 }
 
 export async function getAvatarEmoji(userId: string): Promise<string | null> {
@@ -1013,12 +1017,13 @@ export async function getAvatarEmoji(userId: string): Promise<string | null> {
 
 export async function saveAvatarEmoji(userId: string, emoji: string | null): Promise<void> {
   await ensureSettingsRow(userId);
-  await supabase
+  const { error } = await supabase
     .from('user_settings')
     .upsert(
       { user_id: userId, avatar_emoji: emoji, updated_at: new Date().toISOString() },
       { onConflict: 'user_id' },
     );
+  if (error) throw error;
 }
 
 export async function getXUrl(userId: string): Promise<string | null> {
@@ -1032,12 +1037,13 @@ export async function getXUrl(userId: string): Promise<string | null> {
 
 export async function saveXUrl(userId: string, xUrl: string | null): Promise<void> {
   await ensureSettingsRow(userId);
-  await supabase
+  const { error } = await supabase
     .from('user_settings')
     .upsert(
       { user_id: userId, x_url: xUrl || null, updated_at: new Date().toISOString() },
       { onConflict: 'user_id' },
     );
+  if (error) throw error;
 }
 
 // プロフィール追加項目（一言コメント・推し・好きな作品）。
@@ -1078,7 +1084,8 @@ export async function saveProfileExtras(userId: string, extras: Partial<ProfileE
   const more: Record<string, unknown> = { user_id: userId };
   if ('points' in extras) more.oshi_points = extras.points?.length ? extras.points : null;
   if ('since' in extras) more.oshi_since = extras.since || null;
-  await supabase.from('user_settings').upsert(more, { onConflict: 'user_id' });
+  const { error: moreError } = await supabase.from('user_settings').upsert(more, { onConflict: 'user_id' });
+  if (moreError && moreError.code !== '42703' && moreError.code !== 'PGRST204') throw moreError;
 }
 
 export async function getUserPublicProfile(userId: string): Promise<{
@@ -1185,10 +1192,13 @@ export async function getCalendarAddData(eventId: string, userId?: string): Prom
 }
 
 export async function toggleCalendarAdd(eventId: string, userId: string): Promise<{ added: boolean; count: number }> {
-  const { data: existing } = await supabase
+  const { data: existing, error: readError } = await supabase
     .from('calendar_adds').select('id').eq('event_id', eventId).eq('user_id', userId).maybeSingle();
-  if (existing) await supabase.from('calendar_adds').delete().eq('id', existing.id);
-  else await supabase.from('calendar_adds').insert({ event_id: eventId, user_id: userId });
+  if (readError) throw readError;
+  const { error } = existing
+    ? await supabase.from('calendar_adds').delete().eq('id', existing.id)
+    : await supabase.from('calendar_adds').insert({ event_id: eventId, user_id: userId });
+  if (error) throw error;
   const { count } = await supabase
     .from('calendar_adds').select('*', { count: 'exact', head: true }).eq('event_id', eventId);
   return { added: !existing, count: count ?? 0 };
@@ -1215,7 +1225,8 @@ export async function addEventVisit(eventId: string, userId: string, start: stri
 }
 
 export async function removeEventVisit(visitId: string): Promise<void> {
-  await supabase.from('event_visits').delete().eq('id', visitId);
+  const { error } = await supabase.from('event_visits').delete().eq('id', visitId);
+  if (error) throw error;
   requestGoogleSync();
 }
 
@@ -1249,7 +1260,8 @@ export async function addOfferContrib(eventId: string, offer: Offer, userId: str
 }
 
 export async function removeOfferContrib(id: string): Promise<void> {
-  await supabase.from('event_offer_contribs').delete().eq('id', id);
+  const { error } = await supabase.from('event_offer_contribs').delete().eq('id', id);
+  if (error) throw error;
 }
 
 /** 投稿本体の販路リストを差し替える（投稿者のみ。RLS events_update_self で他人は0件更新になる）。
@@ -1304,7 +1316,8 @@ export async function addEventEdit(eventId: string, patch: EventPatch, userId: s
 }
 
 export async function removeEventEdit(id: string): Promise<void> {
-  await supabase.from('event_edits').delete().eq('id', id);
+  const { error } = await supabase.from('event_edits').delete().eq('id', id);
+  if (error) throw error;
   invalidateEventEdits(); // 「戻す」で元に戻した内容を一覧にも反映する
 }
 
@@ -1352,7 +1365,8 @@ export async function addStockReport(eventId: string, note: string, userId: stri
 }
 
 export async function removeStockReport(id: string): Promise<void> {
-  await supabase.from('stock_reports').delete().eq('id', id);
+  const { error } = await supabase.from('stock_reports').delete().eq('id', id);
+  if (error) throw error;
 }
 
 /** raw: true でパッチを重ねない生の値を返す（詳細ページ用。自分で履歴を重ねるため）。
@@ -2111,14 +2125,13 @@ export async function listBlockedUsers(blockerId: string): Promise<{ userId: str
 // ─── リアクション ─────────────────────────────────────────────────
 
 export async function setReaction(eventId: string, userId: string, type: string | null): Promise<void> {
-  if (type === null) {
-    await supabase.from('reactions').delete().eq('event_id', eventId).eq('user_id', userId);
-  } else {
-    await supabase.from('reactions').upsert(
+  const { error } = type === null
+    ? await supabase.from('reactions').delete().eq('event_id', eventId).eq('user_id', userId)
+    : await supabase.from('reactions').upsert(
       { event_id: eventId, user_id: userId, reaction_type: type },
       { onConflict: 'event_id,user_id' },
     );
-  }
+  if (error) throw error;
 }
 
 export async function getReactionData(
@@ -2162,11 +2175,12 @@ export async function upsertParticipation(workId: string, userId: string): Promi
 }
 
 export async function leaveCalendar(workId: string, userId: string): Promise<void> {
-  await supabase
+  const { error } = await supabase
     .from('participations')
     .delete()
     .eq('work_id', workId)
     .eq('user_id', userId);
+  if (error) throw error;
 }
 
 // ─── 発見タブ: 参加中の全作品の今日以降のイベント ────────────────
