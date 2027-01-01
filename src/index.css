@@ -161,6 +161,7 @@
   --cal-sunday-color:     rgba(239,68,68,0.8);
   --cal-other-month-color: rgba(128,128,128,0.35);
   --cal-visit-text:       #f5b800; /* 行く日の字（「行」の印と同じ黄） */
+  --cal-visit-num:        #f5b800; /* 「これから7日」の行く日の数字 */
 }
 
 /* ライトテーマ時の上書き（data-theme は ThemeContext が設定する） */
@@ -169,6 +170,7 @@
   --cal-saturday-color: rgba(37,99,235,0.9);
   --cal-sunday-color:   rgba(220,38,38,0.9);
   --cal-visit-text:     #a07800;
+  --cal-visit-num:      #c89400; /* 大きいので、字より明るくても読める */
 }
 
 * {
