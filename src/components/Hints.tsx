@@ -319,7 +319,8 @@ function Body({ hint, text }: { hint: Hint; text: string }) {
   return (
     <div className="flex-1 min-w-0">
       {hint.premium && <div className="mb-1"><PremiumTag /></div>}
-      <p className="text-[13px] font-bold leading-snug">{text}</p>
+      {/* 2行になる時は読点で折る（最後の1字だけが落ちないように） */}
+      <p className="text-[13px] font-bold leading-snug">{(text.match(/[^、]+、?/g) ?? [text]).map((t) => <span key={t} className="inline-block">{t}</span>)}</p>
     </div>
   );
 }
