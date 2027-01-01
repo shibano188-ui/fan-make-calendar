@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { swatches, STYLE_NAME } from '../../lib/card/palettes';
+import { moreSwatches, swatches, STYLE_NAME, type Swatch } from '../../lib/card/palettes';
 import { cardImage, removePhoto, savePhoto, type CardLook } from '../../lib/card';
+import { useMoreInks } from '../../lib/card/tryInk';
 import type { Art, CardStyle } from '../../lib/card/types';
+import { LAB } from '../../lib/lab';
 import { hasNativePhotoPicker, pickPhoto } from '../../lib/pickPhoto';
 import Chip from '../ui/Chip';
 import { useToast } from '../ui/Toast';
@@ -28,8 +30,25 @@ function StyleThumb({ art, look }: { art: Art | null; look: CardLook }) {
   return url ? <img src={url} alt="" draggable={false} className="block h-full w-full" /> : null;
 }
 
+/** 色の丸。左上が主役の字の色、右下が紙の色 */
+function InkDot({ s, on, onClick, style }: { s: Swatch; on: boolean; onClick: () => void; style?: React.CSSProperties }) {
+  return (
+    <button role="radio" aria-checked={on} aria-label={s.name} onClick={onClick} className="pressable flex h-11 w-[38px] items-center justify-center" style={style}>
+      <span className="block h-[28px] w-[28px] rounded-full" style={{
+        background: `linear-gradient(135deg, ${s.main} 50%, ${s.paper} 50%)`,
+        boxShadow: on ? '0 0 0 2px var(--bg-primary), 0 0 0 4px var(--label-primary)' : 'inset 0 0 0 1px rgba(0,0,0,.14)',
+      }} />
+    </button>
+  );
+}
+
 export function StylePicker({ art, look, onChange }: { art: Art | null; look: CardLook; onChange: (style: CardStyle, ink: string) => void }) {
-  const { style, ink } = look, list = swatches(style), now = list.some((s) => s.id === ink) ? ink : list[0].id;
+  const { style, ink } = look, list = swatches(style), more = moreSwatches(style), isMore = more.some((s) => s.id === ink), now = isMore || list.some((s) => s.id === ink) ? ink : list[0].id;
+  // 足す組（買い切り「ほかの色」）。まだの人は、押すまで畳んでおく。使える人には初めから並べる
+  const { price, has } = useMoreInks();
+  const [opened, setOpened] = useState(false);
+  const open = has || opened || isMore;
+  const dot = (s: Swatch, style2?: React.CSSProperties) => <InkDot key={s.id} s={s} on={s.id === now} style={style2} onClick={() => { haptic.select(); onChange(style, s.id); }} />;
   return (
     <>
       <div role="radiogroup" aria-label="刷り方" className="flex justify-center gap-5">
@@ -42,17 +61,16 @@ export function StylePicker({ art, look, onChange }: { art: Art | null; look: Ca
         ))}
       </div>
       <div role="radiogroup" aria-label="色" className="mt-4 flex justify-between max-w-[340px] mx-auto">
-        {list.map((s) => (
-          <button key={s.id} role="radio" aria-checked={s.id === now} aria-label={s.name} onClick={() => { haptic.select(); onChange(style, s.id); }}
-            className="pressable flex h-11 w-[38px] items-center justify-center">
-            <span className="block h-[28px] w-[28px] rounded-full" style={{
-              // 左上が主役の字の色、右下が紙の色
-              background: `linear-gradient(135deg, ${s.main} 50%, ${s.paper} 50%)`,
-              boxShadow: s.id === now ? '0 0 0 2px var(--bg-primary), 0 0 0 4px var(--label-primary)' : 'inset 0 0 0 1px rgba(0,0,0,.14)',
-            }} />
-          </button>
-        ))}
+        {list.map((s) => dot(s))}
       </div>
+      {LAB && price !== null && (
+        // 丸の列が上の8つとそろう間（上は justify-between なので、同じ計算にする）
+        <div role={open ? 'radiogroup' : undefined} aria-label={open ? 'ほかの色' : undefined} className="flex h-11 items-center max-w-[340px] mx-auto" style={{ columnGap: 'calc((100% - 304px) / 7)' }}>
+          {open && more.map((s) => dot(s, opened ? { animation: 'fadeIn .18s ease' } : undefined))}
+          {!open && <button onClick={() => { haptic.select(); setOpened(true); }} className="pressable tap-44 ml-auto pr-[5px] py-2 text-[13px] text-label-secondary">ほかの色</button>}
+          {open && !has && <span className="ml-auto pr-[5px] text-[13px] text-label-secondary">¥{price}</span>}
+        </div>
+      )}
     </>
   );
 }
