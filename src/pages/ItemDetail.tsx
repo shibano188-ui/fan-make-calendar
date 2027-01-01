@@ -498,7 +498,8 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                 {(getOffers(eff).length > 0 || stay) && <PrBadge />}
                 {workName && <span className="truncate">{workName}</span>}
                 {workName && cats.length > 0 && <span className="flex-shrink-0 text-label-tertiary" aria-hidden>·</span>}
-                {cats.length > 0 && <span className="flex-shrink-0">{cats.join('・')}</span>}
+                {/* 入りきらない時は、作品名より先に種類を切る（最初の1つは残す） */}
+                {cats.length > 0 && <span className="truncate" style={{ flex: `1 0 ${Math.min(5, cats.join('・').length)}em` }}>{cats.join('・')}</span>}
               </div>
               {event.workId && !shared && (
                 <button onClick={(ev) => void onFollow(ev.currentTarget)} className="pressable flex-shrink-0 h-7 px-3 rounded-full text-[13px] font-bold"
