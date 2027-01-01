@@ -71,6 +71,8 @@ export default function Stickers() {
     let live = true;
     void (async () => {
       const c = await renderBoard(on, await layout(on, size, mode, conf.seed), size, conf.lid);
+      // canvas の字は、描いて初めて読み込みが始まる。捨てる1枚に先に描いて待つ（最初の見本だけ別の字になり、時刻が「23:…」と切れていた）
+      drawPlate(document.createElement('canvas'), size, mode, items, today);
       await document.fonts?.ready;
       if (!live || !view.current) return;
       drawPlate(c, size, mode, items, today);
