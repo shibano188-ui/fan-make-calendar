@@ -13,6 +13,7 @@ import { getLike } from './likeStore';
 import { keepFollows, keepLikedIds, noteFollow, noteLikes, peekLikedIds } from './mineCache';
 import { todayStr } from '../design/tokens';
 import { loadCachedLarge, setCachedLarge, EXPLORE_EVENTS_KEY } from './swrCache';
+import { canAdvance, editsRemoved, keepListed, markEdits, restockEnded, EXPLORE_RECENT_MS, type ExploreStamp } from './exploreWindow';
 
 /** 2つのカテゴリ値（単一文字列 or JSON配列文字列）が完全に重ならない場合 true。
  *  どちらかが空なら false（＝別イベントとは判定しない）。複数カテゴリの重複検知に使う。 */
@@ -126,9 +127,10 @@ export async function getOrCreateWork(name: string): Promise<Work> {
 // ─── イベント ──────────────────────────────────────────────────────
 
 // 投稿者名を一括解決するヘルパー
-async function resolveAuthorNames(events: CalendarEvent[]): Promise<CalendarEvent[]> {
-  const authorIds = [...new Set(events.map(e => e.authorId).filter((id): id is string => !!id))];
-  if (authorIds.length === 0) return events;
+// known: もう分かっている名前。知らない人がいなければ問い合わせない
+async function resolveAuthorNames(events: CalendarEvent[], known?: Map<string, string>): Promise<CalendarEvent[]> {
+  const authorIds = [...new Set(events.map(e => e.authorId).filter((id): id is string => !!id && !known?.has(id)))];
+  if (authorIds.length === 0) return known ? events.map(e => ({ ...e, authorName: e.authorId ? known.get(e.authorId) : undefined })) : events;
   const { data, error } = await supabase
     .from('user_settings')
     .select('user_id, display_name')
@@ -140,7 +142,7 @@ async function resolveAuthorNames(events: CalendarEvent[]): Promise<CalendarEven
   );
   return events.map(e => ({
     ...e,
-    authorName: e.authorId ? (nameMap[e.authorId] ?? ANON_NAME) : undefined,
+    authorName: e.authorId ? (known?.get(e.authorId) ?? nameMap[e.authorId] ?? ANON_NAME) : undefined,
   }));
 }
 
@@ -1753,8 +1755,9 @@ function toProposal(r: Record<string, unknown>): EditProposal {
 // 前は「1年前〜1年半後」を全部（約1万件・転送約5MB）、起動のたびに取っていた。
 //   - 終わった予定は取らない。「過去」を押したときだけ listPastExploreEvents で取る（同日のミーティングで決定）
 //   - 端末に残した一覧が30分以内のものなら、取り直さずにそれを使う
-//   - 30分を過ぎても同じ日なら、前回から変わった予定（events.updated_at）と消えた予定（deleted_events）だけ取って重ねる。
-//     列が無い DB（sql/2026-11-13-events-updated-at.sql を流す前）では、今まで通り全部取る
+//   - 30分を過ぎたら、前回から変わった予定（events.updated_at）と消えた予定（deleted_events）だけ取って重ねる。
+//     日付が変わった時も同じ（期間が進んだ分の足し引きは lib/exploreWindow.ts・2027-01-02。前は毎朝1回、全部取り直していた）。
+//     全部取り直すのは7日に1回。列が無い DB（sql/2026-11-13-events-updated-at.sql を流す前）では、今まで通り全部取る
 const EXPLORE_FRESH_MS = 2 * 60 * 1000;
 const EXPLORE_REUSE_MS = 30 * 60 * 1000;
 const EXPLORE_AT_LS = 'fanhive_explore_at';
@@ -1786,18 +1789,20 @@ function startExploreLoad(from: string, to: string, reuseMs: number): Promise<Ca
   const key = `${from}_${to}`;
   const load = (async () => {
     const stamp = readExploreStamp();
-    const stored = stamp?.key === key ? await loadStoredExplore() : null;
-    if (stamp && stored && Date.now() - stamp.at < reuseMs) return stored;
-    if (stamp?.cursor && stored) {
+    const now = Date.now();
+    const advance = !!stamp && canAdvance(stamp, key, now);
+    const stored = stamp && (advance || stamp.key === key) ? await loadStoredExplore() : null;
+    if (stamp?.key === key && stored && now - stamp.at < reuseMs) return stored;
+    if (stamp?.cursor && advance && stored) {
       try {
-        const r = await fetchExploreDiff(from, to, stored, stamp.cursor);
-        saveExplore(key, r.events, r.cursor);
+        const r = await fetchExploreDiff(from, to, stored, stamp, stamp.cursor);
+        saveExplore(key, r.events, r.cursor, stamp.fullAt ?? null);
         return r.events;
       } catch { /* 差分が取れなければ全部取り直す */ }
     }
     // 「最後に変わった時刻」も一緒に取る。取っている間に変わった予定は、時刻を2分戻してあるので次の差分で拾う
     const [cursor, events] = await Promise.all([latestEventsCursor(), fetchExploreEvents(from, to)]);
-    saveExplore(key, events, cursor);
+    saveExplore(key, events, cursor, now);
     return events;
   })();
   exploreLoads.set(key, { at: Date.now(), load });
@@ -1807,22 +1812,21 @@ function startExploreLoad(from: string, to: string, reuseMs: number): Promise<Ca
   return load;
 }
 
-/** 端末に残した一覧の期間・取った時刻・差分の起点（DB の updated_at） */
-type ExploreStamp = { key: string; at: number; cursor: string | null };
 function readExploreStamp(): ExploreStamp | null {
   try {
     const s = JSON.parse(localStorage.getItem(EXPLORE_AT_LS) ?? 'null') as Partial<ExploreStamp> | null;
-    return s?.key && s.at ? { key: s.key, at: s.at, cursor: s.cursor ?? null } : null;
+    return s?.key && s.at ? { key: s.key, at: s.at, cursor: s.cursor ?? null, fullAt: s.fullAt ?? null, edits: s.edits ?? null } : null;
   } catch { return null; }
 }
+const editTimes = (): string[] => [...editsByEvent.values()].flat().map((x) => x.createdAt);
 async function loadStoredExplore(): Promise<CalendarEvent[] | null> {
   const v = await loadCachedLarge<CalendarEvent[]>(EXPLORE_EVENTS_KEY);
   return Array.isArray(v) && v.length ? v : null;
 }
 /** 一覧を端末に残す（画面側も同じものを setCachedLarge するが、同じ配列なら書き直さない） */
-function saveExplore(key: string, events: CalendarEvent[], cursor: string | null): void {
+function saveExplore(key: string, events: CalendarEvent[], cursor: string | null, fullAt: number | null): void {
   setCachedLarge(EXPLORE_EVENTS_KEY, events);
-  try { localStorage.setItem(EXPLORE_AT_LS, JSON.stringify({ key, at: Date.now(), cursor })); } catch { /* noop */ }
+  try { localStorage.setItem(EXPLORE_AT_LS, JSON.stringify({ key, at: Date.now(), cursor, fullAt, edits: markEdits(editTimes()) } satisfies ExploreStamp)); } catch { /* noop */ }
 }
 
 /** いま DB で最後に変わった予定の時刻。列が無い DB では null（差分を使わない）。
@@ -1838,13 +1842,12 @@ async function latestEventsCursor(): Promise<string | null> {
   } catch { return null; }
 }
 
-/** 最近足された予定とみなす期間。発売日が過ぎていても「新着」に出る */
-const EXPLORE_RECENT_MS = 14 * 24 * 60 * 60 * 1000;
 /** 共同編集で日付・発売状況を直した予定（元の行の日付では漏れることがある） */
 const hasDatePatch = (id: string) => (editsByEvent.get(id) ?? [])
   .some((x) => 'date' in x.patch || 'endDate' in x.patch || 'saleStatus' in x.patch || 'preorderEnd' in x.patch);
 
-/** fetchExploreEvents が取る行かどうか（差分で来た行を、一覧に入れるか外すか決める）。条件は fetchExploreEvents と揃えること */
+/** fetchExploreEvents が取る行かどうか（差分で来た行を、一覧に入れるか外すか決める）。
+ *  条件は fetchExploreEvents と、日付が変わった時に残すかを決める exploreWindow.ts の keepListed と揃えること（3か所） */
 function isExploreRow(r: Record<string, unknown>, from: string, to: string, start: string): boolean {
   if (r.pool !== 0) return false;
   if (hasDatePatch(r.id as string)) return true;
@@ -1861,36 +1864,44 @@ function isExploreRow(r: Record<string, unknown>, from: string, to: string, star
   return (r.created_at as string) >= new Date(Date.now() - EXPLORE_RECENT_MS).toISOString();
 }
 
-/** 前回の一覧に、cursor より後に変わった・消えた予定だけを重ねる。修正（event_edits）が足された予定も取り直す */
-async function fetchExploreDiff(from: string, to: string, stored: CalendarEvent[], cursor: string): Promise<{ events: CalendarEvent[]; cursor: string | null }> {
+/** 前回の一覧に、cursor より後に変わった・消えた予定だけを重ねる。修正（event_edits）が足された予定も取り直す。
+ *  期間が前に進んでいれば、後ろに伸びた分を足し、終わった予定を外す */
+async function fetchExploreDiff(from: string, to: string, stored: CalendarEvent[], stamp: ExploreStamp, cursor: string): Promise<{ events: CalendarEvent[]; cursor: string | null }> {
   const editsReady = ensureEventEdits();
   editsReady.catch(() => {});   // 失敗は下の await で受ける（先にほかが失敗した時に、受け手の無い失敗にしない）
   const today = todayStr();
   const start = from > today ? from : today;
-  const [next, changed, deleted, edits] = await Promise.all([
+  const now = Date.now();
+  const moved = stamp.key !== `${from}_${to}`;
+  const prevTo = stamp.key.split('_')[1];
+  const [next, changed, deleted, edits, tail] = await Promise.all([
     latestEventsCursor(),
     // pool を外した予定も「外す」ために拾う（pool では絞らない）
     fetchAllPages((q) => q.gt('updated_at', cursor), undefined, false),
     supabase.from('deleted_events').select('id').gt('deleted_at', cursor),
-    supabase.from('event_edits').select('event_id').gt('created_at', cursor),
+    supabase.from('event_edits').select('id, event_id').gt('created_at', cursor),
+    to > prevTo ? fetchAllPages((q) => q.gt('event_date', prevTo).lte('event_date', to)) : [],
   ]);
   if (!next || deleted.error || edits.error) throw new Error('差分を取れませんでした');
-  const have = new Set(changed.map((r) => r.id as string));
-  const editedIds = [...new Set((edits.data ?? []).map((r) => r.event_id as string))].filter((id) => !have.has(id));
-  for (let i = 0; i < editedIds.length; i += 200) {
-    const { data, error } = await eventsQuery().in('id', editedIds.slice(i, i + 200));
-    if (error) throw error;
-    changed.push(...((data ?? []) as Record<string, unknown>[]));
-  }
+  // 1000件ちょうどは、切れている見込み
+  if ((deleted.data?.length ?? 0) >= 1000 || (edits.data?.length ?? 0) >= 1000) throw new Error('差分が多すぎます');
   await editsReady;
+  // この起動で読んだ後に足された直しがあれば、重ねる前に読み直す（起点は進むので、ここで重ねないと次に全部取るまで古いまま）
+  const known = new Set([...editsByEvent.values()].flat().map((x) => x.id));
+  if ((edits.data ?? []).some((r) => !known.has(r.id as string))) { editsLoad = null; await ensureEventEdits(); }
+  if (editsRemoved(stamp.edits, editTimes())) throw new Error('取り消された直しがあります');
+  const have = new Set(changed.map((r) => r.id as string));
+  const again = [...(edits.data ?? []).map((r) => r.event_id as string), ...stored.filter((e) => restockEnded(e, now)).map((e) => e.id)];
+  const againIds = [...new Set(again)].filter((id) => !have.has(id));
+  for (let i = 0; i < againIds.length; i += 200) changed.push(...rowsOf(await eventsQuery().in('id', againIds.slice(i, i + 200))));
   const gone = new Set((deleted.data ?? []).map((r) => r.id as string));
-  for (const r of changed) gone.add(r.id as string);
-  const fresh = await rowsToExploreEvents([changed.filter((r) => isExploreRow(r, from, to, start))]);
-  if (!gone.size) return { events: stored, cursor: next };
-  const d = (e: CalendarEvent) => e.date ?? '9999';
-  const events = [...stored.filter((e) => !gone.has(e.id)), ...fresh]
-    .sort((a, b) => cmp(d(a), d(b)) || cmp(a.id, b.id));
-  return { events, cursor: next };
+  for (const r of [...changed, ...tail]) gone.add(r.id as string);
+  const w = { from, to, today, now, labelFrom: shiftMonthsStr(start, -4) };
+  const kept = stored.filter((e) => !gone.has(e.id) && (!moved || keepListed(e, w, hasDatePatch(e.id))));
+  const names = new Map(stored.flatMap((e) => (e.authorId && e.authorName ? [[e.authorId, e.authorName] as const] : [])));
+  const fresh = await rowsToExploreEvents([[...changed, ...tail].filter((r) => isExploreRow(r, from, to, start))], names);
+  if (!fresh.length && kept.length === stored.length) return { events: stored, cursor: next };
+  return { events: sortByDate([...kept, ...fresh]), cursor: next };
 }
 
 // 前回のページ数。1回目で総数を数えてから残りを取ると往復が2回になるので、前回と同じ数だけ最初から並べて取る
@@ -1931,18 +1942,20 @@ function shiftMonthsStr(base: string, n: number): string {
   return todayStr(d);
 }
 
-/** 取った行を id で1つにし、日付順（同じ日は id 順）に並べて、修正・投稿者名を重ねた予定にする */
-async function rowsToExploreEvents(groups: Record<string, unknown>[][]): Promise<CalendarEvent[]> {
+/** 直した後の日付の順（同じ日は id 順）。全部取った時も差分を重ねた時も同じ並びにする */
+const sortByDate = (events: CalendarEvent[]): CalendarEvent[] =>
+  events.sort((a, b) => cmp(a.date ?? '9999', b.date ?? '9999') || cmp(a.id, b.id));
+
+/** 取った行を id で1つにし、修正・投稿者名を重ねた予定にして、日付順に並べる */
+async function rowsToExploreEvents(groups: Record<string, unknown>[][], names?: Map<string, string>): Promise<CalendarEvent[]> {
   // 取っている間にボットが予定を足すと区切りがずれて同じ行が2回来るので、id で1つにする
   const seen = new Set<string>();
   const rows = groups.flat().filter((e) => !seen.has(e.id as string) && !!seen.add(e.id as string));
-  const date = (r: Record<string, unknown>) => (r.event_date as string | null) ?? '9999';
-  rows.sort((a, b) => cmp(date(a), date(b)) || cmp(a.id as string, b.id as string));
-  const events = rows.map((e) => {
+  const events = sortByDate(rows.map((e) => {
     const works = e.works as { name: string } | null;
     return { ...rowToEvent(e), workName: works?.name ?? '' };
-  });
-  return resolveAuthorNames(events);
+  }));
+  return resolveAuthorNames(events, names);
 }
 
 /** 一部だけ読めた一覧は「全部そろった」ことにしない（端末に残り、差分では二度と戻らない） */
