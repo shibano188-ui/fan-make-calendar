@@ -30,6 +30,7 @@ import WorkBadge from './WorkBadge';
 import { SwipeSummary, PassedSheet } from './SwipeSummary';
 import { DeckButtons, SwipeMarks, swipeThreshold, UNDER_DROP, UNDER_SCALE } from './deckParts';
 import type { AutoAddRule } from '../../lib/autoAddMatch';
+import type { RuleSource } from '../../lib/nextOne';
 
 // ホームの新着を、1枚ずつ「いる・いらない」で決めていくカード（2026-12-16 柴野）。
 // 前は1件ずつめくるだけで、♡ は小さなボタンだった。アンケートで「情報が多すぎて追いきれない」が一番多く、
@@ -92,7 +93,7 @@ function cardShops(e: CalendarEvent): { shown: Offer[]; rest: number } {
   return { shown: sorted.slice(0, CARD_SHOPS), rest: Math.max(0, offers.length - CARD_SHOPS) };
 }
 
-export default function SwipeCards({ group, initial, initialChoices, likedIds, colors, passed, onClose, onSeen, onOpenDetail, onLike, onCalendar, onAutoAdd, starterFor, onOmakase, onCard, onSummary }: {
+export default function SwipeCards({ group, initial, initialChoices, likedIds, colors, passed, onClose, onSeen, onOpenDetail, onLike, onCalendar, onAutoAdd, ruleSource, onOmakase, onCard, onSummary }: {
   group: StoryGroup;
   /** 最初に出すカード（group.pages の何枚目か） */
   initial: number;
@@ -114,7 +115,7 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
   /** まとめですすめた条件で、おまかせ登録を開く */
   onAutoAdd: (rule: AutoAddRule) => void;
   /** まとめの「つぎの1つ」（SwipeSummary） */
-  starterFor: (liked: CalendarEvent[]) => { rule: AutoAddRule; workName: string } | null;
+  ruleSource: (liked: CalendarEvent[]) => RuleSource;
   onOmakase: (rule: AutoAddRule) => void;
   onCard: () => void;
   /** まとめが初めて出た時 */
@@ -630,7 +631,7 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
       {summary && (
         <SwipeSummary liked={likedNow} passedCount={passed.length} colorOf={colorOf}
           onUndo={undo} onCalendar={() => void leaveAfterSaved(onCalendar)} onClose={() => onClose()} onShowPassed={() => setPassedOpen(true)}
-          onAutoAdd={(rule) => void leaveAfterSaved(() => onAutoAdd(rule))} starterFor={starterFor}
+          onAutoAdd={(rule) => void leaveAfterSaved(() => onAutoAdd(rule))} ruleSource={ruleSource}
           onOmakase={(rule) => void leaveAfterSaved(() => onOmakase(rule))} onCard={() => void leaveAfterSaved(onCard)} />
       )}
       <PassedSheet open={passedOpen} events={passed} likedIds={likedIds} colorOf={colorOf}

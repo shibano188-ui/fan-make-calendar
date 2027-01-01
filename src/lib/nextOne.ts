@@ -3,8 +3,11 @@ import type { AutoAddRule } from './autoAddMatch';
 
 // 新着を見終えた所（components/story/SwipeSummary.tsx）の「つぎの1つ」を決める材料（2027-01-02）
 
+/** 条件を決める材料（ホームが、この回の ♡ も入れて作る） */
+export type RuleSource = Omit<Parameters<typeof firstRuleFor>[0], 'works' | 'given'> & { works: { id: string; name: string }[] };
+
 /** おまかせの条件がまだ無い人に見せる、最初の条件。決め方はおまかせの画面の箱と同じ（押した先に同じ条件が出るように） */
-export function starterRule({ works, ...rest }: Omit<Parameters<typeof firstRuleFor>[0], 'works' | 'given'> & { works: { id: string; name: string }[] }): { rule: AutoAddRule; workName: string } | null {
+export function starterRule({ works, ...rest }: RuleSource): { rule: AutoAddRule; workName: string } | null {
   const rule = firstRuleFor({ works, ...rest });
   const work = works.find((w) => w.id === rule?.workId);
   return rule && work ? { rule, workName: work.name } : null;

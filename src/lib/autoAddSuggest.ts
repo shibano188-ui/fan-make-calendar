@@ -52,6 +52,11 @@ export function firstRule({ works, liked, upcoming, open, today, given }: {
   return all.find((r) => open?.some((e) => matchesRule(r, e, today))) ?? all[0];
 }
 
+/** 無料の人が条件を作ったら、すぐ候補に並ぶ予定（まだ決めていない・これからの予定） */
+export function openEvents({ pool, decided, cutoff, today }: Pick<Parameters<typeof firstRuleFor>[0], 'pool' | 'decided' | 'cutoff' | 'today'>): CalendarEvent[] {
+  return pool.filter((e) => matchesRule(EMPTY_RULE, e, today) && !decided(e) && !(cutoff && (e.createdAt ?? '') > cutoff));
+}
+
 /** firstRule を、画面にある物から呼ぶ。おまかせの箱（pages/AutoAdd.tsx）と、見終えた所の「つぎの1つ」（lib/nextOne.ts）で同じ条件になるように */
 export function firstRuleFor({ events, pool, works, likedIds, decided, cutoff, premium, today, given }: {
   events: CalendarEvent[];
@@ -69,6 +74,6 @@ export function firstRuleFor({ events, pool, works, likedIds, decided, cutoff, p
 }): AutoAddRule | null {
   const upcoming = pool.filter((e) => matchesRule(EMPTY_RULE, e, today));
   // 会員は次の予定から自動で入るので、残りは見ない
-  const open = premium ? undefined : upcoming.filter((e) => !decided(e) && !(cutoff && (e.createdAt ?? '') > cutoff));
+  const open = premium ? undefined : openEvents({ pool, decided, cutoff, today });
   return firstRule({ works, liked: events.filter((e) => likedIds.has(e.id)), upcoming, open, today, given });
 }
