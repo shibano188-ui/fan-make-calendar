@@ -410,6 +410,11 @@ export default function Saved() {
     navigate(`/personal/new?date=${anchor.slice(0, 7) === today.slice(0, 7) ? today : `${anchor.slice(0, 7)}-01`}`);
   };
 
+  // 作品の並びは2作品から（1つでは絞れない）。1作品でも、隠している作品がある間は戻せるように出す。
+  // 戻した後もこの画面にいる間は出したまま（押した札が消えて、下が跳ねないように）
+  const chipsRef = useRef(false);
+  if (followedWorks.length > 1 || (followedWorks.length === 1 && excludedWorks.size > 0)) chipsRef.current = true;
+
   const headerH = useStickyTop(headerRef);
   const typing = useTyping();
   const screenH = useRef(window.innerHeight);
@@ -499,7 +504,7 @@ export default function Saved() {
         </div>
 
         {/* 作品の並び。入りきらない分は右端の︾で広げて選ぶ */}
-        {followedWorks.length > 0 && (
+        {followedWorks.length > 0 && chipsRef.current && (
           <WorkChipsRow works={followedWorks} colors={followedColor} images={workImages} excluded={excludedWorks}
             onToggle={(id) => toggleIn(setExcludedWorks, id)} onShowAll={() => setExcludedWorks(new Set())} />
         )}
