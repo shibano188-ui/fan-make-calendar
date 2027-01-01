@@ -34,7 +34,7 @@ import { haptic } from '../lib/haptics';
 import { usePremium, isPremiumCached } from '../lib/premium';
 import AutoAddNudge from '../components/autoadd/AutoAddNudge';
 import { usePremiumGate } from '../hooks/usePremiumGate';
-import { useTourStep, tourEventId, tourLikedEvent } from '../components/OnboardingTour';
+import { useTourStep, tourEventId, tourLikedEvent, tourRow } from '../components/OnboardingTour';
 import { useBackToClose } from '../lib/backStack';
 import { useSearchSuggest, SuggestList, normalizeSearch, namesByReading, matchesSearch } from '../components/ui/SearchSuggest';
 
@@ -378,7 +378,7 @@ export default function Saved() {
     setFoldTick((n) => n + 1);
     let tries = 0, done = false;
     const t = setInterval(() => {
-      const el = document.querySelector(`[data-card-id="${CSS.escape(tourEvent.id)}"]`);
+      const el = tourRow(tourEvent.id);
       // たたみ終わる（.28s）のを待ってから真ん中へ送る
       if (el && !done) { done = true; clearInterval(t); setTimeout(() => el.scrollIntoView({ block: 'center', behavior: 'auto' }), 300); return; }
       // ボードに出ない予定（終わった・日付の無いもの）は、ボードが今日の行に出す

@@ -22,7 +22,7 @@ import type { CalendarEvent } from '../types';
 
 // 最初の案内の主役: 決めた条件に合う今ある予定を、画面いっぱいのカードで1枚ずつ（2026-12-28 柴野「没入感が減った。
 // いいね・スワイプができることが伝わらない」。前は先に「何を」の表を選ばせ、おまかせの画面の小さなカードに ♡ させていた）。
-//   ・初めに吹き出しを1つ。閉じたら、1枚目のカードが自分で左右へ傾いて見せる（CandidateDeck の coach）。触ったら2度と出さない
+//   ・初めに吹き出しを1つ。その間も、1枚目のカードが自分で左右へ傾いて見せる（CandidateDeck の coach）。触ったら2度と出さない
 //   ・条件に合う予定が少なければ、選んだ作品のほかの予定も足す（autoadd/tourDeck の buildRuleDeck）
 //   ・♡ すると、上のカレンダーの印へ予定が飛び込み、♡ が1つ埋まる。3つ埋まるか、全部決めたら次へ
 //   ・ここでは毎朝9時を待たせない（今ある予定を全部使う）
@@ -112,7 +112,7 @@ export default function OnboardingCards({ picked, events: ready, onDone }: {
   }, [third?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const touch = () => { if (!saved.touched) patch({ touched: true }); };
-  // 吹き出しは「次へ」か、カードに触ったら閉じる。軽く触っただけなら手本はこのあと見せる（払った・決めたなら、もう分かっている）
+  // 吹き出しは「次へ」を置かず、カードに触る・暗い所や吹き出しを押すと閉じる（2027-01-02）。軽く触っただけなら手本はこのあと見せる（払った・決めたなら、もう分かっている）
   const closing = useRef<{ x: number; y: number } | null>(null);
   const closeGuide = () => { haptic.select(); setGuide(false); patch({ cardsGuided: true }); };
   const deckDown = (ev: React.PointerEvent) => { closing.current = guide ? { x: ev.clientX, y: ev.clientY } : null; };
@@ -165,11 +165,11 @@ export default function OnboardingCards({ picked, events: ready, onDone }: {
             className="pressable tap-44 h-9 px-3 text-[13px] font-bold text-label-secondary">あとで</button>
         </span>
       </div>
-      <Guide show={guide} title={title} onNext={closeGuide} />
+      <Guide show={guide} title={title} onClose={closeGuide} />
       {deck?.length ? (
         // 次へ移る間は触れない（4つ目の ♡ や「戻す」が入らないように）
         <div data-tour="cards-deck" className="flex-1 min-h-0 flex flex-col" onPointerDownCapture={deckDown} onPointerUpCapture={deckUp} onPointerCancelCapture={deckUp} style={{ pointerEvents: full || out ? 'none' : undefined }}>
-          <CandidateDeck events={left} colors={colors} canUndo={history.length > 0} onDecide={onDecide} onUndo={onUndo} full coach={!saved.touched && !guide} />
+          <CandidateDeck events={left} colors={colors} canUndo={history.length > 0} onDecide={onDecide} onUndo={onUndo} full coach={!saved.touched} />
         </div>
       ) : !deck && (
         <div aria-label="読み込み中" className="flex-1 min-h-0 mx-4 mb-[108px] rounded-[24px] animate-pulse" style={{ backgroundColor: 'var(--fill-tertiary)' }} />
@@ -179,7 +179,7 @@ export default function OnboardingCards({ picked, events: ready, onDone }: {
 }
 
 /** 初めの吹き出し。カードに重ならないように場所を空けて置き、閉じるとカードが画面いっぱいに広がる */
-function Guide({ show, title, onNext }: { show: boolean; title: string; onNext: () => void }) {
+function Guide({ show, title, onClose }: { show: boolean; title: string; onClose: () => void }) {
   const deck = useRect(useCallback(() => (show ? document.querySelector('[data-tour="cards-deck"]') : null), [show]));
   const ref = useRef<HTMLDivElement>(null);
   const [h, setH] = useState(0);
@@ -190,10 +190,10 @@ function Guide({ show, title, onNext }: { show: boolean; title: string; onNext: 
     <>
       <div className="flex-shrink-0" style={{ height: space, transition: show ? undefined : 'height .32s cubic-bezier(0.32,0.72,0,1)' }} />
       {show && (
-        <div className="fixed inset-0 z-10 pointer-events-none" style={{ animation: 'fadeIn .2s ease both' }}>
+        <div className="fixed inset-0 z-10 pointer-events-none" style={{ animation: 'fadeIn .2s ease both' }} onClick={onClose}>
           {deck && <Spotlight hole={{ top: deck.top - 6, left: deck.left + 6, width: deck.width - 12, height: deck.height + 12 }} radius={24} />}
           <div ref={ref} className="absolute inset-x-0 max-w-app mx-auto px-4" style={{ top: 'max(12px, calc(var(--sat) + 4px))' }}>
-            <TourBubble icon={Heart} title={title} body="♡ でカレンダーへ" arrow="down" onNext={onNext} />
+            <TourBubble icon={Heart} title={title} body="♡ でカレンダーへ" arrow="down" />
           </div>
         </div>
       )}

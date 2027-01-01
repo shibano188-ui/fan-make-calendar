@@ -6,7 +6,7 @@ import { useTourStep } from './OnboardingTour';
 import { newsPending, newsShownThisLaunch } from './AppNews';
 import { postNudgeDue } from '../lib/postNudge';
 import { haptic } from '../lib/haptics';
-import { ONBOARDING_KEY } from '../lib/constants';
+import { ONBOARDING_KEY, LIKED_EVENT, NOTIFY_CHANGE_EVENT, BELL_EVENT } from '../lib/constants';
 import { usePremium, PREMIUM_FEATURES } from '../lib/premium';
 import { loadHintsSeen, markHintsSeen, hintShownToday, markHintShownToday, tourDoneToday, usedBeforeOmakase, daysSinceOmakase } from '../lib/hintsSeen';
 import { loadMoments, noteAppDay, noteExploreDeep, recent, type Moments } from '../lib/moments';
@@ -18,6 +18,7 @@ import { IS_AUTOMATED, logMoment } from '../lib/screenLog';
 import { shouldAskSurvey, surveyShownThisLaunch } from '../lib/survey';
 import { useAuth } from '../contexts/AuthContext';
 import { accountState } from '../lib/account';
+import { coversDueToday } from '../lib/dueToday';
 
 // 場面ごとのヒント（2026-11-07 柴野）。最初の案内（OnboardingTour）は「♡・カレンダー・ベル」だけにして、ほかはここで1回ずつ。
 //   ・**1日に1つだけ**（2026-12-16 柴野「連続でヒントが出るならそれはオンボーディングと同じ」）。最初の案内を終えた日も出さない
@@ -31,6 +32,8 @@ import { accountState } from '../lib/account';
 //   ・指している部品やそのまわり（32px）・吹き出しに触れたら、「OK」を押さなくても閉じる（教えた操作をそのまま
 //     やってもらえばよい。触れた操作はそのまま部品に届く）
 //   ・見たものは端末に覚える（lib/hintsSeen.ts）。今使っている人にも出す
+//   ・2027-01-02 閉じなくても、2.5秒見えたら「見た」にして1回で終える。前は OK を押すまで見た事にならず、
+//     押さない人には画面を移るたびに同じ帯が出ていた。下に浮く物は、画面を送ったら引っ込む
 //   ・2026-12-28 触ってほしい2つ（おまかせ・推しカード）を先に出す（メンバーのメモ「1つ、2つに絞って確実に使わせる」）。
 //     ほかの無料のヒントは、きっかけが来ても使い始めて REST_FROM 日目からにし、日数（day）も後ろへずらした
 //   ・2026-12-29 初めの1週間の順を決め直した。アプリはカレンダーから開くので、カレンダーに出せる物が毎日その日の1つを使い、
@@ -112,7 +115,7 @@ const FREE: Hint[] = [
     when: () => noAutoAddRules() && !visible('[data-autoadd-nudge]')(), text: () => '新しい予定を、自動でカレンダーに入れられます' },
   { id: 'oma-go', path: ['/', '/saved'], freeOnly: true, go: '/auto-add', action: '選ぶ', first: true, also: ['oma-add'],
     when: () => noAutoAddRules() && !visible('[data-autoadd-nudge]')(), text: () => '作品と種類を選ぶと、新しい予定が届く' },
-  { id: 'card-go', path: ['/', '/saved'], go: '/mypage', action: 'つくる', first: true,
+  { id: 'card-go', path: ['/', '/saved'], go: '/card', action: 'つくる', first: true,
     when: (m) => m.days >= 2 && !hasOshiCards(), text: () => '推しカードをつくれます' },
   { id: 'my-card', path: '/mypage', find: visible('[data-hint="my-card-edit"]'), first: true,
     when: () => hasOshiCards() && loadHintsSeen().has('my-card-share'), text: () => 'デザインや色を変えられます' },
@@ -197,7 +200,13 @@ function useExploreDepth(on: boolean) {
 }
 
 type Shown = { h: Hint; el: Element | null };
+/** 読めるだけ出ていた＝見た事にする。その前に画面を移った・送った時も、目に入るだけ（GLANCE_MS）出ていたら同じ */
 const SEEN_AFTER_MS = 2500;
+const GLANCE_MS = 600;
+const TICK_MS = 200;
+const SCROLL_OFF = 24;
+/** 保存・投稿する画面 */
+const SAVED_FROM = ['/post', '/personal/', '/birthday'];
 
 export default function HintLayer() {
   const { pathname } = useLocation();
@@ -210,24 +219,58 @@ export default function HintLayer() {
   useEffect(() => { noteAppDay(); }, []);
   // この画面でもう1つ出したか（知らせ・アンケートが出た時も）。画面を移ったら数え直す
   const here = useRef(false);
-  useEffect(() => { here.current = false; setHint(null); }, [pathname]);
-  // 出ている間にカード・シート・「その他」が開いたら引っ込める（見たことにはしない。上に重なったまま残っていた）。
-  // 下に浮く物は、同じ所に出るトーストにもゆずる
+  // 出ているヒントが、前に出ていた時間（アプリを裏にした間は数えない）と、見た事にしたか
+  const hintRef = useRef(hint);
+  hintRef.current = hint;
+  const shownMs = useRef(0);
+  const marked = useRef(false);
+  const markSeen = () => {
+    const h = hintRef.current?.h;
+    if (!h || marked.current) return;
+    marked.current = true;
+    if (!h.first) markHintShownToday();
+    if (h.premium) markPremiumShown();
+    markHintsSeen(h.id, ...(h.also ?? []));
+  };
+  /** 消す。目に入るだけの間は出ていたら、見た事にする（同じ物を画面ごとにくり返さない） */
+  const retire = () => { if (shownMs.current >= GLANCE_MS) markSeen(); setHint(null); };
+  // 保存・投稿してすぐの画面では出さない（入れた物を見ている所にかぶせない）
+  const prevPath = useRef(pathname);
   useEffect(() => {
+    retire();
+    here.current = prevPath.current !== pathname && SAVED_FROM.some((p) => prevPath.current.startsWith(p));
+    prevPath.current = pathname;
+  }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 出ている間にカード・シート・「その他」が開いたら引っ込める（見たことにはしない。上に重なったまま残っていた）。
+  // 下に浮く物は、同じ所に出るトーストにもゆずる。読めるだけ出ていたら、閉じなくても見た事にする（帯は出たまま）
+  useEffect(() => {
+    shownMs.current = 0;
+    marked.current = false;
     if (!hint) return;
     const over = `[role="dialog"], [role="menu"]${hint.el ? '' : ', [data-toast]'}`;
-    const t = setInterval(() => { if (document.querySelector(over)) setHint(null); }, 200);
+    const t = setInterval(() => {
+      if (document.querySelector(over)) { setHint(null); return; }
+      if (document.visibilityState === 'visible') shownMs.current += TICK_MS;
+      if (shownMs.current >= SEEN_AFTER_MS) markSeen();
+    }, TICK_MS);
     return () => clearInterval(t);
   }, [hint]);
-  useExploreDepth(pathname === '/explore' && !premiumUser);
-
-  // 少し見えていたら、今日の1つに数える。出てすぐアンケートなどが上に開いた・ほかの画面へ移った回は数えない（見ないまま今日の分が終わっていた）
-  const count = (h: Hint) => { if (!h.first) markHintShownToday(); if (h.premium) markPremiumShown(); };
+  // 下に浮く物は、画面を送り始めたら引っ込める（読んでいる行に重なったままにしない）
+  useEffect(() => {
+    if (!hint || hint.el) return;
+    const y = window.scrollY;
+    const on = () => { if (Math.abs(window.scrollY - y) > SCROLL_OFF) retire(); };
+    window.addEventListener('scroll', on, { passive: true });
+    return () => window.removeEventListener('scroll', on);
+  }, [hint]);
+  // ♡・通知を押したら引っ込める（次にやる事へ進んでいる）
   useEffect(() => {
     if (!hint) return;
-    const t = setTimeout(() => count(hint.h), SEEN_AFTER_MS);
-    return () => clearTimeout(t);
+    const acts = [LIKED_EVENT, NOTIFY_CHANGE_EVENT, BELL_EVENT];
+    acts.forEach((a) => window.addEventListener(a, retire));
+    return () => acts.forEach((a) => window.removeEventListener(a, retire));
   }, [hint]);
+  useExploreDepth(pathname === '/explore' && !premiumUser);
 
   // 出せるヒントを探す（画面に部品が見えるまで・きっかけが来るまで待つ）。この画面でもう出していたら探さない
   useEffect(() => {
@@ -237,13 +280,15 @@ export default function HintLayer() {
     if (!onboarded) return;
     let timer: ReturnType<typeof setTimeout>;
     const look = () => {
+      // 今日の締切の行に重ねない（lib/dueToday.ts）
+      if (user && coversDueToday(pathname, user.id)) { here.current = true; return; }
       // シート・ダイアログ・検索の候補・案内・投稿の声かけが出ている間は待つ
       // （起動画面が覆っている間も。部品が隠れて見えず、あとの順のヒントが先に今日の1つを使ってしまう）
       // アンケートが開く前にも出さない（一瞬だけ見えて隠れる）。下のバーの画面で開いた時だけ出るので、ほかの画面では待たない
       // 更新の知らせを出した起動では、アンケートは出ない（SurveySheet）ので、ヒントも止めない
       const survey = !!user && !IS_AUTOMATED && !newsShownThisLaunch() && !!document.querySelector('[data-bottom-nav]') && !surveyShownThisLaunch() && shouldAskSurvey(user.created_at);
-      // 知らせ・アンケート・新着を見終えた所の「つぎの1つ」が出た画面では、閉じた後も続けて出さない
-      if (survey || document.querySelector('[data-next-one], [role="dialog"][aria-label="新しくなったところ"], [role="dialog"][aria-label="アップデートのお知らせ"]')) { here.current = true; return; }
+      // 知らせ・アンケート・新着を見終えた所の「つぎの1つ」・「〜しました」の一言が出た画面では、閉じた後も続けて出さない
+      if (survey || document.querySelector('[data-toast], [data-next-one], [role="dialog"][aria-label="新しくなったところ"], [role="dialog"][aria-label="アップデートのお知らせ"], [role="dialog"][aria-label="アンケート"]')) { here.current = true; return; }
       if (document.querySelector('[role="dialog"], [role="menu"], [data-search-suggest], [data-post-nudge], [data-launch-splash]') || document.body.dataset.tourStep || newsPending()) { timer = setTimeout(look, 1000); return; }
       const used = hintShownToday();
       const tourDay = tourDoneToday();
@@ -266,7 +311,7 @@ export default function HintLayer() {
       const found = pick(free.filter((h) => h.when?.(m)))
         ?? (rest && !hold && !premiumUser && premiumRested() ? pick(PREMIUM.filter((h) => h.when?.(m))) : undefined)
         ?? pick(free.filter((h) => h.day != null && h.day <= m.days));
-      if (found && !(!found.el && document.querySelector('[data-toast]'))) {
+      if (found) {
         logMoment(`/hint/${found.h.id}`);
         here.current = true;
         setHint(found);
@@ -280,9 +325,10 @@ export default function HintLayer() {
   }, [pathname, tour, hint, premiumUser, guest, user]);
 
   if (!hint || tour) return null;
-  const close = () => { haptic.select(); count(hint.h); markHintsSeen(hint.h.id, ...(hint.h.also ?? [])); setHint(null); };
+  const close = () => { haptic.select(); markSeen(); setHint(null); };
   const dest = hint.h.premium ? `/premium?from=${hint.h.premium}` : typeof hint.h.go === 'function' ? hint.h.go(pathname) : hint.h.go;
-  const open = dest ? () => { close(); logMoment(`/hint/${hint.h.id}/go`); navigate(dest); } : undefined;
+  // 推しカードは、作り終えたらカードのあるマイページへ帰る（作らずに戻れば、ここへ。OshiCardEdit の back）
+  const open = dest ? () => { close(); logMoment(`/hint/${hint.h.id}/go`); navigate(dest, dest === '/card' ? { state: { from: 'next' } } : undefined); } : undefined;
   const text = hint.h.text(loadMoments());
   return hint.el
     ? <HintBubble key={hint.h.id} hint={hint.h} text={text} el={hint.el} onClose={close} onOpen={open} />

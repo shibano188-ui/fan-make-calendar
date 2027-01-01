@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import { backValue, rememberBackValue } from '../lib/scrollMemory';
-import { TrendingDown, ChevronRight, Clock, Crown } from 'lucide-react';
+import { TrendingDown, ChevronRight, Clock, Crown, Search } from 'lucide-react';
 import type { CalendarEvent } from '../types';
 import { deriveItemType, deriveStatus, todayStr } from '../design/tokens';
 import { loadSeenEventIds, addSeenEventId, seenKeyOf, FOLLOWS_EVENT, PAYWALL_SEEN_KEY, ONBOARDING_KEY, FEATURE_PREMIUM, isNotifyActive } from '../lib/constants';
 import { Capacitor } from '@capacitor/core';
 import { useTourStep } from '../components/OnboardingTour';
 import { featureNewsShownThisLaunch, newsPending } from '../components/AppNews';
+import { leftFirstScreen, takeOverlay } from '../lib/firstScreen';
+import { shouldAskSurvey } from '../lib/survey';
 import { hasPendingEvent } from '../lib/deepLink';
 import { listExploreEvents, refreshExploreEvents, listAllParticipatedWorks, listFollowDates, toggleLike, listLikedEventIds, listMyPriceChanges, type Work } from '../lib/api';
 import { useFeature, usePremium, isPremiumCached, freeFollowLimit } from '../lib/premium';
@@ -23,8 +25,8 @@ import { haptic } from '../lib/haptics';
 import { useAdBannerState } from '../lib/useAdBanner';
 import { useToast } from '../components/ui/Toast';
 import { SkeletonList } from '../components/ui/Skeleton';
+import { markPageLoading } from '../components/LaunchSplash';
 import WorkFollowSheet from '../components/WorkFollowSheet';
-import ExpandingSearch from '../components/ui/ExpandingSearch';
 import RollNumber from '../components/ui/RollNumber';
 import { loadWorkImages } from '../lib/workImages';
 import {
@@ -41,7 +43,6 @@ import { poolOf } from '../components/autoadd/ruleDraft';
 import { WorkStoryCard, WeekStoryCard, AddWorkCard, STORY_CARD_H, type CardBeta } from '../components/story/WorkStoryCard';
 import { useBeta } from '../lib/beta';
 import { useWorkImagePicker } from '../components/story/useWorkImagePicker';
-import { useSearchSuggest, SuggestList } from '../components/ui/SearchSuggest';
 import HomeBirthday from '../components/home/HomeBirthday';
 import HomeEvents from '../components/home/HomeEvents';
 import { upcomingBirthdays } from '../lib/birthday';
@@ -105,28 +106,32 @@ export default function Home() {
   useEffect(() => {
     if (!FEATURE_PREMIUM || !Capacitor.isNativePlatform() || premium || tourStep) return;
     try { if (localStorage.getItem(PAYWALL_SEEN_KEY) || !localStorage.getItem(ONBOARDING_KEY)) return; } catch { return; }
-    if (hasPendingEvent()) return;
+    // 起動して最初の画面がホームの時（通知から開いた）は、その上にかぶせない
+    if (hasPendingEvent() || !leftFirstScreen()) return;
+    // アンケートがまだの人は、そちらが先（1回の起動にかぶせる物は1つまで。lib/firstScreen.ts）
+    if (!user || shouldAskSurvey(user.created_at)) return;
     // 会員の判定がサーバーで確定するのを待つ（端末の覚えが古いと、買った人に出てしまう）
     // 更新の知らせが決まるのも待ち（長くても10秒）、新機能の紹介を出した起動では出さない（次の起動で出る。覆う物は1回の起動に1つ）
     let waits = 0;
     const open = () => {
       if (featureNewsShownThisLaunch()) return;
       if (newsPending() && waits < 10) { waits++; t = setTimeout(open, 1000); return; }
-      if (!isPremiumCached()) navigate('/premium?from=intro');
+      if (!isPremiumCached() && takeOverlay('paywall')) navigate('/premium?from=intro');
     };
     let t = setTimeout(open, 2500);
     return () => clearTimeout(t);
-  }, [premium, tourStep, navigate]);
-  const [items, setItems] = useState<CalendarEvent[] | null>(null);
-  const [follows, setFollows] = useState<Work[]>([]);
+  }, [premium, tourStep, navigate, user]);
+  // 控えは最初の描画から使う（描いてから入れると、タブを行き来するたびに骨組みが1コマ出て、下が動いていた）
+  const [items, setItems] = useState<CalendarEvent[] | null>(() => getCached<CalendarEvent[]>(EXPLORE_EVENTS_KEY) ?? null);
+  const [cachedFollows] = useState(() => (user ? getCached<Work[]>(`follows:${user.id}`) : undefined));
+  const [follows, setFollows] = useState<Work[]>(cachedFollows ?? []);
   // フォロー中の作品を読み終えたか。一覧はキャッシュから先に出るので、読み終える前に「0作品」として
   // フォローしていない人向けの案内が一瞬出ていた（2026-10-04 柴野「ヒヤヒヤする」）。読み終えるまでは読み込み中を出す
-  const [followsReady, setFollowsReady] = useState(false);
-  const [followIds, setFollowIds] = useState<Set<string>>(new Set());
+  const [followsReady, setFollowsReady] = useState(!!cachedFollows);
+  const [followIds, setFollowIds] = useState<Set<string>>(() => new Set(cachedFollows?.map((w) => w.id)));
   const [followDates, setFollowDates] = useState<Map<string, string>>(new Map());
   const [followSheetOpen, setFollowSheetOpen] = useState(false);
-  const [likedIds, setLikedIds] = useState<Set<string>>(new Set());
-  const [query, setQuery] = useState('');
+  const [likedIds, setLikedIds] = useState<Set<string>>(() => new Set((user && getCached<string[]>(`liked:${user.id}`)) || []));
   const [workImages, setWorkImages] = useState<Record<string, string>>(loadWorkImages);
   useEffect(() => {
     const onChange = () => setWorkImages(loadWorkImages());
@@ -167,19 +172,30 @@ export default function Home() {
   }, [today]);
 
   // 通知から開いた時は、いまの一覧が届くまで束を作るのを待つ（控えの一覧には、通知が知らせた新着がまだ入っていない）。
-  // 通信が遅い・つながらない時は、控えの一覧で開く
-  const [noticeReady, setNoticeReady] = useState(false);
+  // 通信が遅い・つながらない時（stale）は、控えの一覧で開く。通知の分がもう無いと決めてよいのは、取り直せた時（fresh）だけ
+  const [noticeReady, setNoticeReady] = useState<false | 'fresh' | 'stale'>(false);
   useEffect(() => {
     if (!storyParam) { setNoticeReady(false); return; }
     let alive = true;
     // 見た予定は、カードを閉じた時にしか読み直していない。開いたまま押した時に、いま決めた分から始まらないように
-    const ready = () => { if (alive) { setSeen(loadSeenEventIds()); setNoticeReady(true); } };
-    const t = setTimeout(ready, 2500);
+    const ready = (how: 'fresh' | 'stale') => { if (alive) { setSeen(loadSeenEventIds()); setNoticeReady(how); } };
+    const t = setTimeout(() => ready('stale'), 2500);
     refreshExploreEvents(shiftMonths(today, -12), shiftMonths(today, 18))
-      .then((d) => { if (!alive) return; setItems(d); setCachedLarge(EXPLORE_EVENTS_KEY, d); })
-      .catch(() => {}).finally(ready);
+      // 控えで開いた後に届いた分も、ホームの数とカードに入れる（開いているカードの束は変わらない）
+      .then((d) => { setItems(d); setCachedLarge(EXPLORE_EVENTS_KEY, d); ready('fresh'); })
+      .catch(() => ready('stale'));
     return () => { alive = false; clearTimeout(t); };
   }, [storyParam, today]);
+
+  // カードの束が決まるまでは、起動の絵を消さない（長くても上の2.5秒）。前は「21 これからの予定」→「0 件の新着」→ カードと、
+  // 開くまでに数字が2回変わっていた
+  useEffect(() => {
+    if (!storyParam) return;
+    let release: (() => void) | null = markPageLoading();
+    const off = () => { release?.(); release = null; };
+    const t = setTimeout(off, 2500);
+    return () => { clearTimeout(t); off(); };
+  }, [storyParam]);
 
   const reloadFollows = () => {
     if (!user) return;
@@ -262,9 +278,6 @@ export default function Home() {
       .filter((e): e is CalendarEvent => !!e && !isHidden(e) && deriveStatus(e, today) !== 'ended');
   }, [items, passed, isHidden, today]);
   const [passedOpen, setPassedOpen] = useState(false);
-  // 検索の候補（打っている途中から出す）。探すと同じく、フォロー中の作品の予定から
-  const followedItems = useMemo(() => (items ?? []).filter((e) => e.workId && followIds.has(e.workId) && !isHidden(e)), [items, followIds, isHidden]);
-  const suggest = useSearchSuggest(query, followedItems);
   // 作品カードの下: 誕生日とイベント。フォロー中の作品が先で、無ければほかの作品から（必ず見えるように。2026-12-28 柴野）
   const shownItems = useMemo(() => (items ?? []).filter((e) => !isHidden(e)), [items, isHidden]);
   const birthdays = useMemo(() => upcomingBirthdays(shownItems, today).filter((e) => !!e.workId), [shownItems, today]);
@@ -275,11 +288,6 @@ export default function Home() {
     if (items?.length && followsReady) saveBirthdayMemo(shownItems, followIds, workColorMap);
   }, [items, shownItems, followsReady, followIds, workColorMap]);
   const allGroups = useMemo(() => [weekGroup, ...workGroups], [weekGroup, workGroups]);
-  const weekCounts = useMemo(() => ({
-    deadline: weekGroup.pages.filter((p) => p.badge?.includes('締切')).length,
-    release: weekGroup.pages.filter((p) => p.badge?.includes('発売')).length,
-    popular: weekGroup.pages.filter((p) => p.badge === '人気').length,
-  }), [weekGroup]);
   // まだ見ていない新着の合計（見るたびに減る）
   const unseenTotal = useMemo(() => workGroups.reduce((n, g) => n + g.unseen, 0), [workGroups]);
   // 無料の人の、9時の締めより後に入った新着の数（「新着をすぐ見る」のヒントのきっかけ・lib/moments.ts）
@@ -304,11 +312,12 @@ export default function Home() {
   const [story, setStory] = useState<DeckState | null>(null);
   // 開いたまま同じ束の通知を押すと key が同じで、前の位置のまま中身だけ替わる（最後の1枚なら勝手に閉じる）ので、開くたびに変える
   const openNo = useRef(0);
-  const openStory = (key: string, eventId?: string) => {
+  // unread: 一覧をまだ読めていない。無いとは言い切れないので、空でも「まだありません」と言わない
+  const openStory = (key: string, eventId?: string, unread = false) => {
     const groups = allGroups;
     const g = groups.findIndex((x) => x.key === key);
     if (g < 0) return;
-    if (!groups[g].pages.length) { toast(key === WEEK_KEY ? '今週の予定はまだありません' : '新着はまだありません'); return; }
+    if (!groups[g].pages.length) { if (!unread) toast(key === WEEK_KEY ? '今週の予定はまだありません' : '新着はまだありません'); return; }
     // どこから開くか（2026-12-03 柴野「閉じてもう一度開くと、常に最初から」）
     //   ・戻ってきた・押した予定があればそこ
     //   ・今週のまとめは、最後に見ていた予定から（中身は新着ではないので、探すで見ただけで「見た」になっていて、
@@ -357,19 +366,27 @@ export default function Home() {
     // 覚えた束は「戻る」で帰ってきたときにだけ使う（ほかの道で来たら捨てる。残すと、後の「戻る」で急に開く）
     const r = storyResume;
     storyResume = null;
+    // フォローが空なのは、読めなかった時（通知が届くのはフォローしている人だけ）
+    const fresh = noticeReady === 'fresh' && follows.length > 0;
     // 今週のまとめは、毎朝の「今日・明日が予約締切」の行き先。通知に出した分（締切と新着）だけを開く。
-    // もう無ければ（締切を過ぎた・見終えた）、続きからではなく先頭（締切の近いもの）から
+    // もう無ければ（古い通知を後から押した・締切を過ぎた・見終えた）、関係の無いカードは開かずカレンダーへ（2027-01-02）
     if (storyParam === WEEK_KEY) {
       const g = buildNoticeGroup(items, followIds, workGroups, seen, offCards,
         (e) => dismissed.has(e.id) || (premium ? likedIds.has(e.id) : isNotifyActive(e.id, false)));
-      if (g.pages.length) { navigate('/', { replace: true }); setPassedOpen(false); openNo.current++; setStory({ group: g, page: 0 }); return; }
+      if (!g.pages.length && fresh) { navigate('/saved', { replace: true }); return; }
+      navigate('/', { replace: true });
+      if (!g.pages.length) { openStory(WEEK_KEY, weekGroup.pages[0]?.event.id, true); return; }
+      setPassedOpen(false); openNo.current++; setStory({ group: g, page: 0 });
+      return;
     }
     if (storyParam) {
+      const same = story?.group.key === storyParam;
+      if (!same && fresh && !workGroups.find((g) => g.key === storyParam)?.unseen) { navigate('/saved', { replace: true }); return; }
       navigate('/', { replace: true });
       // 同じ作品のカードを開いたままなら、いま見ている（まだ決めていない）1枚から続ける。新着はその後ろに入る
-      const last = story?.group.key === storyParam ? loadStoryLast()[storyParam] : undefined;
+      const last = same ? loadStoryLast()[storyParam] : undefined;
       const undecided = last && !passed.has(last) && !(getLike(last)?.liked ?? likedIds.has(last)) ? last : undefined;
-      openStory(storyParam, storyParam === WEEK_KEY ? weekGroup.pages[0]?.event.id : undecided);
+      openStory(storyParam, undecided, !fresh);
       return;
     }
     if (first && navType === 'POP' && r) setStory(r);
@@ -441,7 +458,8 @@ export default function Home() {
   // 作品カードの横の位置も、戻ってきたときは前の位置へ（前は先頭の「今週のまとめ」に戻っていた）
   const { key: locKey } = useLocation();
   const cardsX = useRef(backValue<number>('home_cards_x', locKey, navType === 'POP'));
-  const loadingCards = items === null || (!followsReady && (authLoading || !!user));
+  // 通知から開いて束を決めている間も、読み込み中にしておく（アプリを開いたまま押した時も、数字が続けて変わらないように）
+  const loading = items === null || ((!followsReady || !!storyParam) && (authLoading || !!user));
   useLayoutEffect(() => {
     const el = cardsRef.current;
     if (!el) return;
@@ -449,7 +467,7 @@ export default function Home() {
     const on = () => rememberBackValue('home_cards_x', locKey, el.scrollLeft);
     el.addEventListener('scroll', on, { passive: true });
     return () => el.removeEventListener('scroll', on);
-  }, [loadingCards, locKey]);
+  }, [loading, locKey]);
 
   // 値下がり・再入荷があればその件数（中身は専用ページ）。2026-11-07 デザインの一新: 見出しの下に1行で出す。
   // 受け取れることの案内（プレミアム）はマイページへ移した
@@ -466,7 +484,6 @@ export default function Home() {
 
   // 広告バナー: ステータスバー直下に表示し、ヘッダー余白をバナー高さ分広げて被りを防ぐ。
   const { pad: adPad, shown: adShown } = useAdBannerState();
-  const loading = items === null || (!followsReady && (authLoading || !!user));
   // 無料の人の次の9時が今日か明日か（9時より前に開いたら今日）
 
   return (
@@ -480,13 +497,9 @@ export default function Home() {
           </div>
         )}
         <div className="flex items-center h-11">
-          <ExpandingSearch value={query} onChange={setQuery} placeholder="グッズ・イベントを検索"
-            onSubmit={(q) => navigate(`/explore?q=${encodeURIComponent(q)}`)}
-            title={<h1 className="text-[24px] font-extrabold">ホーム</h1>} hint="home-search"
-            suggest={<SuggestList query={query} works={suggest.works} events={suggest.events}
-              onWork={(w) => navigate(`/explore?q=${encodeURIComponent(w.name)}`)}
-              onEvent={(e) => navigate(`/item/${e.id}`)}
-              onAll={() => navigate(`/explore?q=${encodeURIComponent(query.trim())}`)} />} />
+          <h1 className="flex-1 text-[24px] font-extrabold">ホーム</h1>
+          {/* おまかせと同じく、探すの画面を開く（字を打つ欄は探すに1つ。2027-01-02） */}
+          <button data-hint="home-search" onClick={() => { haptic.select(); navigate('/explore'); }} aria-label="探す" className="pressable tap-44 w-10 h-10 -mr-2 rounded-full flex items-center justify-center"><Search size={22} /></button>
         </div>
       </div>
       <WorkFollowSheet open={followSheetOpen} onClose={() => setFollowSheetOpen(false)} onChanged={reloadFollows} />
@@ -526,7 +539,7 @@ export default function Home() {
       ) : (
         <div ref={cardsRef} className="flex gap-3 overflow-x-auto snap-x snap-mandatory px-4 pt-3 pb-0.5 scroll-px-4" style={{ scrollbarWidth: 'none' }}>
           {follows.length > 0 && (
-            <WeekStoryCard group={weekGroup} height={STORY_CARD_H} counts={weekCounts} onStory={() => openStory(WEEK_KEY)} />
+            <WeekStoryCard group={weekGroup} height={STORY_CARD_H} onStory={() => openStory(WEEK_KEY)} />
           )}
           {workGroups.map((g) => {
             const at = followDates.get(g.key);

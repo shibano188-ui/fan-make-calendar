@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation, useNavigationType } from 'react-router-dom';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { ConfirmProvider } from './components/ui/ConfirmDialog';
@@ -28,6 +28,7 @@ import { entryReferrer, logScreen, screenName } from './lib/screenLog';
 import { recordAcquisition } from './lib/acquisition';
 import { eventIdFromUrl, widgetPathFromUrl, setPendingEvent, takePendingEvent, hasPendingEvent, readInstallReferrer } from './lib/deepLink';
 import { ScrollMemory } from './lib/scrollMemory';
+import { noteScreen } from './lib/firstScreen';
 
 // ピボット後IA（feat/pivot-rebuild）。旧 Calendar 中心の画面は順次置換。
 const AppShell        = lazy(() => import('./components/AppShell'));
@@ -371,6 +372,14 @@ function BackButtonHandler() {
   return null;
 }
 
+// 起動して最初の画面から、ほかの画面へ移ったかを覚える（lib/firstScreen.ts。かぶせる物は、移ってから出す）
+function FirstScreenWatch() {
+  const { pathname } = useLocation();
+  const navType = useNavigationType();
+  useLayoutEffect(() => { noteScreen(pathname, navType === 'REPLACE'); }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
+
 // 見た画面の記録（src/lib/screenLog.ts）。起動と、30分以上たって戻ってきたときは '/open' として数える
 const RESUME_GAP_MS = 30 * 60_000;
 // Web で最初に開いたときの来た元を送ったか（lib/acquisition.ts）。2回目の起動からは送らない
@@ -418,6 +427,7 @@ export default function App() {
           <AdBannerController />
           <BackButtonHandler />
           <ScrollMemory />
+          <FirstScreenWatch />
           <ScreenLogger />
           {/* 毎回の起動画面（ロゴが組み上がってふわっと消える）。案内より手前に出す。
               Suspense の外に置く＝画面の部品を読み込んでいる間も出ていて、その間のグルグルを覆う */}

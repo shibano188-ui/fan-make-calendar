@@ -8,12 +8,15 @@ import { openInApp } from '../lib/openExternal';
 import { haptic } from '../lib/haptics';
 import { logMoment } from '../lib/screenLog';
 import { SHOW_ONBOARDING, ONBOARDING_KEY } from '../lib/constants';
-import { markHintShownToday, markNewsShownToday } from '../lib/hintsSeen';
+import { markHintShownToday, markHintsSeen, markNewsShownToday } from '../lib/hintsSeen';
+import { takeOverlay, useLeftFirstScreen } from '../lib/firstScreen';
+import { hasOshiCards } from '../lib/nextOne';
 import { tourBusy } from './OnboardingTour';
 
 // アプリを開いたときに1つだけ出す知らせ（2026-12-20 柴野）。
 // ・ストアに新しい版がある → 「最新版が利用可能です」（1日1回まで）
 // ・新しい版で使い始めた人 → 新機能の紹介（1回だけ）。くどくならないよう、1枚に短く並べて、押せばその画面へ
+// 2027-01-02: 起動して最初の画面（ふつうはカレンダー）の上には出さず、ほかの画面へ移ってから出す（lib/firstScreen.ts）
 // 最初の案内（オンボーディング）の途中・まだの人には出さない。案内で同じことを見せているので、案内の前に入れた人は「見た」にする
 
 /** 新機能の紹介の番号。次の紹介を作るときは変える（変えると、もう一度全員に1回出る） */
@@ -42,7 +45,7 @@ export const newsPending = (): boolean => !decided && !!platform() && (TAB_ROOTS
 // 知らせに並べる物。くどくならないよう、触ってほしい2つだけ（2026-12-28 メンバーのメモ「1つ、2つに絞って確実に使わせる」）
 const ROWS: { icon: ReactNode; title: string; text: string; to: string; name: string }[] = [
   { icon: <TrayIcon size={24} />, title: 'おまかせ', text: '作品と種類を選ぶと、新しい予定が届く', to: '/auto-add', name: 'omakase' },
-  { icon: <IdCard size={22} />, title: '推しカード', text: '推しを1枚にして、X で共有', to: '/mypage', name: 'card' },
+  { icon: <IdCard size={22} />, title: '推しカード', text: '推しを1枚にして、X で共有', to: '/mypage', name: 'card' }, // まだ無い人は作る画面へ
 ];
 // 前の知らせ（'2026-12-big'・2026-12-20）に並べていた物。ウィジェットとステッカーは、描ける版のアプリ（widgetSupported）だけ
 //   ホーム画面にウィジェット「開かなくても、締切まであと何日か分かる」/widgets（LayoutGrid）
@@ -58,6 +61,10 @@ export default function AppNews() {
   const [show, setShow] = useState<Show | null>(null);
   // 1回の起動で1回だけ確かめる。state にすると、立てたときに下の effect が片付けられて、確かめた結果を捨ててしまう
   const checked = useRef(false);
+  const found = useRef(false);
+  // 出すと決めた物。最初の画面からほかの画面へ移るまで持っておく
+  const [due, setDue] = useState<Show | null>(null);
+  const left = useLeftFirstScreen();
   const atTab = TAB_ROOTS.includes(pathname);
 
   useEffect(() => {
@@ -76,24 +83,40 @@ export default function AppNews() {
       if (!onboarded() || tourBusy()) { decided = true; return; }
       checked.current = true;
       const [mine, latest] = await Promise.all([appVersion(), storeVersion(p)]);
-      // 版を確かめている間にアンケートなどが開いていたら、閉じるのを待つ（重ねて出さない）
-      while (live && document.querySelector('[role="dialog"]')) await new Promise((r) => setTimeout(r, 1000));
       if (!live) return;
-      decided = true;
       if (mine && latest && newer(latest, mine)) {
         const last = Number(get(UPDATE_KEY)?.split('@')[1] ?? 0);
-        if (get(UPDATE_KEY)?.startsWith(`${latest}@`) && Date.now() - last < DAY) return;
-        markNewsShownToday();
-        shown = true;
-        setShow({ kind: 'update', p, latest });
+        if (get(UPDATE_KEY)?.startsWith(`${latest}@`) && Date.now() - last < DAY) { decided = true; return; }
+        found.current = true;
+        setDue({ kind: 'update', p, latest });
         return;
       }
-      // 同じ日に、投稿の声かけ（PostNudge）を続けて出さない
-      if (get(NEWS_KEY) !== NEWS_ID) { markNewsShownToday(); shown = true; featureShown = true; setShow({ kind: 'news' }); }
+      if (get(NEWS_KEY) === NEWS_ID) { decided = true; return; }
+      found.current = true;
+      setDue({ kind: 'news' });
     }, 1500);
     // 決める前に予定の詳細などへ移ったら、下のバーの画面に戻った時にもう一度確かめる
-    return () => { live = false; clearTimeout(timer); if (!decided) checked.current = false; };
+    return () => { live = false; clearTimeout(timer); if (!decided && !found.current) checked.current = false; };
   }, [atTab]);
+
+  useEffect(() => {
+    if (!due || !atTab || !left) return;
+    let timer = 0;
+    const open = () => {
+      // カード・シートが開いていれば、閉じるのを待つ（重ねて出さない）
+      if (tourBusy() || document.querySelector('[role="dialog"]') || new URLSearchParams(window.location.search).has('story')) { timer = window.setTimeout(open, 1000); return; }
+      decided = true;
+      setDue(null);
+      if (!takeOverlay(due.kind)) return;
+      // 同じ日に、投稿の声かけ（PostNudge）を続けて出さない
+      markNewsShownToday();
+      shown = true;
+      featureShown = due.kind === 'news';
+      setShow(due);
+    };
+    timer = window.setTimeout(open, 400);
+    return () => clearTimeout(timer);
+  }, [due, atTab, left]);
 
   if (!show) return null;
 
@@ -114,15 +137,17 @@ export default function AppNews() {
 
   // 知らせを見た日は、ヒントを続けて出さない
   const close = () => { set(NEWS_KEY, NEWS_ID); markHintShownToday(); setShow(null); };
-  const go = (to: string, name: string) => { haptic.select(); logMoment(`/news/${name}`); close(); navigate(to); };
+  // 「あとで」の人に、同じおまかせの話を下の帯でもう1回しない（カレンダーの下の行は残る）
+  const later = () => { markHintsSeen('oma-go', 'm-autoadd'); close(); };
+  const go = (to: string, name: string) => { haptic.select(); logMoment(`/news/${name}`); close(); navigate(to, to === '/card' ? { state: { from: 'next' } } : undefined); };
   return (
-    <Sheet onClose={close} showClose={false} maxHeight="85dvh" ariaLabel="新しくなったところ">
+    <Sheet onClose={later} showClose={false} maxHeight="85dvh" ariaLabel="新しくなったところ">
       <div className="px-5 pt-1 pb-5">
         <p className="text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>アップデート</p>
         <p className="mt-1 text-[24px] font-extrabold leading-tight">新しくなったところ</p>
         <div className="mt-3">
           {ROWS.map((r) => (
-            <button key={r.name} onClick={() => go(r.to, r.name)} className="pressable w-full flex items-center gap-3.5 min-h-[64px] text-left border-b border-subtle last:border-b-0">
+            <button key={r.name} onClick={() => go(r.name === 'card' && !hasOshiCards() ? '/card' : r.to, r.name)} className="pressable w-full flex items-center gap-3.5 min-h-[64px] text-left border-b border-subtle last:border-b-0">
               <span className="w-11 h-11 rounded-[14px] flex-shrink-0 flex items-center justify-center" style={{ backgroundColor: 'var(--fill-tertiary)' }} aria-hidden>{r.icon}</span>
               <span className="flex-1 min-w-0">
                 <span className="block text-[15px] font-bold">{r.title}</span>
@@ -134,7 +159,7 @@ export default function AppNews() {
         </div>
         {/* 一番押されるボタンで、いちばん触ってほしい所へ（2027-01-02。前は閉じるだけだった） */}
         <button onClick={() => go('/auto-add', 'start')} className="pressable mt-4 w-full h-[52px] rounded-full text-[15px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>おまかせをはじめる</button>
-        <button onClick={() => { haptic.select(); close(); }} className="pressable mt-1 w-full h-[44px] text-[15px] font-bold text-label-secondary">あとで</button>
+        <button onClick={() => { haptic.select(); later(); }} className="pressable mt-1 w-full h-[44px] text-[15px] font-bold text-label-secondary">あとで</button>
       </div>
     </Sheet>
   );

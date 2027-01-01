@@ -25,10 +25,10 @@ function useFitRows<B extends HTMLElement = HTMLDivElement, U extends HTMLElemen
   const usedRef = useRef<U>(null);
   const [rows, setRows] = useState(0);
   useLayoutEffect(() => {
-    const box = boxRef.current, used = usedRef.current;
-    if (!box || !used) return;
+    const box = boxRef.current;
+    if (!box) return;
     const measure = () => {
-      const free = box.clientHeight - used.offsetHeight;
+      const free = box.clientHeight - (usedRef.current?.offsetHeight ?? 0);
       setRows(Math.max(0, Math.min(max, Math.floor(free / rowH))));
     };
     measure();
@@ -236,9 +236,11 @@ export function Thumb({ src, category, color }: { src?: string; category?: strin
   return <OptImg src={src} w={192} alt="" loading="lazy" className="w-full h-full object-contain" onError={() => setFailed(true)} />;
 }
 
-/** 先頭の「今週のまとめ」。ホームの今週発売・受付中・人気の区画だったもの */
-export function WeekStoryCard({ group, height, counts, onStory }: {
-  group: StoryGroup; height: number; counts: { deadline: number; release: number; popular: number }; onStory: () => void;
+/** 先頭の「今週のまとめ」。ホームの今週発売・受付中・人気の区画だったもの。
+ *  中身は今週の予定の絵だけ。数（締切間近・今週発売・人気）は 2027-01-02 に外した: フォロー中の作品の予定ぜんぶを数えていて、
+ *  ♡ した予定を数えるカレンダーの「これから7日」と、同じ言葉で違う数が並んでいた */
+export function WeekStoryCard({ group, height, onStory }: {
+  group: StoryGroup; height: number; onStory: () => void;
 }) {
   // 今週の予定の画像は、空いた高さのぶんだけ段を並べる（1段 = カードの幅の3分の1 ＋ すき間）
   const fit = useFitRows<HTMLSpanElement, HTMLSpanElement>(48, 4, [height, group.pages.length]);
@@ -246,7 +248,6 @@ export function WeekStoryCard({ group, height, counts, onStory }: {
   const colors = buildWorkColorMap();
   const thumbs = group.pages.map(({ event: e }) => ({ id: e.id, src: displayImageUrls(e.imageUrl, e.authorId)[0], category: e.category, color: eventColorFrom(colors, e) }))
     .sort((a, b) => Number(!!b.src) - Number(!!a.src));
-  const rows = [['締切間近', counts.deadline], ['今週発売', counts.release], ['人気', counts.popular]] as const;
   return (
     // どこを押しても行き先は同じなので、カード全体で1つのボタン（中は全部 span）
     <CardFrame height={height} label="今週のまとめを1件ずつ見る" onPress={() => { haptic.select(); onStory(); }} badge={
@@ -256,14 +257,6 @@ export function WeekStoryCard({ group, height, counts, onStory }: {
     }>
       <span className="block px-3 pt-1 text-center text-[15px] font-bold">今週のまとめ</span>
       <span ref={fit.boxRef} className="mx-3 mt-1.5 pt-1.5 border-t border-subtle flex-1 min-h-0 flex flex-col overflow-hidden">
-        <span ref={fit.usedRef} className="flex flex-col pb-1.5">
-          {rows.map(([label, n]) => (
-            <span key={label} className="flex items-baseline justify-between h-[31px]">
-              <span className="text-[13px] text-label-secondary">{label}</span>
-              <span className="num text-[24px] font-extrabold" style={{ color: n ? 'var(--label-primary)' : 'var(--label-tertiary)' }}>{n}</span>
-            </span>
-          ))}
-        </span>
         {/* 今週の予定の画像。背の高い画面で空いた高さのぶんだけ（2026-10-05） */}
         {fit.rows > 0 && thumbs.length > 0 && (
           <span className="grid grid-cols-3 gap-1">
