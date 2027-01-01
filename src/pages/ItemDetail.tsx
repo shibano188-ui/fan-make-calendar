@@ -40,6 +40,7 @@ import { buildWorkColorMap } from '../lib/workColors';
 import { isBirthdayEvent, birthdayName, birthdayWording } from '../lib/birthday';
 import NotifyBell from '../components/item/NotifyBell';
 import SchedulePanel from '../components/item/SchedulePanel';
+import { OWN_LABEL, useOwnDates } from '../lib/ownDates';
 import OwnDatesRow from '../components/item/OwnDatesRow';
 import EventStylePicker from '../components/item/EventStylePicker';
 import AddInfoSheet from '../components/item/AddInfoSheet';
@@ -131,6 +132,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
   const [viewingUserId, setViewingUserId] = useState<string | null>(null);
   // タイルと共有するいいねストア。fallback は読み込んだ予定の値。
   const { liked, count: likeCount } = useLike(id ?? '', { liked: !!ev?.likedByMe, count: ev?.likes ?? 0 });
+  const ownDates = useOwnDates(id ?? '');
   const [calCount, setCalCount] = useState(0);
   const [calAdded, setCalAdded] = useState(false);
   const [contribs, setContribs] = useState<OfferContrib[]>([]);
@@ -456,7 +458,11 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
   const priceText = range ? `¥${range.min.toLocaleString()}〜¥${range.max.toLocaleString()}` : span ? `¥${span.min.toLocaleString()}` : null;
   // 画像の無い予定は、残り日数を券の中に出す（同じ日付と日数が、券・その下・表に続けて出ていた。2026-12-17）
   const ticketCount = !images.length && !birthday && countdown && countFace(eff, countdownText) ? countdown : null;
-  const timetable = dateRows(eff, type === 'goods', todayStr());
+  const timetable = [
+    ...dateRows(eff, type === 'goods', todayStr()),
+    // 自分で入れた当落・支払い・お届けの日（♡ を外すと隠れる）
+    ...(liked && user && !birthday ? ownDates.map(({ kind, day }): DateRow => ({ mark: '自', label: OWN_LABEL[kind], value: mdw(day, todayStr()), num: true, past: day < todayStr(), due: kind === 'pay' })) : []),
+  ];
   // 日付が未定・曖昧（9月下旬・春頃など）なら、まだ確かでないことを添える（終わった予定には出さない）
   const uncertain = isDateUncertain(eff) && (() => { const f = stageFlow(eff); return f.current < f.steps.length - 1; })();
   const place = [event.prefecture, event.locationDetail].filter(Boolean).join(' ');
@@ -599,7 +605,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
               {timetable.map((r, i) => (
                 <div key={r.label} className="flex items-center gap-2.5 min-h-[46px] py-1.5" style={{ borderTop: i ? line : undefined, opacity: r.past ? 0.45 : 1 }}>
                   <MarkBox mark={r.mark} />
-                  <span className="w-[60px] flex-shrink-0 text-[13px] font-bold text-label-secondary">{r.label}</span>
+                  <span className="w-[60px] flex-shrink-0 text-[13px] font-bold text-label-secondary" style={r.due ? { color: MARKS['〆'].color } : undefined}>{r.label}</span>
                   <span className="flex-1 min-w-0 flex items-baseline flex-wrap gap-x-1.5">
                     <span className={r.num ? 'num text-[17px] font-extrabold' : 'text-[15px] font-extrabold'}>{r.value}</span>
                     {r.time && <span className="num text-[15px] font-bold text-label-secondary">{r.time}</span>}
@@ -979,7 +985,7 @@ function mdw(s: string, today: string): string {
   return `${y}${Number(s.slice(5, 7))}/${Number(s.slice(8, 10))}（${WEEKDAYS[new Date(s + 'T00:00:00').getDay()]}）`;
 }
 
-type DateRow = { mark: Mark | null; label: string; value: string; time?: string; num: boolean; past: boolean; main?: boolean };
+type DateRow = { mark: Mark | null; label: string; value: string; time?: string; num: boolean; past: boolean; main?: boolean; /** 締切と同じ赤（支払い） */ due?: boolean };
 
 /** 詳細の日付の表。予約の始まり（受）・締切（〆）・発売（発）／開催（イ）を1行ずつ */
 function dateRows(e: CalendarEvent, goods: boolean, today: string): DateRow[] {
