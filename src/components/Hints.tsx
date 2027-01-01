@@ -12,6 +12,7 @@ import { loadHintsSeen, markHintsSeen, hintShownToday, markHintShownToday, tourD
 import { loadMoments, noteAppDay, noteExploreDeep, recent, type Moments } from '../lib/moments';
 import { todayStr } from '../design/tokens';
 import { hasAutoAddRules, noAutoAddRules } from '../lib/autoAdd';
+import { hasOshiCards } from '../lib/nextOne';
 import { widgetSupported } from '../lib/widget';
 import { IS_AUTOMATED, logMoment } from '../lib/screenLog';
 import { shouldAskSurvey, surveyShownThisLaunch } from '../lib/survey';
@@ -97,12 +98,6 @@ const PLACED = ['home-search', 'item-himekuri', 'ex-birthday'];
 const HOME_FLOAT = ['oma-go', 'm-autoadd', 'card-go'];
 /** 何日目か。前から使っている人は、使った日数ではなく、おまかせの版にしてから数える */
 const age = (m: Moments): number => (usedBeforeOmakase() ? daysSinceOmakase() + 1 : m.days);
-
-/** 推しカードを1枚でも作ったか。
- *  lib/card/cards.ts と同じ所を読む（カードの部品をここで読み込まないよう、じかに見る） */
-const hasOshiCards = (): boolean => {
-  try { return ((JSON.parse(localStorage.getItem('fan_oshi_cards_v1') ?? '{}') as { cards?: unknown[] }).cards?.length ?? 0) > 0; } catch { return false; }
-};
 
 // 無料で使えるのに気づかれていない機能（上から順に。きっかけの来た物 → day の来た物、を1日に1つずつ）
 const FREE: Hint[] = [

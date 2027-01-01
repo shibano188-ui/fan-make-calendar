@@ -10,7 +10,7 @@ export function starterRule({ works, ...rest }: Omit<Parameters<typeof firstRule
   return rule && work ? { rule, workName: work.name } : null;
 }
 
-/** 推しカードを1枚でも作ったか。Hints.tsx と同じ所を読む（カードの部品を読み込まないよう、じかに見る） */
+/** 推しカードを1枚でも作ったか。lib/card/cards.ts と同じ所を、カードの部品を読み込まないようじかに見る */
 export const hasOshiCards = (): boolean => {
   try { return ((JSON.parse(localStorage.getItem('fan_oshi_cards_v1') ?? '{}') as { cards?: unknown[] }).cards?.length ?? 0) > 0; } catch { return false; }
 };
