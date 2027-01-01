@@ -206,7 +206,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
     (async () => {
       if (!id) return;
       // 生の値をもらい、パッチはこの画面で重ねる（「戻す」がその場で効くように）
-      const e = await getEventById(id, user?.id, { raw: true });
+      const e = await getEventById(id, user?.id, { raw: true }).catch(() => null);
       if (!alive) return;
       // 自分用の予定（personal_events）には詳細ページが無い。通知・端末カレンダーのリンクは /item/<id> で来るので、
       // 見つからなければ自分用の予定かを見て、編集画面へ回す

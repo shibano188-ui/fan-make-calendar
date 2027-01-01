@@ -34,7 +34,7 @@ export default function WidgetCountdown() {
     const fetch = eventId
       ? getEventById(eventId)
       : listUpcomingEvents(workId, today, 1).then(list => list[0] ?? null);
-    fetch.then(setEvent).finally(() => setLoading(false));
+    fetch.then(setEvent).catch(() => {}).finally(() => setLoading(false));
   }, [workId, eventId]);
 
   const today = new Date();

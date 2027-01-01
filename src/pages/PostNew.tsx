@@ -21,7 +21,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/ui/Toast';
 import LineLoader from '../components/ui/LineLoader';
 import { useConfirm } from '../components/ui/ConfirmDialog';
-import { updateSaved } from '../lib/savedStore';
+import { peekSaved, updateSaved } from '../lib/savedStore';
 import WorkFollowSheet from '../components/WorkFollowSheet';
 import { haptic } from '../lib/haptics';
 import { todayStr, deriveItemType, type ItemType } from '../design/tokens';
@@ -842,7 +842,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
   // 直すときは今の中身をフォームに入れる
   useEffect(() => {
     if (!editingPersonal) return;
-    getPersonalEvent(personalId!).then((e) => {
+    getPersonalEvent(personalId!).catch(() => (user && peekSaved(user.id)?.find((x) => x.id === personalId)) || null).then((e) => {
       if (!e) { toast('予定が見つかりませんでした', 'error'); goBack(); return; }
       setType(e.type ?? 'event'); setWorkId(e.workId ?? null); setWorkName(e.workName ?? '');
       setTitle(e.title); setCats(new Set(parseCategories(e.category)));

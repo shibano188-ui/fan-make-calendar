@@ -178,9 +178,11 @@ export async function listAutoAdded(userId: string, limit = 30): Promise<Calenda
   const { data, error } = await supabase.from('auto_add_log')
     .select('event_id, added_at, mode, events(*, works(name))')
     .eq('user_id', userId).order('added_at', { ascending: false }).limit(limit);
-  if (error || !data?.length) return [];
+  if (error && error.code !== '42P01' && error.code !== 'PGRST205') throw error;
+  if (!data?.length) return [];
   const ids = data.map((r) => r.event_id as string);
-  const { data: likes } = await supabase.from('likes').select('event_id').eq('user_id', userId).in('event_id', ids);
+  const { data: likes, error: likeError } = await supabase.from('likes').select('event_id').eq('user_id', userId).in('event_id', ids);
+  if (likeError) throw likeError;
   const liked = new Set((likes ?? []).map((l) => l.event_id as string));
   const out: CalendarEvent[] = [];
   for (const r of data) {
