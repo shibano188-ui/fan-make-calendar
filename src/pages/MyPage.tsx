@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronRight, Bell, Crown, CalendarSync, Palette, Pencil, Check, MessageCircle, MessageSquareText, MapPin, UserRound, Star, Trash2, Lightbulb, Images, PenLine, LayoutGrid, Sticker } from 'lucide-react';
-import TrayIcon from '../components/nav/TrayIcon';
+import { ChevronRight, Bell, Crown, CalendarSync, Palette, Pencil, Check, MessageCircle, MessageSquareText, MapPin, UserRound, Star, Trash2, Lightbulb, PenLine, LayoutGrid, Sticker } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 
 // マイページ下部の規約類。iOS は画面を同梱していて住所が capacitor://localhost になるので、
@@ -37,7 +36,6 @@ import { storeReviewUrl, openStoreReview } from '../lib/review';
 import { haptic, hapticsDebug } from '../lib/haptics';
 import { notificationPermission } from '../lib/notifications';
 import { widgetSupported } from '../lib/widget';
-import { useAutoAddRules } from '../hooks/useAutoAddRules';
 
 const ALL_PREFS = REGIONS.flatMap((r) => r.prefectures);
 
@@ -88,7 +86,6 @@ export default function MyPage() {
   // カレンダー自動同期（プレミアム）。URLは開いたときに初めて作る（使わない人の行を作らない）
   const calendarSync = useFeature('calendarAutoSync');
   const premium = usePremium();
-  const autoAdd = useAutoAddRules(user?.id);
   const [icsOpen, setIcsOpen] = useState(false);
   const [signOutConfirm, setSignOutConfirm] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -324,7 +321,7 @@ export default function MyPage() {
 
       {/* 2026-12-05 作り直し（柴野「マイページは改善されていない・文字を多くしすぎず直感的に」）。
           「設定」の見出しの下に9つが同じ並びだったのを、意味のまとまりごとの箱に分けた（見出しは付けない）:
-          報告（声を集めたいのでいちばん上・柴野）／自分のもの（作品・お知らせ・まとめ画像）／アプリの設定（通知・見た目・連携）／アカウント */}
+          報告（声を集めたいのでいちばん上・柴野）／自分のもの（作品・お知らせ）／アプリの設定（通知・見た目・連携）／アカウント */}
       <div className="mt-4 divide-y divide-[color:var(--separator)]" style={{ borderColor: 'var(--separator)' }}>
         {/* バグ・改善の報告（2026-09-30）。何でも自由に書いてもらい、運営だけが読む。
             今は声を集めたい時期なので設定の一番上に置く（柴野） */}
@@ -365,23 +362,6 @@ export default function MyPage() {
               {unreadNotices}
             </span>
           )}
-          <ChevronRight size={16} className="text-label-tertiary" />
-        </button>
-        {/* 今月のまとめ画像 */}
-        <button onClick={() => { haptic.select(); navigate('/matome'); }} className="w-full flex items-center gap-3 px-1 min-h-[52px] pressable text-left">
-          <Images size={20} className="text-label-secondary" />
-          <span className="text-[15px] flex-1">今月のまとめ画像</span>
-          <ChevronRight size={16} className="text-label-tertiary" />
-        </button>
-        {/* おまかせ登録（2026-12-16）。無料の人は条件1つ・合う予定が候補に並ぶ。プレミアムは自動でカレンダーに入る（2026-12-17 に形を決めた）。
-            無料でも使えるので、プレミアムの印は付けない。下のバーにおまかせが入ったので、いちばん下へ（2026-12-28） */}
-        <button onClick={() => { haptic.select(); navigate('/auto-add'); }} className="w-full flex items-center gap-3 px-1 min-h-[52px] pressable text-left">
-          <TrayIcon size={20} className="text-label-secondary" />
-          <span className="text-[15px] flex-1">おまかせ</span>
-          {/* 今どうなっているか。0件の人には、まだ始めていないことが分かるように */}
-          {autoAdd.rules && (autoAdd.rules.some((r) => r.enabled)
-            ? <span className="text-[13px] text-label-tertiary">{premium ? `${autoAdd.rules.filter((r) => r.enabled).length}つ動作中` : '条件1つ'}</span>
-            : <span className="text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>はじめる</span>)}
           <ChevronRight size={16} className="text-label-tertiary" />
         </button>
       </div>
