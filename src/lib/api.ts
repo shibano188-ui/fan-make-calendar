@@ -1708,10 +1708,24 @@ export function listExploreEvents(from: string, to: string): Promise<CalendarEve
   const key = `${from}_${to}`;
   const hit = exploreLoads.get(key);
   if (hit && Date.now() - hit.at < EXPLORE_FRESH_MS) return hit.load;
+  return startExploreLoad(from, to, EXPLORE_REUSE_MS);
+}
+
+/** 覚えている一覧・端末に残した一覧で済ませず、いまの一覧を取る（通知から開いた時。控えには、知らせた新着がまだ入っていない）。
+ *  いま取ったばかりなら、それを使う */
+export async function refreshExploreEvents(from: string, to: string): Promise<CalendarEvent[]> {
+  const since = Date.now() - 10 * 1000;
+  const loaded = await exploreLoads.get(`${from}_${to}`)?.load.catch(() => null);
+  return loaded && (readExploreStamp()?.at ?? 0) >= since ? loaded : startExploreLoad(from, to, 0);
+}
+
+/** reuseMs: 端末に残した一覧がこれより新しければ、取り直さずに使う */
+function startExploreLoad(from: string, to: string, reuseMs: number): Promise<CalendarEvent[]> {
+  const key = `${from}_${to}`;
   const load = (async () => {
     const stamp = readExploreStamp();
     const stored = stamp?.key === key ? await loadStoredExplore() : null;
-    if (stamp && stored && Date.now() - stamp.at < EXPLORE_REUSE_MS) return stored;
+    if (stamp && stored && Date.now() - stamp.at < reuseMs) return stored;
     if (stamp?.cursor && stored) {
       try {
         const r = await fetchExploreDiff(from, to, stored, stamp.cursor);

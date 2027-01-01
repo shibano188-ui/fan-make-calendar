@@ -9,7 +9,7 @@ import { Capacitor } from '@capacitor/core';
 import { useTourStep } from '../components/OnboardingTour';
 import { featureNewsShownThisLaunch, newsPending } from '../components/AppNews';
 import { hasPendingEvent } from '../lib/deepLink';
-import { listExploreEvents, listAllParticipatedWorks, listFollowDates, toggleLike, listLikedEventIds, listMyPriceChanges, type Work } from '../lib/api';
+import { listExploreEvents, refreshExploreEvents, listAllParticipatedWorks, listFollowDates, toggleLike, listLikedEventIds, listMyPriceChanges, type Work } from '../lib/api';
 import { useFeature, usePremium, isPremiumCached, freeFollowLimit } from '../lib/premium';
 import { unseenChanges } from '../lib/priceAlerts';
 import { getCached, setCached, loadCachedLarge, setCachedLarge, EXPLORE_EVENTS_KEY } from '../lib/swrCache';
@@ -91,6 +91,8 @@ export default function Home() {
   const navigate = useNavigate();
   const navType = useNavigationType();
   const [searchParams] = useSearchParams();
+  // 通知から ?story=<作品> で開いた。ホームを開いたまま通知を押したときもここで開く（前は開いた直後の1回しか見ていなかった）
+  const storyParam = searchParams.get('story');
   const { user, loading: authLoading } = useAuth();
   const { isHidden } = useHiddenContent(user?.id);
   const toast = useToast();
@@ -163,6 +165,20 @@ export default function Home() {
     return () => { alive = false; };
   }, [today]);
 
+  // 毎朝の通知から開いた時は、いまの一覧が届くまで束を作るのを待つ（控えの一覧には、通知が知らせた新着がまだ入っていない）。
+  // 通信が遅い・つながらない時は、控えの一覧で開く
+  const [noticeReady, setNoticeReady] = useState(false);
+  useEffect(() => {
+    if (storyParam !== WEEK_KEY) { setNoticeReady(false); return; }
+    let alive = true;
+    const ready = () => { if (alive) setNoticeReady(true); };
+    const t = setTimeout(ready, 2500);
+    refreshExploreEvents(shiftMonths(today, -12), shiftMonths(today, 18))
+      .then((d) => { if (!alive) return; setItems(d); setCachedLarge(EXPLORE_EVENTS_KEY, d); })
+      .catch(() => {}).finally(ready);
+    return () => { alive = false; clearTimeout(t); };
+  }, [storyParam, today]);
+
   const reloadFollows = () => {
     if (!user) return;
     const fkey = `follows:${user.id}`;
@@ -217,7 +233,8 @@ export default function Home() {
   // ─── ストーリー ───────────────────────────────────────────────
   const workColorMap = useMemo(() => buildWorkColorMap(follows), [follows]);
   // 無料の人は毎朝9時までの投稿だけ。課金の人は投稿された時点で入る
-  const cutoff = useMemo(() => (premium ? null : freeCutoff()), [premium, today]);
+  // 朝9時より前から開いたままの画面で9時の通知を押した時も、その9時までを入れる（noticeReady）
+  const cutoff = useMemo(() => (premium ? null : freeCutoff()), [premium, today, noticeReady]); // eslint-disable-line react-hooks/exhaustive-deps
   const since = useMemo(() => storySince(), []);
   // カードでスキップした予定は、もうカードに出さない（探す・カレンダー・「次の締切・発売」には出る）
   const passed = usePassed();
@@ -325,12 +342,12 @@ export default function Home() {
     setStreak(currentStreak(markStreakToday()));
   };
 
-  // 通知から ?story=<作品> で開いた。ホームを開いたまま通知を押したときもここで開く（前は開いた直後の1回しか見ていなかった）
-  const storyParam = searchParams.get('story');
   // 詳細から戻ってきた
   const resumed = useRef(false);
+  // 今週のまとめを開いたまま通知を押すと key が同じで中身が入れ替わらないので、通知から開くたびに変える
+  const noticeNo = useRef(0);
   useEffect(() => {
-    if (!items || !followsReady) return;
+    if (!items || !followsReady || (storyParam === WEEK_KEY && !noticeReady)) return;
     if (resumed.current && !storyParam) return;
     const first = !resumed.current;
     resumed.current = true;
@@ -340,13 +357,14 @@ export default function Home() {
     // 今週のまとめは、毎朝の「今日・明日が予約締切」の行き先。通知に出した分（締切と新着）だけを開く。
     // もう無ければ（締切を過ぎた・見終えた）、続きからではなく先頭（締切の近いもの）から
     if (storyParam === WEEK_KEY) {
+      noticeNo.current++;
       const g = buildNoticeGroup(items, followIds, workGroups, seen, offCards,
         (e) => dismissed.has(e.id) || (premium ? likedIds.has(e.id) : isNotifyActive(e.id, false)));
       if (g.pages.length) { navigate('/', { replace: true }); setPassedOpen(false); setStory({ group: g, page: 0 }); return; }
     }
     if (storyParam) { navigate('/', { replace: true }); openStory(storyParam, storyParam === WEEK_KEY ? weekGroup.pages[0]?.event.id : undefined); return; }
     if (first && navType === 'POP' && r) setStory(r);
-  }, [items, followsReady, storyParam]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [items, followsReady, storyParam, noticeReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 新着が1件も無い日は、ホームを開くだけで連続記録を伸ばす
   useEffect(() => {
@@ -526,7 +544,7 @@ export default function Home() {
       )}
 
       {story && (
-        <SwipeCards key={story.group.key} group={story.group} initial={story.page} initialChoices={story.choices} likedIds={likedIds} colors={workColorMap} passed={passedEvents}
+        <SwipeCards key={`${story.group.key}:${noticeNo.current}`} group={story.group} initial={story.page} initialChoices={story.choices} likedIds={likedIds} colors={workColorMap} passed={passedEvents}
           onClose={closeStory} onSeen={onSeen} onLike={onLike}
           onCalendar={() => { closeStory(); navigate('/saved'); }}
           onAutoAdd={(rule) => { saveAutoAddDraft(rule); closeStory(); navigate('/auto-add'); }}
