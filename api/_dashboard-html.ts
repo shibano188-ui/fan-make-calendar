@@ -295,6 +295,10 @@ var BOXES = [
          '成果なし＝アフィリエイトの付いていないリンク。',
     kind:'table', render:clickTables },
 
+  { title:'アフィリエイトの金額',
+    note:'ASP の管理画面の数字を月1回入れている（期間の切り替えに関係なく出す）。月＝成果が出た月。',
+    kind:'table', render:amountTable },
+
   { title:'課金の人数（RevenueCat）',
     note:'縦軸＝その日時点の人数。横軸＝日付。iPhoneとAndroidを合わせた数。' +
          '過去にさかのぼれないので、記録を始めた日から伸びる。',
@@ -481,6 +485,36 @@ function clickTables(days){
          (rows.length ? '<div><h3>店別</h3>' + table(['店', '回数', '成果なし'], rows) + '</div>' : '') + '</div>';
 }
 
+// 月ごとの金額（metrics_daily の source = 'affiliate'）。1行も無ければ空を返し、箱ごと出さない
+var AMOUNT_ASP = [['rakuten','楽天'], ['vc','バリュー<wbr>コマース'], ['a8','A8']];
+function amountTable(){
+  var byMonth = Object.create(null), cols = AMOUNT_ASP.slice();
+  (DATA.affiliate || []).forEach(function(r){
+    var m = /^(.+)_(confirmed|pending)$/.exec(r.metric);
+    if(!m) return;
+    if(!cols.some(function(c){ return c[0] === m[1]; })) cols.push([m[1], esc(m[1])]);
+    var month = r.day.slice(0, 7).replace('-', '/');
+    var row = byMonth[month] || (byMonth[month] = { confirmed:Object.create(null), pending:Object.create(null) });
+    row[m[2]][m[1]] = r.value;
+  });
+  var months = Object.keys(byMonth).sort().reverse();
+  if(!months.length) return '';
+  // 入れていない月の「—」と 0円は分けて見せる
+  var cell = function(done, wait){
+    return (done == null ? '—' : YEN(done)) + (wait ? '<br><span class="note">未確定 ' + YEN(wait) + '</span>' : '');
+  };
+  // スマホの幅では「未確定」と金額の間だけで折る。それでも入らない桁は、表の中で横に送る
+  return '<div style="overflow-x:auto;word-break:keep-all">' + table(['月'].concat(cols.map(function(c){ return c[1]; }), ['合計']), months.map(function(k){
+    var row = byMonth[k], done = null, wait = 0;
+    return [k].concat(cols.map(function(c){
+      var d = row.confirmed[c[0]], w = row.pending[c[0]];
+      if(d != null) done = (done || 0) + d;
+      if(w != null) wait += w;
+      return cell(d, w);
+    }), [cell(done, wait)]);
+  })) + '</div>';
+}
+
 // ストアの順位（metrics_daily の source = 'rank'。0 は圏外）
 function rankTables(days){
   var keys = Object.keys(DATA.series).filter(function(k){ return k.indexOf('rank_') === 0; });
@@ -608,8 +642,10 @@ function render(){
   BOXES.forEach(function(b){
     var el = document.createElement('div');
     if(b.kind === 'table'){
+      var inner = b.render(days);
+      if(!inner) return;
       el.className = 'box full';
-      el.innerHTML = '<h2>' + b.title + '</h2><div class="note">' + b.note + '</div>' + b.render(days);
+      el.innerHTML = '<h2>' + b.title + '</h2><div class="note">' + b.note + '</div>' + inner;
       g.appendChild(el);
       return;
     }

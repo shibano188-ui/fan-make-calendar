@@ -218,6 +218,7 @@ async function series() {
   // それを超えるので、range でページ送りして全部取る。
   const byDay = new Map<string, Record<string, number>>();
   const names = new Set<string>();
+  const affiliate: { day: string; metric: string; value: number }[] = [];
   const PAGE_SIZE = 1000;
   for (let from = 0; ; from += PAGE_SIZE) {
     const { data, error } = await client
@@ -228,6 +229,9 @@ async function series() {
       .range(from, from + PAGE_SIZE - 1);
     if (error) throw new Error(error.message);
     for (const r of data ?? []) {
+      // 月1回、手で入れる金額（sql/2027-01-02-affiliate-amounts.sql）。日ごとの数字に混ぜると、
+      // 記録の無い月の1日が横軸に増えて、グラフと「直近30日」がずれる
+      if (r.source === 'affiliate') { affiliate.push({ day: r.day, metric: r.metric, value: Number(r.value) }); continue; }
       const key = r.source === 'app' ? r.metric : `${r.source === 'revenuecat' ? 'rc' : r.source}_${r.metric}`;
       const row = byDay.get(r.day) ?? {};
       row[key] = Number(r.value);
@@ -353,7 +357,7 @@ async function series() {
   // 値下げ・再入荷の見張りの様子（bot_state。_pricewatch.ts）。読めなければ出さない
   const priceWatch = await priceWatchStatus(client).catch(() => null);
 
-  return { days, series: out, lp, ref, howFound, feedbacks, surveys, clicks, priceWatch, updatedAt: new Date().toISOString() };
+  return { days, series: out, lp, ref, howFound, feedbacks, surveys, clicks, affiliate, priceWatch, updatedAt: new Date().toISOString() };
 }
 
 type SurveyQuestionTally = { title: string; answered: number; counts: [string, number][]; nums: number[] };
