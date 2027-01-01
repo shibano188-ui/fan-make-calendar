@@ -354,18 +354,22 @@ export default function Home() {
     const r = storyResume;
     storyResume = null;
     // 今週のまとめは、毎朝の「今日・明日が予約締切」の行き先。通知に出した分（締切と新着）だけを開く。
-    // もう無ければ（締切を過ぎた・見終えた）、続きからではなく先頭（締切の近いもの）から
+    // もう無ければ（古い通知を後から押した・締切を過ぎた・見終えた）、関係の無いカードは開かずカレンダーへ（2027-01-02）
     if (storyParam === WEEK_KEY) {
       const g = buildNoticeGroup(items, followIds, workGroups, seen, offCards,
         (e) => dismissed.has(e.id) || (premium ? likedIds.has(e.id) : isNotifyActive(e.id, false)));
-      if (g.pages.length) { navigate('/', { replace: true }); setPassedOpen(false); openNo.current++; setStory({ group: g, page: 0 }); return; }
+      if (!g.pages.length) { navigate('/saved', { replace: true }); return; }
+      navigate('/', { replace: true }); setPassedOpen(false); openNo.current++; setStory({ group: g, page: 0 });
+      return;
     }
     if (storyParam) {
+      const same = story?.group.key === storyParam;
+      if (!same && !workGroups.find((g) => g.key === storyParam)?.unseen) { navigate('/saved', { replace: true }); return; }
       navigate('/', { replace: true });
       // 同じ作品のカードを開いたままなら、いま見ている（まだ決めていない）1枚から続ける。新着はその後ろに入る
-      const last = story?.group.key === storyParam ? loadStoryLast()[storyParam] : undefined;
+      const last = same ? loadStoryLast()[storyParam] : undefined;
       const undecided = last && !passed.has(last) && !(getLike(last)?.liked ?? likedIds.has(last)) ? last : undefined;
-      openStory(storyParam, storyParam === WEEK_KEY ? weekGroup.pages[0]?.event.id : undecided);
+      openStory(storyParam, undecided);
       return;
     }
     if (first && navType === 'POP' && r) setStory(r);
