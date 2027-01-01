@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronRight, Bell, Crown, CalendarSync, Palette, Pencil, Check, MessageCircle, MessageSquareText, MapPin, UserRound, Star, Trash2, Lightbulb, Images, PenLine, LayoutGrid, Sticker } from 'lucide-react';
-import TrayIcon from '../components/nav/TrayIcon';
+import { ChevronRight, ChevronDown, Bell, Crown, CalendarSync, Palette, Pencil, Check, MessageCircle, MessageSquareText, UserRound, Star, Trash2, Lightbulb, LayoutGrid, Sticker } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 
 // マイページ下部の規約類。iOS は画面を同梱していて住所が capacitor://localhost になるので、
@@ -25,9 +24,8 @@ import CalendarSubscribe from '../components/CalendarSubscribe';
 import AccountSheet from '../components/AccountSheet';
 import { accountState, accountEmail, signOutAccount, deleteAccount } from '../lib/account';
 import OshiCards from '../components/card/OshiCards';
-import { saveCardName } from '../lib/card/cards';
-import { calcTitle, calcGrade, type AchievementStats } from '../lib/achievements';
-import { listMyNushi, shortWorkName, NUSHI_BADGE_LIMIT, type WorkNushi } from '../lib/ranking';
+import { loadCards, saveCardName, type OshiCard } from '../lib/card/cards';
+import type { AchievementStats } from '../lib/achievements';
 import { REGIONS } from '../lib/prefectures';
 import { clearAccountScopedCache, FEATURE_GOOGLE_CALENDAR, FEATURE_PREMIUM, ANON_NAME, DEFAULT_AVATAR } from '../lib/constants';
 import { isGoogleConfigured, isGoogleLinked, linkGoogle, unlinkGoogle } from '../lib/googleCalendar';
@@ -35,12 +33,15 @@ import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/ui/Toast';
 import { openExternal } from '../lib/openExternal';
 import { storeReviewUrl, openStoreReview } from '../lib/review';
+import { prefersReducedMotion } from '../lib/fluid';
 import { haptic, hapticsDebug } from '../lib/haptics';
 import { notificationPermission } from '../lib/notifications';
 import { widgetSupported } from '../lib/widget';
-import { useAutoAddRules } from '../hooks/useAutoAddRules';
 
 const ALL_PREFS = REGIONS.flatMap((r) => r.prefectures);
+
+// 「その他」の中の行
+const MORE_ROW = 'pressable w-full flex items-center px-1 min-h-[48px] text-left';
 
 type EditableField = 'name' | 'bio' | 'oshi' | 'fav' | 'pref';
 const FIELD_META: Record<EditableField, { label: string; placeholder: string; max: number }> = {
@@ -63,10 +64,11 @@ export default function MyPage() {
   const toast = useToast();
   const navigate = useNavigate();
   const [stats, setStats] = useState<AchievementStats | null>(null);
-  const [nushi, setNushi] = useState<WorkNushi[]>([]);
   const [avatar, setAvatar] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [homePref, setHomePref] = useState('');
+  // 行に出す県（選んでいる途中ではなく、保存してある県）
+  const [shownPref, setShownPref] = useState('');
   const [bio, setBio] = useState('');
   const [oshi, setOshi] = useState('');
   const [favWorks, setFavWorks] = useState('');
@@ -74,11 +76,20 @@ export default function MyPage() {
   // 推しカードに出す名前（打っている途中の字ではなく、保存してある名前）と、材料がそろったか
   const [shownName, setShownName] = useState('');
   const [cardReady, setCardReady] = useState(false);
+  const [firstCard] = useState<OshiCard | undefined>(() => loadCards()[0]);
+  // 札を出すかは、保存してある推しで決める（打っている途中で空にしても札が消えないように）
+  const [shownOshi, setShownOshi] = useState('');
   // 通知の許可（マイページの「通知」の行に、届かない状態のときだけ OFF を出す）
   const [notifPerm, setNotifPerm] = useState<'granted' | 'denied' | 'prompt' | 'unsupported' | null>(null);
   useEffect(() => { notificationPermission().then(setNotifPerm).catch(() => {}); }, []);
   const [blockedUsers, setBlockedUsers] = useState<{ userId: string; displayName: string | null }[]>([]);
   const [blocksOpen, setBlocksOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
+  // 開いた中身は下のバーの裏に出るので、「その他」を画面の上へ送る
+  useEffect(() => {
+    if (moreOpen) moreRef.current?.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  }, [moreOpen]);
   const [avatarOpen, setAvatarOpen] = useState(false);
   const [editingField, setEditingField] = useState<EditableField | null>(null);
   const confirm = useConfirm();
@@ -89,7 +100,6 @@ export default function MyPage() {
   // カレンダー自動同期（プレミアム）。URLは開いたときに初めて作る（使わない人の行を作らない）
   const calendarSync = useFeature('calendarAutoSync');
   const premium = usePremium();
-  const autoAdd = useAutoAddRules(user?.id);
   const [icsOpen, setIcsOpen] = useState(false);
   const [signOutConfirm, setSignOutConfirm] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -128,14 +138,12 @@ export default function MyPage() {
       setAvatar(p.avatarEmoji);
       setName(p.displayName ?? '');
     });
-    getHomePrefecture(user.id).then((p) => alive && setHomePref(p ?? '')).catch(() => {});
+    getHomePrefecture(user.id).then((p) => { if (alive) { setHomePref(p ?? ''); setShownPref(p ?? ''); } }).catch(() => {});
     const follows = listAllParticipatedWorks(user.id).then((ws) => { if (alive) setWorks(ws); });
     listBlockedUsers(user.id).then((bs) => alive && setBlockedUsers(bs)).catch(() => {});
-    const extras = getProfileExtras(user.id).then((x) => { if (!alive) return; setBio(x.bio ?? ''); setOshi(x.oshi ?? ''); setFavWorks(x.favWorks ?? ''); });
+    const extras = getProfileExtras(user.id).then((x) => { if (!alive) return; setBio(x.bio ?? ''); setOshi(x.oshi ?? ''); setShownOshi(x.oshi ?? ''); setFavWorks(x.favWorks ?? ''); });
     // 読めなかった時（圏外など）は、推しカードは前の名前の控えで描く
     Promise.all([profile, follows, extras]).then(() => { if (alive) setCardReady(true); }).catch(() => {});
-    // ランキングとヌシ。落ちてもプロフィールは出す（順位が出ないだけ）
-    listMyNushi(user.id).then((ns) => alive && setNushi(ns)).catch(() => {});
     return () => { alive = false; };
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -147,21 +155,25 @@ export default function MyPage() {
     setEditingField(null);
     try {
       if (field === 'name') { await saveDisplayName(user.id, name.trim()); setShownName(name.trim()); saveCardName(name.trim()); toast('表示名を保存しました'); }
-      else if (field === 'pref') { await saveHomePrefecture(user.id, homePref || null); toast('ホーム県を保存しました'); }
-      else { await saveProfileExtras(user.id, { bio, oshi, favWorks }); toast('プロフィールを保存しました'); }
+      else if (field === 'pref') { await saveHomePrefecture(user.id, homePref || null); setShownPref(homePref); toast('ホーム県を保存しました'); }
+      else { await saveProfileExtras(user.id, { bio, oshi, favWorks }); setShownOshi(oshi.trim()); toast('プロフィールを保存しました'); }
     } catch (e) {
       toast(e instanceof Error && e.message === 'reserved_name' ? '「FanHive」「公式」「運営」は表示名に使えません' : '保存できませんでした');
     }
   };
-
-  const title = stats ? calcTitle(stats) : '';
-  const grade = stats ? calcGrade(stats) : 0;
 
   const onPickAvatar = async (emoji: string) => {
     haptic.select();
     setAvatar(emoji);
     setAvatarOpen(false);
     if (user) saveAvatarEmoji(user.id, emoji).catch(() => {});
+  };
+
+  const onToggleMore = () => {
+    haptic.select();
+    setMoreOpen((v) => !v);
+    setDelConfirm(false);
+    if (editingField === 'pref') setEditingField(null);
   };
 
   const onUnblock = async (b: { userId: string; displayName: string | null }) => {
@@ -172,6 +184,74 @@ export default function MyPage() {
     setBlockedUsers((prev) => prev.filter((x) => x.userId !== b.userId));
     await unblock(b.userId).catch(() => {});
   };
+
+  const showOshi = !firstCard || (firstCard.kind === 'works' && !!shownOshi);
+
+  // インライン編集の箱。ホーム県は「その他」の行のすぐ下、ほかは名前の下に出す（行の名前と重なるので、県は見出しなし）
+  const editPanel = editingField && (
+    <div className="mt-3 rounded-[12px] border border-subtle p-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
+      {editingField !== 'pref' && <div className="text-[13px] text-label-secondary mb-1.5">{FIELD_META[editingField].label}</div>}
+      {editingField === 'pref' ? (
+        <select value={homePref} onChange={(e) => setHomePref(e.target.value)} autoFocus
+          className="w-full rounded-[12px] px-3 py-2.5 text-[15px] outline-none"
+          style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--input-text)' }}>
+          <option value="">未設定</option>
+          {ALL_PREFS.map((p) => <option key={p} value={p}>{p}</option>)}
+        </select>
+      ) : (
+        <input
+          value={editingField === 'name' ? name : editingField === 'bio' ? bio : editingField === 'oshi' ? oshi : favWorks}
+          onChange={(e) => {
+            const v = e.target.value;
+            if (editingField === 'name') setName(v);
+            else if (editingField === 'bio') setBio(v);
+            else if (editingField === 'oshi') setOshi(v);
+            else setFavWorks(v);
+          }}
+          maxLength={FIELD_META[editingField].max} placeholder={FIELD_META[editingField].placeholder} autoFocus
+          className="w-full rounded-[12px] px-3 py-2.5 text-[15px] outline-none"
+          style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--input-text)' }} />
+      )}
+      <div className="flex gap-2 mt-2.5">
+        <button onClick={() => { haptic.select(); if (editingField === 'oshi') setOshi(shownOshi); setEditingField(null); }}
+          className="pressable flex-1 py-2 rounded-[12px] text-[13px]"
+          style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>キャンセル</button>
+        <button onClick={onSaveField}
+          className="pressable flex-1 py-2 rounded-[12px] text-[13px] font-bold"
+          style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>保存</button>
+      </div>
+    </div>
+  );
+
+  // アカウント削除（Appleの5.1.1(v)は「見つけやすい場所」を求める）。「その他」を開いた一番上に置く。
+  // 誤爆しないよう2段階にする。処理は lib/account.ts に1つだけ置いてある。
+  const deleteRow = !delConfirm ? (
+    <button onClick={() => { haptic.select(); setDelConfirm(true); }}
+      className="pressable w-full flex items-center gap-3 px-1 min-h-[52px] text-left">
+      <Trash2 size={20} style={{ color: 'var(--color-destructive)' }} />
+      <span className="text-[15px] flex-1" style={{ color: 'var(--color-destructive)' }}>アカウントを削除する</span>
+    </button>
+  ) : (
+    <div className="px-1 py-3.5">
+      <div className="flex items-center gap-3">
+        <Trash2 size={20} style={{ color: 'var(--color-destructive)' }} />
+        <span className="text-[15px] flex-1" style={{ color: 'var(--color-destructive)' }}>アカウントを削除する</span>
+      </div>
+      <p className="text-[11px] text-label-secondary mt-1.5 ml-8">
+        いいね・保存した予定・自分の予定・誕生日の画像が削除されます。投稿した予定は、投稿者が分からない形で残ります。この操作は取り消せません。
+      </p>
+      <div className="mt-2 ml-8 flex gap-2">
+        <button onClick={onDeleteAccount} disabled={deleting}
+          className="pressable text-[13px] font-bold px-3 py-1 rounded-full disabled:opacity-40"
+          style={{ backgroundColor: 'var(--color-destructive)', color: '#ffffff' }}>
+          {deleting ? '削除中…' : '本当に削除する'}
+        </button>
+        <button onClick={() => setDelConfirm(false)} className="pressable text-[13px] text-label-secondary px-2">
+          キャンセル
+        </button>
+      </div>
+    </div>
+  );
 
   return (
     <div className="px-4 pt-4 pb-4" style={{ paddingTop: 'calc(var(--sat) + 16px)' }}>
@@ -198,30 +278,9 @@ export default function MyPage() {
             <span className="text-[17px] font-bold truncate">{name || '名無しさん'}</span>
             <Pencil size={12} className="text-label-tertiary flex-shrink-0" />
           </button>
-          <div className="mt-1 flex items-center gap-2">
-            {title && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[13px] font-bold"
-                style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>
-                <Crown size={13} strokeWidth={2.5} style={{ color: 'var(--accent-color)' }} /> {title}
-              </span>
-            )}
-            {stats && <span className="text-[13px] text-label-tertiary">Gr.{grade}</span>}
-          </div>
-          {/* ヌシは既存の称号と**行を分ける**。あちらは全体の実績＝縦の成長、
-              こちらは作品ごとの立ち位置＝横の居場所で、別物なので混ぜると読めない。 */}
-          {nushi.length > 0 && (
-            <div className="mt-1 flex flex-wrap items-center gap-1">
-              {nushi.slice(0, NUSHI_BADGE_LIMIT).map((n) => (
-                <span key={n.workId}
-                  className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] font-bold"
-                  style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 16%, transparent)', color: 'var(--accent-text)' }}>
-                  <Crown size={10} strokeWidth={2.5} />{shortWorkName(n.workName)}のヌシ
-                </span>
-              ))}
-              {nushi.length > NUSHI_BADGE_LIMIT && (
-                <span className="text-[11px] text-label-tertiary">他{nushi.length - NUSHI_BADGE_LIMIT}件</span>
-              )}
-            </div>
+          {/* 投稿した人にだけ（まだの人に大きな「0」を見せない） */}
+          {stats && stats.posted >= 1 && (
+            <p className="mt-1 text-[13px] text-label-secondary truncate">投稿 {stats.posted}　もらったいいね {stats.received}</p>
           )}
           {bio && (
             <button onClick={() => { haptic.select(); setEditingField('bio'); }} className="pressable mt-1 max-w-full text-left">
@@ -230,66 +289,30 @@ export default function MyPage() {
           )}
         </div>
       </div>
-      {/* 推し・好きな作品・ホーム県（タップで編集。未設定はゴーストチップ） */}
-      <div className="mt-2 flex flex-wrap gap-1.5">
-        <button onClick={() => { haptic.select(); setEditingField('oshi'); }}
-          className="pressable px-3 h-[30px] rounded-full text-[13px] font-bold max-w-full truncate"
-          style={oshi
-            ? { backgroundColor: 'color-mix(in srgb, var(--accent-color) 16%, transparent)', color: 'var(--accent-text)' }
-            : { boxShadow: 'inset 0 0 0 1px var(--border-default)', color: 'var(--label-secondary)' }}>
-          {oshi ? `推し: ${oshi}` : '＋ 推し'}
-        </button>
-        <button onClick={() => { haptic.select(); setEditingField('fav'); }}
-          className="pressable px-3 h-[30px] rounded-full text-[13px] font-bold max-w-full truncate"
-          style={favWorks
-            ? { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }
-            : { boxShadow: 'inset 0 0 0 1px var(--border-default)', color: 'var(--label-secondary)' }}>
-          {favWorks ? `好きな作品: ${favWorks}` : '＋ 好きな作品'}
-        </button>
-        <button onClick={() => { haptic.select(); setEditingField('pref'); }}
-          className="pressable px-3 h-[30px] rounded-full text-[13px] font-bold inline-flex items-center gap-0.5"
-          style={homePref
-            ? { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }
-            : { boxShadow: 'inset 0 0 0 1px var(--border-default)', color: 'var(--label-secondary)' }}>
-          {homePref ? <><MapPin size={11} /> {homePref}</> : '＋ ホーム県'}
-        </button>
-      </div>
-
-      {/* インライン編集パネル */}
-      {editingField && (
-        <div className="mt-3 rounded-[12px] border border-subtle p-3" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-          <div className="text-[13px] text-label-secondary mb-1.5">{FIELD_META[editingField].label}</div>
-          {editingField === 'pref' ? (
-            <select value={homePref} onChange={(e) => setHomePref(e.target.value)} autoFocus
-              className="w-full rounded-[12px] px-3 py-2.5 text-[15px] outline-none"
-              style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--input-text)' }}>
-              <option value="">未設定</option>
-              {ALL_PREFS.map((p) => <option key={p} value={p}>{p}</option>)}
-            </select>
-          ) : (
-            <input
-              value={editingField === 'name' ? name : editingField === 'bio' ? bio : editingField === 'oshi' ? oshi : favWorks}
-              onChange={(e) => {
-                const v = e.target.value;
-                if (editingField === 'name') setName(v);
-                else if (editingField === 'bio') setBio(v);
-                else if (editingField === 'oshi') setOshi(v);
-                else setFavWorks(v);
-              }}
-              maxLength={FIELD_META[editingField].max} placeholder={FIELD_META[editingField].placeholder} autoFocus
-              className="w-full rounded-[12px] px-3 py-2.5 text-[15px] outline-none"
-              style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--input-text)' }} />
+      {/* 推し・好きな作品（タップで編集。未設定はゴーストチップ）。推しカードがある人は、推しと作品がカードに出ている。
+          1枚目が「作品をならべる」の人は、前に書いた推しがカードに出ないのに、名前を押した窓には出続けるので、推しの札だけ残す */}
+      {showOshi && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          <button onClick={() => { haptic.select(); setEditingField('oshi'); }}
+            className="pressable px-3 h-[30px] rounded-full text-[13px] font-bold max-w-full truncate"
+            style={oshi
+              ? { backgroundColor: 'color-mix(in srgb, var(--accent-color) 16%, transparent)', color: 'var(--accent-text)' }
+              : { boxShadow: 'inset 0 0 0 1px var(--border-default)', color: 'var(--label-secondary)' }}>
+            {oshi ? `推し: ${oshi}` : '＋ 推し'}
+          </button>
+          {!firstCard && (
+            <button onClick={() => { haptic.select(); setEditingField('fav'); }}
+              className="pressable px-3 h-[30px] rounded-full text-[13px] font-bold max-w-full truncate"
+              style={favWorks
+                ? { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }
+                : { boxShadow: 'inset 0 0 0 1px var(--border-default)', color: 'var(--label-secondary)' }}>
+              {favWorks ? `好きな作品: ${favWorks}` : '＋ 好きな作品'}
+            </button>
           )}
-          <div className="flex gap-2 mt-2.5">
-            <button onClick={() => { haptic.select(); setEditingField(null); }}
-              className="pressable flex-1 py-2 rounded-[12px] text-[13px]"
-              style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>キャンセル</button>
-            <button onClick={onSaveField}
-              className="pressable flex-1 py-2 rounded-[12px] text-[13px] font-bold"
-              style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>保存</button>
-          </div>
         </div>
       )}
+
+      {editingField !== 'pref' && editPanel}
 
       {/* アバターピッカー（アバタータップで開閉） */}
       {avatarOpen && (
@@ -306,19 +329,6 @@ export default function MyPage() {
 
       {/* 推しカード（2026-12-28）。前はここにファンスターの星形のグラフがあった（components/FanStarChart.tsx に残してある） */}
       <OshiCards userId={user?.id} name={cardReady ? shownName : null} oshi={oshi} favWorks={favWorks} works={cardReady ? works.map((w) => w.name) : null} />
-
-      {/* 統計 */}
-      {stats && (
-        // 2026-11-07 デザインの一新: 箱をやめ、数字だけを大きく並べる
-        <div className="mt-4 grid grid-cols-3 py-3" style={{ borderTop: '0.5px solid var(--separator)', borderBottom: '0.5px solid var(--separator)' }}>
-          {[['投稿', stats.posted], ['もらったいいね', stats.received], ['フォロー作品', stats.works]].map(([label, v]) => (
-            <div key={label} className="text-center">
-              <div className="num text-[28px] font-extrabold leading-none">{v}</div>
-              <div className="mt-1 text-[11px] font-bold text-label-secondary">{label}</div>
-            </div>
-          ))}
-        </div>
-      )}
 
       {/* プレミアムの入口。設定リストの中に埋めると「設定項目のひとつ」にしか見えず、
           一番下だと見つけられない。無料の人には何が良くなるかを添えたカードとして出し、
@@ -360,7 +370,7 @@ export default function MyPage() {
 
       {/* 2026-12-05 作り直し（柴野「マイページは改善されていない・文字を多くしすぎず直感的に」）。
           「設定」の見出しの下に9つが同じ並びだったのを、意味のまとまりごとの箱に分けた（見出しは付けない）:
-          報告（声を集めたいのでいちばん上・柴野）／自分のもの（作品・お知らせ・まとめ画像）／アプリの設定（通知・見た目・連携）／アカウント */}
+          報告（声を集めたいのでいちばん上・柴野）／自分のもの（作品・お知らせ）／アプリの設定（通知・見た目・連携）／アカウント／その他 */}
       <div className="mt-4 divide-y divide-[color:var(--separator)]" style={{ borderColor: 'var(--separator)' }}>
         {/* バグ・改善の報告（2026-09-30）。何でも自由に書いてもらい、運営だけが読む。
             今は声を集めたい時期なので設定の一番上に置く（柴野） */}
@@ -370,16 +380,6 @@ export default function MyPage() {
           <span className="text-[15px] flex-1">バグ・改善の報告</span>
           <ChevronRight size={16} className="text-label-tertiary" />
         </button>
-        {/* 自分から書きたい人向けに、ストアのレビューを書く画面へ（2026-12-16）。アプリの中だけ。
-            OS の星のカード（lib/review.ts）とは別で、こちらは押せばいつでも開く */}
-        {storeReviewUrl() && (
-          <button onClick={() => { haptic.select(); openStoreReview(); }}
-            className="pressable w-full flex items-center gap-3 px-1 min-h-[52px] text-left">
-            <PenLine size={20} className="text-label-secondary" />
-            <span className="text-[15px] flex-1">レビューを書く</span>
-            <ChevronRight size={16} className="text-label-tertiary" />
-          </button>
-        )}
       </div>
       <div className="mt-2 pt-2 divide-y divide-[color:var(--separator)] border-t" style={{ borderColor: 'var(--separator)' }}>
         {/* フォロー中の作品（フォロー解除・作品ごとの通知はここから） */}
@@ -401,23 +401,6 @@ export default function MyPage() {
               {unreadNotices}
             </span>
           )}
-          <ChevronRight size={16} className="text-label-tertiary" />
-        </button>
-        {/* 今月のまとめ画像 */}
-        <button onClick={() => { haptic.select(); navigate('/matome'); }} className="w-full flex items-center gap-3 px-1 min-h-[52px] pressable text-left">
-          <Images size={20} className="text-label-secondary" />
-          <span className="text-[15px] flex-1">今月のまとめ画像</span>
-          <ChevronRight size={16} className="text-label-tertiary" />
-        </button>
-        {/* おまかせ登録（2026-12-16）。無料の人は条件1つ・合う予定が候補に並ぶ。プレミアムは自動でカレンダーに入る（2026-12-17 に形を決めた）。
-            無料でも使えるので、プレミアムの印は付けない。下のバーにおまかせが入ったので、いちばん下へ（2026-12-28） */}
-        <button onClick={() => { haptic.select(); navigate('/auto-add'); }} className="w-full flex items-center gap-3 px-1 min-h-[52px] pressable text-left">
-          <TrayIcon size={20} className="text-label-secondary" />
-          <span className="text-[15px] flex-1">おまかせ</span>
-          {/* 今どうなっているか。0件の人には、まだ始めていないことが分かるように */}
-          {autoAdd.rules && (autoAdd.rules.some((r) => r.enabled)
-            ? <span className="text-[13px] text-label-tertiary">{premium ? `${autoAdd.rules.filter((r) => r.enabled).length}つ動作中` : '条件1つ'}</span>
-            : <span className="text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>はじめる</span>)}
           <ChevronRight size={16} className="text-label-tertiary" />
         </button>
       </div>
@@ -544,57 +527,7 @@ export default function MyPage() {
             </button>
           </div>
         )}
-        {/* アカウント削除。設定リストの最終行に置く（Appleの5.1.1(v)は「見つけやすい場所」を求める）。
-            誤爆しないよう2段階にする。処理は lib/account.ts に1つだけ置いてある。 */}
-        {!delConfirm ? (
-          <button onClick={() => { haptic.select(); setDelConfirm(true); }}
-            className="pressable w-full flex items-center gap-3 px-1 min-h-[52px] text-left">
-            <Trash2 size={20} style={{ color: 'var(--color-destructive)' }} />
-            <span className="text-[15px] flex-1" style={{ color: 'var(--color-destructive)' }}>アカウントを削除する</span>
-          </button>
-        ) : (
-          <div className="px-1 py-3.5">
-            <div className="flex items-center gap-2">
-              <Trash2 size={20} style={{ color: 'var(--color-destructive)' }} />
-              <span className="text-[15px] flex-1" style={{ color: 'var(--color-destructive)' }}>アカウントを削除する</span>
-            </div>
-            <p className="text-[11px] text-label-secondary mt-1.5 ml-8">
-              いいね・保存した予定・自分の予定・誕生日の画像が削除されます。投稿した予定は、投稿者が分からない形で残ります。この操作は取り消せません。
-            </p>
-            <div className="mt-2 ml-8 flex gap-2">
-              <button onClick={onDeleteAccount} disabled={deleting}
-                className="pressable text-[13px] font-bold px-3 py-1 rounded-full disabled:opacity-40"
-                style={{ backgroundColor: 'var(--color-destructive)', color: '#ffffff' }}>
-                {deleting ? '削除中…' : '本当に削除する'}
-              </button>
-              <button onClick={() => setDelConfirm(false)} className="pressable text-[13px] text-label-secondary px-2">
-                キャンセル
-              </button>
-            </div>
-          </div>
-        )}
       </div>
-
-      {/* ブロック中のユーザー（0人のときは出さない。ブロックは投稿者のプロフィールから行う） */}
-      {blockedUsers.length > 0 && (
-        <>
-          <button onClick={() => setBlocksOpen((v) => !v)}
-            className="pressable w-full flex items-center justify-between mt-5 mb-1">
-            <span className="text-[13px] text-label-secondary">ブロック中（{blockedUsers.length}）</span>
-            <ChevronRight size={16} className="text-label-tertiary" style={{ transform: blocksOpen ? 'rotate(90deg)' : 'none' }} />
-          </button>
-          {blocksOpen && (
-            <div className="flex flex-col gap-1.5 max-h-[40vh] overflow-y-auto no-scrollbar">
-              {blockedUsers.map((b) => (
-                <div key={b.userId} className="flex items-center justify-between gap-2 rounded-[12px] px-3 py-2.5" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
-                  <span className="text-[15px] truncate">{b.displayName ?? ANON_NAME}</span>
-                  <button onClick={() => onUnblock(b)} className="pressable text-[13px] text-label-secondary flex-shrink-0">解除</button>
-                </div>
-              ))}
-            </div>
-          )}
-        </>
-      )}
 
       {acctSheet && (
         <AccountSheet mode={acctSheet} onClose={() => setAcctSheet(null)}
@@ -609,25 +542,72 @@ export default function MyPage() {
           }} />
       )}
 
-      {/* 規約類（審査・ストア要件で辿れる必要がある）。static HTML をアプリ内ブラウザで開く。
-          WebView の中で開くと iOS はスワイプで戻れず、ページ側の「戻る」も上端が見切れていたため */}
-      <div className="mt-2 pt-2 border-t" style={{ borderColor: 'var(--separator)' }}>
-        {LEGAL_LINKS.map(([label, path], i) => (
-          <button key={path} onClick={() => { haptic.select(); openExternal(`https://fanhive.jp${path}`); }}
-            className={`pressable w-full flex items-center px-1 min-h-[48px] text-left ${i > 0 ? 'border-t border-subtle' : ''}`}>
-            <span className="text-[13px] text-label-secondary flex-1">{label}</span>
-            <ChevronRight size={16} className="text-label-tertiary" />
-          </button>
-        ))}
+      {/* 毎日は使わない物（削除・レビュー・ホーム県・ブロック・規約）は、ここを押すとその場で開く */}
+      <div ref={moreRef} className="mt-2 pt-2 border-t" style={{ borderColor: 'var(--separator)', scrollMarginTop: 'calc(var(--sat) + 8px)' }}>
+        <button onClick={onToggleMore} aria-expanded={moreOpen}
+          className="pressable w-full flex items-center px-1 min-h-[48px] text-left">
+          <span className="text-[13px] text-label-secondary flex-1">その他</span>
+          <ChevronDown size={16} className="text-label-tertiary" style={{ transform: moreOpen ? 'rotate(180deg)' : undefined, transition: 'transform .25s' }} />
+        </button>
+        {moreOpen && (
+          <>
+            <div className="border-t divide-y divide-[color:var(--separator)]" style={{ borderColor: 'var(--separator)' }}>
+              {deleteRow}
+              {/* ストアのレビューを書く画面へ（2026-12-16）。アプリの中だけ。
+                  OS の星のカード（lib/review.ts）とは別で、こちらは押せばいつでも開く */}
+              {storeReviewUrl() && (
+                <button onClick={() => { haptic.select(); openStoreReview(); }} className={MORE_ROW}>
+                  <span className="text-[13px] text-label-secondary flex-1">レビューを書く</span>
+                  <ChevronRight size={16} className="text-label-tertiary" />
+                </button>
+              )}
+              <div>
+                <button onClick={() => { haptic.select(); setHomePref(shownPref); setEditingField(editingField === 'pref' ? null : 'pref'); }} className={MORE_ROW}>
+                  <span className="text-[13px] text-label-secondary flex-1">ホーム県</span>
+                  <span className="text-[13px] text-label-tertiary mr-3">{shownPref}</span>
+                  <ChevronRight size={16} className="text-label-tertiary" style={{ transform: editingField === 'pref' ? 'rotate(90deg)' : undefined }} />
+                </button>
+                {editingField === 'pref' && <div className="pb-3">{editPanel}</div>}
+              </div>
+              {/* ブロック中のユーザー（0人のときは出さない。ブロックは投稿者のプロフィールから行う） */}
+              {blockedUsers.length > 0 && (
+                <div>
+                  <button onClick={() => { haptic.select(); setBlocksOpen((v) => !v); }} className={MORE_ROW}>
+                    <span className="text-[13px] text-label-secondary flex-1">ブロック中（{blockedUsers.length}）</span>
+                    <ChevronRight size={16} className="text-label-tertiary" style={{ transform: blocksOpen ? 'rotate(90deg)' : undefined }} />
+                  </button>
+                  {blocksOpen && (
+                    <div className="flex flex-col gap-1.5 pb-3 max-h-[40vh] overflow-y-auto no-scrollbar">
+                      {blockedUsers.map((b) => (
+                        <div key={b.userId} className="flex items-center justify-between gap-2 rounded-[12px] px-3 py-2.5" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
+                          <span className="text-[15px] truncate">{b.displayName ?? ANON_NAME}</span>
+                          <button onClick={() => onUnblock(b)} className="pressable text-[13px] text-label-secondary flex-shrink-0">解除</button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+              {/* 規約類（審査・ストア要件で辿れる必要がある）。static HTML をアプリ内ブラウザで開く。
+                  WebView の中で開くと iOS はスワイプで戻れず、ページ側の「戻る」も上端が見切れていたため */}
+              {LEGAL_LINKS.map(([label, path]) => (
+                <button key={path} onClick={() => { haptic.select(); openExternal(`https://fanhive.jp${path}`); }} className={MORE_ROW}>
+                  <span className="text-[13px] text-label-secondary flex-1">{label}</span>
+                  <ChevronRight size={16} className="text-label-tertiary" />
+                </button>
+              ))}
+            </div>
+
+            {/* 権利についての断り書き（2026-12-06。App Store で「権利が怪しい」というレビューが付いたため） */}
+            <p className="mt-4 px-2 text-[11px] leading-relaxed text-label-tertiary">
+              FanHive はファンが作る非公式のアプリです。作品・商品の名前や画像の権利は、各権利者に帰属します。掲載に問題がある場合は <a href="mailto:contact@fanhive.jp" className="underline">contact@fanhive.jp</a> までご連絡ください。すぐに対応します。
+            </p>
+
+            {/* ビルド刻印（キャッシュ判別用）。タップで隠しハプティクス診断（バイブしない端末の切り分け用） */}
+            <p className="mt-3 text-center text-[11px] text-label-tertiary" onClick={() => hapticsDebug(toast)}>build {__BUILD_TIME__}</p>
+          </>
+        )}
       </div>
-
-      {/* 権利についての断り書き（2026-12-06。App Store で「権利が怪しい」というレビューが付いたため） */}
-      <p className="mt-4 px-2 text-[11px] leading-relaxed text-label-tertiary">
-        FanHive はファンが作る非公式のアプリです。作品・商品の名前や画像の権利は、各権利者に帰属します。掲載に問題がある場合は <a href="mailto:contact@fanhive.jp" className="underline">contact@fanhive.jp</a> までご連絡ください。すぐに対応します。
-      </p>
-
-      {/* ビルド刻印（キャッシュ判別用）。タップで隠しハプティクス診断（バイブしない端末の切り分け用） */}
-      <p className="mt-3 text-center text-[11px] text-label-tertiary" onClick={() => hapticsDebug(toast)}>build {__BUILD_TIME__}</p>
     </div>
   );
 }
