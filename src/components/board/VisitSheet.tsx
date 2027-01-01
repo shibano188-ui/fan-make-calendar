@@ -102,7 +102,7 @@ export function VisitPicker({ eventId, date, endDate, visits, userId, deadlineDa
     el.scrollLeft = i * el.clientWidth;
     setPage(i);
   }, [months.length, open]); // eslint-disable-line react-hooks/exhaustive-deps
-  // 詳細画面では画面の外に開くことがあるので、見える所まで送る
+  // 詳細画面では画面の外に開くことがあるので、見える所まで送る（上の棒と下の固定バーに隠れない余白を scroll-m で取る）
   const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (foldable && open) rootRef.current?.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
@@ -152,7 +152,7 @@ export function VisitPicker({ eventId, date, endDate, visits, userId, deadlineDa
 
   const note = chosenList.length ? `${chosenList.length}日 選んでいます` : open ? '複数選択可' : '選んだ日だけカレンダーに表示';
   return (
-    <div ref={rootRef} className={foldable ? 'flex flex-col scroll-mb-28' : 'flex flex-col gap-3'}>
+    <div ref={rootRef} className={foldable ? 'flex flex-col scroll-mt-28 scroll-mb-28' : 'flex flex-col gap-3'}>
       {foldable && months.length > 0 ? (
         <button className="pressable w-full flex items-center gap-2 min-h-[46px] text-left" aria-expanded={open}
           onClick={async () => { haptic.select(); if (!open && !chosenList.length && await gate('visits')) return; setOpen((v) => !v); }}>
