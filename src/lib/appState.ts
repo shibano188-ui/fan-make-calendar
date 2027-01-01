@@ -120,6 +120,20 @@ export function pushAppState(col: AppStateColumn, value: unknown): void {
     .then(() => {}, () => {});
 }
 
+/** 今の人（未ログインなら null） */
+export const appStateUser = (): string | null => currentUserId;
+
+/** pushAppState と同じ。届いたかを知りたいときに使う */
+export async function pushAppStateDone(col: AppStateColumn, value: unknown): Promise<boolean> {
+  if (!currentUserId || !syncEnabled) return false;
+  try {
+    const { error } = await supabase
+      .from(TABLE)
+      .upsert({ user_id: currentUserId, [col]: value, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+    return !error;
+  } catch { return false; }
+}
+
 /**
  * 起動時の同期。サーバーに値があればそれを採用し、無ければ手元の値を初回アップロードする。
  * 「サーバーに列が null＝一度も同期していない」なので、既存ユーザーの端末データが消えることはない。
