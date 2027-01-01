@@ -11,7 +11,7 @@ import { buildWorkColorMap, eventColorFrom } from '../../lib/workColors';
 import { displayImageUrls } from '../../lib/image';
 
 // ホームの作品カード（2026-10-04 柴野）。長方形の上に、半分はみ出した作品の丸。
-// 丸を押すとその作品の新着を1枚ずつ見る（♡・スキップを決めるカード。SwipeCards.tsx）。鉛筆で作品アイコンを選ぶ（カレンダーと同じアイコン）。
+// 丸を押すとその作品の新着を1枚ずつ見る（♡・スキップを決めるカード。SwipeCards.tsx）。鉛筆で作品アイコンを選ぶ（カレンダーと同じアイコン。鉛筆は絵をまだ入れていない作品にだけ。2027-01-02）。
 // 中ほどは「次の予定」: いいねした予定があれば「あなたの予定」、無ければ「この作品の予定」で一番近い節目
 // （2026-12-28 カードを短くしたので、その次の予定の並びと「◯日フォロー中」は出さない）
 
@@ -20,9 +20,9 @@ const BADGE = 56;
 export const STORY_CARD_H = 324;
 /** 箱の中で実際に空いている高さを測り、1行 rowH px の行がいくつ入るか（最大 max）。
  *  カードの高さから式で見積もると、中身の高さ（作品名が2行になる等）で外れて空きが残った（2026-10-05） */
-function useFitRows(rowH: number, max: number, deps: unknown[]) {
-  const boxRef = useRef<HTMLDivElement>(null);
-  const usedRef = useRef<HTMLDivElement>(null);
+function useFitRows<B extends HTMLElement = HTMLDivElement, U extends HTMLElement = HTMLDivElement>(rowH: number, max: number, deps: unknown[]) {
+  const boxRef = useRef<B>(null);
+  const usedRef = useRef<U>(null);
   const [rows, setRows] = useState(0);
   useLayoutEffect(() => {
     const box = boxRef.current, used = usedRef.current;
@@ -76,18 +76,26 @@ export function WorkStoryCard({ group, followDays, next, height, onStory, onPick
 }) {
   if (beta) return <BetaWorkCard group={group} followDays={followDays} next={next} height={height} onStory={onStory} onPickIcon={onPickIcon} onOpenEvent={onOpenEvent} beta={beta} />;
   // 予定の題は2行まで。作品名が長くて2〜3行に折れたカードでは、残った高さのぶんだけにする（1行 18px）
-  const fit = useFitRows(18, 2, [height, next.main?.event.id, group.title]);
+  const fit = useFitRows<HTMLDivElement, HTMLSpanElement>(18, 2, [height, next.main?.event.id, group.title]);
+  // いいねした予定のときはハートの印（「（いいねした予定）」と書くと2行に折れていた）
+  const heading = (
+    <span className="text-[11px] leading-[14px] text-label-secondary flex items-center gap-1">
+      次の締切・発売{next.mine && <Heart size={10} fill="var(--accent-color)" style={{ color: 'var(--accent-color)' }} aria-label="いいねした予定" />}
+    </span>
+  );
   return (
     <CardFrame height={height} badge={
       <BadgeSlot>
         <button onClick={() => { haptic.select(); onStory(); }} aria-label={`${group.title}の新着を1件ずつ見る`} className="pressable rounded-full">
           <WorkBadge title={group.title} color={group.color} image={group.image} size={BADGE} ring={group.pages.length ? (group.unseen > 0 ? 'unseen' : 'seen') : undefined} />
         </button>
-        <button onClick={() => { haptic.select(); onPickIcon(); }} aria-label="作品アイコンを選ぶ"
-          className="pressable absolute -right-1 bottom-0 w-6 h-6 rounded-full flex items-center justify-center border border-subtle"
-          style={{ backgroundColor: 'var(--bg-secondary)' }}>
-          <Pencil size={12} className="text-label-secondary" />
-        </button>
+        {!group.image && (
+          <button onClick={() => { haptic.select(); onPickIcon(); }} aria-label="作品アイコンを選ぶ"
+            className="pressable absolute -right-1 bottom-0 w-6 h-6 rounded-full flex items-center justify-center border border-subtle"
+            style={{ backgroundColor: 'var(--bg-secondary)' }}>
+            <Pencil size={12} className="text-label-secondary" />
+          </button>
+        )}
       </BadgeSlot>
     }>
       
@@ -98,32 +106,29 @@ export function WorkStoryCard({ group, followDays, next, height, onStory, onPick
       {/* 次の締切・発売。いいねした予定があればそれ（自分が買う・行くもの）、無ければ作品の全部から一番近いもの。
           文字だけだと何の予定か分からなかったので、予定の画像と「◯◯まで あと◯日」を並べた小さなカードにする */}
       <div ref={fit.boxRef} className="mx-3 mt-1.5 pt-2 border-t border-subtle flex-1 min-h-0 overflow-hidden">
-        {/* いいねした予定のときはハートの印（「（いいねした予定）」と書くと2行に折れていた） */}
-        <div ref={fit.usedRef} className="pb-1.5">
-        <div className="text-[11px] leading-[14px] text-label-secondary flex items-center gap-1">
-          次の締切・発売{next.mine && <Heart size={10} fill="var(--accent-color)" style={{ color: 'var(--accent-color)' }} aria-label="いいねした予定" />}
-        </div>
         {next.main ? (
-          <button onClick={() => { haptic.select(); onOpenEvent(next.main!.event); }} className="pressable block text-left mt-2">
-            <span className="flex items-center gap-2">
-              <span className="w-12 h-12 rounded-[12px] overflow-hidden bg-fill-3 flex-shrink-0 flex items-center justify-center">
-                <Thumb src={displayImageUrls(next.main.event.imageUrl, next.main.event.authorId)[0]} category={next.main.event.category} color={group.color} />
-              </span>
-              {/* 残りの日数を主役に。3日以内の締切だけ赤（2026-12-16） */}
-              <span className="min-w-0" style={{ color: next.main.label.includes('締切') && next.main.days <= 3 ? 'var(--color-destructive)' : 'var(--label-primary)' }}>
-                <BigDays days={next.main.days} />
-                <span className="block mt-1 text-[11px] font-bold leading-tight whitespace-nowrap">{next.main.label}</span>
+          // 絵と題は同じ詳細へ行くので、見出しから題までで1つのボタン
+          <button onClick={() => { haptic.select(); onOpenEvent(next.main!.event); }} className="pressable block w-full text-left">
+            <span ref={fit.usedRef} className="block pb-1.5">
+              {heading}
+              <span className="flex items-center gap-2 mt-2">
+                <span className="w-12 h-12 rounded-[12px] overflow-hidden bg-fill-3 flex-shrink-0 flex items-center justify-center">
+                  <Thumb src={displayImageUrls(next.main.event.imageUrl, next.main.event.authorId)[0]} category={next.main.event.category} color={group.color} />
+                </span>
+                {/* 残りの日数を主役に。3日以内の締切だけ赤（2026-12-16） */}
+                <span className="min-w-0" style={{ color: next.main.label.includes('締切') && next.main.days <= 3 ? 'var(--color-destructive)' : 'var(--label-primary)' }}>
+                  <BigDays days={next.main.days} />
+                  <span className="block mt-1 text-[11px] font-bold leading-tight whitespace-nowrap">{next.main.label}</span>
+                </span>
               </span>
             </span>
-          </button>
-        ) : (
-          <div className="text-[13px] text-label-tertiary mt-1">予定なし</div>
-        )}
-        </div>
-        {next.main && (
-          <button onClick={() => { haptic.select(); onOpenEvent(next.main!.event); }} className="pressable block w-full text-left">
             <span className={`text-[13px] font-bold leading-[18px] ${fit.rows < 2 ? 'line-clamp-1' : 'line-clamp-2'}`}>{next.main.event.title}</span>
           </button>
+        ) : (
+          <>
+            {heading}
+            <div className="text-[13px] text-label-tertiary mt-1">予定なし</div>
+          </>
         )}
       </div>
 
@@ -142,8 +147,7 @@ export function WorkStoryCard({ group, followDays, next, height, onStory, onPick
           )}
         </button>
         <button onClick={() => { haptic.select(); onSearch(); }}
-          className="pressable w-full mt-1.5 h-[34px] rounded-full text-[13px] font-bold"
-          style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>
+          className="pressable w-full mt-1.5 h-[34px] text-[13px] font-bold text-label-secondary">
           この作品を探す
         </button>
       </div>
