@@ -90,43 +90,12 @@ export function freeFollowLimit(): number {
   return accountCreatedAt !== null && accountCreatedAt >= FOLLOW_LIMIT_SINCE ? FREE_FOLLOW_LIMIT_NEW : FREE_FOLLOW_LIMIT_LEGACY;
 }
 
-/** 上限に当たったときの見出し */
-export function followLimitTitle(): string {
-  return `フォローは無料で${freeFollowLimit()}作品まで`;
-}
-
 /** 案内画面に出す並び順。効き目の大きい順に置く（上から読まれて途中でやめられる前提）。
  *  PREMIUM_FEATURES に足したらここにも足す（漏れると案内に出ない）。 */
 export const PREMIUM_FEATURE_ORDER: PremiumFeature[] = [
   'autoAdd', 'instantAlerts', 'priceAlerts', 'unlimitedFollow', ...(BANNER_ADS ? ['noAds' as const] : []), 'newEventDigest',
   'calendarAutoSync', 'filters', 'visits', 'customLook', 'eventStyle',
 ];
-
-/** 案内画面に出す一行説明。使う人の言葉で書く（機能名だけでは何が嬉しいか伝わらない）。
- */
-export const PREMIUM_FEATURE_NOTES: Record<PremiumFeature, string> = {
-  autoAdd: '条件に合う新しい予定が、自動でカレンダーに入ります。',
-  instantAlerts: '受付開始の時刻が決まっている予定は、始まった時刻にお知らせします。',
-  priceAlerts: 'いいねしたグッズが過去最安になったときと、在庫が戻ったときに届きます。',
-  newEventDigest: '新着を朝9時まで待たずに見られます。通知の届き方は作品ごとに選べます。',
-  noAds: '',
-  calendarAutoSync: 'いいねした予定と自分の投稿が、Apple・Google・Outlookのカレンダーに自動で入ります。',
-  unlimitedFollow: '',
-  filters: '受付中・カテゴリ・地域などで、予定を絞り込めます。',
-  visits: '選んだ日だけがカレンダーに入ります。',
-  customLook: '',
-  eventStyle: '',
-};
-
-/** 無料の人が課金者向けの機能を押したときの案内（usePremiumGate）。見出しだけで分かるくらい短く */
-export const PREMIUM_GATE_TITLES: Partial<Record<PremiumFeature, string>> = {
-  filters: '絞り込みはプレミアム',
-  visits: '行く日はプレミアム',
-  customLook: 'この設定はプレミアム',
-  eventStyle: '色とアイコンはプレミアム',
-  // おまかせ登録そのものは無料でも使える（条件1つ・候補を自分で ♡）。止めるのは、自動・まとめて・2つ目の条件
-  autoAdd: '自動で入れるのはプレミアム',
-};
 
 /** もう1作品フォローできるか。`count` は今フォローしている数。 */
 export function canFollowMore(count: number, premium: boolean): boolean {
