@@ -504,14 +504,16 @@ function amountTable(){
     return (done == null ? '—' : YEN(done)) + (wait ? '<br><span class="note">未確定 ' + YEN(wait) + '</span>' : '');
   };
   // スマホの幅では「未確定」と金額の間だけで折る。それでも入らない桁は、表の中で横に送る
-  return '<div style="overflow-x:auto;word-break:keep-all">' + table(['月'].concat(cols.map(function(c){ return c[1]; }), ['合計']), months.map(function(k){
+  // 合計は、その時も見えているよう左に置く
+  return '<div style="overflow-x:auto;word-break:keep-all">' + table(['月', '合計'].concat(cols.map(function(c){ return c[1]; })), months.map(function(k){
     var row = byMonth[k], done = null, wait = 0;
-    return [k].concat(cols.map(function(c){
+    var cells = cols.map(function(c){
       var d = row.confirmed[c[0]], w = row.pending[c[0]];
       if(d != null) done = (done || 0) + d;
       if(w != null) wait += w;
       return cell(d, w);
-    }), [cell(done, wait)]);
+    });
+    return [k, cell(done, wait)].concat(cells);
   })) + '</div>';
 }
 
