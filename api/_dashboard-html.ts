@@ -57,7 +57,7 @@ const HEAD = `<!doctype html>
   .card .d .u{color:var(--up)} .card .d .w{color:var(--down)}
 
   /* グラフ */
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(400px,1fr));gap:14px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(400px,100%),1fr));gap:14px}
   .box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px 10px}
   .box h2{font-size:15px;margin:0;font-weight:700}
   .box .note{color:var(--dim);font-size:12px;margin:3px 0 4px;line-height:1.6}
@@ -71,7 +71,7 @@ const HEAD = `<!doctype html>
   th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;font-size:13px}
   th{color:var(--sub);font-weight:400;font-size:12px}
   th:first-child,td:first-child{text-align:left}
-  .tables{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 24px}
+  .tables{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:0 24px}
   .tables h3{font-size:13px;margin:8px 0 0;font-weight:700}
   #err{color:var(--down);padding:20px 0}
   .fb{padding:10px 0;border-bottom:1px solid var(--line)}
@@ -482,7 +482,7 @@ function clickTables(days){
     rows.push(['ほか' + rest.length + '店', NUM(n), NUM(none)]);
   }
   return '<div class="tables"><div><h3>ASP別</h3>' + t1 + '</div><div><h3>押した場所別</h3>' + t2 + '</div>' +
-         (rows.length ? '<div><h3>店別</h3>' + table(['店', '回数', '成果なし'], rows) + '</div>' : '') + '</div>';
+         (rows.length ? '<div><h3>店別</h3>' + table(['店', '回数', '<span style="white-space:nowrap">成果なし</span>'], rows) + '</div>' : '') + '</div>';
 }
 
 // 月ごとの金額（metrics_daily の source = 'affiliate'）。1行も無ければ空を返し、箱ごと出さない
