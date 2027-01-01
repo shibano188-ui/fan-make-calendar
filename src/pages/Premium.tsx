@@ -257,7 +257,7 @@ export default function Premium() {
       {/* 無料との細かい差。読みたい人だけ開く */}
       <Sheet open={compare} onClose={() => setCompare(false)} title="無料と比べる">
         <div className="px-4 pb-6">
-          <div className="flex text-[11px] text-label-tertiary pb-1.5 border-b border-subtle">
+          <div className="flex text-[11px] text-label-secondary pb-1.5 border-b border-subtle">
             <span className="flex-1" />
             <span className="w-[80px] text-center">無料</span>
             <span className="w-[82px] text-center font-bold" style={{ color: 'var(--accent-text)' }}>プレミアム</span>
@@ -266,7 +266,7 @@ export default function Premium() {
             <div key={label} className="flex items-center py-2.5 border-b border-subtle">
               <span className="flex-1 text-[13px]">{label}</span>
               {/* 狭い列で「何個でも・自/動」と語の途中で折れていたので、折れるなら「・」の後で（無料の列も同じ） */}
-              <span className="w-[80px] text-center text-[13px] text-label-tertiary">
+              <span className="w-[80px] text-center text-[13px] text-label-secondary">
                 {free.split('・').map((w, i, a) => <span key={i} className="inline-block">{w}{i < a.length - 1 ? '・' : ''}</span>)}
               </span>
               <span className="w-[82px] text-center text-[13px] font-bold">
