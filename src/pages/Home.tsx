@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import { backValue, rememberBackValue } from '../lib/scrollMemory';
-import { TrendingDown, ChevronRight, Clock, Crown } from 'lucide-react';
+import { TrendingDown, ChevronRight, Clock, Crown, Search } from 'lucide-react';
 import type { CalendarEvent } from '../types';
 import { deriveItemType, deriveStatus, todayStr } from '../design/tokens';
 import { loadSeenEventIds, addSeenEventId, seenKeyOf, FOLLOWS_EVENT, PAYWALL_SEEN_KEY, ONBOARDING_KEY, FEATURE_PREMIUM, isNotifyActive } from '../lib/constants';
@@ -26,7 +26,6 @@ import { useAdBannerState } from '../lib/useAdBanner';
 import { useToast } from '../components/ui/Toast';
 import { SkeletonList } from '../components/ui/Skeleton';
 import WorkFollowSheet from '../components/WorkFollowSheet';
-import ExpandingSearch from '../components/ui/ExpandingSearch';
 import RollNumber from '../components/ui/RollNumber';
 import { loadWorkImages } from '../lib/workImages';
 import {
@@ -43,7 +42,6 @@ import { poolOf } from '../components/autoadd/ruleDraft';
 import { WorkStoryCard, WeekStoryCard, AddWorkCard, STORY_CARD_H, type CardBeta } from '../components/story/WorkStoryCard';
 import { useBeta } from '../lib/beta';
 import { useWorkImagePicker } from '../components/story/useWorkImagePicker';
-import { useSearchSuggest, SuggestList } from '../components/ui/SearchSuggest';
 import HomeBirthday from '../components/home/HomeBirthday';
 import HomeEvents from '../components/home/HomeEvents';
 import { upcomingBirthdays } from '../lib/birthday';
@@ -131,7 +129,6 @@ export default function Home() {
   const [followDates, setFollowDates] = useState<Map<string, string>>(new Map());
   const [followSheetOpen, setFollowSheetOpen] = useState(false);
   const [likedIds, setLikedIds] = useState<Set<string>>(new Set());
-  const [query, setQuery] = useState('');
   const [workImages, setWorkImages] = useState<Record<string, string>>(loadWorkImages);
   useEffect(() => {
     const onChange = () => setWorkImages(loadWorkImages());
@@ -267,9 +264,6 @@ export default function Home() {
       .filter((e): e is CalendarEvent => !!e && !isHidden(e) && deriveStatus(e, today) !== 'ended');
   }, [items, passed, isHidden, today]);
   const [passedOpen, setPassedOpen] = useState(false);
-  // 検索の候補（打っている途中から出す）。探すと同じく、フォロー中の作品の予定から
-  const followedItems = useMemo(() => (items ?? []).filter((e) => e.workId && followIds.has(e.workId) && !isHidden(e)), [items, followIds, isHidden]);
-  const suggest = useSearchSuggest(query, followedItems);
   // 作品カードの下: 誕生日とイベント。フォロー中の作品が先で、無ければほかの作品から（必ず見えるように。2026-12-28 柴野）
   const shownItems = useMemo(() => (items ?? []).filter((e) => !isHidden(e)), [items, isHidden]);
   const birthdays = useMemo(() => upcomingBirthdays(shownItems, today).filter((e) => !!e.workId), [shownItems, today]);
@@ -485,13 +479,9 @@ export default function Home() {
           </div>
         )}
         <div className="flex items-center h-11">
-          <ExpandingSearch value={query} onChange={setQuery} placeholder="グッズ・イベントを検索"
-            onSubmit={(q) => navigate(`/explore?q=${encodeURIComponent(q)}`)}
-            title={<h1 className="text-[24px] font-extrabold">ホーム</h1>} hint="home-search"
-            suggest={<SuggestList query={query} works={suggest.works} events={suggest.events}
-              onWork={(w) => navigate(`/explore?q=${encodeURIComponent(w.name)}`)}
-              onEvent={(e) => navigate(`/item/${e.id}`)}
-              onAll={() => navigate(`/explore?q=${encodeURIComponent(query.trim())}`)} />} />
+          <h1 className="flex-1 text-[24px] font-extrabold">ホーム</h1>
+          {/* おまかせと同じく、探すの画面を開く（字を打つ欄は探すに1つ。2027-01-02） */}
+          <button data-hint="home-search" onClick={() => { haptic.select(); navigate('/explore'); }} aria-label="探す" className="pressable tap-44 w-10 h-10 -mr-2 rounded-full flex items-center justify-center"><Search size={22} /></button>
         </div>
       </div>
       <WorkFollowSheet open={followSheetOpen} onClose={() => setFollowSheetOpen(false)} onChanged={reloadFollows} />
