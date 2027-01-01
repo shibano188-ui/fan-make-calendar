@@ -70,7 +70,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
   const navigate = useNavigate();
   // 前に開いた時の中身から描き始め、裏で読み直す。null は「まだ分からない」（名無しさん・0作品とは出さない）
   const [kept] = useState(() => (user ? peekMine(user.id) : null));
-  const [stats, setStats] = useState<{ posted: number; received: number } | null>(kept);
+  const [stats, setStats] = useState<Pick<Mine, 'posted' | 'received'> | null>(kept);
   const [avatar, setAvatar] = useState<string | null>(kept?.avatar ?? null);
   const [name, setName] = useState(kept?.name ?? '');
   const [nameReady, setNameReady] = useState(!!kept);
@@ -147,7 +147,8 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
     if (!user) return;
     let alive = true;
     const profile = getUserPublicProfile(user.id).then((p) => {
-      const got = { name: p.displayName ?? '', avatar: p.avatarEmoji, posted: p.postedCount, received: p.receivedLikes, ...saved.current };
+      // 読めなかった数は、前に読めた数のまま
+      const got = { name: p.displayName ?? '', avatar: p.avatarEmoji, posted: p.postedCount ?? kept?.posted ?? null, received: p.receivedLikes ?? kept?.received ?? null, ...saved.current };
       if (!alive) return got;
       // 開いている欄の、打っている途中の字は上書きしない
       setShownName(got.name); if (editingRef.current !== 'name') setName(got.name);
@@ -325,7 +326,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
             <Pencil size={12} className="text-label-tertiary flex-shrink-0" />
           </button>
           {/* 投稿した人にだけ（まだの人に大きな「0」を見せない） */}
-          {stats && stats.posted >= 1 && (
+          {!!stats?.posted && stats.received !== null && (
             <p className="mt-1 text-[13px] text-label-secondary truncate">投稿 {stats.posted}　もらったいいね {stats.received}</p>
           )}
           {bio && (

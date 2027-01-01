@@ -1113,23 +1113,25 @@ export async function saveProfileExtras(userId: string, extras: Partial<ProfileE
   if (moreError && moreError.code !== '42703' && moreError.code !== 'PGRST204') throw moreError;
 }
 
+/** 名前が読めなければ投げる。数は読めなかった物だけ null（読めた名前まで捨てない） */
 export async function getUserPublicProfile(userId: string): Promise<{
   displayName: string | null;
   xUrl: string | null;
   avatarEmoji: string | null;
-  postedCount: number;
-  receivedLikes: number;
-  likesGiven: number;
+  postedCount: number | null;
+  receivedLikes: number | null;
+  likesGiven: number | null;
   works: number;
-  birthdayPosts: number;
+  birthdayPosts: number | null;
 }> {
+  const orNull = (count: Promise<number>) => count.catch(() => null);
   const [settingsRes, posted, likes, likesGv, worksArr, birthday] = await Promise.all([
     supabase.from('user_settings').select('display_name, x_url, avatar_emoji').eq('user_id', userId).maybeSingle(),
-    countUserPostedEvents(userId),
-    getTotalReceivedLikes(userId),
-    countUserLikesGiven(userId),
+    orNull(countUserPostedEvents(userId)),
+    orNull(getTotalReceivedLikes(userId)),
+    orNull(countUserLikesGiven(userId)),
     listRecentWorks(userId),
-    countUserEventsByCategory(userId, '誕生日'),
+    orNull(countUserEventsByCategory(userId, '誕生日')),
   ]);
   if (settingsRes.error) throw settingsRes.error;
   return {

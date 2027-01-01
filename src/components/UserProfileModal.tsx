@@ -16,11 +16,11 @@ interface Profile {
   displayName: string | null;
   xUrl: string | null;
   avatarEmoji: string | null;
-  postedCount: number;
-  receivedLikes: number;
-  likesGiven: number;
+  postedCount: number | null;
+  receivedLikes: number | null;
+  likesGiven: number | null;
   works: number;
-  birthdayPosts: number;
+  birthdayPosts: number | null;
 }
 
 export default function UserProfileModal({
@@ -171,15 +171,15 @@ export default function UserProfileModal({
               </div>
             )}
 
-            {/* 統計 */}
-            <div className="grid grid-cols-2 gap-3">
+            {/* 統計（読めなかった時に「0」と見せない） */}
+            {profile && profile.postedCount !== null && profile.receivedLikes !== null && <div className="grid grid-cols-2 gap-3">
               <div
                 className="rounded-[16px] px-4 py-4 flex flex-col gap-1"
                 style={{ backgroundColor: 'var(--bg-secondary)' }}
               >
                 <span className="text-label-tertiary text-[11px]">投稿した予定</span>
                 <span className="text-label-primary text-2xl font-bold leading-tight">
-                  {profile?.postedCount ?? 0}
+                  {profile.postedCount}
                   <span className="text-label-tertiary text-xs font-normal ml-0.5">件</span>
                 </span>
               </div>
@@ -189,10 +189,10 @@ export default function UserProfileModal({
               >
                 <span className="text-label-tertiary text-[11px]">もらったいいね</span>
                 <span className="text-label-primary text-2xl font-bold leading-tight">
-                  {profile?.receivedLikes ?? 0}
+                  {profile.receivedLikes}
                 </span>
               </div>
-            </div>
+            </div>}
 
             {/* ブロック（自分のプロフィールと、FanHive公式には出さない） */}
             {!isSelf && user && !isOfficialUser(userId) && (

@@ -50,8 +50,8 @@ export function noteLikes(userId: string, eventIds: string[], on: boolean): void
   keepLikedIds(userId, ids);
 }
 
-/** マイページのいちばん上に出す物（名前が無い人は name が空） */
-export type Mine = { name: string; avatar: string | null; bio: string; oshi: string; favWorks: string; posted: number; received: number };
+/** マイページのいちばん上に出す物（名前が無い人は name が空。数の null は、まだ読めた事が無い） */
+export type Mine = { name: string; avatar: string | null; bio: string; oshi: string; favWorks: string; posted: number | null; received: number | null };
 const mineKey = (userId: string) => `mypage:${userId}`;   // ログアウトで消す（lib/constants.ts の clearAccountScopedCache）
 
 export const peekMine = (userId: string): Mine | null => getCached<Mine>(mineKey(userId)) ?? null;
