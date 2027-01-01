@@ -67,7 +67,7 @@ export default function CalendarSubscribe({ userId }: { userId: string }) {
     if (!https) return;
     haptic.select();
     try { await navigator.clipboard.writeText(https); toast('URLをコピーしました'); }
-    catch { toast('コピーできませんでした。長押しで選択してください'); }
+    catch { toast('コピーできませんでした。長押しで選択してください', 'error'); }
   };
 
   const onRegen = async () => {

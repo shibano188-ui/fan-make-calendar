@@ -334,9 +334,16 @@ export default function Explore() {
     // 解除は常に可。追加だけ無料プランの上限で止める（今フォロー中のものは取り上げない）
     if (!has && await followGate(followed.size)) return;
     haptic.select();
-    setFollowed((prev) => { const n = new Set(prev); has ? n.delete(w.id) : n.add(w.id); return n; });
-    setFollowedWorks((prev) => has ? prev.filter((x) => x.id !== w.id) : [...prev, w]);
-    try { if (has) await leaveCalendar(w.id, user.id); else await upsertParticipation(w.id, user.id); } catch { /* noop */ }
+    const show = (on: boolean) => {
+      setFollowed((prev) => { const n = new Set(prev); on ? n.add(w.id) : n.delete(w.id); return n; });
+      setFollowedWorks((prev) => { const rest = prev.filter((x) => x.id !== w.id); return on ? [...rest, w] : rest; });
+    };
+    show(!has);
+    try { if (has) await leaveCalendar(w.id, user.id); else await upsertParticipation(w.id, user.id); }
+    catch {
+      show(has);
+      toast(has ? '解除できませんでした' : 'フォローに失敗しました', 'error');
+    }
   };
 
   // オンボーディングの案内（OnboardingTour）で「気になる予定に ♡」をやってもらっているところ。
@@ -487,7 +494,7 @@ export default function Explore() {
     let alive = true;
     listPastExploreEvents(shiftMonths(today, -12))
       .then((d) => { if (alive) setPastItems(d); })
-      .catch(() => { if (alive) toast('過去の予定を読み込めませんでした'); });
+      .catch(() => { if (alive) toast('過去の予定を読み込めませんでした', 'error'); });
     return () => { alive = false; };
   }, [needPast, today]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -702,7 +709,7 @@ export default function Explore() {
     haptic.select();
     const r = await addToCalendar(e);
     if (r !== 'fail' && user) toggleCalendarAdd(e.id, user.id).catch(() => {});
-    toast(r === 'google' ? 'Googleカレンダーに追加しました' : r === 'ics' ? 'カレンダーに追加しました' : '日付未定のため追加できません');
+    toast(r === 'google' ? 'Googleカレンダーに追加しました' : r === 'ics' ? 'カレンダーに追加しました' : '日付未定のため追加できません', r === 'google' || r === 'ics' ? undefined : 'error');
   };
 
   const gridClass = 'flex flex-col';

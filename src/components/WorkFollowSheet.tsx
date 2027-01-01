@@ -88,7 +88,7 @@ export default function WorkFollowSheet({ open, onClose, onChanged, onPick }: Pr
     // 「フォロー中」に変わったボタンに、その作品の色が満ちる
     followEffect(w.id);
     try { await upsertParticipation(w.id, user.id); onChanged?.(); toast(`「${w.name}」をフォローしました`); }
-    catch { setFollows(follows); syncCache(follows); toast('フォローに失敗しました'); }
+    catch { setFollows(follows); syncCache(follows); toast('フォローに失敗しました', 'error'); }
     setBusyId(null);
   };
 
@@ -101,7 +101,7 @@ export default function WorkFollowSheet({ open, onClose, onChanged, onPick }: Pr
     const next = follows.filter((x) => x.id !== w.id);
     setFollows(next); syncCache(next);
     try { await leaveCalendar(w.id, user.id); onChanged?.(); }
-    catch { setFollows(follows); syncCache(follows); }
+    catch { setFollows(follows); syncCache(follows); toast('解除できませんでした', 'error'); }
     setBusyId(null);
   };
 
@@ -120,7 +120,7 @@ export default function WorkFollowSheet({ open, onClose, onChanged, onPick }: Pr
       toast(`「${w.name}」を作成してフォローしました`);
       setQuery('');
       if (onPick) { onPick(w); onClose(); }
-    } catch { toast('作成に失敗しました'); }
+    } catch { toast('作成に失敗しました', 'error'); }
     setBusyId(null);
   };
 

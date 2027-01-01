@@ -120,7 +120,7 @@ export default function MyPage() {
     if (gcalLinked) { unlinkGoogle(); setGcalLinked(false); toast('連携を解除しました'); return; }
     const ok = await linkGoogle();
     setGcalLinked(ok);
-    toast(ok ? 'Googleカレンダーと連携しました' : '連携に失敗しました');
+    toast(ok ? 'Googleカレンダーと連携しました' : '連携に失敗しました', ok ? undefined : 'error');
   };
 
   useEffect(() => {
@@ -158,7 +158,7 @@ export default function MyPage() {
       else if (field === 'pref') { await saveHomePrefecture(user.id, homePref || null); setShownPref(homePref); toast('ホーム県を保存しました'); }
       else { await saveProfileExtras(user.id, { bio, oshi, favWorks }); setShownOshi(oshi.trim()); toast('プロフィールを保存しました'); }
     } catch (e) {
-      toast(e instanceof Error && e.message === 'reserved_name' ? '「FanHive」「公式」「運営」は表示名に使えません' : '保存できませんでした');
+      toast(e instanceof Error && e.message === 'reserved_name' ? '「FanHive」「公式」「運営」は表示名に使えません' : '保存できませんでした', 'error');
     }
   };
 

@@ -40,14 +40,14 @@ export default function StaffEditPanel({ event, onSaved, onDeleted, onClose }: {
       await updateEvent(event.id, patch);
       onSaved(patch);
       toast('直しました');
-    } catch { toast('直せませんでした'); }
+    } catch { toast('直せませんでした', 'error'); }
     setSaving(false);
   };
 
   const onDelete = async () => {
     if (!(await confirm({ title: 'この予定を消しますか？', message: '元に戻せません', confirmLabel: '消す', destructive: true }))) return;
     try { await deleteEvent(event.id); toast('消しました'); onDeleted(); }
-    catch { toast('消せませんでした'); }
+    catch { toast('消せませんでした', 'error'); }
   };
 
   const chip = (c: string) => (

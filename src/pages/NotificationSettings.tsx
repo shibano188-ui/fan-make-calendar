@@ -110,7 +110,8 @@ export default function NotificationSettings() {
   const onToggleDigest = async (next: boolean) => {
     haptic.select();
     setDigestEnabled(next);
-    if (user) await setDigestOn(user.id, next);
+    try { if (user) await setDigestOn(user.id, next); }
+    catch { setDigestEnabled(!next); toast('変更できませんでした。時間をおいてお試しください', 'error'); return; }
     toast(next ? '毎朝9時にまとめてお知らせします' : '新着・締切のまとめを止めました');
   };
 
@@ -142,7 +143,7 @@ export default function NotificationSettings() {
       const apiBase = (import.meta.env.VITE_API_BASE as string | undefined) ?? '';
       const r = await fetch(`${apiBase}/api/notify-new-events?test=1`, { method: 'POST', headers: await authHeaders() });
       const j = (await r.json().catch(() => ({}))) as { devices?: number; sent?: number };
-      if (r.status === 429) toast('少し時間をおいてお試しください');
+      if (r.status === 429) toast('少し時間をおいてお試しください', 'error');
       else if (!r.ok) toast('送れませんでした。時間をおいてお試しください', 'error');
       else if (!j.devices) toast('通知の準備ができていません。アプリを開き直してからお試しください', 'error');
       else if (!j.sent) toast('送れませんでした。アプリを開き直してから、もう一度お試しください', 'error');

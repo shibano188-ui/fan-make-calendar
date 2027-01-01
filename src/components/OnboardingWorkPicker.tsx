@@ -149,7 +149,7 @@ export default function OnboardingWorkPicker({ onChange, onRequested }: Props) {
       commit(next);
     } catch {
       setFollows(prev);
-      toast(on ? '解除できませんでした' : 'フォローに失敗しました');
+      toast(on ? '解除できませんでした' : 'フォローに失敗しました', 'error');
     }
     setBusyId(null);
   };
@@ -162,7 +162,7 @@ export default function OnboardingWorkPicker({ onChange, onRequested }: Props) {
     onRequested();
     // 送れなくても先へは進ませる（閉じ込めない）
     await sendFeedback(['feature'], `作品の追加依頼: ${name}`, { platform: Capacitor.getPlatform(), build: __BUILD_TIME__, page: '/onboarding/works' })
-      .catch(() => toast('依頼を送れませんでした'));
+      .catch(() => toast('依頼を送れませんでした', 'error'));
   };
 
   return (

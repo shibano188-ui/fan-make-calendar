@@ -26,17 +26,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={show}>
       {children}
       {toast && createPortal(
-        <div data-toast className="fixed inset-x-0 z-[400] flex justify-center pointer-events-none" style={{ bottom: 'calc(var(--sab) + 92px)' }}>
+        <div data-toast role={toast.type === 'error' ? 'alert' : 'status'} className="fixed inset-x-0 z-[400] px-3 flex justify-center pointer-events-none" style={{ bottom: 'calc(var(--sab) + 92px)' }}>
           <div
             className="material-thick flex items-center gap-2 px-4 py-2.5 rounded-full shadow-card"
             style={{ animation: 'toastIn 0.35s cubic-bezier(0.32,0.72,0,1) both' }}
           >
             {toast.type === 'success'
-              ? <Check size={15} style={{ color: 'var(--color-success)' }} />
-              : <AlertCircle size={15} style={{ color: 'var(--color-destructive)' }} />}
+              ? <Check size={15} className="flex-shrink-0" style={{ color: 'var(--color-success)' }} />
+              : <AlertCircle size={15} className="flex-shrink-0" style={{ color: 'var(--color-destructive)' }} />}
             <span className="text-[13px] text-label-primary">{toast.message}</span>
             {toast.action && (
-              <button className="pressable pointer-events-auto ml-1 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}
+              <button className="pressable pointer-events-auto flex-shrink-0 whitespace-nowrap ml-1 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}
                 onClick={() => { const a = toast.action; if (timerRef.current) clearTimeout(timerRef.current); setToast(null); a?.onClick(); }}>
                 {toast.action.label}
               </button>

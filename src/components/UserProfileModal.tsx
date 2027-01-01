@@ -70,7 +70,7 @@ export default function UserProfileModal({
       setWorking(true);
       const ok = await unblock(userId).then(() => true).catch(() => false);
       setWorking(false);
-      toast(ok ? `${name}さんのブロックを解除しました` : '解除できませんでした。通信を確かめてください');
+      toast(ok ? `${name}さんのブロックを解除しました` : '解除できませんでした。通信を確かめてください', ok ? undefined : 'error');
       return;
     }
     const ok = await confirm({
@@ -85,7 +85,7 @@ export default function UserProfileModal({
     setWorking(false);
     if (!done) {
       // 成功したように見せてはいけない（相手の投稿は消えていない）
-      toast('ブロックできませんでした。通信を確かめてください');
+      toast('ブロックできませんでした。通信を確かめてください', 'error');
       return;
     }
     toast(`${name}さんをブロックしました`);

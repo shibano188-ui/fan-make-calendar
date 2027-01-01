@@ -87,7 +87,7 @@ export default function Premium() {
       const r = await buyOnce('noAds');
       // 言葉は出さない。戻ったホームで、下の声かけに重なって読めなくなる（広告が無い事で分かる）
       if (r === 'done') close();
-      else if (r === 'failed') toast('購入できませんでした。時間をおいてお試しください');
+      else if (r === 'failed') toast('購入できませんでした。時間をおいてお試しください', 'error');
     } finally { setBusy(false); }
   };
 
@@ -112,7 +112,7 @@ export default function Premium() {
         try { if (localStorage.getItem('fan_billing_debug') === '1') detail = `（${lastPurchaseError()}）`; } catch { /* ignore */ }
         toast(r === 'unavailable'
           ? `お支払いの準備をしています。もう少しお待ちください${detail}`
-          : `購入できませんでした。時間をおいてお試しください${detail}`);
+          : `購入できませんでした。時間をおいてお試しください${detail}`, 'error');
       }
     } finally { setBusy(false); }
   };
@@ -132,8 +132,8 @@ export default function Premium() {
     haptic.select();
     const r = await restorePurchase();
     if (r === 'done') { toast('購入を復元しました'); close(); }
-    else if (r === 'unavailable') toast('お支払いの準備をしています。もう少しお待ちください');
-    else toast('復元できる購入が見つかりませんでした');
+    else if (r === 'unavailable') toast('お支払いの準備をしています。もう少しお待ちください', 'error');
+    else toast('復元できる購入が見つかりませんでした', 'error');
   };
 
   // 金額と期間の文。購入ボタンのすぐ下に出す（審査要件）
