@@ -202,7 +202,6 @@ export function PassedSheet({ open, events, likedIds, colorOf, onClose, onOpen, 
   /** ♡ を押したとき（カードのまとめの件数に足す）。保存できなかったら ok＝false でもう一度呼ぶ */
   onLiked?: (e: CalendarEvent, ok: boolean) => void;
 }) {
-  const toast = useToast();
   const like = (e: CalendarEvent, el: HTMLElement) => {
     restorePassed(e.id);
     // ♡ したままスキップしていた予定は、一覧から戻すだけ
@@ -213,7 +212,6 @@ export function PassedSheet({ open, events, likedIds, colorOf, onClose, onOpen, 
       if (ok) return;
       passEvent(e.id);
       onLiked?.(e, false);
-      toast('カレンダーに入れられませんでした', 'error');
     });
   };
   return (

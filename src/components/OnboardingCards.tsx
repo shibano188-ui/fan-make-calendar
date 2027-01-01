@@ -13,7 +13,6 @@ import { haptic } from '../lib/haptics';
 import { todayStr } from '../design/tokens';
 import { useAuth } from '../contexts/AuthContext';
 import { useHiddenContent } from '../hooks/useHiddenContent';
-import { useToast } from './ui/Toast';
 import TourBubble, { Spotlight, useRect } from './TourBubble';
 import CandidateDeck from './autoadd/CandidateDeck';
 import { poolOf } from './autoadd/ruleDraft';
@@ -40,7 +39,6 @@ export default function OnboardingCards({ picked, events: ready, onDone }: {
   onDone: (deck: CalendarEvent[]) => void;
 }) {
   const { user } = useAuth();
-  const toast = useToast();
   const { isHidden } = useHiddenContent(user?.id);
   const [saved, setSaved] = useState(loadTourCards);
   const patch = (p: Parameters<typeof patchTourCards>[0]) => setSaved(patchTourCards(p));
@@ -137,7 +135,6 @@ export default function OnboardingCards({ picked, events: ready, onDone }: {
       if (ok) return;
       // 保存できなかった ♡ は数えない。次の段へ移ったあとでも外れるように、覚え書きの方を直す
       setSaved(patchTourCards({ likes: loadTourCards().likes.filter((id) => id !== e.id) }));
-      toast('カレンダーに入れられませんでした', 'error');
     });
   };
   const onUndo = () => {

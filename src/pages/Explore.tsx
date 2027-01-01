@@ -39,8 +39,8 @@ import { useDismissed, dismissEvent, restoreEvent } from '../lib/dismissed';
 import BirthdayShelf from '../components/birthday/BirthdayShelf';
 import { isBirthdayEvent } from '../lib/birthday';
 import EmptyWorkNudge from '../components/EmptyWorkNudge';
-import { getLike, setLike } from '../lib/likeStore';
-import { syncNotifyWithLike } from '../lib/notifications';
+import { getLike } from '../lib/likeStore';
+import { sendLike } from '../lib/likeQueue';
 import { noteSearch } from '../lib/moments';
 import { likeFlyEvent } from '../lib/likeFly';
 
@@ -730,21 +730,11 @@ export default function Explore() {
   const onSwipeLike = async (e: CalendarEvent) => {
     if (!user) return;
     if (isLiked(e)) { toast('もうカレンダーに入っています'); return; }
-    const prev = getLike(e.id) ?? { liked: false, count: e.likes ?? 0 };
-    setLike(e.id, { liked: true, count: prev.count + 1 });
     setLikedIds((s) => new Set(s).add(e.id));
     likeFlyEvent(e.id);
-    const notify = syncNotifyWithLike(e, true);
-    try {
-      const r = await toggleLike(e.id, user.id, true);
-      setLike(e.id, { liked: r.liked, count: r.count });
-      toast('カレンダーに追加しました');
-    } catch {
-      setLike(e.id, prev);
-      setLikedIds((s) => { const n = new Set(s); n.delete(e.id); return n; });
-      toast('追加できませんでした。通信を確かめてください', 'error');
-    }
-    await notify;
+    const ok = await sendLike(e, true, false, (want) => toggleLike(e.id, user.id, want));
+    if (ok) toast('カレンダーに追加しました');
+    else setLikedIds((s) => { const n = new Set(s); n.delete(e.id); return n; });
   };
   const renderCard = (e: CalendarEvent) => (
     <div key={e.id} ref={observeSeen} data-event-id={e.id} data-seen-key={seenKeyOf(e)}

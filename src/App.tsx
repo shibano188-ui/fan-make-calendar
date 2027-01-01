@@ -16,6 +16,7 @@ import LaunchSplash, { markPageLoading } from './components/LaunchSplash';
 import { Capacitor } from '@capacitor/core';
 import { initAdMob, showBanner, hideBanner, removeLeftoverBanner } from './lib/admob';
 import { installExternalLinkHandler } from './lib/openExternal';
+import LikeFailToast from './components/LikeFailToast';
 import { useFeature } from './lib/premium';
 import { useAdsSuppressed } from './lib/adSuppress';
 import { LAB } from './lib/lab';
@@ -411,6 +412,7 @@ export default function App() {
           <NativeShareHandler />
           <DeepLinkHandler />
           <Suspense fallback={null}><NotificationTapHandler /></Suspense>
+          <LikeFailToast />
           <ExternalLinkHandler />
           <AdMobController />
           <AdBannerController />

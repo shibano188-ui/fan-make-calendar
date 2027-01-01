@@ -9,6 +9,7 @@ import { requestDeviceCalendarSync } from './deviceCalendar';
 import { requestGoogleSync } from './googleLink';
 import { noteLiked } from './moments';
 import { noteArrival, dropArrival } from './calArrivals';
+import { getLike } from './likeStore';
 import { todayStr } from '../design/tokens';
 import { loadCachedLarge, setCachedLarge, EXPLORE_EVENTS_KEY } from './swrCache';
 
@@ -869,29 +870,40 @@ export async function addLikeTap(eventId: string, _userId: string): Promise<numb
   return (data as number) ?? 0;
 }
 
-/** want を渡すとその状態にする（画面の表示が古くても、押した人の意図と逆にならない）。無ければ反転する */
 /** ♡ を押した予定を引くための控え（探すの一覧と、開いた詳細）。ヒントのきっかけ（lib/moments.ts）に使うだけ */
 const likeIndex = new Map<string, CalendarEvent>();
 function indexEvents(list: CalendarEvent[]): void {
   for (const e of list) likeIndex.set(e.id, e);
 }
 
+/** want を渡すとその状態にする（画面の表示が古くても、押した人の意図と逆にならない）。無ければ反転する。
+ *  保存できなければ投げる（読んでから書くと、圏外で読みのやり直しに7秒かかり、失敗に気づけるのが遅れるので、want があれば先に読まない） */
 export async function toggleLike(eventId: string, userId: string, want?: boolean): Promise<{ liked: boolean; count: number }> {
-  const { data: existing } = await supabase
-    .from('likes')
-    .select('id')
-    .eq('event_id', eventId)
-    .eq('user_id', userId)
-    .maybeSingle();
-
-  const liked = want ?? !existing;
-  if (existing && !liked) {
-    await supabase.from('likes').delete().eq('id', existing.id);
-  } else if (!existing && liked) {
-    await supabase.from('likes').insert({ event_id: eventId, user_id: userId });
+  let liked = want;
+  if (liked === undefined) {
+    const { data: existing, error } = await supabase
+      .from('likes')
+      .select('id')
+      .eq('event_id', eventId)
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) throw error;
+    liked = !existing;
   }
 
-  // 画面に返す件数は likes を直接数える（ここは誰でも読めるので必ず正しい）
+  // 今回の書き込みで付いたか（もう付いていた＝23505 は成功として扱う。likes は event_id と user_id で一意）
+  let added = false;
+  if (liked) {
+    const { error } = await supabase.from('likes').insert({ event_id: eventId, user_id: userId });
+    if (error && error.code !== '23505') throw error;
+    added = !error;
+  } else {
+    const { error } = await supabase.from('likes').delete().eq('event_id', eventId).eq('user_id', userId);
+    if (error) throw error;
+  }
+
+  // 画面に返す件数は likes を直接数える（ここは誰でも読めるので必ず正しい）。
+  // ここから先は保存できた後なので、失敗しても投げない（数えられなければ、いま見えている数のまま）
   const { count } = await supabase
     .from('likes')
     .select('*', { count: 'exact', head: true })
@@ -909,17 +921,17 @@ export async function toggleLike(eventId: string, userId: string, want?: boolean
   requestGoogleSync();
 
   // カレンダーを開いたときに、この予定の日の点を落とす（lib/calArrivals.ts。どの画面の ♡ でも）
-  if (liked && !existing) noteArrival(eventId); else if (!liked) dropArrival(eventId);
+  if (added) noteArrival(eventId); else if (!liked) dropArrival(eventId);
 
   // オンボーディングの案内は「いいねしたらカレンダーへ」なので、どの画面で押しても拾えるように知らせる
-  if (!existing && liked) {
+  if (added) {
     window.dispatchEvent(new CustomEvent(LIKED_EVENT, { detail: { id: eventId } }));
     // ヒントを出す瞬間を数える（components/Hints.tsx）
     // 全員の ♡ が通る所なので、ここで何かあっても ♡ は成功のままにする
     try { noteLiked(likeIndex.get(eventId) ?? null); } catch { /* 数えないだけ */ }
   }
 
-  return { liked, count: count ?? 0 };
+  return { liked, count: count ?? getLike(eventId)?.count ?? likeIndex.get(eventId)?.likes ?? (liked ? 1 : 0) };
 }
 
 // ─── ユーザー設定 ──────────────────────────────────────────────────
@@ -1214,12 +1226,12 @@ export async function listEventVisits(eventId: string, userId: string): Promise<
 }
 
 export async function addEventVisit(eventId: string, userId: string, start: string, end: string): Promise<EventVisit | null> {
+  // 「行く」登録＝自分のカレンダーに出したいので、いいねも確保（案①）。先に付ける（♡ が無いと、行く日だけ入ってカレンダーに出ない）
+  try { await likeEvent(eventId, userId); } catch { return null; }
   const { data, error } = await supabase
     .from('event_visits').insert({ event_id: eventId, user_id: userId, start_date: start, end_date: end })
     .select('id, start_date, end_date').single();
   if (error || !data) return null;
-  // 「行く」登録＝自分のカレンダーに出したいので、いいねも確保（案①）
-  await likeEvent(eventId, userId).catch(() => {});
   requestGoogleSync();
   return { id: data.id as string, start: data.start_date as string, end: data.end_date as string };
 }
@@ -1232,10 +1244,13 @@ export async function removeEventVisit(visitId: string): Promise<void> {
 
 // いいねを冪等に付与（無ければ追加して like_count 更新）。toggleLike と違い解除しない。
 export async function likeEvent(eventId: string, userId: string): Promise<void> {
-  const { data: existing } = await supabase
+  const { data: existing, error: readError } = await supabase
     .from('likes').select('id').eq('event_id', eventId).eq('user_id', userId).maybeSingle();
+  if (readError) throw readError;
   if (existing) return;
-  await supabase.from('likes').insert({ event_id: eventId, user_id: userId });
+  const { error } = await supabase.from('likes').insert({ event_id: eventId, user_id: userId });
+  if (error?.code === '23505') return;
+  if (error) throw error;
   const { count } = await supabase
     .from('likes').select('*', { count: 'exact', head: true }).eq('event_id', eventId);
   await supabase.from('events').update({ like_count: count ?? 0 }).eq('id', eventId);
