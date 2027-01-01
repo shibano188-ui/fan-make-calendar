@@ -134,7 +134,11 @@ export function vagueLabel(date: string | undefined, label: string, today = toda
 export function undatedMoments(events: CalendarEvent[], today = todayStr()): Moment[] {
   const out: (Moment & { sort: string })[] = [];
   for (const e of events) {
-    if (e.personal) continue;
+    if (e.personal) {
+      // どの日にも出ない自分の予定は、ここに出さないと開く所が無い
+      if (momentsOf(e).length === 0) out.push({ day: '', mark: '自', e, label: '日付未定', sort: '9999' });
+      continue;
+    }
     const goods = isGoods(e);
     const hasSession = e.schedules?.some((s) => s.kind === 'session') ?? false;
     const mark: Mark = goods ? '発' : 'イ';
