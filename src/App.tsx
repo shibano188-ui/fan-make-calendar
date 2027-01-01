@@ -18,6 +18,7 @@ import { initAdMob, showBanner, hideBanner, removeLeftoverBanner } from './lib/a
 import { installExternalLinkHandler } from './lib/openExternal';
 import { useFeature } from './lib/premium';
 import { useAdsSuppressed } from './lib/adSuppress';
+import { LAB } from './lib/lab';
 import { SHOW_ONBOARDING, ONBOARDING_KEY } from './lib/constants';
 import { BANNER_ADS } from './lib/ads';
 import { requestTracking } from './lib/att';
@@ -60,6 +61,8 @@ const ShareTarget     = lazy(() => import('./pages/ShareTarget'));
 const SharedItem      = lazy(() => import('./pages/SharedItem'));
 // web版のデモ（design/panel ブランチ限定・PhoneFrame の外で全画面に描く）
 const NotFound        = lazy(() => import('./pages/NotFound'));
+// 買い切りのお試しの切り替え。VITE_LAB=1 のビルドにだけ入る
+const LabRoot = LAB ? lazy(() => import('./components/lab/LabRoot')) : null;
 
 function PageLoader() {
   // 起動画面は、これが出ている間は消えずに待つ（グルグルを見せない）
@@ -411,6 +414,7 @@ export default function App() {
           <ExternalLinkHandler />
           <AdMobController />
           <AdBannerController />
+          {LabRoot && <Suspense fallback={null}><LabRoot /></Suspense>}
           <BackButtonHandler />
           <ScrollMemory />
           <ScreenLogger />
