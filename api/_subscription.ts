@@ -43,11 +43,10 @@ function statusOf(type: string): Status | null {
     case 'BILLING_ISSUE':
       return 'grace';
     case 'EXPIRATION':
-    case 'SUBSCRIPTION_PAUSED':
     case 'TRANSFER':
       return 'free';
     default:
-      return null;   // TEST / NON_RENEWING_PURCHASE など
+      return null;   // TEST / NON_RENEWING_PURCHASE など。SUBSCRIPTION_PAUSED は「期間の終わりに止まる」予約で、止まるときは EXPIRATION が届く
   }
 }
 

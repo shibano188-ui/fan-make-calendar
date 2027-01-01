@@ -84,6 +84,8 @@ ok('期限なしの解約', see([buy, cancel(null)]), [true, 'active', 'NORMAL',
 ok('行が無い人に、期限なしの解約', see([cancel(null)]), [false, null, null, 'no expiration']);
 ok('同じ解約が2回', see([buy, cancel(), cancel()]), see([buy, cancel()]));
 ok('同じ返金が2回', see([buy, refund(now - 60_000), refund(now - 60_000)]), see([buy, refund(now - 60_000)]));
+ok('一時停止の予約では止めない', see([buy, ev('SUBSCRIPTION_PAUSED', day(20))]), [true, 'active', 'NORMAL', 'SUBSCRIPTION_PAUSED']);
+ok('一時停止の予約 → 期間の終わりで止まる', see([buy, ev('SUBSCRIPTION_PAUSED', day(20)), ev('EXPIRATION', day(20), { expiration_reason: 'SUBSCRIPTION_PAUSED' })]), [false, 'free', 'NORMAL', null]);
 ok('知らない種別', see([buy, ev('TEST', null)]), [true, 'active', 'NORMAL', 'TEST']);
 
 // Webhook そのもの。Supabase への通信だけ偽の応答にして、書く中身と返事を見る
