@@ -9,7 +9,7 @@ import { setAdsSuppressed } from '../lib/adSuppress';
 import { requestTracking } from '../lib/att';
 import { haptic } from '../lib/haptics';
 import { logScreen } from '../lib/screenLog';
-import { markHintShownToday, markTourDoneToday } from '../lib/hintsSeen';
+import { markHintShownToday, markHintsSeen, markTourDoneToday } from '../lib/hintsSeen';
 import { todayStr } from '../design/tokens';
 import { loadTourCards, resetTourCards } from '../lib/tourCards';
 import { usePremium } from '../lib/premium';
@@ -128,7 +128,9 @@ export function startTour(works: Work[], events: CalendarEvent[] | null): void {
 /** カードのあと。♡ した予定があれば、カレンダーで見せる1件を決めてそこへ。events は、この起動で読めている予定 */
 function afterCards(events: CalendarEvent[]): void {
   if (current !== 'cards') return;
-  const { likes, later, ruleSaved } = loadTourCards();
+  const { likes, later, ruleSaved, done } = loadTourCards();
+  // もうカードを払った人に、ホームの新着のカードで同じ手本（story/SwipeCards の幕）を出さない
+  if (done.length) markHintsSeen('swipe-cards');
   if (!likes.length) { writeStep(later ? 'source' : 'like'); return; }
   // カレンダーのその日に並ぶ物を見せたいので、日付の決まった予定を先に
   const liked = likes.map((id) => events.find((e) => e.id === id)).filter((e): e is CalendarEvent => !!e);
