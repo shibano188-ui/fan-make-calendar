@@ -715,7 +715,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
             {!shared && (
               <div className="mt-5 flex items-center justify-around py-2.5" style={{ borderTop: line, borderBottom: line }}>
                 {/* 字が短いと幅が22pxほどしかなかったので、tap-44 で押せる所を44pxに広げる（見た目は同じ） */}
-                <button onClick={(e) => { if (!liked) likeEffect(e.currentTarget); onLike(); }} className="pressable tap-44 flex flex-col items-center gap-0.5" aria-label="いいね">
+                <button onClick={(e) => { if (!liked) likeEffect(e.currentTarget, event.id); onLike(); }} className="pressable tap-44 flex flex-col items-center gap-0.5" aria-label="いいね">
                   <Heart size={22} fill={liked ? 'var(--accent-color)' : 'none'} style={{ color: liked ? 'var(--accent-color)' : 'var(--label-secondary)' }} />
                   <span className="text-[11px] text-label-tertiary leading-none">{likeCount > 0 ? likeCount : 'いいね'}</span>
                 </button>

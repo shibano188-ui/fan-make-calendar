@@ -324,7 +324,7 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
       haptic.select();
     } else {
       // ♡ の手ごたえ（振動と、♡ から走る線）
-      if (heartRef.current) likeEffect(heartRef.current);
+      if (heartRef.current) likeEffect(heartRef.current, id);
       choose(id, 'like');
       const job = sendLike(e, true, false, (want) => onLike(e, want)).then((ok) => {
         saving.current.delete(job);

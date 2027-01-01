@@ -15,8 +15,18 @@ const pending = new Map<string, number>();
 /** サーバーに入っていると分かっている向き。保存できなかった時は、ここへ戻す */
 const sure = new Map<string, boolean>();
 
-/** 保存できなかった時の合図（detail: { want }）。知らせは components/LikeFailToast.tsx の1か所から出す */
+/** 保存できなかった時の合図（detail: { want, id }）。知らせは components/LikeFailToast.tsx の1か所から出す */
 export const LIKE_FAIL_EVENT = 'fan-like-fail';
+
+/** この予定の ♡ を保存できなかったら stop を呼ぶ（カレンダーに入った動きを止めるため。動きが終わる ms まで待つ） */
+export function onLikeFail(eventId: string, ms: number, stop: () => void): void {
+  const on = (e: Event) => {
+    const d = (e as CustomEvent<{ want: boolean; id: string }>).detail;
+    if (d.want && d.id === eventId) stop();
+  };
+  window.addEventListener(LIKE_FAIL_EVENT, on);
+  setTimeout(() => window.removeEventListener(LIKE_FAIL_EVENT, on), ms);
+}
 
 /** 保存できたら true。できなかったら画面の ♡ を元に戻して知らせ、false */
 export function sendLike(
@@ -56,7 +66,7 @@ export function sendLike(
       if (want) dropArrival(id);
       // 入らなかった ♡ の通知は止める（許可を聞き終えて入れた後に。その間にまた押していたら触らない）
       if (want) void notify?.then(() => (latest() ? stopNotify() : undefined));
-      window.dispatchEvent(new CustomEvent(LIKE_FAIL_EVENT, { detail: { want } }));
+      window.dispatchEvent(new CustomEvent(LIKE_FAIL_EVENT, { detail: { want, id } }));
       return false;
     }
   }).finally(() => { pending.set(id, (pending.get(id) ?? 1) - 1); });

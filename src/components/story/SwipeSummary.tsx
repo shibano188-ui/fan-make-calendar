@@ -206,7 +206,7 @@ export function PassedSheet({ open, events, likedIds, colorOf, onClose, onOpen, 
     restorePassed(e.id);
     // ♡ したままスキップしていた予定は、一覧から戻すだけ
     if (getLike(e.id)?.liked ?? likedIds.has(e.id)) { haptic.select(); return; }
-    likeEffect(el);
+    likeEffect(el, e.id);
     onLiked?.(e, true);
     void sendLike(e, true, false, (want) => onLike(e, want)).then((ok) => {
       if (ok) return;
