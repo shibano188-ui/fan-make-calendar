@@ -47,7 +47,7 @@ export default function OnboardingCards({ picked, events: ready, onDone }: {
   const [works, setWorks] = useState<Work[] | null>(picked);
   const [events, setEvents] = useState<CalendarEvent[] | null>(ready);
   const [deck, setDeck] = useState<CalendarEvent[] | null>(null);
-  // 初めの吹き出しの見出し。条件に合う予定の数（ほかの予定も足したときは、並べた数）
+  // 初めの吹き出しの見出し。並べた数（条件に合う全部の数ではない）
   const [title, setTitle] = useState('');
   const [guide, setGuide] = useState(false);
   const [history, setHistory] = useState<{ e: CalendarEvent; dir: 1 | -1 }[]>([]);
@@ -80,7 +80,7 @@ export default function OnboardingCards({ picked, events: ready, onDone }: {
       const liked = new Set(getCached<string[]>(`liked:${user.id}`) ?? []);
       const made = buildRuleDeck(poolOf(events, works, user.id, isHidden), works, saved.rule, liked, todayStr());
       list = made.list;
-      setTitle(made.filled ? `予定が${list.length}件あります` : `${made.matched}件 届いています`);
+      setTitle(made.filled ? `予定が${list.length}件あります` : `${list.length}件 届いています`);
       patch({ ids: list.map((e) => e.id) });
     }
     setGuide(!saved.cardsGuided && !saved.done.length && list.length > 0);

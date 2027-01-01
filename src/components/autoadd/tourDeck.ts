@@ -47,11 +47,11 @@ export function buildTourDeck(pool: CalendarEvent[], works: { id: string }[], li
 const FEW = 3;
 
 /** 決めた条件に合う今ある予定を並べる。少なければ、選んだ作品のほかの予定で埋める（1〜2枚で終わって、がっかりさせない）。
- *  filled は埋めたか、matched は条件に合う予定の数（条件のページの「今ある予定」と同じ数え方） */
-export function buildRuleDeck(pool: CalendarEvent[], works: { id: string }[], rule: AutoAddRule | undefined, liked: Set<string>, today: string): { list: CalendarEvent[]; matched: number; filled: boolean } {
+ *  filled は埋めたか */
+export function buildRuleDeck(pool: CalendarEvent[], works: { id: string }[], rule: AutoAddRule | undefined, liked: Set<string>, today: string): { list: CalendarEvent[]; filled: boolean } {
   const hits = rule ? pool.filter((e) => matchesRule(rule, e, today)) : [];
   const first = buildTourDeck(hits, works, liked, today);
-  if (first.length >= FEW) return { list: first, matched: hits.length, filled: false };
+  if (first.length >= FEW) return { list: first, filled: false };
   const rest = buildTourDeck(pool.filter((e) => !first.includes(e)), works, liked, today);
-  return { list: [...first, ...rest].slice(0, DECK_MAX), matched: hits.length, filled: rest.length > 0 };
+  return { list: [...first, ...rest].slice(0, DECK_MAX), filled: rest.length > 0 };
 }
