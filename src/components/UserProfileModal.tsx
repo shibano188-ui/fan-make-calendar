@@ -1,8 +1,6 @@
 import { useState, useEffect } from 'react';
 import { X, ExternalLink, Ban } from 'lucide-react';
 import { getUserPublicProfile, getProfileExtras, type ProfileExtras } from '../lib/api';
-import { calcRadarData, type AchievementStats } from '../lib/achievements';
-import FanStarChart from './FanStarChart';
 import CardImage from './card/CardImage';
 import { profileArt } from '../lib/card/cards';
 import { safeHref } from '../lib/url';
@@ -42,7 +40,7 @@ export default function UserProfileModal({
   useBackToClose(true, onClose);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [extras, setExtras] = useState<ProfileExtras | null>(null);
-  // 推しカードの絵が作れなかった時（圏外など）は、前からある字だけの札とファンスターに戻す
+  // 推しカードの絵が作れなかった時（圏外など）は、前からある字だけの札に戻す
   const [cardFailed, setCardFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const { user } = useAuth();
@@ -54,7 +52,7 @@ export default function UserProfileModal({
   const blocked = isBlocked(userId);
 
   useEffect(() => {
-    // 推しカードかファンスターかは extras で決まる。両方そろってから出す（途中で入れ替わらないように）
+    // 推しカードを出すかは extras で決まる。両方そろってから出す（途中で形が変わらないように）
     Promise.all([
       getUserPublicProfile(userId).then(setProfile).catch(() => setProfile(null)),
       getProfileExtras(userId).then(setExtras).catch(() => {}),
@@ -65,18 +63,6 @@ export default function UserProfileModal({
   // 推しか好きな作品を書いている人は、推しカードで見せる（荷札・最初の色）。買う物・値段・写真は端末の中だけなので出ない
   const card = cardFailed ? null : profileArt(extras, profile?.displayName ?? '');
   const initials = name.slice(0, 2).toUpperCase();
-
-  const achStats: AchievementStats | null = profile
-    ? {
-        posted: profile.postedCount,
-        received: profile.receivedLikes,
-        likesGiven: profile.likesGiven,
-        works: profile.works,
-        birthdayPosts: profile.birthdayPosts,
-      }
-    : null;
-
-  const radar = achStats ? calcRadarData(achStats) : null;
 
   const onToggleBlock = async () => {
     if (!user || working) return;
@@ -182,12 +168,6 @@ export default function UserProfileModal({
             {card && (
               <div className="mx-auto mb-4 w-[68%]">
                 <CardImage art={card} look={{ style: 'nifuda', ink: 'kinari' }} alt="推しカード" onDraw={(b) => { if (!b) setCardFailed(true); }} />
-              </div>
-            )}
-            {/* ファンスター（推しカードの無い人） */}
-            {!card && radar && (
-              <div className="rounded-[16px] mb-3 px-1 mx-auto w-full" style={{ backgroundColor: 'var(--bg-secondary)', maxWidth: 220 }}>
-                <FanStarChart data={radar} size={190} />
               </div>
             )}
 
