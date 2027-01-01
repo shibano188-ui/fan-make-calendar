@@ -92,7 +92,7 @@ function cardShops(e: CalendarEvent): { shown: Offer[]; rest: number } {
   return { shown: sorted.slice(0, CARD_SHOPS), rest: Math.max(0, offers.length - CARD_SHOPS) };
 }
 
-export default function SwipeCards({ group, initial, initialChoices, likedIds, colors, passed, onClose, onSeen, onOpenDetail, onLike, onCalendar, onAutoAdd }: {
+export default function SwipeCards({ group, initial, initialChoices, likedIds, colors, passed, onClose, onSeen, onOpenDetail, onLike, onCalendar, onAutoAdd, starterFor, onOmakase, onCard, onSummary }: {
   group: StoryGroup;
   /** 最初に出すカード（group.pages の何枚目か） */
   initial: number;
@@ -113,6 +113,12 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
   onCalendar: () => void;
   /** まとめですすめた条件で、おまかせ登録を開く */
   onAutoAdd: (rule: AutoAddRule) => void;
+  /** まとめの「つぎの1つ」（SwipeSummary） */
+  starterFor: (liked: CalendarEvent[]) => { rule: AutoAddRule; workName: string } | null;
+  onOmakase: () => void;
+  onCard: () => void;
+  /** まとめが初めて出た時 */
+  onSummary: () => void;
 }) {
   const pages = group.pages;
   const n = pages.length;
@@ -168,6 +174,16 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
     const t = setTimeout(() => onCloseRef.current(passedNow), prefersReducedMotion() ? 0 : 200);
     return () => clearTimeout(t);
   }, [ended, summary]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // まとめが出たら1回だけ震わせる。♥ がはずむ頂点に合わせ、最後の1枚を決めた時の振動と重ねない。
+  // 「戻す」でカードに戻って、もう一度来ても鳴らさない
+  const summarized = useRef(false);
+  useEffect(() => {
+    if (!summary || summarized.current) return;
+    summarized.current = true;
+    onSummary();
+    setTimeout(() => haptic.success(), 350);
+  }, [summary]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const closeHint = () => { if (hint) { setHint(false); markHintsSeen(HINT_ID); } };
   const choose = (id: string, c: SwipeChoice) => setChoices((m) => new Map(m).set(id, c));
@@ -506,22 +522,14 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
     settle(d.card);
   };
 
-  // 保存が終わる前にカレンダーを開くと、入れたばかりの予定がまだ出ていない。終わるのを少しだけ待つ
-  const leavingForCalendar = useRef(false);
-  const toCalendar = async () => {
-    if (leavingForCalendar.current) return;
-    leavingForCalendar.current = true;
+  // 保存が終わる前にカレンダー・おまかせを開くと、入れたばかりの予定がまだ出ていない。終わるのを少しだけ待つ
+  const leavingAfterSaved = useRef(false);
+  const leaveAfterSaved = async (leave: () => void) => {
+    if (leavingAfterSaved.current) return;
+    leavingAfterSaved.current = true;
     await Promise.race([Promise.all([...saving.current]), new Promise((r) => setTimeout(r, 2000))]);
     // 待っている間に閉じていたら、開かない
-    if (alive.current) onCalendar();
-  };
-
-  // おまかせ登録へ。カレンダーへ行くときと同じく、♡ の保存を待ってから
-  const toAutoAdd = async (rule: AutoAddRule) => {
-    if (leavingForCalendar.current) return;
-    leavingForCalendar.current = true;
-    await Promise.race([Promise.all([...saving.current]), new Promise((r) => setTimeout(r, 2000))]);
-    if (alive.current) onAutoAdd(rule);
+    if (alive.current) leave();
   };
 
   const openDetail = (e: CalendarEvent, tab?: 'stock') => onOpenDetail(e, { page: idxRef.current, choices }, tab);
@@ -621,7 +629,9 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
 
       {summary && (
         <SwipeSummary liked={likedNow} passedCount={passed.length} colorOf={colorOf}
-          onUndo={undo} onCalendar={() => void toCalendar()} onClose={() => onClose()} onShowPassed={() => setPassedOpen(true)} onAutoAdd={(rule) => void toAutoAdd(rule)} />
+          onUndo={undo} onCalendar={() => void leaveAfterSaved(onCalendar)} onClose={() => onClose()} onShowPassed={() => setPassedOpen(true)}
+          onAutoAdd={(rule) => void leaveAfterSaved(() => onAutoAdd(rule))} starterFor={starterFor}
+          onOmakase={() => void leaveAfterSaved(onOmakase)} onCard={() => void leaveAfterSaved(onCard)} />
       )}
       <PassedSheet open={passedOpen} events={passed} likedIds={likedIds} colorOf={colorOf}
         onClose={() => setPassedOpen(false)} onOpen={(e) => openDetail(e)} onLike={onLike}

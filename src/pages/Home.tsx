@@ -35,6 +35,7 @@ import SwipeCards, { type DeckState } from '../components/story/SwipeCards';
 import { PassedSheet } from '../components/story/SwipeSummary';
 import { usePassed } from '../lib/passed';
 import { saveAutoAddDraft } from '../lib/autoAdd';
+import { starterRule } from '../lib/nextOne';
 import { WorkStoryCard, WeekStoryCard, AddWorkCard, STORY_CARD_H, type CardBeta } from '../components/story/WorkStoryCard';
 import { useBeta } from '../lib/beta';
 import { useWorkImagePicker } from '../components/story/useWorkImagePicker';
@@ -309,7 +310,7 @@ export default function Home() {
     if (passedNow) toast(`${passedNow}件をスキップしました`, 'success', { label: '見る', onClick: () => setPassedOpen(true) });
   };
   // カードを閉じた時に、新着が0になっていたら震わせる（数字は回って灰色の0で止まる）。
-  // 開いた時の数と比べる（スキップした分は、開いている間に減っていく）
+  // 開いた時の数と比べる（スキップした分は、開いている間に減っていく）。見終えたまとめを出した回は、そこで震えているので鳴らさない
   const unseenAtOpen = useRef(0);
   useEffect(() => {
     if (story) { unseenAtOpen.current = unseenTotal; return; }
@@ -521,6 +522,9 @@ export default function Home() {
           onClose={closeStory} onSeen={onSeen} onLike={onLike}
           onCalendar={() => { closeStory(); navigate('/saved'); }}
           onAutoAdd={(rule) => { saveAutoAddDraft(rule); closeStory(); navigate('/auto-add'); }}
+          starterFor={(liked) => starterRule(items ?? [], follows, new Set([...likedIds, ...liked.map((e) => e.id)]), isHidden)}
+          onOmakase={() => { closeStory(); navigate('/auto-add'); }} onCard={() => { closeStory(); navigate('/card'); }}
+          onSummary={() => { unseenAtOpen.current = 0; }}
           onOpenDetail={(e, at, tab) => {
             storyResume = { group: story.group, page: at.page, choices: at.choices };
             unseenAtOpen.current = 0;
