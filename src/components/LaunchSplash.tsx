@@ -79,6 +79,8 @@ export default function LaunchSplash() {
       clearTimeout(settleTimer);
       settleTimer = window.setTimeout(() => {
         if (pendingLoaders > 0) return;
+        // 1回だけ。聞き続けると、ほかの画面の部品を初めて読むたびに、消えた起動の絵が透明のまま戻っていた
+        loaderListeners.delete(tryFade);
         setPhase('fade');
         fadeTimer = window.setTimeout(() => setPhase('gone'), FADE_MS);
       }, 120);
