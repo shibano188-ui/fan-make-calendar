@@ -1,8 +1,8 @@
 import type { Work } from './api';
 import { getCached, setCached } from './swrCache';
 
-// 自分の ♡ の id と、フォロー中の作品の控え。画面を開いた瞬間に「入れてあるか・フォローしているか」を出すため（2027-01-02）。
-// 書くのは api.ts（読めた所・書けた所）だけ。画面は peek で読む。null は「まだ分からない」で、「無い」ではない
+// 自分の ♡ の id・フォロー中の作品・マイページの中身の控え。画面を開いた瞬間に出すため（2027-01-02）。
+// 書くのは、読めた所と書けた所だけ（api.ts。マイページの中身は、2つの読みがそろう MyPage.tsx も）。画面は peek で読む。null は「まだ分からない」で、「無い」ではない
 
 const followsKey = (userId: string) => `follows:${userId}`;
 const likedKey = (userId: string) => `liked:${userId}`;
@@ -48,4 +48,16 @@ export function noteLikes(userId: string, eventIds: string[], on: boolean): void
   if (!ids || eventIds.every((id) => ids.has(id) === on)) return;
   for (const id of eventIds) { if (on) ids.add(id); else ids.delete(id); }
   keepLikedIds(userId, ids);
+}
+
+/** マイページのいちばん上に出す物（名前が無い人は name が空） */
+export type Mine = { name: string; avatar: string | null; bio: string; oshi: string; favWorks: string; posted: number; received: number };
+const mineKey = (userId: string) => `mypage:${userId}`;   // ログアウトで消す（lib/constants.ts の clearAccountScopedCache）
+
+export const peekMine = (userId: string): Mine | null => getCached<Mine>(mineKey(userId)) ?? null;
+export const keepMine = (userId: string, mine: Mine): void => setCached(mineKey(userId), mine);
+/** 保存できた分だけ直す。控えが無ければ何もしない */
+export function noteMine(userId: string, patch: Partial<Mine>): void {
+  const cur = peekMine(userId);
+  if (cur) keepMine(userId, { ...cur, ...patch });
 }

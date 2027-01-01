@@ -10,7 +10,7 @@ import { requestGoogleSync } from './googleLink';
 import { noteLiked } from './moments';
 import { noteArrival, dropArrival } from './calArrivals';
 import { getLike } from './likeStore';
-import { keepFollows, keepLikedIds, noteFollow, noteLikes, peekLikedIds } from './mineCache';
+import { keepFollows, keepLikedIds, noteFollow, noteLikes, noteMine, peekLikedIds } from './mineCache';
 import { todayStr } from '../design/tokens';
 import { loadCachedLarge, setCachedLarge, EXPLORE_EVENTS_KEY } from './swrCache';
 import { canAdvance, editsRemoved, keepListed, markEdits, restockEnded, EXPLORE_RECENT_MS, type ExploreStamp } from './exploreWindow';
@@ -1000,6 +1000,7 @@ export async function saveDisplayName(userId: string, name: string): Promise<voi
       { onConflict: 'user_id' },
     );
   if (error) throw error;
+  noteMine(userId, { name: name.trim() });
 }
 
 // 居住地は本人にしか見せない。user_settings は公開プロフィール用に他人もselectできるため、
@@ -1042,6 +1043,7 @@ export async function saveAvatarEmoji(userId: string, emoji: string | null): Pro
       { onConflict: 'user_id' },
     );
   if (error) throw error;
+  noteMine(userId, { avatar: emoji });
 }
 
 export async function getXUrl(userId: string): Promise<string | null> {
@@ -1097,6 +1099,11 @@ export async function saveProfileExtras(userId: string, extras: Partial<ProfileE
   if ('favWorks' in extras) row.fav_works = extras.favWorks?.trim() || null;
   const { error } = await supabase.from('user_settings').upsert(row, { onConflict: 'user_id' });
   if (error) throw error;
+  noteMine(userId, {
+    ...('bio' in extras ? { bio: extras.bio?.trim() ?? '' } : {}),
+    ...('oshi' in extras ? { oshi: extras.oshi?.trim() ?? '' } : {}),
+    ...('favWorks' in extras ? { favWorks: extras.favWorks?.trim() ?? '' } : {}),
+  });
   // 後から足した列は分けて書く。列がまだ無くて失敗しても、上の3つは入っている
   if (!('points' in extras) && !('since' in extras)) return;
   const more: Record<string, unknown> = { user_id: userId };
