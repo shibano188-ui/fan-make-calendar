@@ -197,7 +197,7 @@ export function VisitPicker({ eventId, date, endDate, visits, userId, deadlineDa
               </span>
             )}
           </div>
-          <div ref={pagesRef} className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar" style={{ overscrollBehaviorX: 'contain' }}
+          <div ref={pagesRef} data-alpha-clear className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar" style={{ overscrollBehaviorX: 'contain' }}
             onScroll={(ev) => { const el = ev.currentTarget; setPage(Math.round(el.scrollLeft / Math.max(1, el.clientWidth))); }}>
             {months.map((m) => <MonthGrid key={m} month={m} from={from} to={to} today={today} chosen={chosen} deadlineDays={deadlineDays} onPick={toggle} />)}
           </div>

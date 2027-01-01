@@ -129,8 +129,9 @@ const FREE: Hint[] = [
   { id: 'cal-personal', path: '/saved', find: visible('[data-tour="personal"]'), day: 5, text: () => '自分だけの予定も入れられます' },
   { id: 'cal-custom', path: '/saved', find: visible('button[aria-label="その他"]'), day: 6, text: () => 'テーマや作品の色を変えられます' },
   // 予定の詳細の右下「＋α」（日付・リンク・在庫・詳細を、だれでも足したり直したりできる）。丸いボタンだけで言葉が無く、
-  // 最初の案内にも出てこないので、気づかれていなかった（2026-12-17 柴野）。画面の一番下にあるので visible() は使わない
-  { id: 'item-alpha', path: '/item/', find: () => document.querySelector('button[aria-label="情報を追加・修正"]'), day: 5,
+  // 最初の案内にも出てこないので、気づかれていなかった（2026-12-17 柴野）。画面の一番下にあるので visible() は使わない。
+  // 「共有」などに重なって引っこんでいる間は、指す物が無いので出さない
+  { id: 'item-alpha', path: '/item/', find: () => { const el = document.querySelector('button[aria-label="情報を追加・修正"]'); return el && getComputedStyle(el).visibility !== 'hidden' ? el : null; }, day: 5,
     text: () => '日付やリンクが違っていたら、ここから直せます' },
   // 前は探すの「誕生日」を指していた。ホームに誕生日のパネルができたので、そちらへ（id はそのまま。前に見た人には出さない）
   { id: 'ex-birthday', path: '/', find: visible('[data-hint="home-birthday"]'), when: () => true, text: () => '推しの誕生日はここに' },
