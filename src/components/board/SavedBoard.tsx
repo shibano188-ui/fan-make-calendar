@@ -720,7 +720,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
         {todayList.length > 0 && <Group list={todayList} today={today} dot={dot} onOpen={onOpen} onRemove={onRemove} onDrag={startDrag} onAll={() => setSheet({ kind: 'day', day: today })} />}
         {/* 空白だと読み込めていないように見える。縦は点、左はイベントの箱の字にそろえる */}
         {!ganttList.length && !todayList.length && !onlyMarks.size && !narrowed && (future.length > 0 || undated.length > 0) && (
-          <span className="pt-4 pl-3 text-[13px] leading-5 text-label-tertiary">予定なし</span>
+          <span className="pt-4 pl-3 text-[13px] leading-5 text-label-secondary">予定なし</span>
         )}
       </DayRow>
 
