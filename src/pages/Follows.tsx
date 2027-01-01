@@ -10,7 +10,8 @@ import { haptic } from '../lib/haptics';
 import WorkFollowSheet from '../components/WorkFollowSheet';
 import { buildWorkColorMap } from '../lib/workColors';
 import { loadWorkImages } from '../lib/workImages';
-import { freeFollowLimit, usePremium } from '../lib/premium';
+import { canFollowMore, freeFollowLimit, usePremium } from '../lib/premium';
+import { logMoment } from '../lib/screenLog';
 import { FEATURE_PREMIUM } from '../lib/constants';
 import { useAutoAddRules } from '../hooks/useAutoAddRules';
 import WorkAutoAdd from '../components/autoadd/WorkAutoAdd';
@@ -46,7 +47,12 @@ export default function Follows() {
   };
   useEffect(reload, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const openAdd = () => { haptic.select(); setSheetOpen(true); };
+  const openAdd = () => {
+    haptic.select();
+    // 上限の人は、作品名を打たせてから止めない（2027-01-02）
+    if (limit !== null && follows && !canFollowMore(follows.length, premium)) { logMoment('/gate/follow'); navigate('/premium?from=follow'); return; }
+    setSheetOpen(true);
+  };
   const closeAdd = () => { setSheetOpen(false); if (params.get('add')) { params.delete('add'); setParams(params, { replace: true }); } };
 
   const unfollow = async (w: Work) => {
