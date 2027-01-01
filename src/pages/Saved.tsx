@@ -550,6 +550,7 @@ export default function Saved() {
           lockFold={tourStep === 'calendar' || tourStep === 'bell' || tourStep === 'done'}
           tourId={tourStep === 'calendar' || tourStep === 'bell' || tourStep === 'done' ? tourEvent?.id ?? null : null}
           restore={restoreBoard && !tourStep} startFolded={boot && !tourStep} rememberRef={rememberBoard}
+          narrowed={filtered.length < (items ?? []).filter((e) => !isHidden(e)).length}
           nudge={tourStep ? null : <AutoAddNudge events={shown} workIds={followedIds} userId={user?.id} premium={premium} />}
           onAddPersonal={addPersonal} />
       )}

@@ -80,13 +80,15 @@ type Props = {
   startFolded?: boolean;
   /** 親がほかの画面へ送る前に呼ぶ。今の位置・たたみ具合を覚える */
   rememberRef?: React.MutableRefObject<() => void>;
+  /** 検索・絞り込み・作品の並びで予定を減らしているか（今日に隠れた予定があるかもしれないので「予定なし」を出さない） */
+  narrowed?: boolean;
   /** 「これから7日」の下に置くもの（おまかせ登録のはじめかた） */
   nudge?: React.ReactNode;
 };
 
 type SheetState = { kind: 'day'; day: string } | { kind: 'undated' } | { kind: 'icons' } | { kind: 'visit'; id: string } | { kind: 'money' } | null;
 
-export default function SavedBoard({ events, anchor, setAnchor, workImages, stickyTop, onOpen: openDetail, onRemove, userId, onVisits, todayTick = 0, onAddPersonal, autoFold = true, foldTick = 0, lockFold = false, tourId = null, restore = false, startFolded = false, rememberRef, nudge }: Props) {
+export default function SavedBoard({ events, anchor, setAnchor, workImages, stickyTop, onOpen: openDetail, onRemove, userId, onVisits, todayTick = 0, onAddPersonal, autoFold = true, foldTick = 0, lockFold = false, tourId = null, restore = false, startFolded = false, rememberRef, narrowed = false, nudge }: Props) {
   const today = todayStr();
   const toast = useToast();
   const navigate = useNavigate();
@@ -716,6 +718,10 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
           </section>
         )}
         {todayList.length > 0 && <Group list={todayList} today={today} dot={dot} onOpen={onOpen} onRemove={onRemove} onDrag={startDrag} onAll={() => setSheet({ kind: 'day', day: today })} />}
+        {/* 空白だと読み込めていないように見える。縦は点、左はイベントの箱の字にそろえる */}
+        {!ganttList.length && !todayList.length && !onlyMarks.size && !narrowed && (future.length > 0 || undated.length > 0) && (
+          <span className="pt-4 pl-3 text-[13px] leading-5 text-label-tertiary">予定なし</span>
+        )}
       </DayRow>
 
       {/* ── これからの日 ── */}
