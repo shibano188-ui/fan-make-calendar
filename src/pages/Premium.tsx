@@ -85,7 +85,8 @@ export default function Premium() {
     setBusy(true);
     try {
       const r = await buyOnce('noAds');
-      if (r === 'done') { toast('広告が消えました'); close(); }
+      // 言葉は出さない。戻ったホームで、下の声かけに重なって読めなくなる（広告が無い事で分かる）
+      if (r === 'done') close();
       else if (r === 'failed') toast('購入できませんでした。時間をおいてお試しください');
     } finally { setBusy(false); }
   };
