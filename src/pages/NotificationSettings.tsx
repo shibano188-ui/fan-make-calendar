@@ -189,12 +189,12 @@ export default function NotificationSettings() {
                 {perm === 'denied' && <div className="text-[11px] text-label-secondary mt-0.5">端末の「設定」→ FanHive → 通知 でONにできます</div>}
               </div>
               {perm === 'prompt' && (
-                <button onClick={askPermission} className="pressable text-[13px] font-bold px-3.5 py-1.5 rounded-full flex-shrink-0"
+                <button onClick={askPermission} className="pressable tap-h44 text-[13px] font-bold px-3.5 py-1.5 rounded-full flex-shrink-0"
                   style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>ONにする</button>
               )}
               {perm === 'granted' && pushSupported() && (
                 <button onClick={() => void sendTest()} disabled={testing}
-                  className="pressable text-[13px] font-bold px-3 py-1.5 rounded-full flex-shrink-0"
+                  className="pressable tap-h44 text-[13px] font-bold px-3 py-1.5 rounded-full flex-shrink-0"
                   style={{ backgroundColor: 'var(--fill-tertiary)', opacity: testing ? 0.5 : 1 }}>
                   {testing ? '送信中…' : 'テスト通知'}
                 </button>
@@ -223,7 +223,7 @@ export default function NotificationSettings() {
               <Bell size={17} className={icon} />
               <span className="text-[15px] flex-1">受付・締切・発売の前</span>
               <select value={leadDays} onChange={(e) => onChangeLead(Number(e.target.value))} aria-label="何日前に知らせるか"
-                className="bg-transparent text-[15px] outline-none text-right" style={{ color: 'var(--input-text)' }}>
+                className="bg-transparent text-[15px] outline-none text-right py-3 -my-3" style={{ color: 'var(--input-text)' }}>
                 {[0, 1, 2, 3, 5, 7].map((d) => <option key={d} value={d}>{d === 0 ? '当日の朝' : `${d}日前と当日`}</option>)}
               </select>
             </div>
@@ -256,7 +256,7 @@ export default function NotificationSettings() {
                   <span className="w-[17px] flex-shrink-0" />
                   <span className="text-[15px] flex-1 text-label-secondary">新着の届き方</span>
                   <select value={notifyMode} onChange={(e) => void onChangeMode(e.target.value as NotifyMode)} aria-label="新着の届き方"
-                    className="bg-transparent text-[15px] outline-none text-right" style={{ color: 'var(--input-text)' }}>
+                    className="bg-transparent text-[15px] outline-none text-right py-3 -my-3" style={{ color: 'var(--input-text)' }}>
                     <option value="instant">すぐ</option>
                     <option value="thrice">1日3回</option>
                     <option value="daily">毎朝9時</option>
@@ -289,7 +289,7 @@ export default function NotificationSettings() {
                     <span className="text-[15px] flex-1 truncate">{w.name}</span>
                     {premium ? (
                       <select value={workChoice(w)} onChange={(e) => void onChangeWorkMode(w, e.target.value as NotifyMode | 'off' | 'default')}
-                        className="bg-transparent text-[13px] outline-none text-right" style={{ color: 'var(--input-text)' }}>
+                        className="bg-transparent text-[13px] outline-none text-right py-3 -my-3" style={{ color: 'var(--input-text)' }}>
                         <option value="default">全体と同じ</option>
                         <option value="instant">{MODE_LABEL.instant}</option>
                         <option value="thrice">{MODE_LABEL.thrice}</option>

@@ -63,7 +63,7 @@ function Row({ c, onOpen, onMute }: { c: PriceChange; onOpen: () => void; onMute
         </button>
         {/* このグッズだけ通知を止める。いいねしたものは自動で対象になる（オプトアウト）ので、
             うるさいと思った瞬間にその場で止められるところに置く。 */}
-        <button onClick={onMute} className="pressable mt-1.5 flex items-center gap-1 text-[11px] text-label-tertiary">
+        <button onClick={onMute} className="pressable tap-h44 mt-1.5 flex items-center gap-1 text-[11px] text-label-tertiary">
           <BellOff size={13} /> このグッズは通知しない
         </button>
       </div>

@@ -774,7 +774,7 @@ export default function Explore() {
           <SearchSideButtons ref={sideRef} gap={2}>
           <button onClick={async () => { haptic.select(); if (!filterOpen && activeCount === 0 && await gate('filters')) return; setFilterOpen((v) => !v); }}
             aria-label="絞り込み" aria-pressed={filterOpen}
-            className="pressable relative w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
+            className="pressable tap-44 w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
             style={activeCount > 0
               ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }
               : { color: 'var(--label-primary)', backgroundColor: filterOpen ? 'var(--fill-tertiary)' : undefined }}>
@@ -832,7 +832,7 @@ export default function Explore() {
           } />
         {(onlyWork || newOnly) && (
           <button onClick={() => { haptic.select(); setOnlyWork(null); setNewOnly(false); navigate('/explore', { replace: true }); }}
-            className="pressable mt-2 self-start inline-flex items-center gap-1 h-7 px-3 rounded-full text-[13px] font-bold"
+            className="pressable tap-h44 mt-2 self-start inline-flex items-center gap-1 h-7 px-3 rounded-full text-[13px] font-bold"
             style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 18%, transparent)', color: 'var(--accent-text)' }}>
             {onlyWork ? `${followedWorks.find((w) => w.id === onlyWork)?.name ?? '1作品'}${newOnly ? 'の新着だけ表示中' : 'だけ表示中'}` : '新着だけ表示中'} <X size={13} />
           </button>
@@ -976,7 +976,7 @@ export default function Explore() {
                 <div className="text-[15px] font-bold leading-snug line-clamp-2">{e.title}</div>
               </button>
               <button onClick={() => { haptic.select(); restoreEvent(e.id); }}
-                className="pressable flex-shrink-0 px-3 py-1.5 rounded-full text-[13px] font-bold"
+                className="pressable tap-h44 flex-shrink-0 px-3 py-1.5 rounded-full text-[13px] font-bold"
                 style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>戻す</button>
             </div>
           ))}
@@ -990,7 +990,7 @@ export default function Explore() {
 function TextToggle({ active, label, count, onClick }: { active: boolean; label: string; count?: number; onClick: () => void }) {
   return (
     <button onClick={onClick} aria-pressed={active}
-      className="pressable h-7 px-2.5 rounded-full flex items-center gap-1 text-[13px] font-bold"
+      className="pressable tap-h44 h-7 px-2.5 rounded-full flex items-center gap-1 text-[13px] font-bold"
       style={active ? { backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }}>
       {label}{!!count && <span className="num">{count}</span>}
     </button>
