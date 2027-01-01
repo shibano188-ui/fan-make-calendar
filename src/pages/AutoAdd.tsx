@@ -353,7 +353,7 @@ export default function AutoAdd() {
         {!ready || (touring && !deck) ? <SkeletonList count={3} /> : !rules.length ? (
           idea
             ? <FirstRule rule={idea} workName={workName(idea.workId)} color={idea.workId ? colors.get(idea.workId) : undefined} matches={pool.filter((e) => matchesRule(idea, e, today))}
-                busy={starting} onStart={() => void startIdea(idea)} onEdit={() => { haptic.select(); setEditing({ draft: draftFromRule(idea, 'add'), page: 'what' }); }} onNew={() => openNew()} />
+                premium={premium} busy={starting} onStart={() => void startIdea(idea)} onEdit={() => { haptic.select(); setEditing({ draft: draftFromRule(idea, 'add'), page: 'what' }); }} onNew={() => openNew()} />
             : <NoFollow onFollow={() => { haptic.select(); setFollowOpen(true); }} />
         ) : (
           <>
@@ -532,8 +532,8 @@ function AddedSheet({ recent, removed, candidates, onClose, onOpenItem, onRemove
 }
 
 /** 条件が1つも無い人に見せる、出来上がった条件。箱を押すと、その中身のまま条件を作る画面へ */
-function FirstRule({ rule, workName, color, matches, busy, onStart, onEdit, onNew }: {
-  rule: AutoAddRule; workName: string | null; color?: string; matches: CalendarEvent[]; busy: boolean;
+function FirstRule({ rule, workName, color, matches, premium, busy, onStart, onEdit, onNew }: {
+  rule: AutoAddRule; workName: string | null; color?: string; matches: CalendarEvent[]; premium: boolean; busy: boolean;
   onStart: () => void; onEdit: () => void; onNew: () => void;
 }) {
   // ヒント「作品と種類を選ぶだけ」と同じ事をこの箱が言うので、少し見えていたらヒントは見たことにする（components/Hints.tsx）
@@ -545,9 +545,10 @@ function FirstRule({ rule, workName, color, matches, busy, onStart, onEdit, onNe
   return (
     <>
       <div role="button" tabIndex={0} onClick={edit} onKeyDown={(e) => { if (e.key === 'Enter') edit(); }} className="pressable">
-        {/* 中の字は押せないボタンなので、押した事が外の箱へ届くようにする（iOS） */}
+        {/* 中の字は押せないボタンなので、押した事が外の箱へ届くようにする（iOS）。会員は、押すと自動で入り始めることを先に見せる */}
         <div className="pointer-events-none">
-          <Sentence d={draftFromRule(rule, 'add')} page="what" color={color} works={workName ? [workName] : []} matches={matches} ready />
+          <Sentence d={draftFromRule(rule, 'add')} page="what" color={color} works={workName ? [workName] : []} matches={matches} ready
+            note={premium ? howText({ mode: 'add' }, true) : undefined} />
         </div>
       </div>
       <button onClick={onStart} disabled={busy} className="pressable w-full mt-3 h-[52px] rounded-full flex items-center justify-center text-[15px] font-bold disabled:opacity-40"

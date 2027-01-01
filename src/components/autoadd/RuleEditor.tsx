@@ -222,8 +222,10 @@ function BarButton({ main, disabled, onClick, children }: { main?: boolean; disa
 }
 
 /** 選ぶたびに出来ていく文と、いまある予定の数。文の中を押すと、そのページへ（go が無ければ見せるだけ。最初の案内） */
-export function Sentence({ d, page, color, works, matches, ready, small, go }: {
+export function Sentence({ d, page, color, works, matches, ready, small, note, go }: {
   d: RuleDraft; page: EditorPage; color?: string; works: string[]; matches: CalendarEvent[]; ready: boolean; small?: boolean; go?: (p: EditorPage) => void;
+  /** 2行目の右端に添える字（受注・地域などがあれば、そちらを出す） */
+  note?: string;
 }) {
   const n = d.categories.length;
   const what = d.whole === 'goods' ? 'グッズ' : d.whole === 'event' ? 'イベント' : d.whole === 'all' ? (d.keywords.length ? 'ぜんぶ' : '予定ぜんぶ')
@@ -237,7 +239,7 @@ export function Sentence({ d, page, color, works, matches, ready, small, go }: {
         textDecorationColor: page === p ? (color ?? 'var(--accent-color)') : 'var(--border-default)',
       }}>{text || empty}</button>
   );
-  const tail = tailText(toRules(d)[0]);
+  const tail = tailText(toRules(d)[0]) || note;
   return (
     <div className={`${cardRadius} px-4 ${small ? 'py-2.5' : 'pt-3 pb-3'} mt-1`} style={{ backgroundColor: tintOf(color), transition: 'background-color .2s' }}>
       <p className="text-[20px] break-words">
@@ -250,7 +252,7 @@ export function Sentence({ d, page, color, works, matches, ready, small, go }: {
         <div className="flex items-center gap-2 mt-2.5 min-h-[30px] text-[13px]" style={{ color: inkOf(color) }}>
           {ready && (
             <>
-              {matches.length > 0 && <span className="flex flex-shrink-0">{matches.slice(0, tail ? 2 : 4).map((e, i) => <span key={e.id} className="rounded-[9px]" style={{ marginLeft: i ? -6 : 0, boxShadow: '0 0 0 1.5px var(--bg-primary)' }}><Thumb e={e} size={28} radius={9} /></span>)}</span>}
+              {matches.length > 0 && <span className="flex flex-shrink-0">{matches.slice(0, tail && tail !== note ? 2 : 4).map((e, i) => <span key={e.id} className="rounded-[9px]" style={{ marginLeft: i ? -6 : 0, boxShadow: '0 0 0 1.5px var(--bg-primary)' }}><Thumb e={e} size={28} radius={9} /></span>)}</span>}
               <span className="flex-shrink-0">今ある予定 <b className="num text-[15px]" style={{ color: 'var(--label-primary)' }}>{matches.length}</b>件</span>
             </>
           )}
