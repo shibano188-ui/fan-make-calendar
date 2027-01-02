@@ -141,7 +141,8 @@ export function VisitPicker({ eventId, date, endDate, visits, userId, deadlineDa
             if (!v) throw new Error('add');
             added.push(v);
           }
-          await removeEventVisit(hit.id);
+          // 消えたのに返事だけ届かないことがある。もう一度だけ送る（ここで失敗にすると、下で足した分も消えて日が減る）
+          await removeEventVisit(hit.id).catch(() => removeEventVisit(hit.id));
         } catch (err) {
           for (const v of added) void removeEventVisit(v.id).catch(() => {});
           throw err;
