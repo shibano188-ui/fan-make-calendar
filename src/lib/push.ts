@@ -213,15 +213,28 @@ export function isDigestOn(): boolean {
   try { return localStorage.getItem(DIGEST_OFF_KEY) !== '1'; } catch { return true; }
 }
 
-export async function setDigestOn(userId: string, on: boolean): Promise<void> {
-  try {
-    if (on) localStorage.removeItem(DIGEST_OFF_KEY);
-    else localStorage.setItem(DIGEST_OFF_KEY, '1');
-  } catch { /* noop */ }
-  await supabase.from('user_app_state').upsert(
-    { user_id: userId, new_events_digest_off: !on, updated_at: new Date().toISOString() },
-    { onConflict: 'user_id' },
-  );
+// 通知の設定の保存は1つずつ。端末の控えはサーバーに届いてから変えるので、続けて押した時に前の分を待たないと、
+// 後の保存が前の変更を消す（作品ごとの設定は、まとめて1つの値で送るため）
+let saving: Promise<unknown> = Promise.resolve();
+function inOrder<T>(save: () => Promise<T>): Promise<T> {
+  const p = saving.then(save, save);
+  saving = p;
+  return p;
+}
+
+/** 保存できなければ投げる（止まっていないのに「止めました」と見せない） */
+export function setDigestOn(userId: string, on: boolean): Promise<void> {
+  return inOrder(async () => {
+    const { error } = await supabase.from('user_app_state').upsert(
+      { user_id: userId, new_events_digest_off: !on, updated_at: new Date().toISOString() },
+      { onConflict: 'user_id' },
+    );
+    if (error) throw error;
+    try {
+      if (on) localStorage.removeItem(DIGEST_OFF_KEY);
+      else localStorage.setItem(DIGEST_OFF_KEY, '1');
+    } catch { /* noop */ }
+  });
 }
 
 // 届き方（課金の人だけが選べる・2026-10-04）。サーバーの api/notify-new-events.ts が読む。
@@ -239,13 +252,16 @@ export function getNotifyMode(premium = false): NotifyMode {
 
 /** 止める設定と同じく、端末間同期には乗せずに直接書く（必ずサーバーに届かないと意味がない）。
  *  列（sql/2026-10-04-new-events-notify.sql）が無い環境では書けないので、失敗を返す */
-export async function setNotifyMode(userId: string, mode: NotifyMode): Promise<boolean> {
-  try { localStorage.setItem(NOTIFY_MODE_KEY, mode); } catch { /* noop */ }
-  const { error } = await supabase.from('user_app_state').upsert(
-    { user_id: userId, new_events_notify: mode, updated_at: new Date().toISOString() },
-    { onConflict: 'user_id' },
-  );
-  return !error;
+export function setNotifyMode(userId: string, mode: NotifyMode): Promise<boolean> {
+  return inOrder(async () => {
+    const { error } = await supabase.from('user_app_state').upsert(
+      { user_id: userId, new_events_notify: mode, updated_at: new Date().toISOString() },
+      { onConflict: 'user_id' },
+    );
+    if (error) return false;
+    try { localStorage.setItem(NOTIFY_MODE_KEY, mode); } catch { /* noop */ }
+    return true;
+  });
 }
 
 // 作品ごとの届き方（課金の人だけ・2026-10-05）。{ <work_id>: mode }。無い作品は全体の設定に従う。
@@ -260,15 +276,18 @@ export function getWorkNotifyModes(): Record<string, NotifyMode> {
 }
 
 /** mode を null にすると、その作品は全体の設定に戻る。列が無い環境では書けないので失敗を返す */
-export async function setWorkNotifyMode(userId: string, workId: string, mode: NotifyMode | null): Promise<boolean> {
-  const all = getWorkNotifyModes();
-  if (mode) all[workId] = mode; else delete all[workId];
-  try { localStorage.setItem(WORK_MODES_KEY, JSON.stringify(all)); } catch { /* noop */ }
-  const { error } = await supabase.from('user_app_state').upsert(
-    { user_id: userId, new_events_notify_works: all, updated_at: new Date().toISOString() },
-    { onConflict: 'user_id' },
-  );
-  return !error;
+export function setWorkNotifyMode(userId: string, workId: string, mode: NotifyMode | null): Promise<boolean> {
+  return inOrder(async () => {
+    const all = getWorkNotifyModes();
+    if (mode) all[workId] = mode; else delete all[workId];
+    const { error } = await supabase.from('user_app_state').upsert(
+      { user_id: userId, new_events_notify_works: all, updated_at: new Date().toISOString() },
+      { onConflict: 'user_id' },
+    );
+    if (error) return false;
+    try { localStorage.setItem(WORK_MODES_KEY, JSON.stringify(all)); } catch { /* noop */ }
+    return true;
+  });
 }
 
 /** ログイン時にサーバーの設定を端末へ引き戻す（別端末で切った設定を尊重する）。 */

@@ -60,6 +60,7 @@ export default function NotificationSettings() {
   // 作品ごとの届き方（課金の人）。'default'＝全体の設定に従う・'off'＝通知しない（ミュート）
   const [workModes, setWorkModes] = useState<Record<string, NotifyMode>>(() => getWorkNotifyModes());
   const workChoice = (w: Work): NotifyMode | 'off' | 'default' => (mutedWorks.has(w.id) ? 'off' : workModes[w.id] ?? 'default');
+  const showWorkMode = (id: string, mode: NotifyMode | null) => setWorkModes((m) => { const n = { ...m }; if (mode) n[id] = mode; else delete n[id]; return n; });
   const onChangeWorkMode = async (w: Work, next: NotifyMode | 'off' | 'default') => {
     haptic.select();
     const prev = workChoice(w);
@@ -68,8 +69,15 @@ export default function NotificationSettings() {
     if ((next === 'off') !== (prev === 'off')) setMutedWorks(toggleMutedWorkId(w.id));
     if (next !== 'off') {
       const mode = next === 'default' ? null : next;
-      setWorkModes((m) => { const n = { ...m }; if (mode) n[w.id] = mode; else delete n[w.id]; return n; });
-      if (user && !(await setWorkNotifyMode(user.id, w.id, mode))) { toast('変更できませんでした。時間をおいてお試しください', 'error'); return; }
+      showWorkMode(w.id, mode);
+      const ok = user ? await setWorkNotifyMode(user.id, w.id, mode) : false;
+      // 控えは保存できた時だけ変わるので、どちらでも控えのとおりに見せる
+      showWorkMode(w.id, getWorkNotifyModes()[w.id] ?? null);
+      if (!ok) {
+        if (prev === 'off') setMutedWorks(toggleMutedWorkId(w.id));
+        toast('変更できませんでした。時間をおいてお試しください', 'error');
+        return;
+      }
     }
     toast(next === 'off' ? `「${w.name}」の通知を止めました` : next === 'default' ? `「${w.name}」を全体と同じ設定にしました` : `「${w.name}」の新着を「${MODE_LABEL[next]}」にしました`);
   };
@@ -111,17 +119,16 @@ export default function NotificationSettings() {
   const onToggleDigest = async (next: boolean) => {
     haptic.select();
     setDigestEnabled(next);
-    try { if (user) await setDigestOn(user.id, next); }
-    catch { setDigestEnabled(!next); toast('変更できませんでした。時間をおいてお試しください', 'error'); return; }
+    try { if (!user) throw new Error(); await setDigestOn(user.id, next); }
+    catch { setDigestEnabled(isDigestOn()); toast('変更できませんでした。時間をおいてお試しください', 'error'); return; }
     toast(next ? '毎朝9時にまとめてお知らせします' : '新着・締切のまとめを止めました');
   };
 
   const onChangeMode = async (next: NotifyMode) => {
     haptic.select();
-    const prev = notifyMode;
     setNotifyModeState(next);
     const ok = user ? await setNotifyMode(user.id, next) : false;
-    if (!ok) { setNotifyModeState(prev); toast('変更できませんでした。時間をおいてお試しください', 'error'); return; }
+    if (!ok) { setNotifyModeState(getNotifyMode(premium)); toast('変更できませんでした。時間をおいてお試しください', 'error'); return; }
     toast(MODE_TOAST[next]);
   };
 
