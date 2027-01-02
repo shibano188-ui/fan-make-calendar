@@ -50,9 +50,13 @@ export const EXPIRY_MARGIN_MS = 90_000;
 /** 送っている途中の、ログインの更新（届いたら true） */
 let renewing: Promise<boolean> | null = null;
 let renewFailed = false;
+/** つながった後に始まる、最初の更新の結果（届いたら true） */
+let afterOnline: { result: Promise<boolean>; settle: (ok: boolean) => void } | null = null;
 function watchRenewal(call: Promise<Response>): Promise<Response> {
+  const waiting = afterOnline;
   const mine = call.then(() => true, () => false).then((ok) => {
     renewFailed = !ok;
+    waiting?.settle(ok);
     if (renewing === mine) renewing = null;
     return ok;
   });
@@ -60,13 +64,25 @@ function watchRenewal(call: Promise<Response>): Promise<Response> {
   return call;
 }
 
+// つながった直後の保存を、圏外の間の失敗で断らない。やり直しは最長13秒ほど先なので、その結果まで待つ。
+// 失敗の印を消すだけだと、つながったと知らせが来ても届かない時に、保存が列に並んで何分も返らない
+window.addEventListener('online', () => {
+  if (afterOnline) return;
+  let settle!: (ok: boolean) => void;
+  const result = new Promise<boolean>((resolve) => { settle = resolve; });
+  const mine = afterOnline = { result, settle };
+  const timer = setTimeout(() => settle(false), 15000);
+  void result.then(() => { clearTimeout(timer); if (afterOnline === mine) afterOnline = null; });
+});
+
 /** ログインを更新できていなければ投げる。保存の前に呼ぶ。
  *  supabase-js は更新を待つ通信を1つずつ流すので、期限切れのまま圏外だと、起動時の読みの後ろに並んだ保存が何分も返らず、
  *  失敗を知らせる前に閉じられて黙って消える（2027-01-02）。時間切れで見切らないのは、列に残った保存が後から届くため */
 export async function ensureCanSave(): Promise<void> {
   const s = storedSession();
   if (!s || s.expiresAt - Date.now() >= EXPIRY_MARGIN_MS) return;
-  if (navigator.onLine === false || !(renewing ? await renewing : !renewFailed)) throw new TypeError('Failed to fetch');
+  if (navigator.onLine !== false && ((renewing ? await renewing : !renewFailed) || await afterOnline?.result)) return;
+  throw new TypeError('Failed to fetch');
 }
 
 /** 上と同じ。失敗を null や false で返す保存で使う */
