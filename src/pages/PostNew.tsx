@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams, useLocation, useParams } from 'react-router-dom';
-import { X, Plus, Check, Sparkles, Link2, Loader2, Search, Share2, CalendarPlus, Trash2, ChevronLeft, Lock } from 'lucide-react';
+import { X, Plus, Check, Link2, Loader2, Search, CalendarPlus, Trash2, ChevronLeft, Lock } from 'lucide-react';
 import Chip from '../components/ui/Chip';
 import { resolveWorkName, sameWorkName } from '../lib/workName';
 import { getMyStaffRole, getPersonalEvent, createPersonalEvent, updatePersonalEvent, deletePersonalEvent, searchWorks, getOrCreateWork, createEvents, addEventSchedules, toggleLike, upsertParticipation, findDuplicateEvents, findDuplicatesByTitleGlobal, distinguishSameNameByPlace, isOtherPlaceMatch, listAllParticipatedWorks, type Work } from '../lib/api';
@@ -12,7 +12,7 @@ import { isPremiumCached, canFollowMore, freeFollowLimit } from '../lib/premium'
 import { affiliatize, buildOffer, primaryOffer, isAffiliateUrl, offerUrl, isNoiseLink } from '../lib/affiliate';
 import { parseEventsApiWithMeta, verifyAgainstPost, type ParsedEvent, type ListMeta, type ParseProgress } from '../lib/parseEvents';
 import PostBuildDetail from '../components/post/PostBuildDetail';
-import { canShareToApp } from '../lib/appShare';
+import { DRAFT_KEY, SHARE_DONE_KEY, SHARE_HANDLED_KEY, forgetShare, readDraft } from '../lib/postDraft';
 import { holdReload } from '../lib/appUpdate';
 import { logAiExtraction, logSearch } from '../lib/dataLogs';
 import { maybeAddWorkAlias } from '../lib/workAliases';
@@ -42,13 +42,6 @@ const timeCls = 'rounded-[12px] px-3 py-2.5 text-[15px] outline-none';
 const inputStyle = { backgroundColor: 'var(--fill-tertiary)', color: 'var(--input-text)' };
 const labelCls = 'text-[13px] text-label-secondary mb-1 mt-4';
 
-const DRAFT_KEY = 'fanhive_post_draft';
-// 解析済みの共有内容。別の予定を確認しに行って戻ると画面が作り直され、同じ共有をまた解析していた
-// （入力し直した内容も上書きされる）。下書きと同じく sessionStorage に持つ。
-const SHARE_HANDLED_KEY = 'fanhive_post_share_handled';
-// 解析が終わりまで進んだ共有内容。始めた印（上）だけだと、解析の途中で画面が読み込み直されたとき
-// （新しい版への切り替え lib/appUpdate.ts）に「もう済んだ」扱いになり、何も始まらなかった（2026-12-17 柴野）
-const SHARE_DONE_KEY = 'fanhive_post_share_done';
 // 画面が閉じられる・読み込み直される所か（途中で切れた解析を「済んだ」と数えない）
 let pageLeaving = false;
 if (typeof window !== 'undefined') {
@@ -70,10 +63,6 @@ function withoutDismissed(list: ParsedEvent[]): ParsedEvent[] {
   const d = loadDismissed();
   if (!d.size) return list;
   return list.filter((p) => !(p.offers?.length && p.offers.every((o) => d.has(o.url))));
-}
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function readDraft(): Record<string, any> | null {
-  try { return JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null'); } catch { return null; }
 }
 // 販路をURL重複なしで追加
 function addOffer(list: Offer[], o: Offer): Offer[] {
@@ -262,12 +251,11 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     if (idx > 0) navigate(-1);
     else navigate('/', { replace: true });
   };
-  // 閉じた・投稿した後に同じポストをまた共有したら、もう一度解析する
-  const forgetShare = () => { try { sessionStorage.removeItem(SHARE_HANDLED_KEY); sessionStorage.removeItem(SHARE_DONE_KEY); } catch { /* ignore */ } };
   // 一覧から候補を選んだ状態で閉じたら、画面を閉じずに一覧へ戻る（下の「戻る」と同じ）
   const onClose = () => {
     // 戻る先が無いとき（投稿の締めくくりの間に「戻る」を押して履歴の先頭にいる）は、押しても何も起きなくなるので閉じる
     if (fromList && ((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) { navigate(-1); return; }
+    // 同じポストをまた共有したら、もう一度解析する
     clearDraft(); forgetShare(); goBack();
   };
 
@@ -1306,36 +1294,9 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
             )}
             {!parsedList ? (
               <>
-                {/* 一番速い経路（Xアプリから共有）を先に、大きく出す。リンクを貼る欄を上に置くと
-                    「毎回コピーしてくるもの」と読まれて、共有ひとつで済むことが伝わらない（2026-09-30 柴野: こちらをおすすめに） */}
-                {/* 共有先に FanHive が出るのはアプリだけ。ブラウザの人には、リンクを貼る欄だけを見せる */}
-                {canShareToApp() ? (<>
-                <div className="rounded-[12px] px-3 py-3" style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 12%, transparent)' }}>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] font-bold px-1.5 py-[1px] rounded-full" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>おすすめ</span>
-                    <span className="text-[15px] font-bold">Xのアプリから共有するだけ</span>
-                  </div>
-                  {/* 手順は縦に番号で（横に並べると小さい画面で細切れに折り返す） */}
-                  <ol className="mt-2 flex flex-col gap-1.5 text-[13px]">
-                    {[
-                      <><Share2 size={14} style={{ color: 'var(--accent-text)' }} />ポストの共有ボタンを押す</>,
-                      <><img src="/icon-512.png" alt="" className="w-4 h-4 rounded-[4px]" />共有先から FanHive を選ぶ</>,
-                      <><Sparkles size={14} style={{ color: 'var(--accent-text)' }} />予定になります</>,
-                    ].map((step, i) => (
-                      <li key={i} className="flex items-center gap-2">
-                        <span className="w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold flex-shrink-0"
-                          style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>{i + 1}</span>
-                        <span className="flex items-center gap-1.5">{step}</span>
-                      </li>
-                    ))}
-                  </ol>
-                  {isStaff && <p className="text-[13px] text-label-secondary mt-2">公式通販の商品一覧のリンクを貼ると、シリーズごとの予定にまとめます。</p>}
-                </div>
-                <p className="text-[13px] text-label-secondary mt-3">またはリンクを貼る</p>
-                </>) : (<>
+                {/* Xのアプリから共有するやり方は、＋ のシートの「やり方」だけに書く */}
                 <p className="text-[17px] font-extrabold">Xのリンクを貼るだけ</p>
                 {isStaff && <p className="text-[13px] text-label-secondary mt-1">公式通販の商品一覧のリンクを貼ると、シリーズごとの予定にまとめます。</p>}
-                </>)}
                 <div className="flex gap-2 mt-1.5">
                   <div className="flex-1 relative">
                     <Link2 size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-label-tertiary pointer-events-none" />
