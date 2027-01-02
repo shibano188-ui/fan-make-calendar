@@ -8,7 +8,7 @@ import type { Work } from '../lib/api';
 import { setAdsSuppressed } from '../lib/adSuppress';
 import { requestTracking } from '../lib/att';
 import { haptic } from '../lib/haptics';
-import { logScreen } from '../lib/screenLog';
+import { logMoment, logScreen } from '../lib/screenLog';
 import { markHintShownToday, markHintsSeen, markTourDoneToday } from '../lib/hintsSeen';
 import { todayStr } from '../design/tokens';
 import { daysBetween } from '../lib/relativeDay';
@@ -259,7 +259,10 @@ export default function OnboardingTour() {
   // ベルを押して、通知の許可を聞き終えたら、最後の1問へ（通知が入った事は、その上に一言で。「カレンダーに登録されました」の途中で押しても進む）
   useEffect(() => {
     if (step !== 'calendar' && step !== 'bell') return;
+    // 払う前の許可。ここで端末の窓が出た人と、もう許していた人を分けて数える
+    const before = notificationPermission().catch(() => 'unsupported' as const);
     const onBell = () => {
+      void before.then(async (b) => logMoment(`/tour/notify/${b === 'prompt' ? 'ask/' : ''}${await notificationPermission()}`)).catch(() => {});
       // 許可されなかった（または端末で切られている）ときは「届きます」と言わない
       // 行が右へ飛んで戻ってくる（約1.1秒）のを待ってから次へ。途中で進むと、吹き出しが動いている行に合わせて出てしまう
       const wait = new Promise((r) => setTimeout(r, 1100));
