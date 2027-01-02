@@ -850,7 +850,7 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
 
             {/* 届く日は発売の後に来るので、過ぎた予定にも出す */}
             {!shared && user && liked && !birthday && (
-              <div style={{ borderBottom: line }}><OwnDatesRow key={event.id} eventId={event.id} goods={type === 'goods'}
+              <div style={{ borderBottom: line }}><OwnDatesRow key={event.id} eventId={event.id}
                 release={type === 'goods' && eff.date ? { day: eff.date, rough: !!eff.dateLabel } : null}
                 yen={span && !range ? span.min : null} onChange={rebuildNotify} /></div>
             )}
