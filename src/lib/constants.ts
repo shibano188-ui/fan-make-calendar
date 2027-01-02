@@ -523,12 +523,9 @@ export function loadMutedWorkIds(): Set<string> {
   try { return new Set(JSON.parse(localStorage.getItem(MUTED_WORKS_KEY) ?? '[]') as string[]); }
   catch { return new Set(); }
 }
-export function toggleMutedWorkId(id: string): Set<string> {
-  const set = loadMutedWorkIds();
-  if (set.has(id)) set.delete(id); else set.add(id);
-  localStorage.setItem(MUTED_WORKS_KEY, JSON.stringify([...set]));
-  pushAppState('muted_work_ids', [...set]);
-  return new Set(set);
+/** 端末の控えだけを書く。サーバーへの保存は lib/push.ts の setWorkMuted */
+export function saveMutedWorkIds(ids: string[]): void {
+  try { localStorage.setItem(MUTED_WORKS_KEY, JSON.stringify(ids)); } catch { /* noop */ }
 }
 
 // ─── 地域フィルター: Calendar ↔ Discover 間で共有 ─────────────────────

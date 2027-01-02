@@ -1,4 +1,4 @@
-import { supabase } from './supabase';
+import { ensureCanSave, supabase } from './supabase';
 
 // 端末ローカルにしか無かったユーザーデータを、アカウント（uid）に紐づけてサーバーに置く。
 //
@@ -127,6 +127,7 @@ export const appStateUser = (): string | null => currentUserId;
 export async function pushAppStateDone(col: AppStateColumn, value: unknown): Promise<boolean> {
   if (!currentUserId || !syncEnabled) return false;
   try {
+    await ensureCanSave();
     const { error } = await supabase
       .from(TABLE)
       .upsert({ user_id: currentUserId, [col]: value, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });

@@ -3,11 +3,13 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Plus, Check, ChevronRight } from 'lucide-react';
 import { listAllParticipatedWorks, leaveCalendar, type Work } from '../lib/api';
 import { getCached, setCached } from '../lib/swrCache';
-import { useAuth } from '../contexts/AuthContext';
+import { useLoadGate } from '../hooks/useLoadGate';
 import { useToast } from '../components/ui/Toast';
 import { useConfirm } from '../components/ui/ConfirmDialog';
 import { haptic } from '../lib/haptics';
 import SubPageHeader from '../components/SubPageHeader';
+import LoadFailed from '../components/ui/LoadFailed';
+import { SkeletonList } from '../components/ui/Skeleton';
 import WorkFollowSheet from '../components/WorkFollowSheet';
 import { buildWorkColorMap } from '../lib/workColors';
 import { loadWorkImages } from '../lib/workImages';
@@ -22,11 +24,12 @@ import WorkAutoAdd from '../components/autoadd/WorkAutoAdd';
 
 export default function Follows() {
   const navigate = useNavigate();
-  const { user, loading } = useAuth();
+  const { user, lost, tries, retry } = useLoadGate();
   const toast = useToast();
   const confirm = useConfirm();
   const [params, setParams] = useSearchParams();
-  const [follows, setFollows] = useState<Work[] | null>(null);
+  const [follows, setFollows] = useState<Work[] | null>(() => (user ? getCached<Work[]>(`follows:${user.id}`) ?? null : null));
+  const [failed, setFailed] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(params.get('add') === '1');
   const [busyId, setBusyId] = useState<string | null>(null);
   const premium = usePremium();
@@ -39,15 +42,15 @@ export default function Follows() {
 
   const fkey = user ? `follows:${user.id}` : '';
   const reload = () => {
-    if (loading) return;   // ログインを確かめ終えるまで「ありません」と言わない
-    if (!user) { setFollows([]); return; }
+    if (!user) return;
+    setFailed(false);
     const cached = getCached<Work[]>(fkey);
     if (cached) setFollows(cached);
     listAllParticipatedWorks(user.id)
       .then((ws) => { setFollows(ws); setCached(fkey, ws); })
-      .catch(() => setFollows((prev) => prev ?? []));
+      .catch(() => setFailed(true));
   };
-  useEffect(reload, [user?.id, loading]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(reload, [user?.id, tries]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openAdd = () => {
     haptic.select();
@@ -82,7 +85,7 @@ export default function Follows() {
 
         <div className="px-4 pt-1 pb-8">
           {follows === null ? (
-            <div className="text-center text-[13px] text-label-tertiary py-16">読み込み中…</div>
+            failed || lost ? <LoadFailed onRetry={retry} /> : <SkeletonList count={5} />
           ) : follows.length === 0 ? (
             <div className="text-center py-16">
               <div className="text-[13px] text-label-secondary">まだフォローしている作品がありません</div>
@@ -105,7 +108,7 @@ export default function Follows() {
                       <ChevronRight size={15} className="text-label-tertiary flex-shrink-0" />
                     </button>
                     <button onClick={() => unfollow(w)} disabled={busyId !== null}
-                      className="pressable flex-shrink-0 flex items-center gap-1 text-[13px] px-3 h-8 rounded-full font-bold"
+                      className="pressable tap-h44 flex-shrink-0 flex items-center gap-1 text-[13px] px-3 h-8 rounded-full font-bold"
                       style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)', color: 'var(--label-secondary)' }}>
                       <Check size={13} /> フォロー中
                     </button>
