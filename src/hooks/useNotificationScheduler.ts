@@ -9,6 +9,7 @@ import { syncDeviceCalendar } from '../lib/deviceCalendar';
 import { registerPush, onPushOpened, loadDigestSetting } from '../lib/push';
 import { noteOpenedFromNotice } from '../lib/review';
 import { noteNotice } from '../lib/firstScreen';
+import { logMoment } from '../lib/screenLog';
 
 /** 通知を押したら、その予定を開く（ネイティブのみ）。
  *  どの画面を開いていても受けられるように、App.tsx の常にある所に置く（2026-12-17）。
@@ -18,12 +19,13 @@ export function useNotificationTap() {
   const navigate = useNavigate();
   useEffect(() => {
     // プッシュ（値下げ・再入荷・受付開始）を押したとき。1回つなげば、アプリを終えるまで生きる
-    void onPushOpened((path) => { noteNotice(path); navigate(path); noteOpenedFromNotice(path); });
+    void onPushOpened((path) => { logMoment('/notice/open/push'); noteNotice(path); navigate(path); noteOpenedFromNotice(path); });
     if (!notificationsSupported()) return;
     // 端末の通知（締切の前の日など）を押したとき
     let handle: { remove: () => void } | undefined;
     let gone = false;
     LocalNotifications.addListener('localNotificationActionPerformed', (e) => {
+      logMoment('/notice/open/local');
       const id = e.notification.extra?.eventId as string | undefined;
       // アプリを開いている間に届いたプッシュを出し直したもの（lib/push.ts の showWhileOpen）は path を持つことがある
       const path = e.notification.extra?.path as string | undefined;
