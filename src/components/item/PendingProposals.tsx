@@ -65,10 +65,10 @@ export default function PendingProposals({ event, proposals, userId, onAgree }: 
             <div key={head.id} className="flex items-center gap-2 mt-2">
               <div className="flex-1 min-w-0 text-[13px] leading-snug">
                 {describePatch(head.patch, type).join('・')}
-                <span className="text-[11px] text-label-tertiary">{count > 1 ? `（${count}人）` : ''}</span>
+                <span className="text-[11px] text-label-secondary">{count > 1 ? `（${count}人）` : ''}</span>
               </div>
               {mine ? (
-                <span className="text-[11px] text-label-tertiary flex-shrink-0">あなたの提案</span>
+                <span className="text-[11px] text-label-secondary flex-shrink-0">あなたの提案</span>
               ) : userId && (
                 <button onClick={() => { haptic.select(); onAgree(head); }}
                   className="pressable flex-shrink-0 flex items-center gap-1 text-[13px] font-bold h-7 px-3 rounded-full"

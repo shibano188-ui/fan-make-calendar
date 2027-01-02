@@ -133,7 +133,7 @@ export default function AddInfoSheet({ event, initialTab = 'date', priceFirst = 
         <button key={t.key} role="tab" aria-selected={tab === t.key}
           onClick={() => { haptic.select(); setTab(t.key); }}
           className="pressable relative pb-2 pt-1 text-[15px] font-extrabold whitespace-nowrap"
-          style={{ color: tab === t.key ? 'var(--label-primary)' : 'var(--label-tertiary)' }}>
+          style={{ color: tab === t.key ? 'var(--label-primary)' : 'var(--label-secondary)' }}>
           {t.key === 'link' && !isGoods ? 'リンク' : t.label}
           {hasInput(t.key) && (
             <span className="absolute top-0.5 -right-2 w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--accent-color)' }} />

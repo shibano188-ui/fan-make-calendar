@@ -1291,7 +1291,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
             </div>
           )}
           {personal && loaded && (
-            <p className="text-[13px] text-label-tertiary mt-3 flex items-center gap-1">
+            <p className="text-[13px] text-label-secondary mt-3 flex items-center gap-1">
               <Lock size={12} /> 自分だけに表示されます
             </p>
           )}
@@ -1326,7 +1326,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                   このポストのほかの予定 {pendingParsed.length}件
                 </button>
               )}
-              <p className="text-[11px] text-label-tertiary mt-2 text-center leading-relaxed">
+              <p className="text-[11px] text-label-secondary mt-2 text-center leading-relaxed">
                 {!demo && <>投稿すると<SiteLink path="/terms.html" style={{ color: 'var(--accent-text)' }}>利用規約</SiteLink>に同意したものとみなされます。</>}
               </p>
             </div>
@@ -1390,7 +1390,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                   )}
                   <button onClick={() => pickFromList(i)} className="pressable flex-1 min-w-0 text-left px-3 py-2 rounded-[12px] text-[13px]" style={{ backgroundColor: 'var(--bg-secondary)' }}>
                     <div className="font-normal truncate">{p.title ?? '（タイトルなし）'}</div>
-                    {(p.date || p.prefecture || p.offers?.length) && <div className="text-[11px] text-label-tertiary">{[p.date?.slice(5).replace('-', '/'), p.prefecture, p.offers && p.offers.length > 1 ? `${p.offers.length}商品` : ''].filter(Boolean).join(' ')}</div>}
+                    {(p.date || p.prefecture || p.offers?.length) && <div className="text-[11px] text-label-secondary">{[p.date?.slice(5).replace('-', '/'), p.prefecture, p.offers && p.offers.length > 1 ? `${p.offers.length}商品` : ''].filter(Boolean).join(' ')}</div>}
                   </button>
                   <button onClick={() => dismissFromList(i)} aria-label="この候補を使わない"
                     className="pressable tap-44 flex-shrink-0 text-label-tertiary"><Trash2 size={16} /></button>
@@ -1410,7 +1410,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                     {bulkSaving ? <><Loader2 size={15} className="animate-spin" /> 投稿しています…</> : `${parsedList.length}件をまとめて投稿`}
                   </button>
                 )}
-                <button onClick={() => { setParsedList(null); setMergePick(new Set()); setListMeta(null); }} className="text-[13px] text-label-tertiary mt-1 pressable">キャンセル</button>
+                <button onClick={() => { setParsedList(null); setMergePick(new Set()); setListMeta(null); }} className="text-[13px] text-label-secondary mt-1 pressable">キャンセル</button>
               </div>
             )}
           </div>}
@@ -1490,7 +1490,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                     <button key={n} onClick={() => pickWorkName(n)}
                       className="pressable w-full text-left px-3 py-2.5 text-[15px] border-b border-subtle flex items-center justify-between gap-2">
                       <span className="truncate">{n}</span>
-                      <span className="text-[11px] text-label-tertiary flex-shrink-0">正式名</span>
+                      <span className="text-[11px] text-label-secondary flex-shrink-0">正式名</span>
                     </button>
                   ))}
                   {workQuery.trim() && !workResults.some((w) => w.name === workQuery.trim()) && (
@@ -1645,7 +1645,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                     {/* 押すと開いて確かめられる（投稿画面を離れても下書きは残る） */}
                     <button onClick={() => { haptic.select(); void openExternal(o.url); }} className="pressable block w-full text-left">
                       <div className="text-[13px] truncate">{o.retailer || o.url}{o.shop ? `（${o.shop}）` : ''} <span style={{ color: 'var(--accent-text)' }}>↗</span></div>
-                      <div className="text-[11px] text-label-tertiary">
+                      <div className="text-[11px] text-label-secondary">
                         {o.price ? `¥${o.price.toLocaleString()}` : ''}{import.meta.env.DEV && o.hasAffiliate ? ' ・アフィ対応' : ''}
                       </div>
                     </button>
@@ -1666,7 +1666,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           </button>
           {title.trim() && (
             <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
-              <span className="text-label-tertiary">検索結果を追加:</span>
+              <span className="text-label-secondary">検索結果を追加:</span>
               {retailerSearchUrls(searchKeyword(workName || workQuery, title)).map((r) => {
                 const added = offers.some((o) => o.url === r.url);
                 return (
@@ -1678,10 +1678,10 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           )}
           {candidates && (
             candidates.length === 0 ? (
-              <p className="text-[13px] text-label-tertiary mt-1">候補が見つかりませんでした</p>
+              <p className="text-[13px] text-label-secondary mt-1">候補が見つかりませんでした</p>
             ) : (
               <div className="mt-2 flex flex-col gap-1.5 rounded-[12px] border border-subtle p-2" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                <p className="text-[11px] text-label-tertiary">同じ商品を選んでください（複数選択可）</p>
+                <p className="text-[11px] text-label-secondary">同じ商品を選んでください（複数選択可）</p>
                 {candidates.map((c, i) => {
                   // 一致度は自動添付(highConfidenceCandidates)と揃えてタイトル基準で見る
                   const ok = titleMatchScore(title, c.title) >= 0.5;
@@ -1703,12 +1703,12 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                       <div className="flex-1 min-w-0">
                         <div className="text-[13px] line-clamp-2 leading-snug">{c.title}</div>
                         <div className="text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>
-                          ¥{c.price?.toLocaleString()} <span className="font-normal text-label-tertiary">{c.retailer}{c.shop ? `（${c.shop}）` : ''}</span>
+                          ¥{c.price?.toLocaleString()} <span className="font-normal text-label-secondary">{c.retailer}{c.shop ? `（${c.shop}）` : ''}</span>
                           {c.official && <span className="font-normal" style={{ color: 'var(--color-success)' }}>・公式店</span>}
-                          {!ok && <span className="font-normal text-label-tertiary">・タイトル不一致</span>}
+                          {!ok && <span className="font-normal text-label-secondary">・タイトル不一致</span>}
                           {variantNg && <span className="font-normal" style={{ color: 'var(--color-warning)' }}>・種類違い</span>}
                           {soldOut && <span className="font-normal" style={{ color: 'var(--color-destructive)' }}>・売切れ</span>}
-                          {!soldOut && c.stockLabel && <span className="font-normal text-label-tertiary">・{c.stockLabel}</span>}
+                          {!soldOut && c.stockLabel && <span className="font-normal text-label-secondary">・{c.stockLabel}</span>}
                         </div>
                       </div>
                     </button>
@@ -1755,7 +1755,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           </button>
           {/* UGCの同意点。審査(1.2)で「規約に同意する場所」を見られる。自分用の予定はほかの人に見えないので出さない */}
           {!personal && (
-            <p className="text-[11px] text-label-tertiary mt-3 text-center leading-relaxed">
+            <p className="text-[11px] text-label-secondary mt-3 text-center leading-relaxed">
               投稿すると<SiteLink path="/terms.html" style={{ color: 'var(--accent-text)' }}>利用規約</SiteLink>に同意したものとみなされます。
               <br />不適切な投稿は削除され、繰り返した場合は利用を停止します。
             </p>

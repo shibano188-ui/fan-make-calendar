@@ -62,7 +62,7 @@ export default function Notices() {
           {notices === null ? (
             failed || lost ? <LoadFailed onRetry={retry} /> : <SkeletonList count={5} />
           ) : notices.length === 0 ? (
-            <p className="px-1 py-10 text-center text-[13px] text-label-tertiary">
+            <p className="px-1 py-10 text-center text-[13px] text-label-secondary">
               お知らせはまだありません
             </p>
           ) : notices.map((n) => {
@@ -73,7 +73,7 @@ export default function Notices() {
             const unread = n.createdAt > seenAt;
             return (
               <div key={n.id}>
-                {head && <p className="text-[11px] text-label-tertiary px-1 pt-2 pb-1">{head}</p>}
+                {head && <p className="text-[11px] text-label-secondary px-1 pt-2 pb-1">{head}</p>}
                 <button onClick={() => { haptic.select(); if (/^https:\/\//.test(n.path)) openExternal(n.path); else navigate(n.path); }}
                   className="pressable w-full text-left rounded-[12px] border border-subtle bg-bg-secondary p-3">
                   <div className="flex items-center gap-1.5 text-[11px] font-bold" style={{ color }}>
@@ -81,7 +81,7 @@ export default function Notices() {
                     {label}
                     {unread && <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: 'var(--accent-color)' }} />}
                     <span className="flex-1" />
-                    <span className="text-[11px] font-normal text-label-tertiary">
+                    <span className="text-[11px] font-normal text-label-secondary">
                       {new Date(n.createdAt).toTimeString().slice(0, 5)}
                     </span>
                   </div>

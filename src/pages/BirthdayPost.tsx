@@ -166,7 +166,7 @@ export default function BirthdayPost() {
           </div>
 
           <div className={labelCls}>画像（任意）</div>
-          <p className="text-[13px] text-label-tertiary mb-2">自分で描いたファンアートや、グッズの写真を投稿して盛り上げよう！</p>
+          <p className="text-[13px] text-label-secondary mb-2">自分で描いたファンアートや、グッズの写真を投稿して盛り上げよう！</p>
           <button onClick={pickImage}
             className="pressable relative w-40 aspect-square rounded-[16px] overflow-hidden flex items-center justify-center"
             style={{ backgroundColor: 'var(--fill-tertiary)' }} aria-label={file ? '画像を選び直す' : '画像を追加'}>

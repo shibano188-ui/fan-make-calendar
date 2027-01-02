@@ -89,7 +89,7 @@ export default function AccountSheet({
               {busy && <Loader2 size={16} className="animate-spin" />} {isLink ? '登録する' : 'ログイン'}
             </button>
             <button onClick={sendCode} disabled={busy}
-              className="pressable w-full mt-2 py-2 text-[13px] text-label-tertiary">コードを再送する</button>
+              className="pressable w-full mt-2 py-2 text-[13px] text-label-secondary">コードを再送する</button>
           </>
         )}
       </div>

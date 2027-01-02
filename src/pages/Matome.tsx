@@ -76,7 +76,7 @@ export default function Matome() {
     <div className="min-h-[100dvh] pb-10" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <SubPageHeader title={`${month}月のまとめ`} />
       {!rows?.length && !fresh && (failed || lost) && <LoadFailed onRetry={retry} />}
-      {!rows?.length && !fresh && !failed && !lost && <p className="px-4 pt-10 text-center text-[15px] text-label-tertiary">作っています…</p>}
+      {!rows?.length && !fresh && !failed && !lost && <p className="px-4 pt-10 text-center text-[15px] text-label-secondary">作っています…</p>}
       {fresh && !rows?.length && <p className="px-4 pt-10 text-center text-[15px] text-label-secondary">{past ? 'これからの ♡ した予定はまだありません' : `${month}月の♡した予定はまだありません`}</p>}
       {!!rows?.length && (
         <>

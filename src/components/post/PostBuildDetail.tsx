@@ -87,7 +87,7 @@ function Posted({ calendar, notify }: { calendar: boolean; notify: boolean }) {
         ].map((a, i) => (
           <span key={i} className="relative flex flex-col items-center gap-0.5" style={{ animation: pop(i * 60) }}>
             <span className="relative flex" style={a.heart && like ? { animation: 'countPop 0.4s ease' } : undefined}>{a.icon}{a.heart && like && <Burst />}</span>
-            <span className="text-[11px] text-label-tertiary leading-none">{a.label}</span>
+            <span className="text-[11px] text-label-secondary leading-none">{a.label}</span>
           </span>
         ))}
       </div>

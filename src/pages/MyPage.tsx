@@ -389,7 +389,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
             style={{ borderBottom: '0.5px solid var(--separator)' }}>
             <Crown size={20} style={{ color: 'var(--accent-color)' }} />
             <span className="text-[15px] flex-1">プレミアム</span>
-            <span className="text-[13px] text-label-tertiary">利用中</span>
+            <span className="text-[13px] text-label-secondary">利用中</span>
             <ChevronRight size={16} className="text-label-tertiary" />
           </button>
         ) : (
@@ -435,7 +435,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
         <button onClick={() => { haptic.select(); navigate('/follows'); }} className="w-full flex items-center gap-3 px-1 min-h-[52px] pressable text-left">
           <Star size={20} className="text-label-secondary" />
           <span className="text-[15px] flex-1">フォロー中の作品</span>
-          <span className="text-[13px] text-label-tertiary">{works && `${works.length}作品`}</span>
+          <span className="text-[13px] text-label-secondary">{works && `${works.length}作品`}</span>
           <ChevronRight size={16} className="text-label-tertiary" />
         </button>
         {/* 届いたお知らせの履歴。端末の通知欄は消えると戻せないので、見返す場所をここに置く */}
@@ -532,13 +532,13 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
               <UserRound size={20} className="text-label-secondary" />
               <div className="flex-1 min-w-0">
                 <div className="text-[15px]">アカウント</div>
-                <div className="text-[11px] text-label-tertiary truncate">{acctEmail} で引き継ぎ済み</div>
+                <div className="text-[11px] text-label-secondary truncate">{acctEmail} で引き継ぎ済み</div>
               </div>
               <Check size={16} style={{ color: 'var(--color-success)' }} />
             </div>
             {!signOutConfirm ? (
               <button onClick={() => { haptic.select(); setSignOutConfirm(true); }}
-                className="pressable text-[11px] text-label-tertiary mt-1.5 ml-8">
+                className="pressable text-[11px] text-label-secondary mt-1.5 ml-8">
                 この端末からログアウト
               </button>
             ) : (
@@ -571,7 +571,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
               </button>
             </div>
             <button onClick={() => { haptic.select(); setAcctSheet('signin'); }}
-              className="pressable text-[11px] text-label-tertiary mt-1.5 ml-8">
+              className="pressable text-[11px] text-label-secondary mt-1.5 ml-8">
               登録済みの方は<span className="underline" style={{ color: 'var(--accent-text)' }}>ログイン</span>
             </button>
           </div>
@@ -613,7 +613,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
               <div>
                 <button onClick={() => { haptic.select(); setHomePref(shownPref); editField(editingField === 'pref' ? null : 'pref'); }} className={MORE_ROW}>
                   <span className="text-[13px] text-label-secondary flex-1">ホーム県</span>
-                  <span className="text-[13px] text-label-tertiary mr-3">{shownPref}</span>
+                  <span className="text-[13px] text-label-secondary mr-3">{shownPref}</span>
                   <ChevronRight size={16} className="text-label-tertiary" style={{ transform: editingField === 'pref' ? 'rotate(90deg)' : undefined }} />
                 </button>
                 {editingField === 'pref' && <div className="pb-3">{editPanel}</div>}
@@ -648,7 +648,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
             </div>
 
             {/* 権利についての断り書き（2026-12-06。App Store で「権利が怪しい」というレビューが付いたため） */}
-            <p className="mt-4 px-2 text-[11px] leading-relaxed text-label-tertiary">
+            <p className="mt-4 px-2 text-[11px] leading-relaxed text-label-secondary">
               FanHive はファンが作る非公式のアプリです。作品・商品の名前や画像の権利は、各権利者に帰属します。掲載に問題がある場合は <a href="mailto:contact@fanhive.jp" className="underline">contact@fanhive.jp</a> までご連絡ください。すぐに対応します。
             </p>
 

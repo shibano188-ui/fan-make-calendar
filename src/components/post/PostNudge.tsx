@@ -128,7 +128,7 @@ export default function PostNudge({ onTry }: { onTry: () => void }) {
           <Plus size={22} strokeWidth={2.6} />
         </span>
         <p className="flex-1 min-w-0 text-[15px] font-bold leading-snug"><span className="inline-block">予定を投稿して</span><span className="inline-block">みませんか？</span></p>
-        <button onClick={() => { haptic.select(); countShown(); close(); }} className="pressable flex-shrink-0 px-2 h-9 text-[13px] font-bold text-label-tertiary">あとで</button>
+        <button onClick={() => { haptic.select(); countShown(); close(); }} className="pressable flex-shrink-0 px-2 h-9 text-[13px] font-bold text-label-secondary">あとで</button>
         <button onClick={() => { haptic.select(); saveState({ n: MAX_TIMES, next: 0 }); close(onTry); }}
           className="pressable flex-shrink-0 px-3.5 h-9 rounded-full text-[13px] font-bold"
           style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>やってみる</button>

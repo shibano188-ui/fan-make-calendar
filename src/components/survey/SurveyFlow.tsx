@@ -72,7 +72,7 @@ function Scale({ value, onPick }: { value: number | undefined; onPick: (n: numbe
           </button>
         ))}
       </div>
-      <div className="flex justify-between mt-2 text-[13px] text-label-tertiary">
+      <div className="flex justify-between mt-2 text-[13px] text-label-secondary">
         <span>すすめない</span><span>ぜひすすめたい</span>
       </div>
     </div>
@@ -238,7 +238,7 @@ export default function SurveyFlow({ forced, onFinish }: { forced: boolean; onFi
           <div className="px-5 pt-6 pb-6 flex-1">
             {q.lead && <p className="mb-1.5 text-[15px] text-label-secondary leading-snug">{q.lead}</p>}
             <h2 className="text-[20px] font-bold leading-snug">{q.title}</h2>
-            {q.kind === 'multi' && <p className="mt-1.5 text-[13px] text-label-tertiary">複数選択可</p>}
+            {q.kind === 'multi' && <p className="mt-1.5 text-[13px] text-label-secondary">複数選択可</p>}
 
             <div className="mt-5">
               {(q.kind === 'single' || q.kind === 'multi') && (

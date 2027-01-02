@@ -285,7 +285,7 @@ function Pick({ on, color, icon, dot, count, onClick, children }: {
       {dot && <i className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: dot }} />}
       {icon && GOODS_SHAPES[icon] && <GoodsShape kind={icon} style={{ width: 22, height: 22, color: on ? inkOf(color) : 'var(--label-tertiary)' }} />}
       <span className="flex-1 min-w-0 text-[15px] font-bold leading-tight break-words">{children}</span>
-      {!!count && <span className="num text-[15px] font-bold flex-shrink-0" style={{ color: on ? 'var(--label-primary)' : 'var(--label-tertiary)' }}>{count}</span>}
+      {!!count && <span className="num text-[15px] font-bold flex-shrink-0" style={{ color: on ? 'var(--label-primary)' : 'var(--label-secondary)' }}>{count}</span>}
     </button>
   );
 }

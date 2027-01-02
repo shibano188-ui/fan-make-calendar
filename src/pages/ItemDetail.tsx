@@ -704,7 +704,7 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
                   <div className={ticketCount || !countdown ? 'w-full flex items-baseline gap-2' : 'text-right ml-auto'}>
                     <div className={`num font-extrabold leading-none ${range ? 'text-[24px]' : 'text-[28px]'}`}>{priceText}</div>
                     {(prim?.isSet || prim?.fetchedAt) && (
-                      <div className={`${ticketCount || !countdown ? '' : 'mt-1 justify-end'} flex items-center gap-1.5 text-[11px] text-label-tertiary`}>
+                      <div className={`${ticketCount || !countdown ? '' : 'mt-1 justify-end'} flex items-center gap-1.5 text-[11px] text-label-secondary`}>
                         {prim?.isSet && <span className="font-bold text-label-secondary px-1.5 py-px rounded" style={{ background: 'var(--fill-tertiary)' }}>セット</span>}
                         {prim?.fetchedAt && <span>{new Date(prim.fetchedAt).toLocaleDateString('ja-JP', { month: 'numeric', day: 'numeric' })}時点</span>}
                       </div>
@@ -736,10 +736,11 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
               {timetable.map((r, i) => (
                 <div key={r.label} className="flex items-center gap-2.5 min-h-[46px] py-1.5" style={{ borderTop: i ? line : undefined, opacity: r.past ? 0.45 : 1 }}>
                   <MarkBox mark={r.mark} />
-                  <span className="w-[60px] flex-shrink-0 text-[13px] font-bold text-label-secondary" style={r.due ? { color: MARKS['〆'].color } : undefined}>{r.label}</span>
+                  {/* 行ごと薄くする時に名前まで灰色だと、二重に薄くなって読めない */}
+                  <span className={`w-[60px] flex-shrink-0 text-[13px] font-bold ${r.past ? '' : 'text-label-secondary'}`} style={r.due ? { color: MARKS['〆'].color } : undefined}>{r.label}</span>
                   <span className="flex-1 min-w-0 flex items-baseline flex-wrap gap-x-1.5">
                     <span className={r.num ? 'num text-[17px] font-extrabold' : 'text-[15px] font-extrabold'}>{r.value}</span>
-                    {r.time && <span className="num text-[15px] font-bold text-label-secondary">{r.time}</span>}
+                    {r.time && <span className={`num text-[15px] font-bold ${r.past ? '' : 'text-label-secondary'}`}>{r.time}</span>}
                   </span>
                   {r.main && uncertain && (
                     <span className="flex-shrink-0 text-[11px] font-bold px-1.5 py-0.5 rounded"
@@ -774,7 +775,7 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
             ))}
             {canFix && edits.length > 0 && (
               <div className="mt-2">
-                <button onClick={() => setHistoryOpen((v) => !v)} className="pressable text-[13px] text-label-tertiary">
+                <button onClick={() => setHistoryOpen((v) => !v)} className="pressable text-[13px] text-label-secondary">
                   編集履歴（{edits.length}）{historyOpen ? ' ▲' : ' ▼'}
                 </button>
                 {historyOpen && (
@@ -841,12 +842,12 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
                 {/* 字が短いと幅が22pxほどしかなかったので、tap-44 で押せる所を44pxに広げる（見た目は同じ） */}
                 <button onClick={(e) => { if (!liked) likeEffect(e.currentTarget, event.id); onLike(); }} className="pressable tap-44 flex flex-col items-center gap-0.5" aria-label="いいね">
                   <Heart size={22} fill={liked ? 'var(--accent-color)' : 'none'} style={{ color: liked ? 'var(--accent-color)' : 'var(--label-secondary)' }} />
-                  <span className="text-[11px] text-label-tertiary leading-none">{likeCount > 0 ? likeCount : 'いいね'}</span>
+                  <span className="text-[11px] text-label-secondary leading-none">{likeCount > 0 ? likeCount : 'いいね'}</span>
                 </button>
                 {EXTERNAL_CALENDAR_ENABLED && (
                   <button onClick={onCalendar} className="pressable tap-44 flex flex-col items-center gap-0.5" aria-label="カレンダーに追加">
                     <CalendarPlus size={22} style={{ color: calAdded ? 'var(--accent-color)' : 'var(--label-secondary)' }} />
-                    <span className="text-[11px] text-label-tertiary leading-none">{calAdded ? '追加済み' : 'カレンダー'}</span>
+                    <span className="text-[11px] text-label-secondary leading-none">{calAdded ? '追加済み' : 'カレンダー'}</span>
                   </button>
                 )}
                 <NotifyBell event={full} liked={liked} onSave={onLike} variant="labeled" />
@@ -854,7 +855,7 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
                     前はいいねした予定を開いた瞬間に出ていて、ボタンが画面の下に隠れていても出ていた（2026-11-07 柴野） */}
                 <button data-alpha-clear data-hint={canHimekuri && liked ? 'item-himekuri' : 'item-share'} onClick={onShare} className="pressable tap-44 flex flex-col items-center gap-0.5" aria-label="共有">
                   <Share2 size={22} className="text-label-secondary" />
-                  <span className="text-[11px] text-label-tertiary leading-none">共有</span>
+                  <span className="text-[11px] text-label-secondary leading-none">共有</span>
                 </button>
               </div>
             )}
@@ -893,7 +894,7 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
               <div>
                 {/* メモ */}
                 {event.memo && <p className="text-[15px] leading-relaxed whitespace-pre-wrap mt-4">{event.memo}</p>}
-                {!event.memo && <p className="text-[13px] text-label-tertiary mt-4">メモはまだありません</p>}
+                {!event.memo && <p className="text-[13px] text-label-secondary mt-4">メモはまだありません</p>}
               </div>
             )}
             {tab === 'links' && (
@@ -902,9 +903,9 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
                 <div className="mt-4">
                   <div className="flex items-baseline gap-2 pb-1">
                     <span className="text-[13px] font-extrabold">購入リンク</span>
-                    <span className="text-[11px] text-label-tertiary">広告を含みます</span>
+                    <span className="text-[11px] text-label-secondary">広告を含みます</span>
                   </div>
-                  {getOffers(eff).length === 0 && contribs.length === 0 && <p className="text-[13px] text-label-tertiary py-2">購入リンクはまだありません</p>}
+                  {getOffers(eff).length === 0 && contribs.length === 0 && <p className="text-[13px] text-label-secondary py-2">購入リンクはまだありません</p>}
                   <div className="flex flex-col">
                     {getOffers(eff).map((o, i) => (
                       <div key={`b${i}`} style={{ borderBottom: line }}>
@@ -938,7 +939,7 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
                               この機能の動機は「リンクがおかしいから消したい」なので、パネルの先頭は取り消し。 */}
                           {canFix && (
                             <button onClick={() => { haptic.select(); setReplaceUrl(''); setFixingUrl((prev) => (prev === o.url ? null : o.url)); }}
-                              className="pressable flex-shrink-0 text-[11px] font-bold px-2 py-1.5 text-label-tertiary">{fixingUrl === o.url ? '閉じる' : '修正'}</button>
+                              className="pressable flex-shrink-0 text-[11px] font-bold px-2 py-1.5 text-label-secondary">{fixingUrl === o.url ? '閉じる' : '修正'}</button>
                           )}
                         </div>
                         {fixingUrl === o.url && (
@@ -959,7 +960,7 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
                     {contribs.map((c) => (
                       <div key={c.id} className="flex items-center gap-2 min-h-[52px] py-2" style={{ borderBottom: line }}>
                         <a href={offerUrl(c.offer)} target="_blank" rel="noopener nofollow" onClick={() => tapLink(c.offer)} className="pressable flex-1 min-w-0 flex items-center justify-between gap-2">
-                          <span className="text-[15px] font-bold truncate">{c.offer.label && <span className="font-bold">{c.offer.label} ・ </span>}{c.offer.retailer || 'リンク'}{c.offer.shop ? `（${c.offer.shop}）` : ''}{isSearchPageUrl(c.offer.url) ? '（検索）' : ''}<span className="text-[11px] font-normal text-label-tertiary"> ・ユーザー追加</span></span>
+                          <span className="text-[15px] font-bold truncate">{c.offer.label && <span className="font-bold">{c.offer.label} ・ </span>}{c.offer.retailer || 'リンク'}{c.offer.shop ? `（${c.offer.shop}）` : ''}{isSearchPageUrl(c.offer.url) ? '（検索）' : ''}<span className="text-[11px] font-normal text-label-secondary"> ・ユーザー追加</span></span>
                           {c.offer.price
                             ? <span className="num text-[17px] font-extrabold flex-shrink-0">¥{c.offer.price.toLocaleString()}</span>
                             : <span className="text-[13px] font-bold flex-shrink-0" style={{ color: 'var(--accent-text)' }}>開く ↗</span>}
@@ -1007,7 +1008,7 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
                 {/* 在庫情報（共同編集・追記ログ） */}
                 <div className="mt-4">
                   <div className="text-[13px] font-extrabold pb-1">在庫情報</div>
-                  {stockReports.length === 0 && <p className="text-[13px] text-label-tertiary py-2">在庫の報告はまだありません</p>}
+                  {stockReports.length === 0 && <p className="text-[13px] text-label-secondary py-2">在庫の報告はまだありません</p>}
                   {stockReports.length > 0 && (
                     <div className="flex flex-col">
                       {stockReports.map((r) => (
@@ -1029,7 +1030,7 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
 
             {/* 通報（確認ダイアログあり）。共有ページでは出さない */}
             <div className={shared ? 'hidden' : 'mt-6'}>
-              <button onClick={onReport} disabled={!!reported} className="pressable text-[13px] text-label-tertiary">
+              <button onClick={onReport} disabled={!!reported} className="pressable text-[13px] text-label-secondary">
                 {reported === true ? '通報しました' : '通報する'}
               </button>
             </div>
@@ -1169,7 +1170,7 @@ function DetailTabs({ tab, onChange }: { tab: DetailTab; onChange: (t: DetailTab
       {TABS.map((t) => (
         <button key={t.key} role="tab" aria-selected={tab === t.key} onClick={() => onChange(t.key)}
           className="pressable relative pb-2 pt-1 text-[15px] font-extrabold whitespace-nowrap"
-          style={{ color: tab === t.key ? 'var(--label-primary)' : 'var(--label-tertiary)' }}>
+          style={{ color: tab === t.key ? 'var(--label-primary)' : 'var(--label-secondary)' }}>
           {t.label}
           {tab === t.key && <span className="absolute inset-x-0 -bottom-px h-[2.5px] rounded-full" style={{ backgroundColor: 'var(--label-primary)' }} />}
         </button>
@@ -1194,7 +1195,7 @@ function Contributors({ authorId, authorName, others, onOpen }: {
     <button key={id ?? 'author'} disabled={!id} onClick={() => id && onOpen(id)}
       className="pressable w-full flex items-center gap-2 min-h-[48px] py-2 text-left" style={{ borderBottom: '0.5px solid var(--separator)' }}>
       <span className="text-[15px] font-bold flex-1 min-w-0 flex items-center gap-1"><span className="truncate">{name}</span>{isOfficialUser(id) && <OfficialBadge />}</span>
-      <span className="text-[11px] text-label-tertiary flex-shrink-0">{role}</span>
+      <span className="text-[11px] text-label-secondary flex-shrink-0">{role}</span>
     </button>
   );
   return (

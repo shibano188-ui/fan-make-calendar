@@ -115,7 +115,7 @@ export default function FilterPanel({
                   <div className="mt-2 flex flex-col gap-2">
                     {prefGroups.map((g) => (
                       <div key={g.region}>
-                        <div className="text-[11px] text-label-tertiary mb-1">{g.region}</div>
+                        <div className="text-[11px] text-label-secondary mb-1">{g.region}</div>
                         <div className="flex flex-wrap gap-1.5">
                           {g.prefs.map((p) => (
                             <Chip key={p.key} active={selectedPrefs.has(p.key)} onClick={() => onTogglePref(p.key)}>

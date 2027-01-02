@@ -129,7 +129,7 @@ export default function CalendarSubscribe({ userId }: { userId: string }) {
             <div className="flex items-center gap-1.5">
               <Check size={13} style={{ color: 'var(--accent-text)' }} />
               <span className="flex-1">Googleカレンダーと連携中</span>
-              {gLink?.syncedAt && <span className="text-[11px] text-label-tertiary">最終同期 {fmtFetched(gLink.syncedAt)}</span>}
+              {gLink?.syncedAt && <span className="text-[11px] text-label-secondary">最終同期 {fmtFetched(gLink.syncedAt)}</span>}
             </div>
           )}
           {gLink?.lastError === 'revoked' && (
@@ -141,7 +141,7 @@ export default function CalendarSubscribe({ userId }: { userId: string }) {
             <div key={k} className="flex items-center gap-1.5">
               <Check size={13} style={{ color: 'var(--accent-text)' }} />
               <span className="flex-1">{FETCHER_LABEL[k] ?? k}と連携済み</span>
-              <span className="text-[11px] text-label-tertiary">最終更新 {fmtFetched(at)}</span>
+              <span className="text-[11px] text-label-secondary">最終更新 {fmtFetched(at)}</span>
             </div>
           ))}
         </div>
@@ -194,7 +194,7 @@ export default function CalendarSubscribe({ userId }: { userId: string }) {
           className="pressable px-3 rounded-[12px] text-[13px] font-bold flex-shrink-0"
           style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>URLをコピー</button>
       </div>
-      <button onClick={onRegen} className="pressable text-[11px] text-label-tertiary text-left">
+      <button onClick={onRegen} className="pressable text-[11px] text-label-secondary text-left">
         URLを作り直す（今のURLは使えなくなります）
       </button>
     </div>

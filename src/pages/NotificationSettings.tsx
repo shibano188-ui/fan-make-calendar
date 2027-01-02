@@ -248,7 +248,7 @@ export default function NotificationSettings() {
               {priceAlerts ? <ChevronRight size={16} className="text-label-tertiary" /> : premiumMark}
             </button>
           </div>
-          <p className="text-[11px] text-label-tertiary px-1 mt-1.5">
+          <p className="text-[11px] text-label-secondary px-1 mt-1.5">
             {instantAlerts ? '止めたい予定は、ベルをOFFに' : 'ベルを押した予定に届きます'}
           </p>
 
@@ -277,7 +277,7 @@ export default function NotificationSettings() {
                   <span className="w-[17px] flex-shrink-0" />
                   <span className="text-[15px] flex-1 text-label-secondary">新着の届き方</span>
                   <span className="text-[15px] text-label-secondary">毎朝9時</span>
-                  {FEATURE_PREMIUM && <><span className="text-[11px] text-label-tertiary ml-1">すぐ</span>{premiumMark}</>}
+                  {FEATURE_PREMIUM && <><span className="text-[11px] text-label-secondary ml-1">すぐ</span>{premiumMark}</>}
                 </button>
               )
             )}
@@ -288,7 +288,7 @@ export default function NotificationSettings() {
                   className={`${row} w-full text-left pressable`} style={line}>
                   <span className="w-[17px] flex-shrink-0" />
                   <span className="text-[15px] flex-1 text-label-secondary">作品ごと</span>
-                  <span className="text-[13px] text-label-tertiary">{works.length}作品</span>
+                  <span className="text-[13px] text-label-secondary">{works.length}作品</span>
                   <ChevronRight size={16} className="text-label-tertiary" style={{ transform: worksOpen ? 'rotate(90deg)' : undefined }} />
                 </button>
                 {worksOpen && works.map((w) => (

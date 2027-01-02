@@ -201,7 +201,7 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
           style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
           <ImagePlus size={16} /> {busy ? '追加しています…' : mine ? '画像を差し替え' : '画像を追加'}
         </button>
-        <p className="text-[11px] leading-snug text-label-tertiary">自分で描いた絵やグッズの写真を。追加すると<SiteLink path="/terms.html">利用規約</SiteLink>に同意したものとみなされます。</p>
+        <p className="text-[11px] leading-snug text-label-secondary">自分で描いた絵やグッズの写真を。追加すると<SiteLink path="/terms.html">利用規約</SiteLink>に同意したものとみなされます。</p>
       </div>
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => onFile(e.target.files?.[0])} />
     </div>

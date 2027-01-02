@@ -700,7 +700,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
       <div className="flex items-baseline gap-1.5 pt-4 pb-1 text-[13px] font-extrabold whitespace-nowrap">
         {/* 幅が足りないときは、日付が途中で切れないように丸ごと隠す（折り返した2行目を見せない） */}
         <span className="min-w-0 flex flex-wrap items-baseline gap-x-1.5 h-5 leading-5 overflow-hidden">
-          <span>これから7日</span><span className="num text-[13px] font-bold text-label-tertiary">{md(today)}–{md(addDays(today, 6))}</span>
+          <span>これから7日</span><span className="num text-[13px] font-bold text-label-secondary">{md(today)}–{md(addDays(today, 6))}</span>
         </span>
         {money && (
           <button data-month-money className="pressable tap-44 ml-auto flex items-baseline gap-1 flex-shrink-0 text-[13px] font-bold text-label-secondary"
@@ -863,7 +863,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
                 <b className="num flex-shrink-0 text-[15px] font-extrabold">¥{it.min!.toLocaleString('ja-JP')}{it.open ? '〜' : ''}</b>
               </MoneyRow>
             ))}
-            {sheetMoney.unpriced > 0 && <div className="pt-5 pb-0.5 text-[13px] font-extrabold">値段未定<span className="num ml-1.5 text-[13px] font-bold text-label-tertiary">{sheetMoney.unpriced}件</span></div>}
+            {sheetMoney.unpriced > 0 && <div className="pt-5 pb-0.5 text-[13px] font-extrabold">値段未定<span className="num ml-1.5 text-[13px] font-bold text-label-secondary">{sheetMoney.unpriced}件</span></div>}
             {sheetMoney.items.filter((it) => it.min == null).map((it) => (
               <MoneyRow key={it.e.id} it={it} onOpen={() => { haptic.select(); onOpen(it.e); }}>
                 <button className="pressable tap-44 flex-shrink-0 h-8 px-3 rounded-full text-[13px] font-bold" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}
@@ -1260,7 +1260,7 @@ function ItemRow({ m, today, dot, onOpen, onShop, onRemove, hideMark, onDrag }: 
           <span className="flex items-center gap-2 text-[13px] tabular-nums">
             {sub ? <span className="text-label-secondary">{sub}</span>
               : span ? <b className="num text-[15px] font-extrabold">¥{span.min.toLocaleString('ja-JP')}{span.max > span.min ? '〜' : ''}</b>
-              : deriveIsGoods(e) ? <span className="text-label-tertiary text-[11px]">価格未定</span> : null}
+              : deriveIsGoods(e) ? <span className="text-label-secondary text-[11px]">価格未定</span> : null}
             {/* 締切が3日以内で、買えるページが分かっているもの。お店が1つならそのまま開く */}
             {toShop && (
               <span role="button" className="pressable tap-44 flex-shrink-0 ml-auto h-7 px-2.5 whitespace-nowrap rounded-full flex items-center text-[11px] font-bold" style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}
@@ -1288,7 +1288,7 @@ function Gantt({ list, today, colors, dot, canVisit, onDetail, onVisit, onRemove
   for (let m = addMonths(g0, 1); m <= g1; m = addMonths(m, 1)) months.push(m);
   return (
     <div className="px-3 pb-2">
-      <div className="relative h-4 text-[11px] text-label-tertiary" style={{ marginLeft: 52 }}>
+      <div className="relative h-4 text-[11px] text-label-secondary" style={{ marginLeft: 52 }}>
         {months.map((m) => <span key={m} className="absolute top-0" style={{ left: `${x(m)}%` }}>{Number(m.slice(5, 7))}月</span>)}
       </div>
       {list.map((e) => {

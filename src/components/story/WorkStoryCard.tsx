@@ -177,7 +177,7 @@ function BetaWorkCard({ group, followDays, next, height, onStory, onPickIcon, on
     }>
       <div className="px-3 pt-1 text-center">
         <FitTitle text={group.title} />
-        {followDays != null && <div className="text-[11px] text-label-tertiary mt-0.5">{followDays}日フォロー中</div>}
+        {followDays != null && <div className="text-[11px] text-label-secondary mt-0.5">{followDays}日フォロー中</div>}
       </div>
       {/* いま: 一番近い締切・発売（画像・あと◯日・名前を1つのかたまりに） */}
       <div className="mx-3 mt-2.5 pt-2 border-t border-subtle">
@@ -193,7 +193,7 @@ function BetaWorkCard({ group, followDays, next, height, onStory, onPickIcon, on
             </span>
           </button>
         ) : (
-          <div className="text-[11px] text-label-tertiary">これからの締切・発売はまだありません</div>
+          <div className="text-[11px] text-label-secondary">これからの締切・発売はまだありません</div>
         )}
       </div>
       {/* 探す入口。件数が0のものは押せない */}
@@ -211,7 +211,7 @@ function BetaWorkCard({ group, followDays, next, height, onStory, onPickIcon, on
       <div ref={fit.boxRef} className="mx-3 mt-2 pt-2 border-t border-subtle flex-1 min-h-0 flex flex-col overflow-hidden pb-2">
         <div ref={fit.usedRef} className="text-[11px] text-label-secondary">新着{fresh.length ? ` ${fresh.length}` : ''}</div>
         {fresh.length === 0 ? (
-          <div className="text-[11px] text-label-tertiary mt-1">新しく入った予定はまだありません</div>
+          <div className="text-[11px] text-label-secondary mt-1">新しく入った予定はまだありません</div>
         ) : (
           <div className="flex flex-col gap-1 mt-1">
             {fresh.slice(0, Math.max(1, fit.rows)).map((e) => (

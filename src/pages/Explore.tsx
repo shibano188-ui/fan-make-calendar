@@ -815,7 +815,7 @@ export default function Explore() {
                   if (mode !== k) setMode(k);
                 }}
                 className="pressable relative flex-shrink-0 whitespace-nowrap pb-2 pt-1 text-[15px] font-extrabold disabled:opacity-30"
-                style={{ color: on ? 'var(--label-primary)' : 'var(--label-tertiary)' }}>
+                style={{ color: on ? 'var(--label-primary)' : 'var(--label-secondary)' }}>
                 {label}
                 {on && <span className="absolute inset-x-0 bottom-0 h-[2.5px] rounded-full" style={{ backgroundColor: 'var(--label-primary)' }} />}
               </button>
@@ -853,7 +853,7 @@ export default function Explore() {
           <div className="mt-2 flex flex-col gap-1.5">
             {workMatches.filter((w) => !followed.has(w.id)).map((w) => (
               <div key={w.id} className="flex items-center justify-between gap-2 rounded-[12px] border border-subtle px-3 py-2" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                <span className="text-[13px] font-bold truncate">{w.name}<span className="text-[11px] text-label-tertiary"> ・未フォロー</span></span>
+                <span className="text-[13px] font-bold truncate">{w.name}<span className="text-[11px] text-label-secondary"> ・未フォロー</span></span>
                 <button onClick={() => toggleFollowWork(w)} className="pressable text-[13px] px-3 py-1 rounded-full font-normal flex-shrink-0"
                   style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>＋フォロー</button>
               </div>
@@ -948,7 +948,7 @@ export default function Explore() {
                     i === Math.min(EMPTY_AT, upcoming.length) - 1 && <div key="empty-work">{emptyNudge}</div>,
                   ])}
                 </div><div ref={bottomSentinel} /></>
-              : <><p className="text-center text-label-tertiary text-[13px] py-6">これからの{mode === 'goods' ? 'グッズ' : 'イベント'}はありません</p>{emptyNudge}</>}
+              : <><p className="text-center text-label-secondary text-[13px] py-6">これからの{mode === 'goods' ? 'グッズ' : 'イベント'}はありません</p>{emptyNudge}</>}
           </>
         )}
         {tab === 'list' && dismissedHere.length > 0 && (

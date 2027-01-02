@@ -185,7 +185,7 @@ export default function WorkFollowSheet({ open, onClose, onChanged, onPick }: Pr
                 <button key={n} onClick={() => createAndFollow(n)} disabled={busyId !== null}
                   className="pressable w-full flex items-center justify-between gap-2 px-1 py-3 text-[15px]">
                   <span className="truncate font-normal text-label-primary">{n}</span>
-                  <span className="text-[11px] text-label-tertiary flex-shrink-0">正式名</span>
+                  <span className="text-[11px] text-label-secondary flex-shrink-0">正式名</span>
                 </button>
               ))}
               <button onClick={() => createAndFollow()} disabled={busyId !== null}
@@ -196,14 +196,14 @@ export default function WorkFollowSheet({ open, onClose, onChanged, onPick }: Pr
             </>
           )}
           {results !== null && results.length === 0 && (
-            <p className="px-1 pt-1 text-[13px] text-label-tertiary">見つかりません。略称か正式名で検索してください</p>
+            <p className="px-1 pt-1 text-[13px] text-label-secondary">見つかりません。略称か正式名で検索してください</p>
           )}
         </>
       ) : (
         <>
           <p className="px-1 pb-1 text-[13px] text-label-secondary">フォロー中（{follows.length}）</p>
           {follows.length === 0 ? (
-            <p className="px-1 py-6 text-center text-[13px] text-label-tertiary">フォロー中の作品はありません</p>
+            <p className="px-1 py-6 text-center text-[13px] text-label-secondary">フォロー中の作品はありません</p>
           ) : follows.map((w) => row(w, true))}
         </>
       )}

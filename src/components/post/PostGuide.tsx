@@ -145,7 +145,7 @@ export default function PostGuide({ onStart, onClose }: { onStart: () => void; o
             <li key={label} className="flex items-center gap-1.5 min-w-0">
               {i > 0 && <ChevronRight size={12} aria-hidden className="text-label-tertiary flex-shrink-0" />}
               <span className="flex items-center gap-1 text-[13px] font-bold whitespace-nowrap"
-                style={{ color: i === stepAt ? 'var(--label-primary)' : 'var(--label-tertiary)', transition: 'color 0.25s' }}>
+                style={{ color: i === stepAt ? 'var(--label-primary)' : 'var(--label-secondary)', transition: 'color 0.25s' }}>
                 <span className="w-[18px] h-[18px] rounded-full flex items-center justify-center text-[11px] flex-shrink-0"
                   style={{
                     backgroundColor: i <= stepAt ? 'var(--accent-color)' : 'var(--fill-tertiary)',
@@ -180,7 +180,7 @@ export default function PostGuide({ onStart, onClose }: { onStart: () => void; o
             // 組み上がる間は、下の段の高さだけ取っておく（ボタンが出たときに上が動かないように）
             <div className="h-[52px] w-full flex items-center justify-center">
               {stage === 'build' ? (
-                <button onClick={() => { haptic.select(); finishNow(); }} className="pressable text-[13px] font-bold text-label-tertiary px-3 py-2">すぐに見る</button>
+                <button onClick={() => { haptic.select(); finishNow(); }} className="pressable text-[13px] font-bold text-label-secondary px-3 py-2">すぐに見る</button>
               ) : (
                 // 自分で押せることを伝える（押さなくても進む）
                 <p key={stage} className="text-[15px] font-bold text-label-secondary" style={{ animation: 'fadeIn 0.3s both' }}>
@@ -456,7 +456,7 @@ function DetailBuild({ step, typed, price, event, end, sale, done }: {
                   {a.icon}
                   {a.heart && on(S.like) && <Burst />}
                 </span>
-                <span className="text-[11px] text-label-tertiary leading-none">{a.label}</span>
+                <span className="text-[11px] text-label-secondary leading-none">{a.label}</span>
               </span>
             ))}
           </div>
@@ -464,7 +464,7 @@ function DetailBuild({ step, typed, price, event, end, sale, done }: {
           <div className="mt-7 flex items-end gap-5" data-step={S.tabs} style={{ borderBottom: line }}>
             {tabs.map((t, i) => (
               <span key={t} className="relative pb-2 pt-1 text-[15px] font-extrabold whitespace-nowrap"
-                style={{ color: i === 0 ? 'var(--label-primary)' : 'var(--label-tertiary)', ...rise(S.tabs, i * 70) }}>
+                style={{ color: i === 0 ? 'var(--label-primary)' : 'var(--label-secondary)', ...rise(S.tabs, i * 70) }}>
                 {t}
                 {i === 0 && on(S.tabs) && (
                   <span className="absolute inset-x-0 -bottom-px h-[2.5px] rounded-full"

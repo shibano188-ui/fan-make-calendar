@@ -477,7 +477,7 @@ export default function Customize() {
               onClick={() => { setWorkColorOpen(v => !v); setOpenWorkColorKey(null); }}
               className="w-full flex items-center justify-between mb-2"
             >
-              <p className="text-label-tertiary text-xs">作品の色と画像</p>
+              <p className="text-label-secondary text-xs">作品の色と画像</p>
               <div className="flex items-center gap-2">
                 <div className="flex gap-1">
                   {participatedWorks.slice(0, 5).map((w, i) => (
@@ -627,7 +627,7 @@ export default function Customize() {
         {/* テーマ（外皮）＝ 形・書体・質感・色をひとまとめにした層。アプリ全体に効く。
             選べるのが「デフォルト」1枚だけのときは欄ごと出さない（AIテーマを作る機能は 2026-12-19 に外した） */}
         {(SKIN_IDS.length > 1 || userThemes.length > 0 || isCommunityActive) && <section>
-          <p className="text-label-tertiary text-xs mb-3">テーマ</p>
+          <p className="text-label-secondary text-xs mb-3">テーマ</p>
           <div className="grid grid-cols-3 gap-2">
             {SKIN_IDS.map(id => {
               const def = SKINS[id];
@@ -648,7 +648,7 @@ export default function Customize() {
           {/* 以前の「みんなのテーマ」を選んだままの人への逃げ道。選択中は色がそちら優先のままなので、
               下の明るさを押せば解除される（communityThemeId を空にする）ことを明示する */}
           {isCommunityActive && (
-            <p className="text-label-tertiary text-xs mt-1.5 px-1 leading-relaxed">
+            <p className="text-label-secondary text-xs mt-1.5 px-1 leading-relaxed">
               以前の配色「{COMMUNITY_THEMES.find(t => t.id === settings.communityThemeId)?.name}」を使用中。カラーモードを選ぶと解除されます
             </p>
           )}
@@ -656,7 +656,7 @@ export default function Customize() {
 
         {/* カラーモード（旧「明るさ」。マイページから移した）。テーマは明暗2組の色を持つので、この選択とは独立して効く */}
         <section>
-          <p className="text-label-tertiary text-xs mb-3">カラーモード</p>
+          <p className="text-label-secondary text-xs mb-3">カラーモード</p>
           <div className="grid grid-cols-3 gap-2">
             <button onClick={() => updateSettings({ theme: 'system', communityThemeId: '' })}
               aria-pressed={settings.theme === 'system' && !isCommunityActive}
@@ -686,7 +686,7 @@ export default function Customize() {
             選んでいるタブの見た目が、そのままカレンダーの画面で使われる。 */}
         <section>
           {/* 2026-12-05「カラー・背景画像の設定」→「カレンダーの見た目」。タブで、どのカレンダーを変えるかを選ぶ */}
-          <p className="text-label-tertiary text-xs mb-2">カレンダーの見た目</p>
+          <p className="text-label-secondary text-xs mb-2">カレンダーの見た目</p>
           <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
             <LookTab active={!lookWorkId} onClick={() => setLookWorkId('')}>基本</LookTab>
             {participatedWorks.map((w) => (
@@ -699,7 +699,7 @@ export default function Customize() {
           <div className="flex flex-col gap-6 mt-4">
         {/* アクセントカラー（マイページから移した） */}
         <section>
-          <p className="text-label-tertiary text-xs mb-3">アクセントカラー</p>
+          <p className="text-label-secondary text-xs mb-3">アクセントカラー</p>
           <div className="flex items-center gap-3">
             {/* テーマの色が並びに無いときは先頭に足す。足さないと、色を1つ選んだあと
                 テーマの色に戻せなくなる（テーマを選び直すしかなくなる） */}
@@ -719,7 +719,7 @@ export default function Customize() {
 
         {/* 背景画像 */}
         <section>
-          <p className="text-label-tertiary text-xs mb-3">カレンダー背景画像{lookLocked && <PremiumTag />}</p>
+          <p className="text-label-secondary text-xs mb-3">カレンダー背景画像{lookLocked && <PremiumTag />}</p>
           {!hasNativePhotoPicker() && (
             <input ref={bgInputRef} type="file" accept="image/*" onChange={handleBgUpload} className="hidden" />
           )}
@@ -760,7 +760,7 @@ export default function Customize() {
                   <Upload size={13} />画像を変更
                 </button>
                 <button onClick={() => updateSettings({ backgroundImageUrl: '', bgImageOffsetX: 50, bgImageOffsetY: 50 })}
-                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-subtle text-label-tertiary text-sm active:opacity-60">
+                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-subtle text-label-secondary text-sm active:opacity-60">
                   削除
                 </button>
               </div>
@@ -779,7 +779,7 @@ export default function Customize() {
             onClick={async () => { if (!calColorOpen && await gate('customLook')) return; setCalColorOpen(v => !v); setOpenCalKey(null); }}
             className="w-full flex items-center justify-between mb-2"
           >
-            <p className="text-label-tertiary text-xs">カレンダー文字色{lookLocked && <PremiumTag />}</p>
+            <p className="text-label-secondary text-xs">カレンダー文字色{lookLocked && <PremiumTag />}</p>
             <div className="flex items-center gap-2">
               {calColorPreviewDots.length > 0 && (
                 <div className="flex gap-1">

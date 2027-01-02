@@ -105,8 +105,8 @@ export default function AutoAddDemo({ events, days, mode, free, still, renderThu
         {/* 30日の線と、今どこを流しているかの点 */}
         <div className="absolute left-1 bottom-[18px] h-[2px] rounded-full" style={{ right: 68, backgroundColor: 'var(--fill-secondary, rgba(120,120,128,0.24))' }} />
         <span ref={headRef} className="absolute left-1 bottom-[14px] w-[10px] h-[10px] -ml-[4px] rounded-full" style={{ backgroundColor: 'var(--accent-color)' }} />
-        <span className="absolute left-1 bottom-0 text-[10px] text-label-tertiary">{days}日前</span>
-        <span className="absolute bottom-0 text-[10px] text-label-tertiary" style={{ right: 68 }}>今日</span>
+        <span className="absolute left-1 bottom-0 text-[10px] text-label-secondary">{days}日前</span>
+        <span className="absolute bottom-0 text-[10px] text-label-secondary" style={{ right: 68 }}>今日</span>
         <div ref={targetRef} className="absolute right-1 top-1/2 -translate-y-1/2 w-[54px] h-[54px] rounded-[14px] flex items-center justify-center"
           style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)', marginTop: -6 }}>
           <Icon size={28} strokeWidth={2.2} />

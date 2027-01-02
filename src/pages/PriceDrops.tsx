@@ -45,8 +45,8 @@ function Row({ c, onOpen, onMute }: { c: PriceChange; onOpen: () => void; onMute
             高い販路が下がっても買う人には関係がないので、そもそも記録していない。 */}
         {drop ? (
           <div className="mt-1 flex items-baseline gap-1.5 flex-wrap">
-            <span className="text-[11px] text-label-tertiary">過去最安</span>
-            <span className="text-[13px] text-label-tertiary line-through">{yen(c.oldPrice)}</span>
+            <span className="text-[11px] text-label-secondary">過去最安</span>
+            <span className="text-[13px] text-label-secondary line-through">{yen(c.oldPrice)}</span>
             <span className="text-[13px] text-label-tertiary">→</span>
             <span className="text-[17px] font-bold" style={{ color: 'var(--color-success)' }}>{yen(c.newPrice)}</span>
             {c.oldPrice != null && c.newPrice != null && (
@@ -56,16 +56,16 @@ function Row({ c, onOpen, onMute }: { c: PriceChange; onOpen: () => void; onMute
         ) : (
           c.newPrice != null && (
             <div className="mt-1 flex items-baseline gap-1.5">
-              <span className="text-[11px] text-label-tertiary">最安</span>
+              <span className="text-[11px] text-label-secondary">最安</span>
               <span className="text-[17px] font-bold" style={{ color: 'var(--accent-text)' }}>{yen(c.newPrice)}</span>
             </div>
           )
         )}
-        <div className="text-[11px] text-label-tertiary mt-0.5">{c.createdAt.slice(5, 10).replace('-', '/')} 時点</div>
+        <div className="text-[11px] text-label-secondary mt-0.5">{c.createdAt.slice(5, 10).replace('-', '/')} 時点</div>
         </button>
         {/* このグッズだけ通知を止める。いいねしたものは自動で対象になる（オプトアウト）ので、
             うるさいと思った瞬間にその場で止められるところに置く。 */}
-        <button onClick={onMute} className="pressable tap-h44 mt-1.5 flex items-center gap-1 text-[11px] text-label-tertiary">
+        <button onClick={onMute} className="pressable tap-h44 mt-1.5 flex items-center gap-1 text-[11px] text-label-secondary">
           <BellOff size={13} /> このグッズは通知しない
         </button>
       </div>
@@ -118,7 +118,7 @@ export default function PriceDrops() {
           {/* 2026-12-05 短く（柴野「文字を多くしすぎず」）。対象が全グッズではない（限定・イベント・プライズ品は値段が取れない）
               ことだけは残す。「♡したのに来なかった」を不具合だと思われないように */}
           <div className="text-[13px] text-label-secondary mt-1">♡したグッズが最安になったとき・在庫が戻ったときに届きます</div>
-          <div className="text-[11px] text-label-tertiary mb-3">通販サイトで値段が分かるグッズだけです</div>
+          <div className="text-[11px] text-label-secondary mb-3">通販サイトで値段が分かるグッズだけです</div>
           {changes === null ? (
             failed || lost ? <LoadFailed onRetry={retry} /> : <SkeletonList />
           ) : changes.length === 0 ? (

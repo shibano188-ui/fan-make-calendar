@@ -190,17 +190,17 @@ export default function UserProfileModal({
                 className="rounded-[16px] px-4 py-4 flex flex-col gap-1"
                 style={{ backgroundColor: 'var(--bg-secondary)' }}
               >
-                <span className="text-label-tertiary text-[11px]">投稿した予定</span>
+                <span className="text-label-secondary text-[11px]">投稿した予定</span>
                 <span className="text-label-primary text-2xl font-bold leading-tight">
                   {profile.postedCount}
-                  <span className="text-label-tertiary text-xs font-normal ml-0.5">件</span>
+                  <span className="text-label-secondary text-xs font-normal ml-0.5">件</span>
                 </span>
               </div>
               <div
                 className="rounded-[16px] px-4 py-4 flex flex-col gap-1"
                 style={{ backgroundColor: 'var(--bg-secondary)' }}
               >
-                <span className="text-label-tertiary text-[11px]">もらったいいね</span>
+                <span className="text-label-secondary text-[11px]">もらったいいね</span>
                 <span className="text-label-primary text-2xl font-bold leading-tight">
                   {profile.receivedLikes}
                 </span>
