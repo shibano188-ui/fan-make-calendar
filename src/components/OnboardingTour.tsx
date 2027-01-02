@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Heart, Bell, BellRing, BellOff, CalendarCheck, CalendarDays, Megaphone, type LucideIcon } from 'lucide-react';
+import { Heart, Bell, BellOff, CalendarCheck, CalendarDays, Megaphone, type LucideIcon } from 'lucide-react';
 import { recordAcquisition } from '../lib/acquisition';
 import { notificationPermission, upcomingNotices } from '../lib/notifications';
 import type { CalendarEvent } from '../types';
@@ -11,12 +11,11 @@ import { haptic } from '../lib/haptics';
 import { logMoment, logScreen } from '../lib/screenLog';
 import { markHintShownToday, markHintsSeen, markTourDoneToday } from '../lib/hintsSeen';
 import { todayStr } from '../design/tokens';
-import { daysBetween } from '../lib/relativeDay';
 import { loadTourCards, resetTourCards } from '../lib/tourCards';
 import { usePremium } from '../lib/premium';
 import TrayIcon from './nav/TrayIcon';
 import TourBubble, { DIM, Spotlight, useRect } from './TourBubble';
-import { ONBOARDING_KEY, TOUR_STEP_KEY, TOUR_EVENT_KEY, TOUR_CARDS_KEY, TOUR_EVENT, LIKED_EVENT, BELL_EVENT, FEATURE_PREMIUM, loadNotifyLeadDays } from '../lib/constants';
+import { ONBOARDING_KEY, TOUR_STEP_KEY, TOUR_EVENT_KEY, TOUR_CARDS_KEY, TOUR_EVENT, LIKED_EVENT, BELL_EVENT, FEATURE_PREMIUM } from '../lib/constants';
 
 // オンボーディングの続き: **本物の画面**で、これから使う操作を1回ずつやってもらう（2026-09-29 柴野）。
 //   rule     … おまかせの条件を1つ決める（聞くのは「何を」だけ。OnboardingRule.tsx）
@@ -32,7 +31,7 @@ import { ONBOARDING_KEY, TOUR_STEP_KEY, TOUR_EVENT_KEY, TOUR_CARDS_KEY, TOUR_EVE
 //   （calview … 前の段「予定はここに並びます」。次の calendar と同じ画面で2枚続いていたので、2027-01-02 に1枚にした。名前だけ残す）
 //   bell     … そのままベルを押して通知をONにする（ここで初めて通知の許可を聞く）。
 //              ONにしても届かない人（bellSkip）には出さず、許可も聞かない
-//   （done … 前の段「通知がONになりました」。次へを押すだけだったので、2027-01-02 に最後の1問の上に重ねた。名前だけ残す）
+//   （done … 前の段「通知がONになりました」。次へを押すだけだったので、2027-01-02 に無くした。名前だけ残し、許可されなかった時の一言に使う）
 //   （2026-12-16 柴野: 投稿・自分だけの予定・アカウントの説明はここから外した。最初に覚えてもらうのは「♡・カレンダー・ベル」だけ。
 //    投稿は初めて＋を押したときの案内（post/PostGuide）、ほかは場面ごとのヒント（Hints.tsx・1日1つ）で伝える）
 //   source   … 「FanHiveをどこで知りましたか？」の1問（2026-11-13）。1回押せば終わる。ここだけ「スキップ」がある。
@@ -194,8 +193,8 @@ const COPY: Record<BubbleStep, { icon: LucideIcon; title: string; body?: string 
   tray: { icon: TrayIcon, title: '新しく出たら、ここに届きます' },
   calendar: { icon: CalendarCheck, title: '♡した予定が入りました' },
   bell: { icon: Bell, title: '右へ払って、通知をON' },
-  // 本文は通知の設定（何日前か）に合わせて Bubble で組み立てる
-  done: { icon: BellRing, title: '通知がONになりました' },
+  // 許可されなかった時だけ（ONになった事は、払った行の「通知ON」で見ている）
+  done: { icon: BellOff, title: '通知はあとからONにできます', body: '端末の設定で通知を許可すると届きます' },
   source: { icon: Megaphone, title: 'FanHiveをどこで知りましたか？' },
 };
 
@@ -210,20 +209,13 @@ const SOURCES: { label: string; value: string }[] = [
   { label: 'その他', value: 'other' },
 ];
 
-// ベルを押したあと、通知が許可されなかったか（「これで通知が届きます」と言わないため）
+// いまベルを押して、通知が許可されなかったか（最後の1問の上に一言。開き直して質問から始まった人には出さない）
 let notifyDenied = false;
-// いまベルを押して最後の1問へ来たか（開き直して質問から始まった人には、通知の一言を出さない）
-let justBelled = false;
 
-/** 「これで通知が届きます」の本文。通知の設定（何日前）のうち、その予定で本当に届く分だけを言う
- *  （締切まで2日の予定に「3日前と当日の朝」と言わない。今日が締切・日付未定なら何も言わない） */
-function doneBody(): string | undefined {
-  const day = likedEvent && (hasDue(likedEvent) ? likedEvent.preorderEnd : likedEvent.dateLabel ? null : likedEvent.date);
-  const left = day ? daysBetween(todayStr(), day) : 0;
-  if (left <= 0) return undefined;
-  const lead = loadNotifyLeadDays();
-  const when = lead > 0 && left > lead ? `${lead}日前と当日の朝` : '当日の朝';
-  return `${when}にお知らせします`;
+/** 払う予定で、最初に鳴る日時（2/5（金）9:00）。開き直して予定の中身がまだ無い時は出さない */
+function firstRing(): string | undefined {
+  const at = likedEvent && likedEvent.id === tourEventId() ? upcomingNotices(likedEvent)[0]?.at : undefined;
+  return at && `${at.getMonth() + 1}/${at.getDate()}（${'日月火水木金土'[at.getDay()]}）${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')}`;
 }
 
 export default function OnboardingTour() {
@@ -278,18 +270,17 @@ export default function OnboardingTour() {
   // 払う段で閉じていた人が、開き直すまでに端末で切っていることもある
   useEffect(() => { if (step === 'bell') void toBell(); }, [step]);
 
-  // ベルを押して、通知の許可を聞き終えたら、最後の1問へ（通知が入った事は、その上に一言で。「カレンダーに登録されました」の途中で押しても進む）
+  // ベルを押して、通知の許可を聞き終えたら、最後の1問へ（許可されなかった時だけ、その上に一言。「カレンダーに登録されました」の途中で押しても進む）
   useEffect(() => {
     if (step !== 'calendar' && step !== 'bell') return;
     // 払う前の許可。ここで端末の窓が出た人と、もう許していた人を分けて数える
     const before = notificationPermission().catch(() => 'unsupported' as const);
     const onBell = () => {
       void before.then(async (b) => logMoment(`/tour/notify/${b === 'prompt' ? 'ask/' : ''}${await notificationPermission()}`)).catch(() => {});
-      // 許可されなかった（または端末で切られている）ときは「届きます」と言わない
       // 行が右へ飛んで戻ってくる（約1.1秒）のを待ってから次へ。途中で進むと、吹き出しが動いている行に合わせて出てしまう
       const wait = new Promise((r) => setTimeout(r, 1100));
       Promise.all([notificationPermission().then((p) => { notifyDenied = p === 'denied' || p === 'prompt'; }).catch(() => {}), wait])
-        .finally(() => { justBelled = true; writeStep('source'); });
+        .finally(() => writeStep('source'));
     };
     window.addEventListener(BELL_EVENT, onBell);
     return () => window.removeEventListener(BELL_EVENT, onBell);
@@ -502,7 +493,7 @@ function SourceQuestion({ onAnswer }: { onAnswer: (value: string) => void }) {
   const { icon: Icon, title } = COPY.source;
   return (
     <div className="fixed inset-0 z-[250] flex flex-col justify-center gap-3 px-4" style={{ backgroundColor: DIM }}>
-      {justBelled && <div className="w-full max-w-app mx-auto"><Bubble step="done" /></div>}
+      {notifyDenied && <div className="w-full max-w-app mx-auto"><Bubble step="done" /></div>}
       <div className="w-full max-w-app mx-auto rounded-[16px] px-4 py-4 shadow-float"
         style={{ backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)', animation: 'tourBubbleIn 0.35s cubic-bezier(0.32,0.72,0,1) both' }}>
         <div className="flex items-center gap-3">
@@ -533,12 +524,10 @@ function SourceQuestion({ onAnswer }: { onAnswer: (value: string) => void }) {
 
 /** 案内の吹き出し。アプリの部品と見間違えないよう、暗い地に白い文字で出す */
 function Bubble({ step, arrow, arrowX, onNext }: { step: BubbleStep; arrow?: 'up' | 'down'; arrowX?: number; onNext?: () => void }) {
-  const denied = step === 'done' && notifyDenied;
   // プレミアムの人は自動で入るので、カレンダーのタブを指している
   const premium = usePremium();
-  const { icon: Icon, title } = denied ? { icon: BellOff, title: '通知はあとからONにできます' } : step === 'tray' && premium ? { ...COPY.tray, icon: CalendarDays } : COPY[step];
-  const body = denied ? '端末の設定で通知を許可すると届きます'
-    : step === 'done' ? doneBody()
+  const { icon: Icon, title } = step === 'tray' && premium ? { ...COPY.tray, icon: CalendarDays } : COPY[step];
+  const body = step === 'bell' ? firstRing()
     : step === 'like' && noWorkPicked ? '予定の多い作品を表示しています'
     // 日付未定（下旬・春頃など）の予定は「日付未定」の欄に入る
     : step === 'calendar' && likedEvent && !hasDue(likedEvent) && (!likedEvent.date || likedEvent.dateLabel) ? '日付が決まると、その日に並びます'
