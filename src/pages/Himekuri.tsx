@@ -62,8 +62,8 @@ function Choose() {
     <div className="px-4 pt-1">
       {rows.map(({ e, d }) => (
         <button key={e.id} onClick={() => { haptic.select(); navigate(`/himekuri/${e.id}`); }} className="pressable flex w-full items-center gap-3 min-h-[64px] text-left" style={{ borderBottom: '0.5px solid var(--separator)' }}>
-          <span className="w-[62px] flex-shrink-0 text-center">
-            {d.days ? <><span className="num text-[24px] font-extrabold leading-none">{d.days}</span><span className="ml-0.5 text-[11px] font-bold">日</span></> : <span className="text-[17px] font-extrabold">今日</span>}
+          <span className="w-[84px] flex-shrink-0 text-center">
+            {d.days ? <><span className="mr-0.5 text-[11px] font-bold">あと</span><span className="num text-[24px] font-extrabold leading-none">{d.days}</span><span className="ml-0.5 text-[11px] font-bold">日</span></> : <span className="text-[17px] font-extrabold">今日</span>}
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-[15px] font-bold leading-snug line-clamp-2">{e.title}</span>
