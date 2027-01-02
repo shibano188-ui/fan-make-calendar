@@ -21,7 +21,8 @@ const undos = new Map<string, { at: number; back: () => void }>();
 /** 外したばかりか。外す保存の途中で読んだ一覧に、まだ残っていることがある */
 export function justUnliked(id: string): boolean {
   const u = undos.get(id);
-  return !!u && Date.now() - u.at < UNDO_MS;
+  // カードやおまかせで、もう付け直していることがある
+  return !!u && Date.now() - u.at < UNDO_MS && !getLike(id)?.liked;
 }
 
 /** ♡ を外して（＝カレンダーから外して）「元に戻す」を出す。カレンダーの行・予定の詳細・カードで同じ（2027-01-02）。
