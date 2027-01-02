@@ -12,14 +12,21 @@ import { setAcquisitionUser } from '../lib/acquisition';
 type AuthContextValue = {
   user: User | null;
   loading: boolean;
+  /** 端末の控えの人で先に出していて、ログインの更新がまだ届いていない（圏外・遅い時） */
+  waiting: boolean;
 };
 
-const AuthContext = createContext<AuthContextValue>({ user: null, loading: true });
+const AuthContext = createContext<AuthContextValue>({ user: null, loading: true, waiting: false });
 
 // 前はここで新しい人全員に既定の作品（ちいかわ・ハイキュー!!）を自動でフォローさせていた。
 // 2026-09-29 にやめた（柴野）。作品はオンボーディングで必ず1つ以上選んでもらう。
 // 端末設定をこの端末で一度でも同期できた人（値は user_id）。2回目からは起動時に同期を待たない
 const SYNCED_ONCE_KEY = 'fan_app_state_synced_v1';
+
+// 期限切れのログインの更新を、これだけ待っても届かなければ、端末の控えの人で先に出す
+const HOLD_MS = 3000;
+// supabase-js が「期限切れ」と見て更新を始める残り時間（auth-js の EXPIRY_MARGIN_MS）と同じ
+const EXPIRY_MARGIN_MS = 90_000;
 
 // 匿名サインインは1回の起動で1回だけ。開発時の StrictMode は起動の処理を2回走らせるので、
 // そのままだと匿名アカウントが2つでき、画面は1つ目・通信は2つ目のアカウントになる。
@@ -46,10 +53,13 @@ export async function retrySignIn(): Promise<void> {
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [waiting, setWaiting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     let activatedId: string | null = null;
+    /** 更新を待たずに、控えから出している人 */
+    let held: string | null = null;
 
     // user を公開する前にアプリ状態の同期を確定させる。
     // 同期はサーバーが遅い/落ちている場合に起動を止めないよう上限を切り、超えたらローカルのまま進む。
@@ -69,7 +79,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // 端末設定の同期を待つのは**その端末で初めて同期するときだけ**。
       // 2回目からは手元に前回の写しがあるので、画面を先に出して裏で同期する
       // （毎回待っていたため、起動のたびにデータの表示が1往復以上遅れていた）。
-      if (localStorage.getItem(SYNCED_ONCE_KEY) === u.id) {
+      // 控えから出している間も待たない（通信できていないので、同期できた印も付けない）
+      if (held || localStorage.getItem(SYNCED_ONCE_KEY) === u.id) {
         syncAppState(u.id).catch(() => { /* 失敗してもローカルは無事 */ });
       } else {
         await Promise.race([
@@ -91,14 +102,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       refreshPremium(u.id).catch(() => { /* 取れなければ無料のまま */ });
     };
 
+    // 期限切れのまま圏外・遅い時は、更新を最大50秒待つ間、控えがあっても骨組みのままだった。控えの人で先に出す（2027-01-02）。
+    // 自分の表の読み書きは、更新が届くまで lib/supabase.ts が止めている（控えは空で上書きされない）
+    const hold = () => {
+      const s = storedSession();
+      if (cancelled || held || activatedId || !s?.user) return;
+      held = s.user.id;
+      setWaiting(true);
+      activate(s.user);
+    };
+    /** サーバーから届いた本物のログイン */
+    const confirm = (u: User) => {
+      const was = held;
+      held = null;
+      setWaiting(false);
+      // 控えから出した時の同期と会員の確かめは通信できていないので、もう1回
+      if (was === u.id) {
+        syncAppState(u.id).catch(() => { /* 次の起動でまた */ });
+        refreshPremium(u.id).catch(() => { /* 維持 */ });
+      }
+      activate(u);
+    };
+    const stored = storedSession();
+    const holdTimer = stored && stored.expiresAt - Date.now() < EXPIRY_MARGIN_MS
+      ? setTimeout(hold, navigator.onLine === false ? 0 : HOLD_MS) : undefined;
+
     // 既存セッションを確認し、なければ匿名サインイン（成功時は onAuthStateChange 経由で activate）。
     const sharedPage = onSharedPage();
     supabase.auth.getSession().then(({ data: { session } }) => {
+      if (cancelled) return;
       if (session?.user) {
-        activate(session.user);
+        confirm(session.user);
       } else if (storedSession()) {
         // 控えが残っているのに返らないのは、期限切れの更新が通信で失敗した時。ここで匿名サインインすると控えが別の人に
         // 置き換わり、匿名の人は元に戻れない（2027-01-02）。つながれば supabase-js が自分で更新し、下の onAuthStateChange に届く
+        hold();
         setLoading(false);
       } else if (sharedPage) {
         setLoading(false);
@@ -107,7 +145,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (error && !cancelled) setLoading(false);
         });
       }
-    }).catch(() => { if (!cancelled) setLoading(false); });
+    }).catch(() => { if (!cancelled) { hold(); setLoading(false); } });
 
     // セッション変化を監視
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
@@ -115,9 +153,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // onAuthStateChange のコールバック内で supabase を直接 await するとロック競合の恐れが
         // あるため、setTimeout で外に出してから activate する
         const u = session.user;
-        setTimeout(() => { if (!cancelled) activate(u); }, 0);
+        setTimeout(() => { if (!cancelled) confirm(u); }, 0);
       } else if (event === 'SIGNED_OUT' || !storedSession()) {
         // 更新が通信で失敗した時も、最初の知らせは「無し」で来る。控えが残っていれば、ログアウトとして片づけない
+        const was = held;
+        held = null;
+        setWaiting(false);
         activatedId = null;
         setUser(null);
         setLoading(false);
@@ -126,6 +167,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAppStateSync(false);
         setScreenLogUser(null);
         setAcquisitionUser(null);
+        // 控えから出した後で無効と分かった時は、ここで新しい人を始める（そのままだと利用者がいないまま止まる）
+        if (was) setTimeout(() => { if (!cancelled) retrySignIn().catch(() => { /* つながった時にまた */ }); }, 0);
       }
     });
 
@@ -133,7 +176,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const onOnline = () => { if (!activatedId) retrySignIn().catch(() => { /* 次につながった時にまた */ }); };
     window.addEventListener('online', onOnline);
 
-    return () => { cancelled = true; window.removeEventListener('online', onOnline); subscription.unsubscribe(); };
+    return () => { cancelled = true; clearTimeout(holdTimer); window.removeEventListener('online', onOnline); subscription.unsubscribe(); };
   }, []);
 
   // アプリ復帰時に会員状態を読み直す（別端末での加入・解約や期限切れを拾う）。
@@ -148,7 +191,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [user]);
 
   return (
-    <AuthContext.Provider value={{ user, loading }}>
+    <AuthContext.Provider value={{ user, loading, waiting }}>
       {children}
     </AuthContext.Provider>
   );
