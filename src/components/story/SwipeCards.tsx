@@ -210,6 +210,8 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
   const sides = useRef(new Map<string, 1 | -1>());
   /** 下へ払って閉じている途中（この間は決める・戻すを受けない） */
   const closing = useRef(false);
+  /** 最後にカードを次へ送った時刻 */
+  const wentAt = useRef(-Infinity);
   /** 保存している途中の ♡ */
   const saving = useRef(new Set<Promise<unknown>>());
 
@@ -354,6 +356,7 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
       });
       if (next) rise(next);
     }
+    wentAt.current = performance.now();
     go(i + 1);
   };
 
@@ -361,6 +364,8 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
   const unlikeTop = () => {
     const e = pages[idxRef.current]?.event;
     if (!e || closing.current) return;
+    // ♡ を続けて押している途中で、♡ 済みのカードに替わった時は、外さずに次へ
+    if (performance.now() - wentAt.current < 600) { decide(1); return; }
     closeHint();
     haptic.select();
     const job = unlikeWithUndo(e, (want) => onLike(e, want), toast).then(() => { saving.current.delete(job); });
