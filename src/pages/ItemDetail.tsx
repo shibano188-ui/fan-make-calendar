@@ -8,7 +8,7 @@ import StaffEditPanel from '../components/item/StaffEditPanel';
 import { getEventById, getWorkById, getDisplayName, toggleLike, getCalendarAddData, toggleCalendarAdd, listOfferContribs, addOfferContrib, removeOfferContrib, listStockReports, addStockReport, removeStockReport, reportEvent, listEventEdits, addEventEdit, removeEventEdit, applyEdits, listAllParticipatedWorks, upsertParticipation, leaveCalendar, listEventVisits, listEventSchedules, addEventSchedules, removeEventSchedule, getMyStaffRole, getPersonalEvent, proposeEdit, listEditProposals, type EditProposal, type OfferContrib, type StockReport, type EventEdit, type EventPatch } from '../lib/api';
 import { addToCalendar } from '../lib/googleCalendar';
 import { useToast } from '../components/ui/Toast';
-import { parseCategories, addSeenEventId, seenKeyOf, ANON_NAME, isOfficialUser, FEATURE_PREMIUM, parseLinks, isNotifyActive, loadBellPrefs, isNotifyOn } from '../lib/constants';
+import { parseCategories, addSeenEventId, seenKeyOf, ANON_NAME, isOfficialUser, FEATURE_PREMIUM, parseLinks, isNotifyActive, loadBellPrefs, isNotifyOn, NOTIFY_CHANGE_EVENT } from '../lib/constants';
 import OfficialBadge from '../components/ui/OfficialBadge';
 import { deriveItemType, deriveStatus, itemDateLines, todayStr, isDateUncertain, stageFlow } from '../design/tokens';
 import PrBadge from '../components/PrBadge';
@@ -166,6 +166,8 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
   const [followCount, setFollowCount] = useState(0);
   const [visits, setVisits] = useState<EventVisit[]>([]);
   const [schedules, setSchedules] = useState<EventSchedule[]>([]);
+  /** 通知がONなら組み直す（下で中身を入れる） */
+  const rebuild = useRef<() => Promise<void>>(async () => {});
   // 「＋α」で開く情報追加パネル。?add=price なら値段の欄で開いておく（カレンダーの「◯月の目安」の値段未定から・2026-12-16）。
   // 別の画面から「戻る」で帰ってきたときは開かない
   const addPrice = searchParams.get('add') === 'price';
@@ -230,8 +232,17 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
       listStockReports(id).then((rs) => { if (alive) setStockReports(rs); });
       listEventEdits(id).then((es) => { if (alive) setEdits(es); });
       listEditProposals(id).then((ps) => { if (alive) setProposals(ps); });
-      listEventSchedules([id]).then((ss) => { if (alive) setSchedules(ss); }).catch(() => {});
-      if (user) listEventVisits(id, user.id).then((vs) => { if (alive) setVisits(vs); }).catch(() => {});
+      // 回と行く日が届く前に通知を入れていたら、届いた後に1回組み直す
+      let changed = false;
+      const mark = () => { changed = true; };
+      window.addEventListener(NOTIFY_CHANGE_EVENT, mark);
+      void Promise.all([
+        listEventSchedules([id]).then((ss) => { if (alive) setSchedules(ss); }).catch(() => {}),
+        user ? listEventVisits(id, user.id).then((vs) => { if (alive) setVisits(vs); }).catch(() => {}) : null,
+      ]).then(() => {
+        window.removeEventListener(NOTIFY_CHANGE_EVENT, mark);
+        if (alive && changed) setTimeout(() => void rebuild.current(), 0);
+      });
     })();
     return () => { alive = false; };
   }, [id, user?.id]);
@@ -253,6 +264,8 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
 
   const event = ev;
   const eff = applyEdits(event, edits); // 編集パッチを重ねた実効値
+  // 通知に渡す形。回・行く日・作品名が欠けると、起動で組み直す物（rescheduleAll）と違う通知が入る
+  const full: CalendarEvent = { ...eff, schedules, visits, workName: workName || eff.workName };
   // 投稿者だけは今までどおりその場で直せる（ほかの人の追加・修正はすべて「＋α」から）
   const isAuthor = !!user && user.id === event.authorId;
   // 投稿者と運営は、日付・購入リンク・タイトル・説明・画像などをその場で直せる
@@ -272,20 +285,21 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
 
   const onLike = async () => {
     haptic.select();
-    if (!user) return;
+    if (!user) return false;
     // 続けて押しても順番に保存する（lib/likeQueue.ts）
-    await sendLike(eff, !liked, liked, (want) => toggleLike(event.id, user.id, want));
+    return sendLike(full, !liked, liked, (want) => toggleLike(event.id, user.id, want));
   };
 
   // 入れた日の通知は、この予定のベルに従う（ON にはしない・許可も聞かない）。ON ならその場で組み直す
-  const onOwnDate = async () => {
+  const rebuildNotify = async () => {
     if (!notificationsSupported() || !isNotifyActive(event.id, instantAlerts)) return;
     // プレミアムで、通知の設定で端末の通知を外している人には出さない（rescheduleAll と同じ）
     if (!loadBellPrefs().reminder && !isNotifyOn(event.id)) return;
     try {
-      if ((await notificationPermission()) === 'granted') await scheduleForEvent({ ...eff, schedules, visits });
+      if ((await notificationPermission()) === 'granted') await scheduleForEvent(full);
     } catch { /* 次の起動で組み直す */ }
   };
+  rebuild.current = rebuildNotify;
 
   const onCalendar = async () => {
     haptic.select();
@@ -725,7 +739,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                     <span className="text-[11px] text-label-tertiary leading-none">{calAdded ? '追加済み' : 'カレンダー'}</span>
                   </button>
                 )}
-                <NotifyBell event={eff} liked={liked} onSave={onLike} variant="labeled" />
+                <NotifyBell event={full} liked={liked} onSave={onLike} variant="labeled" />
                 {/* 「X で共有もできます」は、場面ごとのヒント（Hints.tsx の item-share）で、このボタンが画面に見えたときに出す。
                     前はいいねした予定を開いた瞬間に出ていて、ボタンが画面の下に隠れていても出ていた（2026-11-07 柴野） */}
                 <button data-alpha-clear data-hint={canHimekuri && liked ? 'item-himekuri' : 'item-share'} onClick={onShare} className="pressable tap-44 flex flex-col items-center gap-0.5" aria-label="共有">
@@ -737,7 +751,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
 
             {/* お届けは発売の後に来るので、過ぎた予定にも出す */}
             {!shared && user && liked && !birthday && (
-              <div style={{ borderBottom: line }}><OwnDatesRow key={event.id} eventId={event.id} goods={type === 'goods'} onChange={onOwnDate} /></div>
+              <div style={{ borderBottom: line }}><OwnDatesRow key={event.id} eventId={event.id} goods={type === 'goods'} onChange={rebuildNotify} /></div>
             )}
 
             {/* 行く日（期間のある予定のみ・イベント/グッズ共通。会期が終わったら選べないので出さない）。選ぶと自分のカレンダーはその日だけ表示する。
