@@ -146,7 +146,8 @@ export default function RuleEditor({ start, page: startPage, works, colors, even
     go(to);
   };
 
-  const last = page === pages[pages.length - 1];
+  // 「ほかの作品の◯◯」は、作品を選んだらもう決める物が無いので、そこで始められる（直したい時は上の文を押す）
+  const last = page === pages[pages.length - 1] || (page === 'work' && multi && hasWhat(d));
   const crown = overLimit && FEATURE_PREMIUM ? <CrownBadge size={20} /> : null;
   const showBar = page !== 'work' || multi;
 
@@ -591,7 +592,7 @@ function Done({ made, colors, nameOf, onAgain }: {
         <div className="mt-6">
           <p className="pb-2 text-[13px] font-bold text-label-secondary border-b border-subtle">もう1つ追加</p>
           {made.length === 1 && first.workId && what && row('kinds', `${nameOf(first.workId)}のほかの種類`, () => onAgain({ works: [first.workId!] }, 'what'), colors.get(first.workId))}
-          {first.workId && what && row('works', `ほかの作品の${what}`, () => onAgain({ whole: cats.length ? null : first.kind, categories: cats, preorderOnly: first.preorderOnly }, 'work', true))}
+          {first.workId && what && row('works', `ほかの作品の${what}`, () => onAgain({ whole: cats.length ? null : first.kind, categories: cats, preorderOnly: first.preorderOnly, mode: made[0].mode }, 'work', true))}
           {row('new', 'ほかの条件', () => onAgain({}, 'work'))}
         </div>
       )}
