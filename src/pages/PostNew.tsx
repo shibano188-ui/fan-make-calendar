@@ -107,10 +107,12 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
   const toast = useToast();
   // 店の一覧ページの解析は運営だけ（api/parse-event.ts）。説明文もそれに合わせる
   const [isStaff, setIsStaff] = useState(false);
+  // 読み取りは、運営かどうかが届く前に始まることがある。読み終えた時の値を見る
+  const staffNow = useRef(false);
   useEffect(() => {
     if (!user) return;
     let alive = true;
-    getMyStaffRole(user.id).then((r) => { if (alive) setIsStaff(r === 'admin'); }).catch(() => {});
+    getMyStaffRole(user.id).then((r) => { if (alive) { staffNow.current = r === 'admin'; setIsStaff(staffNow.current); } }).catch(() => {});
     return () => { alive = false; };
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -547,7 +549,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     // 読めなかったときは、フォームを開いて自分で入れてもらう（リンクは購入・公式ページの欄に入れておく）
     const openManual = (msg: string) => {
       setAiError(msg);
-      if (isStaff) return;
+      if (staffNow.current) return;
       setFormOpen(true);
       const u = input.match(/https?:\/\/\S+/)?.[0];
       if (u && !/\/\/(www\.|mobile\.)?(x|twitter)\.com\//.test(u)) setLink((cur) => cur || u);
@@ -559,7 +561,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
         // 全部登録済みなら空の一覧に「すべて登録済み」を出す
         setListMeta({ ...list, url: body.url });
         setParsedList(withoutDismissed(events));
-      } else if (events.length === 0) { openManual(isStaff ? '情報を読み取れませんでした' : '予定を読み取れませんでした。下に入力してください'); }
+      } else if (events.length === 0) { openManual(staffNow.current ? '情報を読み取れませんでした' : '予定を読み取れませんでした。下に入力してください'); }
       else if (events.length === 1) {
         applyParsed(events[0]);
         // 作品・名前・日付が読めていれば、カードで確かめるだけ。足りなければフォームで入れてもらう
@@ -576,10 +578,10 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     } catch (e) {
       const code = e instanceof Error ? e.message : '';
       if (code === 'rate_limited') setAiError('混雑しています。少し待って再試行');
-      else if (code === 'unsupported_url') openManual(isStaff
+      else if (code === 'unsupported_url') openManual(staffNow.current
         ? '読み取れるのはXのポストと、公式通販の商品一覧ページ（ちいかわマーケットなど）です。販売先のURLは下の「購入・予約ページのURL」へ、告知は本文を貼り付けてください'
         : '読み取れないリンクです。下に入力してください');
-      else openManual(isStaff ? '解析に失敗しました' : '読み取れませんでした。もう一度試すか、下に入力してください');
+      else openManual(staffNow.current ? '解析に失敗しました' : '読み取れませんでした。もう一度試すか、下に入力してください');
     } finally {
       releaseReload();
       setAiLoading(false);
