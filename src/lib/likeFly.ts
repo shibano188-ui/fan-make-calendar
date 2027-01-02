@@ -5,7 +5,6 @@
 // 保存できなかった ♡ は、途中でも消して着地させない（「入れられませんでした」と「+1」が同時に見えないように）
 
 import { spring, prefersReducedMotion } from './fluid';
-import { haptic } from './haptics';
 import { onLikeFail } from './likeQueue';
 
 /** 同時に飛ばす数。続けて押したときに重くしない（超えた分は飛ばさず、着地の跳ねだけ） */
@@ -82,7 +81,6 @@ function buildGhost(art: HTMLElement | null): HTMLElement {
 
 /** 着地: タブが跳ねて「+1」が上へ抜ける。タブが無い画面では、その位置に小さなカレンダーを出す。返すのは「+1」を消す関数 */
 function land(at: Point, tab: HTMLElement | null): () => void {
-  try { haptic.select(); } catch { /* 振動しないだけ */ }
   if (tab) {
     tab.animate(
       [{ transform: 'scale(1)' }, { transform: 'scale(1.28)' }, { transform: 'scale(0.96)' }, { transform: 'scale(1)' }],
