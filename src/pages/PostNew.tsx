@@ -130,9 +130,13 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
   const shareParsed = useRef(!!share.url && readShareDone() === `${share.url} | ${share.text}`).current;
   const draft0 = useRef((share.url && !shareParsed) || personal ? null : readDraft()).current;
   const today = todayStr();
-  // カレンダーの「この日に追加」から来たときは、その日付を入れて開く（下書きの日付より優先）
+  // カレンダーの「この日に追加」から来たときは、その日付を入れて開く（下書きの日付より優先）。
+  // 自分の予定の ?date= は、カレンダーで見ていた月（人が選んだ日ではない）なので、欄には入れない
   const dateParam = searchParams.get('date');
-  const presetDate = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : null;
+  const monthParam = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : null;
+  const presetDate = personal ? null : monthParam;
+  // 自分の予定は空から始める（触っていない発売日に、今日が入ったまま保存されていた）
+  const firstDate = personal ? '' : today;
   const [type, setType] = useState<ItemType>(draft0?.type ?? 'goods');  // 自分用の予定も最初はグッズ（柴野 2026-09-30）
   const [workId, setWorkId] = useState<string | null>(draft0?.workId ?? null);
   const [workName, setWorkName] = useState<string>(draft0?.workName ?? '');
@@ -146,14 +150,14 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
   const [allDay, setAllDay] = useState<boolean>(draft0?.allDay ?? true);
   const [dateTBD, setDateTBD] = useState<boolean>(presetDate ? false : (draft0?.dateTBD ?? false));
   const [dateLabel, setDateLabel] = useState<string>(presetDate ? '' : (draft0?.dateLabel ?? '')); // 上旬/中旬/下旬/中/春頃…
-  const [date, setDate] = useState<string>(presetDate ?? draft0?.date ?? today);
-  const [endDate, setEndDate] = useState<string>(presetDate ?? draft0?.endDate ?? today);
+  const [date, setDate] = useState<string>(presetDate ?? draft0?.date ?? firstDate);
+  const [endDate, setEndDate] = useState<string>(presetDate ?? draft0?.endDate ?? firstDate);
   const [time, setTime] = useState<string>(draft0?.time ?? '');
   const [endTime, setEndTime] = useState<string>(draft0?.endTime ?? '');
   const [isOrder, setIsOrder] = useState<boolean>(draft0?.isOrder ?? false);
   const [preAllDay, setPreAllDay] = useState<boolean>(draft0?.preAllDay ?? true);
-  const [preStart, setPreStart] = useState<string>(draft0?.preStart ?? today);
-  const [preEnd, setPreEnd] = useState<string>(draft0?.preEnd ?? today);
+  const [preStart, setPreStart] = useState<string>(draft0?.preStart ?? firstDate);
+  const [preEnd, setPreEnd] = useState<string>(draft0?.preEnd ?? firstDate);
   // 受付終了日を手動で触るまでは発売日に自動追従させる（下書き復元時は触った扱い）
   const [preEndTouched, setPreEndTouched] = useState<boolean>(!!draft0);
   const [preStartTime, setPreStartTime] = useState<string>(draft0?.preStartTime ?? '');
@@ -269,7 +273,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
 
   // 受付終了日の既定値は発売日（日付未定なら空＝未定のまま）。手動で編集したら追従をやめる
   useEffect(() => {
-    if (isOrder && !preEndTouched) setPreEnd(dateTBD ? '' : (date || ''));
+    if (!personal && isOrder && !preEndTouched) setPreEnd(dateTBD ? '' : (date || ''));
   }, [isOrder, date, dateTBD, preEndTouched]);
 
   // 保存の間も、新しい版への切り替えで画面を読み込み直さない（投稿が途中で切れる・二重になるのを防ぐ）
@@ -853,15 +857,14 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     setLoaded(true);
     setType(e.type ?? 'event'); setWorkId(e.workId ?? null); setWorkName(e.workName ?? '');
     setTitle(e.title); setCats(new Set(parseCategories(e.category)));
-    setDateTBD(!e.date || !!e.dateLabel); setDateLabel(e.dateLabel ?? '');
-    if (e.date) setDate(e.date);
+    setDateTBD(!!e.dateLabel); setDateLabel(e.dateLabel ?? '');
+    setDate(e.date ?? '');
     setEndDate(e.endDate || e.date || '');
     setAllDay(!e.time); setTime(e.time ?? ''); setEndTime(e.time ? e.endTime ?? '' : '');
     setPrice(e.price != null ? String(e.price) : '');
     setPrefecture(e.prefecture ?? ''); setLocationDetail(e.locationDetail ?? '');
     setIsOrder(!!e.isOrderMade); setPreEndTouched(true);
-    if (e.preorderStart) setPreStart(e.preorderStart);
-    if (e.preorderEnd) setPreEnd(e.preorderEnd);
+    setPreStart(e.preorderStart ?? ''); setPreEnd(e.preorderEnd ?? '');
     setPreAllDay(!(e.preorderStartTime || e.preorderEndTime)); setPreStartTime(e.preorderStartTime ?? ''); setPreEndTime(e.preorderEndTime ?? '');
     setLink(e.link ?? ''); setImageUrl(e.imageUrl ?? '');
     setShowExtra(!!e.memo); setMemo(e.memo ?? '');
