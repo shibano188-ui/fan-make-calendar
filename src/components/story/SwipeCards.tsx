@@ -12,7 +12,7 @@ import { optimizedImage, displayImageUrls } from '../../lib/image';
 import { getOffers, priceSpan, isStockStale, stockBadge, offerUrl, isSearchPageUrl, isAffiliateUrl, isOfficialOffer } from '../../lib/affiliate';
 import { getLike, useLike, type LikeState } from '../../lib/likeStore';
 import { sendLike } from '../../lib/likeQueue';
-import { unlikeWithUndo } from '../../lib/unlike';
+import { likeAgain, unlikeWithUndo } from '../../lib/unlike';
 import { keepLiked } from '../../lib/keepLiked';
 import { likeEffect } from '../../lib/likeEffect';
 import { passEvent, restorePassed } from '../../lib/passed';
@@ -333,7 +333,7 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
       // ♡ の手ごたえ（振動と、♡ から走る線）
       if (heartRef.current) likeEffect(heartRef.current, id);
       choose(id, 'like');
-      const job = sendLike(e, true, false, (want) => onLike(e, want)).then((ok) => {
+      const job = likeAgain(e, (want) => onLike(e, want), toast).then((ok) => {
         saving.current.delete(job);
         if (!ok) unchoose(id, 'like');
       });
