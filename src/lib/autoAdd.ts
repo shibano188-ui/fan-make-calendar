@@ -184,17 +184,26 @@ export async function deleteAutoAddRule(id: string): Promise<boolean> {
   return !error;
 }
 
-/** おまかせで入った予定（新しい順）。本人があとで ♡ を外したもの・候補として知らせただけのものは出さない */
-export async function listAutoAdded(userId: string, limit = 30): Promise<CalendarEvent[]> {
-  const { data, error } = await supabase.from('auto_add_log')
-    .select('event_id, added_at, mode, events(*, works(name))')
-    .eq('user_id', userId).order('added_at', { ascending: false }).limit(limit);
+/** 1回の読みで返る上限（Supabase の既定）。ちょうど届いた時は、続きが切れているかもしれない */
+const MAX_ROWS = 1000;
+
+/** おまかせで入った予定（新しい順）。本人があとで ♡ を外したもの・候補として知らせただけのものは出さない。
+ *  likes … 同時に読んでいる ♡ の一覧。渡すと1往復で済む（会員が初めて開いた時、この2往復目を待っていた） */
+export async function listAutoAdded(userId: string, likes?: Promise<Set<string>>, limit = 30): Promise<CalendarEvent[]> {
+  const [{ data, error }, known] = await Promise.all([
+    supabase.from('auto_add_log')
+      .select('event_id, added_at, mode, events(*, works(name))')
+      .eq('user_id', userId).order('added_at', { ascending: false }).limit(limit),
+    likes?.catch(() => null),
+  ]);
   if (error && error.code !== '42P01' && error.code !== 'PGRST205') throw error;
   if (!data?.length) return [];
-  const ids = data.map((r) => r.event_id as string);
-  const { data: likes, error: likeError } = await supabase.from('likes').select('event_id').eq('user_id', userId).in('event_id', ids);
-  if (likeError) throw likeError;
-  const liked = new Set((likes ?? []).map((l) => l.event_id as string));
+  let liked = known;
+  if (!liked || liked.size >= MAX_ROWS) {
+    const { data: rows, error: likeError } = await supabase.from('likes').select('event_id').eq('user_id', userId).in('event_id', data.map((r) => r.event_id as string));
+    if (likeError) throw likeError;
+    liked = new Set((rows ?? []).map((l) => l.event_id as string));
+  }
   const out: CalendarEvent[] = [];
   for (const r of data) {
     const e = (r as Record<string, unknown>).events as Record<string, unknown> | null;

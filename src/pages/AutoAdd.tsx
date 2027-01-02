@@ -174,9 +174,10 @@ export default function AutoAdd() {
     reads.forEach((p) => p.catch(bad));
     head.current = Promise.allSettled(reads);
     void head.current.then(() => { if (on) setFresh(true); });
-    listLikedEventIds(uid).then((ids) => { if (on) setLikedIds(ids); }).catch(bad);
+    const likes = listLikedEventIds(uid);
+    likes.then((ids) => { if (on) setLikedIds(ids); }).catch(bad);
     // 読めなくても、ほかの中身は出す
-    listAutoAdded(uid).then((es) => { if (on) { recentKnown.current = true; setRecent(es); } }).catch(() => {}).finally(() => { if (on) setRecentReady(true); });
+    listAutoAdded(uid, likes).then((es) => { if (on) { recentKnown.current = true; setRecent(es); } }).catch(() => {}).finally(() => { if (on) setRecentReady(true); });
     const putEvents = (es?: CalendarEvent[]) => { if (on && es?.length) { setEvents(es); setEventsReady(true); } };
     if (!eventsReady) void loadCachedLarge<CalendarEvent[]>(EXPLORE_EVENTS_KEY).then(putEvents);
     // 探すと同じ期間・同じ覚え書き（すでに探すを開いていれば取り直さない）
