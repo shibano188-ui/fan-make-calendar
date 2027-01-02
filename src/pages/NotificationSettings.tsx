@@ -46,6 +46,8 @@ export default function NotificationSettings() {
   const [digestOn, setDigestEnabled] = useState(isDigestOn());
   const premium = usePremium();
   const [notifyMode, setNotifyModeState] = useState<NotifyMode>(() => getNotifyMode(premium));
+  // 会員と後から分かった時も、選んである届き方にそろえる
+  useEffect(() => { setNotifyModeState(getNotifyMode(premium)); }, [premium]);
   const [bell, setBell] = useState<BellPrefs>(loadBellPrefs());
   const [worksOpen, setWorksOpen] = useState(false);
   // 作品ごとの通知（値下げ・再入荷と新着のまとめ）。フォロー中の作品を並べて、ここで切り替える
@@ -123,7 +125,7 @@ export default function NotificationSettings() {
     setDigestEnabled(next);
     try { if (!user) throw new Error(); await setDigestOn(user.id, next); }
     catch { setDigestEnabled(isDigestOn()); toast('変更できませんでした。時間をおいてお試しください', 'error'); return; }
-    toast(next ? '毎朝9時にまとめてお知らせします' : '新着・締切のまとめを止めました');
+    toast(next ? (premium ? MODE_TOAST[notifyMode] : '毎朝9時にまとめてお知らせします') : '新着・締切のまとめを止めました');
   };
 
   const onChangeMode = async (next: NotifyMode) => {
