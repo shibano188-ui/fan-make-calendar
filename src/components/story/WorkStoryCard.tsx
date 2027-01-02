@@ -134,7 +134,7 @@ export function WorkStoryCard({ group, followDays, next, height, onStory, onPick
       <div className="mx-3 pt-2.5 pb-[11px] border-t border-subtle mt-2">
         {/* 件数はボタンに入れる（別の行にするとカードの高さを食う） */}
         <button onClick={() => onNew()} disabled={group.unseen === 0}
-          className="pressable relative w-full h-[34px] rounded-full text-[13px] font-bold whitespace-nowrap"
+          className="pressable tap-h44 w-full h-[34px] rounded-full text-[13px] font-bold whitespace-nowrap"
           style={group.unseen > 0 ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { color: 'var(--label-tertiary)' }}>
           {group.unseen > 0 ? '新着を見る' : '新着なし'}
           {/* 件数は右上の丸に（文字に入れると狭い画面で2行に折れる） */}
@@ -146,7 +146,7 @@ export function WorkStoryCard({ group, followDays, next, height, onStory, onPick
           )}
         </button>
         <button onClick={() => onSearch()}
-          className="pressable w-full mt-1.5 h-[34px] text-[13px] font-bold text-label-secondary">
+          className="pressable tap-h44 w-full mt-1.5 h-[34px] text-[13px] font-bold text-label-secondary">
           この作品を探す
         </button>
       </div>

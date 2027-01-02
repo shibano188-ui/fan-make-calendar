@@ -640,7 +640,7 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
                 {cats.length > 0 && <span className="truncate" style={{ flex: `1 0 ${Math.min(5, cats.join('・').length)}em` }}>{cats.join('・')}</span>}
               </div>
               {event.workId && !shared && (
-                <button onClick={(ev) => void onFollow(ev.currentTarget)} aria-hidden={following === null} className="pressable flex-shrink-0 h-7 px-3 rounded-full text-[13px] font-bold"
+                <button onClick={(ev) => void onFollow(ev.currentTarget)} aria-hidden={following === null} className="pressable tap-h44 flex-shrink-0 h-7 px-3 rounded-full text-[13px] font-bold"
                   style={following === null ? { visibility: 'hidden' } : following
                     ? { color: 'var(--label-secondary)', boxShadow: 'inset 0 0 0 0.5px var(--border-default)' }
                     : { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
@@ -1169,7 +1169,7 @@ function DetailTabs({ tab, onChange }: { tab: DetailTab; onChange: (t: DetailTab
     <div className="mt-7 flex items-end gap-5" role="tablist" style={{ borderBottom: '0.5px solid var(--separator)' }}>
       {TABS.map((t) => (
         <button key={t.key} role="tab" aria-selected={tab === t.key} onClick={() => onChange(t.key)}
-          className="pressable relative pb-2 pt-1 text-[15px] font-extrabold whitespace-nowrap"
+          className="pressable tap-h44 pb-2 pt-1 text-[15px] font-extrabold whitespace-nowrap"
           style={{ color: tab === t.key ? 'var(--label-primary)' : 'var(--label-secondary)' }}>
           {t.label}
           {tab === t.key && <span className="absolute inset-x-0 -bottom-px h-[2.5px] rounded-full" style={{ backgroundColor: 'var(--label-primary)' }} />}

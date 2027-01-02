@@ -26,7 +26,7 @@ function LookTab({ active, onClick, children, dot }: {
 }) {
   return (
     <button onClick={onClick} aria-pressed={active}
-      className="pressable flex-shrink-0 h-8 px-3 rounded-full text-[13px] font-bold relative"
+      className="pressable tap-h44 flex-shrink-0 h-8 px-3 rounded-full text-[13px] font-bold"
       style={active
         ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }
         : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }}>
@@ -475,7 +475,7 @@ export default function Customize() {
           <section>
             <button
               onClick={() => { setWorkColorOpen(v => !v); setOpenWorkColorKey(null); }}
-              className="w-full flex items-center justify-between mb-2"
+              className="w-full flex items-center justify-between py-3.5 -mt-3.5 -mb-1.5"
             >
               <p className="text-label-secondary text-xs">作品の色と画像</p>
               <div className="flex items-center gap-2">
@@ -539,7 +539,7 @@ export default function Customize() {
                         <button
                           ref={el => { workBtnRefs.current[i] = el; }}
                           onClick={() => handleWorkColorToggle(w.id, i)}
-                          className="flex items-center gap-1.5 px-3 py-2 rounded-xl border active:opacity-70"
+                          className="tap-h44 flex items-center gap-1.5 px-3 py-2 rounded-xl border active:opacity-70"
                           style={{ borderColor: 'var(--border-default)', backgroundColor: 'var(--bg-primary)' }}
                         >
                           <div className="w-5 h-5 rounded-full" style={{ backgroundColor: currentColor }} />
@@ -687,7 +687,7 @@ export default function Customize() {
         <section>
           {/* 2026-12-05「カラー・背景画像の設定」→「カレンダーの見た目」。タブで、どのカレンダーを変えるかを選ぶ */}
           <p className="text-label-secondary text-xs mb-2">カレンダーの見た目</p>
-          <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
+          <div className="flex gap-1.5 overflow-x-auto no-scrollbar py-1.5 -mt-1.5 -mb-0.5">
             <LookTab active={!lookWorkId} onClick={() => setLookWorkId('')}>基本</LookTab>
             {participatedWorks.map((w) => (
               <LookTab key={w.id} active={lookWorkId === w.id} onClick={() => setLookWorkId(w.id)}
@@ -777,7 +777,7 @@ export default function Customize() {
         <section>
           <button
             onClick={async () => { if (!calColorOpen && await gate('customLook')) return; setCalColorOpen(v => !v); setOpenCalKey(null); }}
-            className="w-full flex items-center justify-between mb-2"
+            className="w-full flex items-center justify-between py-3.5 -mt-3.5 -mb-1.5"
           >
             <p className="text-label-secondary text-xs">カレンダー文字色{lookLocked && <PremiumTag />}</p>
             <div className="flex items-center gap-2">
@@ -804,7 +804,7 @@ export default function Customize() {
                     <button
                       ref={el => { calBtnRefs.current[i] = el; }}
                       onClick={() => handleCalToggle(key as string, i)}
-                      className="flex items-center gap-1.5 px-3 py-2 rounded-xl border active:opacity-70"
+                      className="tap-h44 flex items-center gap-1.5 px-3 py-2 rounded-xl border active:opacity-70"
                       style={{ borderColor: 'var(--border-default)', backgroundColor: 'var(--bg-primary)' }}
                     >
                       <div className="flex flex-col items-center gap-[3px]">

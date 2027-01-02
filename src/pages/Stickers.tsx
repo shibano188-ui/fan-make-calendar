@@ -25,7 +25,7 @@ function Pick<T extends string>({ label, list, value, onPick }: { label: string;
     <div role="radiogroup" aria-label={label} className="flex p-1 rounded-[14px]" style={{ backgroundColor: 'var(--bg-secondary)' }}>
       {list.map(([v, name]) => (
         <button key={v} role="radio" aria-checked={value === v} onClick={() => { haptic.select(); onPick(v); }}
-          className="flex-1 h-10 rounded-[10px] text-[13px] font-bold" style={value === v ? { backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)' } : undefined}>{name}</button>
+          className="tap-h44 flex-1 h-10 rounded-[10px] text-[13px] font-bold" style={value === v ? { backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)' } : undefined}>{name}</button>
       ))}
     </div>
   );

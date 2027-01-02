@@ -132,7 +132,7 @@ export default function BirthdayPost() {
             <div className="flex flex-wrap gap-1.5 mt-2">
               {follows.slice(0, 12).map((w) => (
                 <button key={w.id} onClick={() => { haptic.select(); setWorkName(w.name); setWork(w); setMatches([]); }}
-                  className="pressable text-[13px] px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
+                  className="pressable relative after:absolute after:-inset-[2.5px] text-[13px] px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
                   {w.name}
                 </button>
               ))}
@@ -142,7 +142,7 @@ export default function BirthdayPost() {
             <div className="flex flex-wrap gap-1.5 mt-2">
               {matches.map((w) => (
                 <button key={w.id} onClick={() => { haptic.select(); setWorkName(w.name); setWork(w); setMatches([]); }}
-                  className="pressable text-[13px] px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
+                  className="pressable relative after:absolute after:-inset-[2.5px] text-[13px] px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
                   {w.name}
                 </button>
               ))}

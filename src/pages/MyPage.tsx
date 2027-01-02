@@ -290,11 +290,11 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
       </p>
       <div className="mt-2 ml-8 flex gap-2">
         <button onClick={onDeleteAccount} disabled={deleting}
-          className="pressable text-[13px] font-bold px-3 py-1 rounded-full disabled:opacity-40"
+          className="pressable tap-h44 text-[13px] font-bold px-3 py-1 rounded-full disabled:opacity-40"
           style={{ backgroundColor: 'var(--color-destructive)', color: '#ffffff' }}>
           {deleting ? '削除中…' : '本当に削除する'}
         </button>
-        <button onClick={() => setDelConfirm(false)} className="pressable text-[13px] text-label-secondary px-2">
+        <button onClick={() => setDelConfirm(false)} className="pressable tap-h44 text-[13px] text-label-secondary px-2">
           キャンセル
         </button>
       </div>
@@ -322,7 +322,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
           </span>
         </button>
         <div className="min-w-0 flex-1">
-          <button onClick={() => editField('name')} className="pressable flex items-center gap-1.5 max-w-full" style={{ visibility: nameReady ? undefined : 'hidden' }}>
+          <button onClick={() => editField('name')} className="pressable tap-h44 flex items-center gap-1.5 max-w-full" style={{ visibility: nameReady ? undefined : 'hidden' }}>
             <span className="text-[17px] font-bold truncate">{name || '名無しさん'}</span>
             <Pencil size={12} className="text-label-tertiary flex-shrink-0" />
           </button>
@@ -490,7 +490,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
         {/* 外部カレンダー連携（プレミアム）。購読URLだけで Apple / Google / Outlook に入れる */}
         {calendarSync && user && (
           <div className="px-1 py-3.5">
-            <button data-hint="my-sync" onClick={() => setIcsOpen((v) => !v)} className="pressable w-full flex items-center gap-3 text-left">
+            <button data-hint="my-sync" onClick={() => setIcsOpen((v) => !v)} className="pressable tap-h44 w-full flex items-center gap-3 text-left">
               <CalendarSync size={20} className="text-label-secondary" />
               <span className="text-[15px] flex-1">カレンダー連携</span>
               <ChevronRight size={16} className="text-label-tertiary" style={{ transform: icsOpen ? 'rotate(90deg)' : undefined }} />
@@ -516,7 +516,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
           <div className="flex items-center gap-3 px-1 min-h-[52px]">
             <CalendarSync size={20} className="text-label-secondary" />
             <span className="text-[15px] flex-1">Googleカレンダー連携</span>
-            <button onClick={onLinkGoogle} className="pressable text-[13px] font-bold px-3 py-1 rounded-full"
+            <button onClick={onLinkGoogle} className="pressable tap-h44 text-[13px] font-bold px-3 py-1 rounded-full"
               style={gcalLinked ? { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' } : { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
               {gcalLinked ? '連携済み（解除）' : '連携する'}
             </button>
@@ -537,7 +537,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
             </div>
             {!signOutConfirm ? (
               <button onClick={() => setSignOutConfirm(true)}
-                className="pressable text-[11px] text-label-secondary mt-1.5 ml-8">
+                className="pressable tap-h44 text-[11px] text-label-secondary mt-1.5 ml-8">
                 この端末からログアウト
               </button>
             ) : (
@@ -545,11 +545,11 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
                 <div className="flex gap-2">
                   <button onClick={async () => { haptic.select(); setSigningOut(true); const r = await signOutAccount(); if (!r.ok) { setSigningOut(false); setSignOutConfirm(false); toast(r.error, 'error'); } }}
                     disabled={signingOut}
-                    className="pressable text-[13px] font-bold px-3 py-1 rounded-full disabled:opacity-40"
+                    className="pressable tap-h44 text-[13px] font-bold px-3 py-1 rounded-full disabled:opacity-40"
                     style={{ backgroundColor: 'var(--color-destructive)', color: '#ffffff' }}>
                     {signingOut ? 'ログアウト中…' : 'ログアウトする'}
                   </button>
-                  <button onClick={() => setSignOutConfirm(false)} className="pressable text-[13px] text-label-secondary px-2">
+                  <button onClick={() => setSignOutConfirm(false)} className="pressable tap-h44 text-[13px] text-label-secondary px-2">
                     キャンセル
                   </button>
                 </div>
@@ -564,13 +564,13 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
               {/* 「データ引き継/ぎ」と語の途中で折れていたので、折れるならかっこの前で */}
               <span className="text-[15px] flex-1"><span className="inline-block">アカウント</span><span className="inline-block">（データ引き継ぎ）</span></span>
               <button onClick={() => setAcctSheet('link')}
-                className="pressable text-[13px] font-bold px-3 py-1 rounded-full"
+                className="pressable tap-h44 text-[13px] font-bold px-3 py-1 rounded-full"
                 style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
                 メールで登録
               </button>
             </div>
             <button onClick={() => setAcctSheet('signin')}
-              className="pressable text-[11px] text-label-secondary mt-1.5 ml-8">
+              className="pressable tap-h44 text-[11px] text-label-secondary mt-1.5 ml-8">
               登録済みの方は<span className="underline" style={{ color: 'var(--accent-text)' }}>ログイン</span>
             </button>
           </div>

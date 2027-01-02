@@ -81,7 +81,7 @@ export default function BottomNav() {
             aria-label="投稿"
             data-tour="post"
             data-skin-part="nav-add"
-            className="pressable w-12 h-9 rounded-full flex items-center justify-center"
+            className="pressable tap-h44 w-12 h-9 rounded-full flex items-center justify-center"
             style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}
           >
             <Plus size={22} strokeWidth={2.6} aria-hidden />

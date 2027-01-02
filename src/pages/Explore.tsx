@@ -798,7 +798,8 @@ export default function Explore() {
         {/* グッズ｜イベント｜誕生日。右に未読・過去 */}
         {/* 狭い画面でも折り返さない（入らないときは横に流す）。
             新着だけの間は種類・未読・過去で分けずに全部出すので、押しても変わらないこの段は出さない（2026-12-28） */}
-        {!newOnly && <div className="flex items-end gap-3.5 mt-1 overflow-x-auto" role="tablist" style={{ borderBottom: '0.5px solid var(--separator)', scrollbarWidth: 'none' }}>
+        {/* 横に流れる段は、はみ出した押せる範囲が切れる。見た目の位置のまま上へ6px 広げて、その中で押せるようにする */}
+        {!newOnly && <div className="flex items-end gap-3.5 mt-[-2px] overflow-x-auto" role="tablist" style={{ borderBottom: '0.5px solid var(--separator)', scrollbarWidth: 'none' }}>
           {([['goods', 'グッズ'], ['event', 'イベント'], ['birthday', '誕生日']] as const).map(([k, label]) => {
             const on = k === 'birthday' ? tab === k : tab === 'list' && mode === k;
             // 案内の間はグッズで案内するので、ほかへは切り替えさせない
@@ -812,7 +813,7 @@ export default function Explore() {
                   if (tab !== 'list') { setTab('list'); window.scrollTo(0, 0); }
                   if (mode !== k) setMode(k);
                 }}
-                className="pressable relative flex-shrink-0 whitespace-nowrap pb-2 pt-1 text-[15px] font-extrabold disabled:opacity-30"
+                className="pressable relative flex-shrink-0 whitespace-nowrap pb-2 pt-[10px] text-[15px] font-extrabold disabled:opacity-30"
                 style={{ color: on ? 'var(--label-primary)' : 'var(--label-secondary)' }}>
                 {label}
                 {on && <span className="absolute inset-x-0 bottom-0 h-[2.5px] rounded-full" style={{ backgroundColor: 'var(--label-primary)' }} />}

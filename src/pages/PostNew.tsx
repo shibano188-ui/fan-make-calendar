@@ -1265,7 +1265,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                 try { localStorage.setItem('fan_post_add_calendar', next ? '1' : '0'); } catch { /* 覚えられなくても動く */ }
               }}
               aria-pressed={addToCalendar} aria-label="カレンダーに入れる"
-              className="pressable flex items-center gap-1 px-2.5 h-8 rounded-full text-[13px] font-bold"
+              className="pressable tap-h44 flex items-center gap-1 px-2.5 h-8 rounded-full text-[13px] font-bold"
               style={addToCalendar
                 ? { backgroundColor: 'var(--label-primary)', border: '1px solid transparent', color: 'var(--bg-primary)' }
                 : { backgroundColor: 'var(--fill-tertiary)', border: '1px solid transparent', color: 'var(--label-tertiary)' }}>
@@ -1273,7 +1273,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
             </button>}
             {/* 確かめるカードの間は、下の大きい「投稿する」だけにする（同じボタンが2つ並んでいた） */}
             {(personal || (formOpen && !review && !build)) && <button onClick={onSubmit} disabled={!canSave}
-              className="pressable px-3 py-1.5 rounded-full text-[13px] font-bold"
+              className="pressable tap-h44 px-3 py-1.5 rounded-full text-[13px] font-bold"
               style={canSave ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-tertiary)' }}>
               {personal ? (saving ? '保存中…' : '保存') : saving ? '投稿中…' : '投稿'}
             </button>}

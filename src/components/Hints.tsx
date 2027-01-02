@@ -349,15 +349,15 @@ function Actions({ hint, onClose, onOpen }: { hint: Hint; onClose: () => void; o
   if (onOpen) {
     return (
       <>
-        <button className="pressable flex-shrink-0 px-3 h-8 rounded-full text-[13px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}
+        <button className="pressable tap-h44 flex-shrink-0 px-3 h-8 rounded-full text-[13px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}
           onClick={(ev) => { ev.stopPropagation(); onOpen(); }}>{hint.action ?? '見る'}</button>
-        <button aria-label="閉じる" className="pressable flex-shrink-0 w-8 h-8 flex items-center justify-center opacity-70"
+        <button aria-label="閉じる" className="pressable tap-44 flex-shrink-0 w-8 h-8 flex items-center justify-center opacity-70"
           onClick={(ev) => { ev.stopPropagation(); onClose(); }}><X size={16} /></button>
       </>
     );
   }
   return (
-    <button className="pressable flex-shrink-0 px-3 h-8 rounded-full text-[13px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}
+    <button className="pressable tap-h44 flex-shrink-0 px-3 h-8 rounded-full text-[13px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}
       onClick={(ev) => { ev.stopPropagation(); onClose(); }}>OK</button>
   );
 }

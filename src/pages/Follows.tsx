@@ -99,7 +99,7 @@ export default function Follows() {
                   <div key={w.id} className={`border-b border-subtle ${premium ? 'pt-3.5 pb-2.5' : 'py-3'}`}>
                     <div className="flex items-center gap-1">
                     <button onClick={() => navigate(`/explore?q=${encodeURIComponent(w.name)}`)}
-                      className="pressable flex-1 min-w-0 flex items-center gap-2.5 text-left">
+                      className="pressable tap-h44 flex-1 min-w-0 flex items-center gap-2.5 text-left">
                       {workImages[w.id]
                         ? <img src={workImages[w.id]} alt="" className="w-8 h-8 rounded-[8px] object-cover flex-shrink-0" />
                         : <span className="w-8 h-8 rounded-[8px] flex-shrink-0" style={{ backgroundColor: workColors.get(w.id) ?? 'var(--accent-color)' }} />}
