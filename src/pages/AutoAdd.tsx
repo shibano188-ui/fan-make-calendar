@@ -201,7 +201,9 @@ export default function AutoAdd() {
     }
     if (opened.current) return;
     opened.current = true;
-    const draft = loadAutoAddDraft();
+    let draft = loadAutoAddDraft();
+    // 2つ目の条件を作りかけてプレミアムを断った人に、次に開いた時また見せない（買った人は会員なので続きから・見終えた所の行から来た時は idea が付く）
+    if (draft && free && rules.length >= AUTO_ADD_FREE_RULES && !(location.state as { idea?: unknown } | null)?.idea) { saveAutoAddDraft(null); draft = null; }
     const raw = (location.state as { rule?: unknown } | null)?.rule;
     const fromFilters = !!raw && typeof raw === 'object';
     if (draft) setEditing({ draft: draftFromRule(draft.rule, draft.mode), page: 'how', fromFilters });
