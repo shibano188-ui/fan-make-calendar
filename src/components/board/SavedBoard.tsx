@@ -670,7 +670,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
               {/* 自分用の予定を足す。2026-11-07 デザインの一新: 右下に浮かせず、凡例の行の右端に置く */}
               {onAddPersonal && (
                 <button aria-label="自分の予定を追加" data-tour="personal"
-                  className="pressable ml-auto flex items-center gap-1 h-7 pl-2 pr-2.5 rounded-full text-[13px] font-bold"
+                  className="pressable tap-h44 ml-auto flex items-center gap-1 h-7 pl-2 pr-2.5 rounded-full text-[13px] font-bold"
                   style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}
                   onClick={() => { haptic.select(); onAddPersonal(); }}>
                   <CalendarPlus size={14} aria-hidden />自分の予定

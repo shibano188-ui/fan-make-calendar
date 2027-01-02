@@ -467,7 +467,7 @@ export default function Saved() {
                 )}
                 {/* 画像をつくる: その月の予定（♡した予定を時刻表のように並べた1枚）・日めくりカレンダー・推しカード（2026-12-28） */}
                 <button data-hint="cal-matome" onClick={() => { haptic.select(); void makeImage(); }}
-                  className="pressable flex-shrink-0 flex items-center gap-1 text-[13px] font-bold px-3 h-[30px] rounded-full"
+                  className="pressable tap-h44 flex-shrink-0 flex items-center gap-1 text-[13px] font-bold px-3 h-[30px] rounded-full"
                   style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>
                   <Images size={14} aria-hidden />画像をつくる
                 </button>
@@ -586,7 +586,7 @@ function IconButton({ label, onClick, pressed, active, children }: {
   return (
     <button onClick={(e) => { haptic.select(); onClick(e.currentTarget); }} aria-label={label} title={label}
       aria-pressed={pressed}
-      className="pressable relative w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
+      className="pressable tap-44 w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
       style={active
         ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }
         : { color: 'var(--label-primary)', backgroundColor: pressed ? 'var(--fill-tertiary)' : undefined }}>
