@@ -69,7 +69,7 @@ export function preloadOnboarding(maxMs = 2500): Promise<void> {
   void loadPickerCandidates().catch(() => {});
   const quick = Promise.allSettled([
     loadFeaturedWorks(),
-    import('../components/OnboardingCards'), import('../components/OnboardingRule'), import('../pages/AutoAdd'), import('../pages/Explore'), import('../pages/Saved'), import('../pages/MyPage'), import('../pages/Premium'),
+    import('../components/OnboardingNear'), import('../components/OnboardingCards'), import('../components/OnboardingRule'), import('../pages/AutoAdd'), import('../pages/Explore'), import('../pages/Saved'), import('../pages/MyPage'), import('../pages/Premium'),
   ]).then(() => undefined);
   return Promise.race([quick, new Promise<void>((r) => setTimeout(r, maxMs))]);
 }
