@@ -522,10 +522,11 @@ export default function AutoAdd() {
             </>}
           </>
         )}
-        {ready && !touring && others > 0 && (
-          <button onClick={() => { navigate('/explore?new=1', { state: { except } }); }}
+        {/* 新着が無い日も、条件の外の予定を見に行ける道を残す */}
+        {ready && !touring && (
+          <button onClick={() => { if (others > 0) navigate('/explore?new=1', { state: { except } }); else navigate('/explore'); }}
             className="pressable w-full mt-5 min-h-[52px] flex items-center text-left border-t border-subtle">
-            <span className="flex-1 text-[15px] font-bold">{active.length ? 'ほかの新着' : '新着'} <span className="num">{others}</span></span>
+            <span className="flex-1 text-[15px] font-bold">{others > 0 ? <>{active.length ? 'ほかの新着' : '新着'} <span className="num">{others}</span></> : '予定を探す'}</span>
             <ChevronRight size={18} className="text-label-tertiary" />
           </button>
         )}
