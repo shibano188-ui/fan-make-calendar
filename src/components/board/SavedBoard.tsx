@@ -322,7 +322,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
   // useEffect の後片付けでは遅い（次の画面が出て、スクロールが変わった後になる）
   const rememberRef = useRef(() => {});
   rememberRef.current = () => {
-    try { sessionStorage.setItem(RETURN_KEY, JSON.stringify({ y: window.scrollY, folded, evOpen, marks: [...onlyMarks] } satisfies ReturnPoint)); } catch { /* noop */ }
+    try { sessionStorage.setItem(RETURN_KEY, JSON.stringify({ y: window.scrollY, folded, evOpen, evFold: evFoldDay, marks: [...onlyMarks] } satisfies ReturnPoint)); } catch { /* noop */ }
   };
   useLayoutEffect(() => () => rememberRef.current(), []);
   // たたんだときに、カレンダーと一覧を上へずらす量
@@ -503,12 +503,18 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
   // イベントの欄を見出しだけにたたむ（2026-11-08 柴野: 行く日を全部選ぶと全部出て、イベントが多い人は長くなる）。
   // たたんだかは覚えておく。案内でイベントを見せている間は開く
   const [evFoldPref, setEvFold] = useState(() => { try { return localStorage.getItem(EVENTS_FOLD_KEY) === '1'; } catch { return false; } });
-  const evFolded = evFoldPref && !(tourId && ganttList.some((e) => e.id === tourId));
+  // 今日に締切か受付開始がある日は、開くたびにたたんで始める（箱の高さのぶん、今日の締切が1画面目から外れていた。2027-01）。
+  // この日に開け閉めした形は端末に覚えない（締切の無い日の形を変えない）。最後の締切を外しても、箱が急に開かないよう下げない
+  const dueDay = useRef(false);
+  if (allDays.get(today)?.some((m) => m.mark === '〆' || m.mark === '受')) dueDay.current = true;
+  const [evFoldDay, setEvFoldDay] = useState<boolean | null>(back?.evFold ?? null);
+  const evFolded = (dueDay.current ? evFoldDay ?? true : evFoldPref) && !(tourId && ganttList.some((e) => e.id === tourId));
   const toggleEvents = () => {
     haptic.select();
     const next = !evFolded;
-    setEvFold(next);
     setEvOpen(false);
+    if (dueDay.current) { setEvFoldDay(next); return; }
+    setEvFold(next);
     try { localStorage.setItem(EVENTS_FOLD_KEY, next ? '1' : '0'); } catch { /* noop */ }
   };
   // イベントの行を押したら、行く日を選ぶシート（ログイン前は詳細へ）。
@@ -870,11 +876,11 @@ const UNDATED_OPEN_KEY = 'fan_board_undated_open';
 const EVENTS_FOLD_KEY = 'fan_board_events_folded';
 const RETURN_KEY = 'fan_board_return';
 
-type ReturnPoint = { y: number; folded: boolean; evOpen: boolean; marks: Mark[] };
+type ReturnPoint = { y: number; folded: boolean; evOpen: boolean; evFold: boolean | null; marks: Mark[] };
 function readReturn(): ReturnPoint | null {
   try {
     const v = JSON.parse(sessionStorage.getItem(RETURN_KEY) ?? 'null');
-    return v && typeof v.y === 'number' ? { y: v.y, folded: !!v.folded, evOpen: !!v.evOpen, marks: Array.isArray(v.marks) ? v.marks : [] } : null;
+    return v && typeof v.y === 'number' ? { y: v.y, folded: !!v.folded, evOpen: !!v.evOpen, evFold: typeof v.evFold === 'boolean' ? v.evFold : null, marks: Array.isArray(v.marks) ? v.marks : [] } : null;
   } catch { return null; }
 }
 
