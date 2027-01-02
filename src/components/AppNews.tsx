@@ -8,14 +8,14 @@ import { openInApp } from '../lib/openExternal';
 import { logMoment } from '../lib/screenLog';
 import { SHOW_ONBOARDING, ONBOARDING_KEY } from '../lib/constants';
 import { markHintShownToday, markHintsSeen, markNewsShownToday } from '../lib/hintsSeen';
-import { takeOverlay, useLeftFirstScreen } from '../lib/firstScreen';
+import { CALENDAR, takeOverlay, useLeftFirstScreen } from '../lib/firstScreen';
 import { hasOshiCards } from '../lib/nextOne';
 import { tourBusy } from './OnboardingTour';
 
 // アプリを開いたときに1つだけ出す知らせ（2026-12-20 柴野）。
 // ・ストアに新しい版がある → 「最新版が利用可能です」（1日1回まで）
 // ・新しい版で使い始めた人 → 新機能の紹介（1回だけ）。くどくならないよう、1枚に短く並べて、押せばその画面へ
-// 2027-01-02: 起動して最初の画面（ふつうはカレンダー）の上には出さず、ほかの画面へ移ってから出す（lib/firstScreen.ts）
+// 2027-01-02: カレンダーの上には出さず、起動して最初の画面からほかのタブへ移ってから出す（lib/firstScreen.ts）
 // 最初の案内（オンボーディング）の途中・まだの人には出さない。案内で同じことを見せているので、案内の前に入れた人は「見た」にする
 
 /** 新機能の紹介の番号。次の紹介を作るときは変える（変えると、もう一度全員に1回出る） */
@@ -61,10 +61,11 @@ export default function AppNews() {
   // 1回の起動で1回だけ確かめる。state にすると、立てたときに下の effect が片付けられて、確かめた結果を捨ててしまう
   const checked = useRef(false);
   const found = useRef(false);
-  // 出すと決めた物。最初の画面からほかの画面へ移るまで持っておく
+  // 出すと決めた物。最初の画面からほかのタブへ移るまで持っておく
   const [due, setDue] = useState<Show | null>(null);
   const left = useLeftFirstScreen();
   const atTab = TAB_ROOTS.includes(pathname);
+  const canShow = atTab && left && pathname !== CALENDAR;
 
   useEffect(() => {
     // 案内の前に入れた人（新しく入れた人）は、紹介を見たことにする
@@ -99,7 +100,7 @@ export default function AppNews() {
   }, [atTab]);
 
   useEffect(() => {
-    if (!due || !atTab || !left) return;
+    if (!due || !canShow) return;
     let timer = 0;
     const open = () => {
       // カード・シートが開いていれば、閉じるのを待つ（重ねて出さない）
@@ -115,7 +116,7 @@ export default function AppNews() {
     };
     timer = window.setTimeout(open, 400);
     return () => clearTimeout(timer);
-  }, [due, atTab, left]);
+  }, [due, canShow]);
 
   if (!show) return null;
 

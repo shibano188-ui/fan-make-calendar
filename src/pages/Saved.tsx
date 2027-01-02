@@ -22,6 +22,7 @@ import { parseCategories, isNotifyActive, FEATURE_PREMIUM, isBootAtStart, clearB
 
 import { buildWorkColorMap } from '../lib/workColors';
 import { logSearch } from '../lib/dataLogs';
+import { calendarFromNotice, clearCalendarFromNotice } from '../lib/firstScreen';
 import { getLike } from '../lib/likeStore';
 import { dropArrival } from '../lib/calArrivals';
 import { LIKE_BACK_EVENT, justUnliked, unlikeWithUndo } from '../lib/unlike';
@@ -89,8 +90,9 @@ export default function Saved() {
   // 起動して最初に出たときだけ、週の帯から始める（2027-01）。起動も POP になるので分けて、前の控えは読まない。
   // key も見るのは、起動してすぐ通知などで別の画面へ移り、後で下のバーから来たときを入れないため
   const { key: locationKey } = useLocation();
-  const boot = useRef(isBootAtStart() && locationKey === 'default').current;
-  useEffect(() => { clearBootAtStart(); }, []);
+  // 通知で開いてから初めて出た時も同じ（戻るで来ても、月に戻さず今日から）
+  const boot = useRef((isBootAtStart() && locationKey === 'default') || calendarFromNotice()).current;
+  useEffect(() => { clearBootAtStart(); clearCalendarFromNotice(); }, []);
   const restoreBoard = useRef(navType === 'POP' && !boot).current;
 
   // 探すと同じ絞り込み。検索の言葉が残るのは詳細などから戻ったときだけ（タブで離れても残っていて、今日が空に見えた）

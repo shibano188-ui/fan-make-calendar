@@ -372,7 +372,7 @@ function BackButtonHandler() {
   return null;
 }
 
-// 起動して最初の画面から、ほかの画面へ移ったかを覚える（lib/firstScreen.ts。かぶせる物は、移ってから出す）
+// 起動して最初の画面から、ほかのタブへ移ったかを覚える（lib/firstScreen.ts。かぶせる物は、移ってから出す）
 function FirstScreenWatch() {
   const { pathname } = useLocation();
   const navType = useNavigationType();
