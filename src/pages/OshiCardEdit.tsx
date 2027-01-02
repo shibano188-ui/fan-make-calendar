@@ -9,7 +9,7 @@ import { useToast } from '../components/ui/Toast';
 import CardActions from '../components/card/CardActions';
 import CardImage from '../components/card/CardImage';
 import CardTop from '../components/card/CardTop';
-import { Field, PhotoField, Row, StylePicker, TextRow } from '../components/card/CardControls';
+import { Field, PhotoField, Row, StylePicker, TextRow, toCard } from '../components/card/CardControls';
 import { useAuth } from '../contexts/AuthContext';
 import { getProfileExtras, getUserPublicProfile, listAllParticipatedWorks, saveProfileExtras, type ProfileExtras } from '../lib/api';
 import { useBackToClose } from '../lib/backStack';
@@ -144,7 +144,7 @@ export default function OshiCardEdit() {
   return (
     <div className="min-h-[100dvh] pb-12" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <SubPageHeader title="推しカード" onBack={() => void leave()} right={
-        <button onClick={() => { haptic.select(); void leave(true); }} disabled={!card || isBlank(card)} className="pressable mr-2 rounded-full px-4 h-[34px] text-[13px] font-bold disabled:opacity-40"
+        <button onClick={() => { haptic.select(); void leave(true); }} disabled={!card || isBlank(card)} className="pressable tap-h44 mr-2 rounded-full px-4 h-[34px] text-[13px] font-bold disabled:opacity-40"
           style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>完了</button>
       } />
       <CardTop><CardImage art={art} look={ink.look} alt="推しカード" onDraw={setBlob} /></CardTop>
@@ -168,7 +168,7 @@ export default function OshiCardEdit() {
                     {works.map((w) => <Chip key={w} active={w === card.work} onClick={() => { haptic.select(); set({ work: w.slice(0, LEN.work) }); }}>{w}</Chip>)}
                   </div>
                 )}
-                <TextRow label="推し" value={card.oshi} max={LEN.oshi} placeholder="名前" onChange={(oshi) => set({ oshi })} />
+                <TextRow label="推し" value={card.oshi} max={LEN.oshi} placeholder="名前" onChange={(oshi) => set({ oshi })} onDone={toCard} />
                 <Row>
                   <div data-field>
                     <span className="block text-[15px]">推しポイント</span>
@@ -189,7 +189,7 @@ export default function OshiCardEdit() {
                 </div>
                 <div className="mt-2 flex items-center gap-3">
                   <Field aria-label="ほかの作品" value={other} maxLength={LEN.work} placeholder="ほかの作品" enterKeyHint="enter" onChange={setOther} onEnter={addOther} />
-                  <button onClick={addOther} disabled={!other.trim() || card.works.length >= WORKS_MAX} className="pressable flex-shrink-0 rounded-full px-3.5 h-[34px] text-[13px] font-bold disabled:opacity-40" style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>足す</button>
+                  <button onClick={addOther} disabled={!other.trim() || card.works.length >= WORKS_MAX} className="pressable tap-h44 flex-shrink-0 rounded-full px-3.5 h-[34px] text-[13px] font-bold disabled:opacity-40" style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>足す</button>
                 </div>
               </Row>
             )}

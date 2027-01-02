@@ -7,7 +7,9 @@ import { LAB } from '../../lib/lab';
 import { hasNativePhotoPicker, pickPhoto } from '../../lib/pickPhoto';
 import Chip from '../ui/Chip';
 import { useToast } from '../ui/Toast';
+import { prefersReducedMotion } from '../../lib/fluid';
 import { haptic } from '../../lib/haptics';
+import { isComposing } from '../../lib/ime';
 
 // 推しカードと日めくりで同じ、絵の下の操作（刷り方・色・写真）
 
@@ -120,24 +122,43 @@ export function PhotoField({ photo, at, keepOld, onChange }: {
   );
 }
 
+/** 絵と共有の所へ戻す（名前・ひとことを書き終えた時） */
+export const toCard = () => window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+
 /** 罫線で区切った1行 */
 export function Row({ children }: { children: React.ReactNode }) {
   return <div className="py-3" style={{ borderTop: '0.5px solid var(--separator)' }}>{children}</div>;
 }
 /** 書く欄。形はほかの画面の入力欄と同じ。改行（完了）を押したらキーボードを閉じる */
-export function Field({ onChange, onEnter, ...p }: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange'> & { onChange: (v: string) => void; onEnter?: () => void }) {
+export function Field({ onChange, onEnter, onDone, ...p }: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange'> & {
+  onChange: (v: string) => void; onEnter?: () => void;
+  /** 書き終えた時。直していない時・ほかの所を押して閉じた時は呼ばない */
+  onDone?: () => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null), was = useRef(''), away = useRef(false);
+  const press = useRef((e: PointerEvent) => { away.current = e.target !== ref.current; });
+  const unwatch = () => document.removeEventListener('pointerdown', press.current, true);
+  useEffect(() => unwatch, []);
+  const done = onDone && {
+    onFocus: () => { was.current = ref.current!.value; away.current = false; document.addEventListener('pointerdown', press.current, true); },
+    onBlur: () => {
+      unwatch();
+      // ほかのアプリへ移っただけの時は、まだこの欄にいる
+      if (!away.current && ref.current!.value !== was.current && document.activeElement !== ref.current) requestAnimationFrame(onDone);
+    },
+  };
   return (
-    <input type="text" enterKeyHint="done" {...p} onChange={(e) => onChange(e.target.value)}
-      onKeyDown={(e) => { if (e.key !== 'Enter' || e.nativeEvent.isComposing) return; if (onEnter) onEnter(); else e.currentTarget.blur(); }}
+    <input ref={ref} type="text" enterKeyHint="done" {...p} {...done} onChange={(e) => { away.current = false; onChange(e.target.value); }}
+      onKeyDown={(e) => { if (e.key !== 'Enter' || isComposing(e)) return; away.current = false; if (onEnter) onEnter(); else e.currentTarget.blur(); }}
       className="h-11 w-full min-w-0 flex-1 rounded-[12px] px-3 text-[16px] outline-none placeholder:text-label-tertiary" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--input-text)' }} />
   );
 }
 /** 見出しが左、書く所が右の1行 */
-export function TextRow({ label, value, max, placeholder, onChange }: { label: string; value: string; max: number; placeholder?: string; onChange: (v: string) => void }) {
+export function TextRow({ label, value, max, placeholder, onChange, onDone }: { label: string; value: string; max: number; placeholder?: string; onChange: (v: string) => void; onDone?: () => void }) {
   return (
     <label className="flex items-center gap-3 py-2" style={{ borderTop: '0.5px solid var(--separator)' }}>
       <span className="w-[72px] flex-shrink-0 text-[15px]">{label}</span>
-      <Field value={value} maxLength={max} placeholder={placeholder} onChange={onChange} />
+      <Field value={value} maxLength={max} placeholder={placeholder} onChange={onChange} onDone={onDone} />
     </label>
   );
 }

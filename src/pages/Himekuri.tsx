@@ -10,7 +10,7 @@ import Toggle from '../components/ui/Toggle';
 import CardActions from '../components/card/CardActions';
 import CardImage from '../components/card/CardImage';
 import CardTop from '../components/card/CardTop';
-import { PhotoField, Row, StylePicker, TextRow } from '../components/card/CardControls';
+import { PhotoField, Row, StylePicker, TextRow, toCard } from '../components/card/CardControls';
 import { useLoadGate } from '../hooks/useLoadGate';
 import { getEventById, getWorkById, listEventSchedules, listEventVisits } from '../lib/api';
 import { removePhoto } from '../lib/card';
@@ -162,7 +162,7 @@ function Make({ id, given, onChange }: {
             {days.map((d) => <Chip key={d.verb} active={d.verb === day.verb} onClick={() => { haptic.select(); setVerb(d.verb); }}>{d.verb}</Chip>)}
           </div>
         )}
-        <TextRow label="ひとこと" value={word} max={LEN.word} onChange={setWord} />
+        <TextRow label="ひとこと" value={word} max={LEN.word} onChange={setWord} onDone={toCard} />
         {hasPrice(ev) && <Row><div className="flex items-center gap-3"><span className="flex-1 text-[15px]">値段</span><Toggle checked={price} onChange={(v) => { haptic.select(); setPrice(v); }} /></div></Row>}
         <Row><PhotoField photo={photo.id} at={photo.at} onChange={(p, at) => setPhoto({ id: p, at })} /></Row>
       </div>
