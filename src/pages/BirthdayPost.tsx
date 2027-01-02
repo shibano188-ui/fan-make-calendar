@@ -7,6 +7,7 @@ import { haptic } from '../lib/haptics';
 import { isComposing } from '../lib/ime';
 import { supabase } from '../lib/supabase';
 import { searchWorks, getOrCreateWork, createEvents, upsertParticipation, listAllParticipatedWorks, type Work } from '../lib/api';
+import { peekFollows } from '../lib/mineCache';
 import { serializeCategories } from '../lib/constants';
 import { uploadBirthdayImage } from '../lib/birthday';
 import { hasNativePhotoPicker, pickPhotoFile } from '../lib/pickPhoto';
@@ -44,7 +45,7 @@ export default function BirthdayPost() {
   const [work, setWork] = useState<Work | null>(null);
   const [matches, setMatches] = useState<Work[]>([]);
   // フォロー中の作品（入れる前に並べて、押すだけで選べるように・2026-12-03 柴野）
-  const [follows, setFollows] = useState<Work[]>([]);
+  const [follows, setFollows] = useState<Work[]>(() => (user ? peekFollows(user.id) : null) ?? []);
   const [name, setName] = useState('');
   const [month, setMonth] = useState(0);
   const [day, setDay] = useState(0);

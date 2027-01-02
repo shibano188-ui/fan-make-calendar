@@ -11,13 +11,14 @@ import CardImage from '../components/card/CardImage';
 import CardTop from '../components/card/CardTop';
 import { Field, PhotoField, Row, StylePicker, TextRow, toCard } from '../components/card/CardControls';
 import { useAuth } from '../contexts/AuthContext';
-import { getProfileExtras, getUserPublicProfile, listAllParticipatedWorks, saveProfileExtras, type ProfileExtras } from '../lib/api';
+import { getProfileExtras, getUserPublicProfile, listAllParticipatedWorks, saveProfileExtras } from '../lib/api';
 import { useBackToClose } from '../lib/backStack';
 import { removePhoto } from '../lib/card';
 import { artOf, CARD_MAX, cardName, GOODS_MAX, isBlank, LEN, loadCards, lookOf, monthGoods, newCard, pickedGoods, POINT_MAX, profileOf, removeCard, saveCard, saveCardName, WORKS_MAX, type OshiCard } from '../lib/card/cards';
 import { useTryInk } from '../lib/card/tryInk';
 import { haptic } from '../lib/haptics';
-import { loadSaved } from '../lib/savedStore';
+import { peekFollows, peekMine } from '../lib/mineCache';
+import { loadSaved, peekSaved } from '../lib/savedStore';
 import { logMoment } from '../lib/screenLog';
 import type { CalendarEvent } from '../types';
 
@@ -39,15 +40,17 @@ export default function OshiCardEdit() {
   const toast = useToast();
   const [cards, setCards] = useState(loadCards);
   const id = params.get('id');
-  const [card, setCard] = useState<OshiCard | null>(() => cards.find((c) => c.id === id) ?? null);
+  // 新しい1枚も、プロフィールとフォロー中の控えが両方あれば待たずに出す
+  const [mine] = useState(() => (user ? peekMine(user.id) : null)), [follows] = useState(() => (user ? peekFollows(user.id)?.map((w) => w.name) ?? null : null));
+  const [card, setCard] = useState<OshiCard | null>(() => cards.find((c) => c.id === id) ?? (mine && follows ? newCard({ oshi: mine.oshi, favWorks: mine.favWorks, works: follows }, cards) : null));
   const saved = cards.find((c) => c.id === card?.id) ?? null;
   // 開いた時・最後に保存した時の中身。ここから変わっていれば、出る時に保存する
   const base = useRef(JSON.stringify(card));
   // 読めたプロフィール。読めなかった時（圏外など）に、前に書いた推し・作品を空で上書きしないため
   const known = useRef({ oshi: false, favWorks: false });
-  const [name, setName] = useState(cardName);
-  const [works, setWorks] = useState<string[]>([]);
-  const [events, setEvents] = useState<CalendarEvent[] | null>(null);
+  const [name, setName] = useState(() => mine?.name || cardName());
+  const [works, setWorks] = useState<string[]>(follows ?? []);
+  const [events, setEvents] = useState<CalendarEvent[] | null>(() => (user ? peekSaved(user.id) : null));
   const [blob, setBlob] = useState<Blob | null>(null);
   const [other, setOther] = useState('');
 
@@ -58,14 +61,20 @@ export default function OshiCardEdit() {
     void Promise.all([
       getUserPublicProfile(user.id).then((p) => p.displayName).catch(() => null),
       // 読めなくても札は作れるように（known が立たないので、書いてある推しを空で上書きしない）
-      getProfileExtras(user.id).catch((): ProfileExtras => ({ bio: null, oshi: null, favWorks: null, points: [], since: null })),
-      listAllParticipatedWorks(user.id).then((w) => w.map((x) => x.name)).catch(() => [] as string[]),
+      getProfileExtras(user.id).catch(() => null),
+      listAllParticipatedWorks(user.id).then((w) => w.map((x) => x.name)).catch(() => null),
     ]).then(([n, x, w]) => {
       if (!alive) return;
       if (n) { setName(n); saveCardName(n); }
-      setWorks(w);
-      known.current = { oshi: !!x.oshi, favWorks: !!x.favWorks };
-      setCard((c) => { if (c) return c; const made = newCard({ oshi: x.oshi ?? '', favWorks: x.favWorks ?? '', works: w }, cards); base.current = JSON.stringify(made); return made; });
+      if (w) setWorks(w);
+      known.current = { oshi: !!x?.oshi, favWorks: !!x?.favWorks };
+      const was = base.current;
+      setCard((c) => {
+        // 控えから出した1枚は、まだ触っていなければ、読めた中身にする
+        if (c && !(x && w && JSON.stringify(c) === was && !loadCards().some((s) => s.id === c.id))) return c;
+        const made = { ...newCard({ oshi: x?.oshi ?? '', favWorks: x?.favWorks ?? '', works: w ?? [] }, cards), ...(c && { id: c.id }) };
+        base.current = JSON.stringify(made); return made;
+      });
     });
     return () => { alive = false; };
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
