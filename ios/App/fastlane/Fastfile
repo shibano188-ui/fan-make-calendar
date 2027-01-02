@@ -92,7 +92,9 @@ platform :ios do
       def create_review_submission(options, app, version, platform)
         UI.user_error!("審査中の提出物があるので出せません") if app.get_in_progress_review_submission(platform: platform)
         submission = app.get_ready_review_submission(platform: platform, includes: "items") || app.create_review_submission(platform: platform)
-        UI.important("下書きに入っていた #{submission.items.size} 件も、版と一緒に審査に出します") unless submission.items.empty?
+        # 作ったばかりの下書きは items が nil で返る（2027-01-03）
+        items = submission.items || []
+        UI.important("下書きに入っていた #{items.size} 件も、版と一緒に審査に出します") unless items.empty?
         submission.add_app_store_version_to_review_items(app_store_version_id: version.id)
         10.times do
           v = Spaceship::ConnectAPI::AppStoreVersion.get(app_store_version_id: version.id)
