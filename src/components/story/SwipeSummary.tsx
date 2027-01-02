@@ -14,13 +14,14 @@ import { haptic } from '../../lib/haptics';
 import { useToast } from '../ui/Toast';
 import OptImg from '../ui/OptImg';
 import Sheet from '../ui/Sheet';
+import { RuleOffer } from '../autoadd/parts';
 import NoImageArt from '../item/NoImageArt';
 import { useAuth } from '../../contexts/AuthContext';
 import { listAutoAddRules, hasAutoAddRules, noAutoAddRules } from '../../lib/autoAdd';
 import { hasOshiCards, starterRule, type RuleSource } from '../../lib/nextOne';
 import { markHintsSeen, tourDoneToday } from '../../lib/hintsSeen';
 import { openEvents, suggestRules } from '../../lib/autoAddSuggest';
-import { matchesRule, ruleSummary, type AutoAddRule } from '../../lib/autoAddMatch';
+import { matchesRule, type AutoAddRule } from '../../lib/autoAddMatch';
 
 // カードを見終えたあとのまとめと、スキップした予定の一覧（2026-12-16 柴野）
 
@@ -78,9 +79,13 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
   const [rules] = useState(() => (hasAutoAddRules() ? 'some' : noAutoAddRules() ? 'none' : null));
   const suggested = useMemo(() => {
     const list = suggestRules(liked, { goodsOnly: true });
-    if (rules !== 'none' || autoAdd) return list[0] ?? null;
+    if (rules !== 'none') return list[0] ?? null;
+    // 2作品以上フォローしている人の最初の条件は「予定ぜんぶ」。ここで種類の条件をすすめると、画面ごとに案が割れる
+    const src = ruleSource(liked);
+    if (src.works.length > 1) return null;
+    if (autoAdd) return list[0] ?? null;
     // 無料で最初の条件になる時は、はじめてすぐ候補が並ぶ物だけ（無ければ下の最初の条件に回す）
-    const src = ruleSource(liked), open = openEvents(src);
+    const open = openEvents(src);
     return list.find((s) => open.some((e) => matchesRule(s.rule, e, src.today))) ?? null;
   }, [liked, rules, autoAdd]); // eslint-disable-line react-hooks/exhaustive-deps
   // もう同じ条件を持っている人には、すすめない（条件が読めるまでは出さない）
@@ -98,13 +103,9 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
   // つぎの1つ。上から当たった1つだけ: ♡ が重なった条件 → 条件が無い人に最初の条件 → 推しカードがまだの人に推しカード。
   const [starter] = useState(() => (rules === 'none' ? starterRule(ruleSource(liked)) : null));
   const [rest] = useState(() => !tourDoneToday());
-  // 2行になる時は読点の後ろで折る（会員の「入れる」の終わりの1字だけが落ちないように）
-  const ruleText = (rule: AutoAddRule, workName: string) => (
-    <span>{ruleSummary(rule, workName)}{autoAdd ? 'は、' : 'を、'}<span className="whitespace-nowrap">{autoAdd ? '次から自動で入れる' : '候補に出す'}</span></span>
-  );
   const next = suggested && rules !== 'none' && covered === null ? null
-    : suggested && (rules === 'none' || covered === false) ? { name: 'おまかせ', text: ruleText(suggested.rule, suggested.workName), onClick: () => onAutoAdd(suggested.rule) }
-    : rest && starter ? { name: 'おまかせ', text: ruleText(starter.rule, starter.workName), onClick: () => { markHintsSeen('oma-go', 'm-autoadd'); onOmakase(starter.rule); } }
+    : suggested && (rules === 'none' || covered === false) ? { name: 'おまかせ', text: <RuleOffer rule={suggested.rule} workName={suggested.workName} auto={autoAdd} />, onClick: () => onAutoAdd(suggested.rule) }
+    : rest && starter ? { name: 'おまかせ', text: <RuleOffer rule={starter.rule} workName={starter.workName} auto={autoAdd} />, onClick: () => { markHintsSeen('oma-go', 'm-autoadd'); onOmakase(starter.rule); } }
     : rest && rules === 'some' && !hasOshiCards() ? { name: '推しカード', text: '推しを1枚にして、X で共有', onClick: () => { markHintsSeen('card-go'); onCard(); } }
     : null;
   const notifying = useNotifying(liked);

@@ -66,6 +66,16 @@ export function RuleSentence({ rule, workName, className = '' }: { rule: AutoAdd
   );
 }
 
+/** 条件のすすめの1文（見終えた所の「つぎの1つ」・カレンダーの下の行）。auto は自動で入る会員。
+ *  作品名の方は字のまま置く（長い名前が2行で切れるように） */
+export function RuleOffer({ rule, workName, auto }: { rule: AutoAddRule; workName: string | null; auto: boolean }) {
+  return (
+    <>
+      {workName ? `${workName}の` : 'フォロー中の作品の'}<span className="inline-block max-w-full">{whatText(rule)}{auto ? 'は、' : 'を、'}<span className="whitespace-nowrap">{auto ? '次から自動で入れる' : '候補に出す'}</span></span>
+    </>
+  );
+}
+
 /** プレミアムの物に付ける王冠の印 */
 export function CrownBadge({ size = 22 }: { size?: number }) {
   return (
