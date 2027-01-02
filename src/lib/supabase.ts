@@ -8,6 +8,11 @@ const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string
 // アプリがバックグラウンドに回った際などにfetchが永遠に解決しないことがあるため、
 // 一定時間で強制的にabortして呼び出し元のcatchに処理を戻す。
 function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  // ログインの控えがあるのに更新できていない間は、公開の鍵で読み書きしない。自分の表が「0件」で成功して返り、
+  // 予定・♡・会員の控えが空で上書きされる（2027-01-02）。AbortError にするのは、ほかの名前だと postgrest-js が3回やり直すため
+  if (urlOf(input).includes('/rest/v1/') && new Headers(init?.headers).get('Authorization') === `Bearer ${supabaseAnonKey}` && storedSession()) {
+    return Promise.reject(new DOMException('Failed to fetch', 'AbortError'));
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   const callerSignal = init?.signal;
