@@ -81,8 +81,17 @@ export default function Saved() {
   const [iconsTick, setIconsTick] = useState(0);
   const premium = usePremium();
 
-  // 探すと同じ絞り込み
-  const [query, setQuery] = useState<string>(_ss.query ?? '');
+  // 詳細から戻ってきたとき（POP）は、ボードが見ていた位置へ戻す（2026-11-08 柴野）。タブから開いたときは一番上から
+  const navType = useNavigationType();
+  // 起動して最初に出たときだけ、週の帯から始める（2027-01）。起動も POP になるので分けて、前の控えは読まない。
+  // key も見るのは、起動してすぐ通知などで別の画面へ移り、後で下のバーから来たときを入れないため
+  const { key: locationKey } = useLocation();
+  const boot = useRef(isBootAtStart() && locationKey === 'default').current;
+  useEffect(() => { clearBootAtStart(); }, []);
+  const restoreBoard = useRef(navType === 'POP' && !boot).current;
+
+  // 探すと同じ絞り込み。検索の言葉が残るのは詳細などから戻ったときだけ（タブで離れても残っていて、今日が空に見えた）
+  const [query, setQuery] = useState<string>(restoreBoard ? _ss.query ?? '' : '');
   const sideRef = useRef<HTMLDivElement>(null);
   const [filterOpen, setFilterOpen] = useState<boolean>(filterOk && (_ss.filterOpen ?? false));
   const gate = usePremiumGate();
@@ -141,15 +150,6 @@ export default function Saved() {
       prefs: [...selectedPrefs], regions: [...selectedRegions], neighborActive,
     });
   }, [tab, query, filterOpen, selectedStatuses, excludedWorks, selectedCategories, selectedPrefs, selectedRegions, neighborActive]);
-
-  // 詳細から戻ってきたとき（POP）は、ボードが見ていた位置へ戻す（2026-11-08 柴野）。タブから開いたときは一番上から
-  const navType = useNavigationType();
-  // 起動して最初に出たときだけ、週の帯から始める（2027-01）。起動も POP になるので分けて、前の控えは読まない。
-  // key も見るのは、起動してすぐ通知などで別の画面へ移り、後で下のバーから来たときを入れないため
-  const { key: locationKey } = useLocation();
-  const boot = useRef(isBootAtStart() && locationKey === 'default').current;
-  useEffect(() => { clearBootAtStart(); }, []);
-  const restoreBoard = useRef(navType === 'POP' && !boot).current;
 
   // 開いたら最上部から表示（戻ってきたときはボードが位置を戻すので、ここでは動かさない）
   useEffect(() => {
