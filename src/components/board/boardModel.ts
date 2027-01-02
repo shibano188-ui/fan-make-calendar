@@ -104,7 +104,16 @@ export function momentsOf(e: CalendarEvent, own?: Record<string, string>): Momen
   return out;
 }
 
-/** 日ごとの「起きること」。同じ日の中は 行く日 → 締切 → 受付 → イベント → 発売、同じ種類なら値段の高い順 */
+/** 締切・受付開始の時刻（HH:mm）。分からなければ undefined */
+export function momentTime(m: Moment): string | undefined {
+  const at = (from: 'start' | 'end') => m.e.schedules?.find((s) => s.kind === 'preorder' && s[from] === m.day && s.label === m.label);
+  const t = m.mark === '〆' ? at('end')?.endTime ?? (m.e.preorderEnd === m.day ? m.e.preorderEndTime : undefined)
+    : m.mark === '受' ? at('start')?.time ?? (m.e.preorderStart === m.day ? m.e.preorderStartTime : undefined)
+    : undefined;
+  return t?.slice(0, 5) || undefined;
+}
+
+/** 日ごとの「起きること」。同じ日の中は 行く日 → 締切 → 受付 → イベント → 発売、同じ種類なら時刻の早い順（無い物は後ろ）、値段の高い順 */
 export function buildDays(events: CalendarEvent[], own?: Record<string, string>): Map<string, Moment[]> {
   const days = new Map<string, Moment[]>();
   for (const e of events) {
@@ -113,8 +122,9 @@ export function buildDays(events: CalendarEvent[], own?: Record<string, string>)
       if (list) list.push(m); else days.set(m.day, [m]);
     }
   }
+  const time = (m: Moment) => momentTime(m) ?? '99';
   for (const list of days.values()) {
-    list.sort((a, b) => rank(a) - rank(b) || (b.e.price ?? 0) - (a.e.price ?? 0));
+    list.sort((a, b) => rank(a) - rank(b) || time(a).localeCompare(time(b)) || (b.e.price ?? 0) - (a.e.price ?? 0));
   }
   return days;
 }

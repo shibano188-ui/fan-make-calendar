@@ -15,7 +15,7 @@ import { priceSpan, resolveBuy } from '../../lib/affiliate';
 import { stripWorkName } from '../../lib/stripWorkName';
 import { buildWorkColorMap, eventStyleOf, eventColorFrom } from '../../lib/workColors';
 import { usePremium } from '../../lib/premium';
-import { MARKS, buildDays, splitDay, isDue, longEvents, undatedMoments, splitTentative, monthMoney, type Mark, type Moment, type MoneyItem, type MoneyMark, type MoneySum } from './boardModel';
+import { MARKS, buildDays, splitDay, momentTime, isDue, longEvents, undatedMoments, splitTentative, monthMoney, type Mark, type Moment, type MoneyItem, type MoneyMark, type MoneySum } from './boardModel';
 import WorkIconSheet, { type BoardWork } from './WorkIconSheet';
 import { useWorkIcons, WorkDot } from './WorkDot';
 import VisitSheet from './VisitSheet';
@@ -1131,13 +1131,13 @@ function Pic({ e, size }: { e: CalendarEvent; size?: number }) {
   );
 }
 
-function MarkChip({ mark, label = true, small }: { mark: Mark; label?: boolean; small?: boolean }) {
+function MarkChip({ mark, label = true, text, small }: { mark: Mark; label?: boolean; /** 「締切」などの代わりに出す字 */ text?: string; small?: boolean }) {
   const k = MARKS[mark];
   return (
     <span className="inline-flex items-center gap-1 flex-shrink-0 text-[11px] font-bold whitespace-nowrap">
       <b className="inline-flex items-center justify-center rounded-[8px]"
         style={{ width: small ? 16 : 18, height: small ? 16 : 18, fontSize: small ? 10 : 11, backgroundColor: k.color, color: k.ink }}>{mark}</b>
-      {label && <span style={{ color: mark === '行' ? 'var(--cal-visit-text)' : k.color }}>{k.short}</span>}
+      {label && <span style={{ color: mark === '行' ? 'var(--cal-visit-text)' : k.color }}>{text ?? k.short}</span>}
     </span>
   );
 }
@@ -1196,6 +1196,8 @@ function ItemRow({ m, today, dot, onOpen, onRemove, hideMark, onDrag }: {
   // ＋αで直した値段（幅も）・種類違いのリンクの幅を出す（「¥330〜」）
   const span = priceSpan(e);
   const toShop = !e.personal && m.mark === '〆' && m.day >= today && m.day <= addDays(today, 3) && resolveBuy(e).mode !== 'none';
+  // 何時までかが要るのは今日と明日だけ。「18:00 受付」だと始まりか終わりか読めないので、時刻の後は「受付開始」
+  const time = m.day >= today && m.day <= addDays(today, 1) ? momentTime(m) : undefined;
   const sub = m.mark === '行' || (m.mark === 'イ' && m.end)
     ? `${m.mark === '行' ? (m.end ? `${md(m.day)}〜${md(m.end)}・` : '') : ''}会期 ${e.date ? mdy(e.date, today) : ''}${e.endDate ? `〜${mdy(e.endDate, today)}` : ''}`
     : null;
@@ -1207,8 +1209,8 @@ function ItemRow({ m, today, dot, onOpen, onRemove, hideMark, onDrag }: {
         <Pic e={e} size={64} />
         <span className="min-w-0 flex-1 flex flex-col gap-1">
           <span className="flex items-center gap-1.5 min-w-0 text-[11px] text-label-secondary">
-            {!hideMark && <MarkChip mark={m.mark} label={!m.label} />}
-            {m.label && <span className="font-bold text-label-primary truncate flex-shrink-0 max-w-[40%]" style={m.own === 'pay' ? { color: MARKS['〆'].color } : undefined}>{m.label}</span>}
+            {!hideMark && <MarkChip mark={m.mark} label={!m.label} text={time && `${time} ${m.mark === '受' ? MARKS['受'].long : MARKS[m.mark].short}`} />}
+            {m.label && <span className="font-bold text-label-primary truncate flex-shrink-0 max-w-[40%]" style={m.own === 'pay' ? { color: MARKS['〆'].color } : undefined}>{time && `${time} `}{m.label}</span>}
             <span className="flex items-center gap-1 min-w-0">{dot(e.workId, 15, e.id)}<span className="truncate">{e.workName}</span></span>
           </span>
           <span className="text-[15px] font-bold leading-snug line-clamp-2">
