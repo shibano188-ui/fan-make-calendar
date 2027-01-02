@@ -1244,7 +1244,7 @@ function ItemRow({ m, today, dot, onOpen, onShop, onRemove, hideMark, onDrag }: 
         <span className="min-w-0 flex-1 flex flex-col gap-1">
           <span className="flex items-center gap-1.5 min-w-0 text-[11px] text-label-secondary">
             {!hideMark && <MarkChip mark={m.mark} label={!m.label} text={time && `${time} ${m.mark === '受' ? MARKS['受'].long : MARKS[m.mark].short}`} />}
-            {m.label && <span className="font-bold text-label-primary truncate flex-shrink-0 max-w-[40%]" style={m.own === 'pay' ? { color: MARKS['〆'].color } : undefined}>{time && `${time} `}{m.label}</span>}
+            {m.label && <span className={`font-bold text-label-primary truncate flex-shrink-0 ${time ? 'max-w-[60%]' : 'max-w-[40%]'}`} style={m.own === 'pay' ? { color: MARKS['〆'].color } : undefined}>{time && `${time} `}{m.label}</span>}
             <span className="flex items-center gap-1 min-w-0">{dot(e.workId, 15, e.id)}<span className="truncate">{e.workName}</span></span>
           </span>
           <span className="text-[15px] font-bold leading-snug line-clamp-2">
