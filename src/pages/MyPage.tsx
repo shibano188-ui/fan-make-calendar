@@ -324,7 +324,8 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
           </span>
         </button>
         <div className="min-w-0 flex-1">
-          <button onClick={() => editField('name')} className="pressable tap-h44 flex items-center gap-1.5 max-w-full" style={{ visibility: nameReady ? undefined : 'hidden' }}>
+          {/* 押せる高さ44は上へだけ足す（すぐ下の一言コメントにかぶらないように） */}
+          <button onClick={() => editField('name')} className="pressable relative after:absolute after:left-0 after:bottom-0 after:w-full after:min-w-[44px] after:h-11 flex items-center gap-1.5 max-w-full" style={{ visibility: nameReady ? undefined : 'hidden' }}>
             <span className="text-[17px] font-bold truncate">{name || '名無しさん'}</span>
             <Pencil size={12} className="text-label-tertiary flex-shrink-0" />
           </button>
