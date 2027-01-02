@@ -109,7 +109,7 @@ export default function Premium() {
     if (!billingSupported()) {
       toast(billingNotConfigured()
         ? 'お支払いの準備が整っていません。少し待って再度お試しください'
-        : '購入はアプリ版からお願いします');
+        : '購入はアプリ版からお願いします', 'error');
       return;
     }
     setBusy(true);

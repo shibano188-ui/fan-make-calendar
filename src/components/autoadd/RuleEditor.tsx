@@ -321,7 +321,7 @@ function WorkPage({ d, works, colors, pool, today, multi, onAll, onPick, onRule 
     setThinking(true);
     try {
       const r = await ruleFromText(t, works);
-      if (r === 'busy') toast('少し時間をおいてお試しください');
+      if (r === 'busy') toast('少し時間をおいてお試しください', 'error');
       else if (!r) toast('読み取れませんでした', 'error');
       else { haptic.success(); onRule(r); }
     } catch {
