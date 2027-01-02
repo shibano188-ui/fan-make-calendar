@@ -70,7 +70,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const since = new Date(Date.now() - WINDOW_MS).toISOString();
   const { data: fresh, error } = await db
     .from('events')
-    .select('id, work_id, author_id, created_at, works(name)')
+    .select('id, title, work_id, author_id, created_at, works(name)')
     .eq('pool', 0)
     .gte('created_at', since);
   if (error) return res.status(500).json({ error: error.message });
@@ -82,7 +82,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     .gte('restocked_at', since);
   const restockIds = new Set<string>();
   const freshIds = new Set((fresh ?? []).map((e) => e.id as string));
-  type Row = { id: string; work_id: string | null; author_id: string | null; created_at: string; works: unknown };
+  type Row = { id: string; title?: string | null; work_id: string | null; author_id: string | null; created_at: string; works: unknown };
   const newEvents: Row[] = [
     ...((fresh ?? []) as unknown as Row[]),
     // 再入荷は再入荷した時刻で数える。投稿もこの間なら投稿として数える（二重に数えない）。ボットの予定なので「自分の投稿」には当たらない
@@ -105,12 +105,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!newEvents.length && !deadlinesByWork.size) return done();
 
   const workNames = new Map<string, string>();
-  const byWork = new Map<string, { id: string; authorId: string | null; createdAt: string; restock: boolean }[]>();
+  const byWork = new Map<string, { id: string; title: string; authorId: string | null; createdAt: string; restock: boolean }[]>();
   for (const e of newEvents) {
     const wid = e.work_id as string;
     workNames.set(wid, ((e.works as { name?: string } | null)?.name) ?? '');
     const list = byWork.get(wid) ?? [];
-    list.push({ id: e.id as string, authorId: (e.author_id as string | null) ?? null, createdAt: e.created_at as string, restock: restockIds.has(e.id as string) });
+    list.push({ id: e.id as string, title: e.title ?? '', authorId: (e.author_id as string | null) ?? null, createdAt: e.created_at as string, restock: restockIds.has(e.id as string) });
     byWork.set(wid, list);
   }
 
@@ -218,11 +218,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   // ユーザーごとに「知らせる新着」を数える（自分の投稿・この届き方で前に知らせた分は数えない）
   const targetSet = new Set(userIds);
-  type Agg = { count: number; restocks: number; works: Map<string, string>; modes: Set<Mode>; deadlines: DeadlineItem[] };
+  type Agg = { count: number; restocks: number; works: Map<string, string>; modes: Set<Mode>; deadlines: DeadlineItem[]; newItem: { id: string; title: string } | null };
   const perUser = new Map<string, Agg>();
   const aggOf = (uid: string): Agg => {
     let a = perUser.get(uid);
-    if (!a) { a = { count: 0, restocks: 0, works: new Map(), modes: new Set(), deadlines: [] }; perUser.set(uid, a); }
+    if (!a) { a = { count: 0, restocks: 0, works: new Map(), modes: new Set(), deadlines: [], newItem: null }; perUser.set(uid, a); }
     return a;
   };
   for (const f of follows) {
@@ -239,7 +239,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!items.length) continue;
     const cur = aggOf(uid);
     cur.restocks += items.filter((e) => e.restock).length;
-    cur.count += items.filter((e) => !e.restock).length;
+    const added = items.filter((e) => !e.restock);
+    cur.count += added.length;
+    if (slot === 'daily' && added.length) cur.newItem = { id: added[0].id, title: added[0].title };
     cur.works.set(wid, workNames.get(wid) || '');
     cur.modes.add(m);
   }
@@ -299,7 +301,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   for (const [uid, agg] of perUser) {
     if (!targets.has(uid)) continue;
     // 「新しい予定が3件・再入荷が2件」。片方だけならその片方。締切があれば先頭に。
-    // 押すとホームのカードが開く（1作品ならその作品から、締切があれば今週のまとめから。?story= は Home.tsx が読む）
+    // 押すとホームのカードが開く（1作品ならその作品から、締切があれば今週のまとめから。?story= は Home.tsx が読む）。
+    // 9時の回で新着か締切が1件だけなら、その予定を開く
     const { title, body, path } = digestMessage(agg);
     logs.push({ user_id: uid, kind: 'new_events', title, body, path, event_id: null });
     for (const token of tokensByUser.get(uid) ?? []) {

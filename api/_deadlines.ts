@@ -71,8 +71,9 @@ export async function loadDeadlines(db: Db, today: string, tomorrow: string, now
 }
 
 /** まとめの1通の文面。新着・再入荷・締切の数から作る。押した先も返す。
- *  締切があるときは「今週のまとめ」（締切の近い順に並ぶカード・Home.tsx の ?story=week）へ、締切1件だけならその予定へ */
-export function digestMessage(agg: { count: number; restocks: number; works: Map<string, string>; deadlines: DeadlineItem[] }): { title: string; body: string; path: string } {
+ *  締切があるときは「今週のまとめ」（締切の近い順に並ぶカード・Home.tsx の ?story=week）へ、締切1件だけならその予定へ。
+ *  newItem（新着の予定）を渡すと、新着1件だけの通も題名を出してその予定へ。行き先は締切1件と同じ形＝前からの iOS でも開く */
+export function digestMessage(agg: { count: number; restocks: number; works: Map<string, string>; deadlines: DeadlineItem[]; newItem?: { id: string; title: string } | null }): { title: string; body: string; path: string } {
   const { count, restocks, deadlines } = agg;
   const days = new Set(deadlines.map((d) => d.day));
   const when = days.size === 2 ? '今日・明日' : days.has('today') ? '今日' : '明日';
@@ -100,8 +101,13 @@ export function digestMessage(agg: { count: number; restocks: number; works: Map
       path: '/?story=week',
     };
   }
+  const title = one ? `${tag}${what}` : `フォロー中の作品に${what}`;
+  if (agg.newItem && count === 1 && !restocks) {
+    const name = agg.newItem.title.trim();
+    return { title, body: name ? `「${name}」` : '追加された予定を見る', path: `/item/${agg.newItem.id}` };
+  }
   return {
-    title: one ? `${tag}${what}` : `フォロー中の作品に${what}`,
+    title,
     body: one ? (count ? '追加された予定を見る' : '再入荷した予定を見る') : named.slice(0, 3).map(([, n]) => n).join(' / '),
     path: one ? `/?story=${named[0][0]}` : '/',
   };
