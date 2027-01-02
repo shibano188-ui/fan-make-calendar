@@ -563,7 +563,9 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
   // ─ 2026-11-07 デザインの一新（時刻表の考え）: 白地・細い線・余白。あと○日と値段は数字の書体で大きく、
   //   日付は〆受発の印を付けた行で並べる（カレンダーのボードと同じ印）。箱で囲むのは、行く日を選ぶなど操作のまとまりだけ ─
   const birthday = isBirthdayEvent(eff);
-  const countdownText = countdownLabel({ ...eff, visits }, type === 'goods', todayStr());
+  // 自分で入れた当落・支払い・お届けの日（♡ を外すと隠れる）
+  const own = liked && user && !birthday ? ownDates : [];
+  const countdownText = countdownLabel({ ...eff, visits, own }, type === 'goods', todayStr());
   const countdown = splitCountdown(birthday ? birthdayWording(countdownText) : countdownText);
   // 代表は実効値(eff)から選ぶ。取り消されたリンクの価格・セット・取得日を出し続けると、
   // 「リンクが違うから取り消した」のに誤った価格が残ってしまう。
@@ -578,8 +580,7 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
   const ticketCount = !images.length && !birthday && countdown && countFace(eff, countdownText) ? countdown : null;
   const timetable = [
     ...dateRows(eff, type === 'goods', todayStr()),
-    // 自分で入れた当落・支払い・お届けの日（♡ を外すと隠れる）
-    ...(liked && user && !birthday ? ownDates.map(({ kind, day }): DateRow => ({ mark: '自', label: OWN_LABEL[kind], value: mdw(day, todayStr()), num: true, past: day < todayStr(), due: kind === 'pay' })) : []),
+    ...own.map(({ kind, day }): DateRow => ({ mark: '自', label: OWN_LABEL[kind], value: mdw(day, todayStr()), num: true, past: day < todayStr(), due: kind === 'pay' })),
   ];
   // 日付が未定・曖昧（9月下旬・春頃など）なら、まだ確かでないことを添える（終わった予定には出さない）
   const uncertain = isDateUncertain(eff) && (() => { const f = stageFlow(eff); return f.current < f.steps.length - 1; })();
