@@ -339,7 +339,12 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
   rememberRef.current = () => {
     try { sessionStorage.setItem(RETURN_KEY, JSON.stringify({ y: window.scrollY, folded, evOpen, evFold: evFoldDay, marks: [...onlyMarks], sheet: sheet?.kind === 'icons' ? null : sheet, sheetY: sheetBox()?.scrollTop ?? 0 } satisfies ReturnPoint)); } catch { /* noop */ }
   };
-  useLayoutEffect(() => () => rememberRef.current(), []);
+  useLayoutEffect(() => {
+    // 開いていたシートや絞り込みを戻すのは1回だけ。控えに残すと、閉じた後に画面が読み込み直された時（appUpdate など）にまた開く
+    const kept = readReturn();
+    if (kept) try { sessionStorage.setItem(RETURN_KEY, JSON.stringify({ y: kept.y, folded: kept.folded })); } catch { /* noop */ }
+    return () => rememberRef.current();
+  }, []);
   // たたんだときに、カレンダーと一覧を上へずらす量
   const shift = folded ? monthH : 0;
   // たたんだ形で始まるとき（詳細から戻ったとき）、ひらいた位置から滑って見えないよう、描き終わるまでは動かさない。
