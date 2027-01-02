@@ -149,7 +149,7 @@ export default function OnboardingWorkPicker({ onChange, onRequested }: Props) {
       commit(next);
     } catch {
       setFollows(prev);
-      toast(on ? '解除できませんでした' : 'フォローに失敗しました', 'error');
+      toast(on ? '解除できませんでした' : 'フォローできませんでした', 'error');
     }
     setBusyId(null);
   };

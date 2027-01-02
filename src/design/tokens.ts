@@ -38,7 +38,7 @@ type StatusMeta = { color: string; goodsLabel: string; eventLabel: string };
 
 export const STATUS: Record<ItemStatus, StatusMeta> = {
   // 呼び方は詳細の段階（stageFlow）と揃える。「締切」は締め切られる日のことなので、状態には使わない
-  preorder_soon:  { color: 'var(--status-info)',     goodsLabel: '予約開始前',       eventLabel: '受付開始前' },
+  preorder_soon:  { color: 'var(--status-info)',     goodsLabel: '受付開始前',       eventLabel: '受付開始前' },
   preorder:       { color: 'var(--status-preorder)', goodsLabel: '予約受付中',       eventLabel: '受付中' },
   preorder_ended: { color: 'var(--status-ended)',    goodsLabel: '予約終了',         eventLabel: '受付終了' },
   sale_soon:      { color: 'var(--status-upcoming)', goodsLabel: '発売前',           eventLabel: '開催前' },
@@ -236,7 +236,7 @@ export function stageFlow(
   const s = deriveStatus(e, today);
   if (hasPreorder) {
     const steps = goods
-      ? ['予約開始前', '予約受付中', '予約終了', '発売中', '発売済み']
+      ? ['受付開始前', '予約受付中', '予約終了', '発売中', '発売済み']
       : ['受付開始前', '受付中', '受付終了', '開催中', '終了'];
     if (s === 'soldout') steps[4] = '売り切れ';
     const at: Record<ItemStatus, number> = { preorder_soon: 0, preorder: 1, preorder_ended: 2, sale_soon: 2, onsale: 3, ended: 4, soldout: 4 };

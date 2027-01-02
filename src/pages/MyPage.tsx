@@ -136,7 +136,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
     if (gcalLinked) { unlinkGoogle(); setGcalLinked(false); toast('連携を解除しました'); return; }
     const ok = await linkGoogle();
     setGcalLinked(ok);
-    toast(ok ? 'Googleカレンダーと連携しました' : '連携に失敗しました', ok ? undefined : 'error');
+    toast(ok ? 'Googleカレンダーと連携しました' : '連携できませんでした', ok ? undefined : 'error');
   };
 
   useEffect(() => {

@@ -83,8 +83,8 @@ export default function Matome() {
           <div className="px-4"><canvas ref={cvRef} className="w-full rounded-xl" style={{ aspectRatio: '4 / 5', boxShadow: '0 8px 24px rgba(0,0,0,.12)' }} /></div>
           {!canShareImage() ? <p className="px-4 pt-4 text-center text-[13px] text-label-secondary">アプリを最新にすると、ここから共有・保存できます</p> : (
             <div className="flex gap-2 px-4 pt-4">
-              <button onClick={share} className="pressable flex-1 rounded-full py-3 text-[15px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>X などに共有</button>
-              <button onClick={save} className="pressable flex-1 rounded-full py-3 text-[15px] font-bold bg-bg-secondary">保存する</button>
+              <button onClick={share} className="pressable flex-1 rounded-full py-3 text-[15px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>X で共有</button>
+              <button onClick={save} className="pressable flex-1 rounded-full py-3 text-[15px] font-bold bg-bg-secondary">画像を保存</button>
             </div>
           )}
         </>

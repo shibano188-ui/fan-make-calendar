@@ -134,7 +134,7 @@ export default function Widgets() {
         if (own[kind]) { await clearWidgetPhoto(kind); setOwn((o) => ({ ...o, [kind]: null })); }
         apply(kinds.filter((k) => k !== kind));
       } else { await clearWidgetPhoto(); setPhoto(null); setOwn({}); apply([]); }
-    } catch { toast('写真を外せませんでした。もう一度お試しください', 'error'); }
+    } catch { toast('写真を外せませんでした。時間をおいてお試しください', 'error'); }
   };
   /** その種類に敷いている写真（自分だけの写真か、前からの共通の1枚） */
   const photoOf = (kind: WidgetKind): string | null => (kinds.includes(kind) ? own[kind] ?? photo : null);

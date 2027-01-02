@@ -279,7 +279,7 @@ export function WeekStoryCard({ group, height, onStory }: {
   );
 }
 
-/** 最後の「作品を追加」 */
+/** 最後の「作品をフォロー」 */
 /** note: 無料の人に、あと何作品フォローできるか（2026-12-17。1作品のままの人が多い） */
 export function AddWorkCard({ height, onAdd, note }: { height: number; onAdd: () => void; note?: string | null }) {
   return (
@@ -287,7 +287,7 @@ export function AddWorkCard({ height, onAdd, note }: { height: number; onAdd: ()
       className="pressable snap-start flex-shrink-0 rounded-[16px] flex flex-col items-center justify-center gap-2"
       style={{ width: CARD_W, height: height - BADGE / 2, marginTop: BADGE / 2, border: '1px solid var(--border-default)' }}>
       <Plus size={28} />
-      <span className="text-[15px] font-bold">作品を追加</span>
+      <span className="text-[15px] font-bold">作品をフォロー</span>
       {note && <span className="text-[13px] text-label-secondary -mt-1">{note}</span>}
     </button>
   );

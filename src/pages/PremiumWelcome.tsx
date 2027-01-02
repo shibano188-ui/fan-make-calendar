@@ -94,7 +94,7 @@ export default function PremiumWelcome() {
         {/* 何が変わったか（右の字）と、今すぐ効く設定。引き継ぎのメールは**購入画面には入口を置かない**（5.1.1(v)）ので、加入した人にはここが入口 */}
         <div className="flex-1 mt-5">
           {ads && row('広告', { first: true, state: '非表示' })}
-          {row('作品を足す', { first: !ads, state: '無制限', onClick: () => { haptic.select(); setFollowOpen(true); } })}
+          {row('作品をフォロー', { first: !ads, state: '無制限', onClick: () => { haptic.select(); setFollowOpen(true); } })}
           {row('おまかせ', { state: '自動で入る', onClick: () => { haptic.select(); navigate('/auto-add'); } })}
           {row('メールアドレスを登録', linked
             ? { state: '済み' }

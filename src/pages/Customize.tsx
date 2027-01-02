@@ -761,7 +761,7 @@ export default function Customize() {
                 </button>
                 <button onClick={() => updateSettings({ backgroundImageUrl: '', bgImageOffsetX: 50, bgImageOffsetY: 50 })}
                   className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl border border-subtle text-label-secondary text-sm active:opacity-60">
-                  削除
+                  消す
                 </button>
               </div>
             </div>

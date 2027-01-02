@@ -351,7 +351,7 @@ export default function Explore() {
     setFollowed((prev) => { const n = new Set(prev); has ? n.delete(w.id) : n.add(w.id); return n; });
     setFollowedWorks((prev) => has ? prev.filter((x) => x.id !== w.id) : [...prev, w]);
     try { if (has) await leaveCalendar(w.id, user.id); else await upsertParticipation(w.id, user.id); }
-    catch { setFollowed(followed); setFollowedWorks(followedWorks); toast(has ? '解除できませんでした' : 'フォローに失敗しました', 'error'); }
+    catch { setFollowed(followed); setFollowedWorks(followedWorks); toast(has ? '解除できませんでした' : 'フォローできませんでした', 'error'); }
   };
 
   // オンボーディングの案内（OnboardingTour）で「気になる予定に ♡」をやってもらっているところ。
@@ -738,29 +738,29 @@ export default function Explore() {
   };
   /** 予定を押さずに離れる時の目印: 見出しの下で一番上に見えている予定 */
   const topShown = () => [...document.querySelectorAll<HTMLElement>('[data-event-id]')].find((el) => el.getBoundingClientRect().top > 100)?.dataset.eventId ?? '';
-  // 左へ払うと探すから隠す（興味なし）。トーストの「元に戻す」か、一覧の下の「非表示にした予定」から戻せる
+  // 左へ払うと探すから隠す（興味なし）。トーストの「戻す」か、一覧の下の「非表示にした予定」から戻せる
   const onDismiss = (e: CalendarEvent) => {
     // 隠した予定は見たことにする（新着の数に残ると、探すでは隠れているのにホームの新着が減らない）
     if (!seenIdsRef.current.has(seenKeyOf(e))) { seenIdsRef.current.add(seenKeyOf(e)); saveSeenEventIds(seenIdsRef.current); setSeenTick((t) => t + 1); }
     dismissEvent(e.id);
-    toast('探すから非表示にしました', 'success', { label: '元に戻す', onClick: () => restoreEvent(e.id) });
+    toast('探すから非表示にしました', 'success', { label: '戻す', onClick: () => restoreEvent(e.id) });
   };
-  // 右へ払うと ♡（カレンダーに追加）。もう入っていれば何もしない（外すのはカレンダーの画面で）
+  // 右へ払うと ♡（カレンダーに入れる）。もう入っていれば何もしない（外すのはカレンダーの画面で）
   const onSwipeLike = async (e: CalendarEvent) => {
     if (!user) return;
     if (isLiked(e)) { toast('もうカレンダーに入っています'); return; }
     setLikedIds((s) => new Set(s).add(e.id));
     likeFlyEvent(e.id);
     const ok = await sendLike(e, true, false, (want) => toggleLike(e.id, user.id, want));
-    if (ok) toast('カレンダーに追加しました');
+    if (ok) toast('カレンダーに入れました');
     else setLikedIds((s) => { const n = new Set(s); n.delete(e.id); return n; });
   };
   const renderCard = (e: CalendarEvent) => (
     <div key={e.id} ref={observeSeen} data-event-id={e.id} data-seen-key={seenKeyOf(e)}
       style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 196px' }}>
-      {/* 左へ払うと非表示、右へ払うと ♡（カレンダーに追加） */}
+      {/* 左へ払うと非表示、右へ払うと ♡（カレンダーに入れる） */}
       <SwipeRow label="非表示" icon={<EyeOff size={16} />} color="#8e8e93" onSwipe={() => onDismiss(e)}
-        right={{ label: isLiked(e) ? '追加済み' : 'カレンダーに追加', icon: <Heart size={16} fill="currentColor" />, color: 'var(--accent-color)', onSwipe: () => { void onSwipeLike(e); } }}>
+        right={{ label: isLiked(e) ? '追加済み' : 'カレンダーに入れる', icon: <Heart size={16} fill="currentColor" />, color: 'var(--accent-color)', onSwipe: () => { void onSwipeLike(e); } }}>
         <ItemCard event={e} layout={mode === 'goods' ? 'wide' : 'list'} isNew={isNewItem(seenKeyOf(e), e.createdAt, seenSnapshot)} likedInit={likedIds.has(e.id)}
           workColor={e.workId ? (workColorMap.get(e.workId) ?? 'var(--accent-color)') : 'var(--accent-color)'}
           onOpen={() => { saveReturnPoint(e.id); navigate(`/item/${e.id}`); }} onLike={(want) => onLikeTile(e, want)} onCalendar={() => onCalendarTile(e)} />

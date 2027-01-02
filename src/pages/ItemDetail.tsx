@@ -421,7 +421,7 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
       if (prev) { await leaveCalendar(event.workId, user.id); setFollowCount((n) => Math.max(0, n - 1)); }
       else { await upsertParticipation(event.workId, user.id); setFollowCount((n) => n + 1); }
       toast(prev ? 'フォローを解除しました' : 'フォローしました');
-    } catch { setFollowing(prev); toast(prev ? '解除できませんでした' : 'フォローに失敗しました', 'error'); }
+    } catch { setFollowing(prev); toast(prev ? '解除できませんでした' : 'フォローできませんでした', 'error'); }
   };
   // 通知から開いた予定を買いに行って戻ってきたら、評価をお願いする良い場面（lib/review.ts）
   const openBuy = () => { haptic.select(); if (buyUrl) { noteBuyTap(event); openBuyLink(event, 'item', user?.id); } };
@@ -718,7 +718,7 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
             {/* 誕生日は1日だけなので、段階の流れは出さない */}
             {!birthday && <div className={countdown || priceText ? 'mt-5' : ''}><StageStepper event={eff} /></div>}
             {/* 受付開始の即時通知の案内（無料の人・予約受付がこれから始まるグッズだけ・2026-10-05）。
-                一番ほしくなるのは「予約開始前」を見ているときなので、段階の表示のすぐ下に置く */}
+                一番ほしくなるのは「受付開始前」を見ているときなので、段階の表示のすぐ下に置く */}
             {/* 時刻の決まっている予定だけ（無料でも当日の朝には届くので、時刻が無いと違いが無い・12/19 点検） */}
             {!shared && FEATURE_PREMIUM && !instantAlerts && !!eff.preorderStartTime && isPreorderSoon({ type: deriveItemType(eff), preorderStart: eff.preorderStart }, todayStr()) && (
               <PromoLine className="mt-3" icon={<BellRing size={15} />} text={`${eff.preorderStartTime} の受付開始に、すぐ通知`} badge="プレミアム"
@@ -966,7 +966,7 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
                             : <span className="text-[13px] font-bold flex-shrink-0" style={{ color: 'var(--accent-text)' }}>開く ↗</span>}
                         </a>
                         {user && c.createdBy === user.id && (
-                          <button onClick={() => onRemoveContrib(c.id)} aria-label="削除" className="pressable tap-44 text-label-tertiary flex-shrink-0"><X size={15} /></button>
+                          <button onClick={() => onRemoveContrib(c.id)} aria-label="消す" className="pressable tap-44 text-label-tertiary flex-shrink-0"><X size={15} /></button>
                         )}
                       </div>
                     ))}
@@ -986,7 +986,7 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
                             <span className="text-[13px] font-bold flex-shrink-0" style={{ color: 'var(--accent-text)' }}>開く ↗</span>
                           </a>
                           {user && sc.by === user.id && (
-                            <button onClick={() => onRevertEdit(sc.editId)} aria-label="削除" className="pressable tap-44 text-label-tertiary flex-shrink-0"><X size={15} /></button>
+                            <button onClick={() => onRevertEdit(sc.editId)} aria-label="消す" className="pressable tap-44 text-label-tertiary flex-shrink-0"><X size={15} /></button>
                           )}
                         </div>
                       ))}
@@ -1015,7 +1015,7 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
                         <div key={r.id} className="flex items-start gap-2 py-2.5" style={{ borderBottom: line }}>
                           <span className="num w-[38px] flex-shrink-0 text-[13px] font-bold text-label-secondary pt-px">{r.createdAt.slice(5, 10).replace('-', '/').replace(/^0/, '')}</span>
                           <div className="flex-1 min-w-0 text-[15px]">{r.note}</div>
-                          {user && r.createdBy === user.id && <button onClick={() => onRemoveStock(r.id)} aria-label="削除" className="pressable tap-44 text-label-tertiary flex-shrink-0"><X size={15} /></button>}
+                          {user && r.createdBy === user.id && <button onClick={() => onRemoveStock(r.id)} aria-label="消す" className="pressable tap-44 text-label-tertiary flex-shrink-0"><X size={15} /></button>}
                         </div>
                       ))}
                     </div>
@@ -1128,7 +1128,7 @@ type DateRow = { mark: Mark | null; label: string; value: string; time?: string;
 /** 詳細の日付の表。予約の始まり（受）・締切（〆）・発売（発）／開催（イ）を1行ずつ */
 function dateRows(e: CalendarEvent, goods: boolean, today: string): DateRow[] {
   const rows: DateRow[] = [];
-  if (e.preorderStart) rows.push({ mark: '受', label: goods ? '予約開始' : '受付開始', value: mdw(e.preorderStart, today), time: e.preorderStartTime ?? undefined, num: true, past: e.preorderStart < today });
+  if (e.preorderStart) rows.push({ mark: '受', label: '受付開始', value: mdw(e.preorderStart, today), time: e.preorderStartTime ?? undefined, num: true, past: e.preorderStart < today });
   if (e.preorderEnd) rows.push({ mark: '〆', label: goods ? '予約締切' : '受付締切', value: mdw(e.preorderEnd, today), time: e.preorderEndTime ?? undefined, num: true, past: e.preorderEnd < today });
   const mark: Mark = goods ? '発' : isBirthdayEvent(e) ? '誕' : 'イ';
   const label = goods ? '発売' : isBirthdayEvent(e) ? '誕生日' : '開催';

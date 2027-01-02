@@ -88,7 +88,7 @@ export default function Stickers() {
     if (!list || !changed.current) return;
     const t = setTimeout(() => {
       if (events) syncWidget(events);
-      sendBoard(on, conf, !items.length).catch(() => toast('ウィジェットに反映できませんでした。もう一度お試しください', 'error'));
+      sendBoard(on, conf, !items.length).catch(() => toast('ウィジェットに反映できませんでした。時間をおいてお試しください', 'error'));
     }, 700);
     return () => clearTimeout(t);
   }, [list, on, conf]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -107,7 +107,7 @@ export default function Stickers() {
   };
   const drop = async (s: Sticker) => {
     haptic.select();
-    try { await removeSticker(s.id); } catch { toast('消せませんでした。もう一度お試しください', 'error'); return; }
+    try { await removeSticker(s.id); } catch { toast('消せませんでした。時間をおいてお試しください', 'error'); return; }
     const rest = (list ?? []).filter((x) => x.id !== s.id);
     setList(rest); change({ off: conf.off.filter((x) => x !== s.id) });
     if (!rest.length) setEdit(false);

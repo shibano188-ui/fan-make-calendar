@@ -581,7 +581,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
       else if (code === 'unsupported_url') openManual(staffNow.current
         ? '読み取れるのはXのポストと、公式通販の商品一覧ページ（ちいかわマーケットなど）です。販売先のURLは下の「購入・予約ページのURL」へ、告知は本文を貼り付けてください'
         : '読み取れないリンクです。下に入力してください');
-      else openManual(staffNow.current ? '解析に失敗しました' : '読み取れませんでした。もう一度試すか、下に入力してください');
+      else openManual(staffNow.current ? '読み取れませんでした' : '読み取れませんでした。もう一度試すか、下に入力してください');
     } finally {
       releaseReload();
       setAiLoading(false);
@@ -920,7 +920,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
         const ev = await createPersonalEvent(input);
         // カレンダーに戻ったとき、取り直しを待たずに出す
         updateSaved(user.id, (list) => [...list, ev]);
-        toast('カレンダーに追加しました');
+        toast('カレンダーに入れました');
       }
       goBack();
     } catch {
@@ -1172,7 +1172,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
       const timedOut = e instanceof DOMException && e.name === 'AbortError';
       setError(timedOut
         ? '通信が途切れました。投稿できているか、ホームで確かめてください。'
-        : '投稿に失敗しました。時間をおいて再度お試しください。');
+        : '投稿できませんでした。時間をおいてお試しください。');
       setSaving(false);
     }
   };
@@ -1264,7 +1264,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                 setAddToCalendar(next);
                 try { localStorage.setItem('fan_post_add_calendar', next ? '1' : '0'); } catch { /* 覚えられなくても動く */ }
               }}
-              aria-pressed={addToCalendar} aria-label="カレンダーに登録"
+              aria-pressed={addToCalendar} aria-label="カレンダーに入れる"
               className="pressable flex items-center gap-1 px-2.5 h-8 rounded-full text-[13px] font-bold"
               style={addToCalendar
                 ? { backgroundColor: 'var(--label-primary)', border: '1px solid transparent', color: 'var(--bg-primary)' }
@@ -1426,7 +1426,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                   <img src={src} alt="" className="w-full h-full object-cover" />
                   <button
                     onClick={() => setImageUrl(serializeImageUrls(parseImageUrls(imageUrl).filter((_, j) => j !== i)) ?? '')}
-                    aria-label="画像を削除" className="absolute top-1 right-1 rounded-full p-0.5" style={{ backgroundColor: 'rgba(0,0,0,0.6)' }}>
+                    aria-label="画像を外す" className="absolute top-1 right-1 rounded-full p-0.5" style={{ backgroundColor: 'rgba(0,0,0,0.6)' }}>
                     <X size={14} color="#fff" />
                   </button>
                 </div>
@@ -1653,7 +1653,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                     <input value={o.label ?? ''} onChange={(e) => setOfferLabel(o.url, e.target.value)} placeholder="名前（キャラ名など・任意）"
                       className="w-full mt-1 rounded-[8px] px-2 py-1 text-[13px] outline-none" style={{ backgroundColor: 'var(--bg-primary)', color: 'var(--input-text)' }} />
                   </div>
-                  <button onClick={() => removeOffer(o.url)} aria-label="削除" className="pressable tap-44 text-label-secondary"><X size={16} /></button>
+                  <button onClick={() => removeOffer(o.url)} aria-label="消す" className="pressable tap-44 text-label-secondary"><X size={16} /></button>
                 </div>
               ))}
             </div>

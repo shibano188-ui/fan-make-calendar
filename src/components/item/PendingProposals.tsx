@@ -16,7 +16,7 @@ export function describePatch(p: EditProposal['patch'], type: CalendarEvent['typ
   if ('date' in p) out.push(`${type === 'goods' ? '発売日' : '日付'}を ${md(p.date)} に`);
   if ('endDate' in p) out.push(`終了日を ${md(p.endDate)} に`);
   if ('time' in p) out.push(`時刻を ${p.time || 'なし'} に`);
-  if ('preorderStart' in p) out.push(`予約開始を ${md(p.preorderStart)} に`);
+  if ('preorderStart' in p) out.push(`受付開始を ${md(p.preorderStart)} に`);
   if ('preorderEnd' in p) out.push(`予約締切を ${md(p.preorderEnd)} に`);
   if ('isOrderMade' in p) out.push(p.isOrderMade ? '予約・受注ありに' : '予約・受注なしに');
   if (p.saleStatus) out.push(`${type === 'goods' ? '発売状況' : '開催状況'}を「${type === 'goods' && p.saleStatus === 'ended' ? '売り切れ' : STATUS[p.saleStatus][type === 'goods' ? 'goodsLabel' : 'eventLabel']}」に`);

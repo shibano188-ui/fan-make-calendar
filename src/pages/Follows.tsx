@@ -78,7 +78,7 @@ export default function Follows() {
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <div className="mx-auto w-full max-w-app flex-1 flex flex-col">
         <SubPageHeader title={`フォロー中${follows ? `（${follows.length}${limit !== null ? `/${limit}` : ''}）` : ''}`} right={
-          <button onClick={openAdd} aria-label="作品を追加" className="pressable tap-44 flex items-center gap-1 px-2 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>
+          <button onClick={openAdd} aria-label="作品をフォロー" className="pressable tap-44 flex items-center gap-1 px-2 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>
             <Plus size={16} /> 追加
           </button>
         } />
@@ -88,9 +88,9 @@ export default function Follows() {
             failed || lost ? <LoadFailed onRetry={retry} /> : <SkeletonList count={5} />
           ) : follows.length === 0 ? (
             <div className="text-center py-16">
-              <div className="text-[13px] text-label-secondary">まだフォローしている作品がありません</div>
+              <div className="text-[13px] text-label-secondary">フォロー中の作品はありません</div>
               <button onClick={openAdd} className="pressable mt-3 px-4 py-2 rounded-full text-[13px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
-                作品を探してフォロー
+                作品をフォロー
               </button>
             </div>
           ) : (

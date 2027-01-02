@@ -459,7 +459,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
       if (!t) return;
       const before = tentative[m.e.id] ?? null;
       setTentative(m.e.id, t.kind === 'back' ? null : t.day);
-      toast(t.kind === 'back' ? '日付未定に戻しました' : `${t.label}に仮置きしました`, 'success', { label: '元に戻す', onClick: () => setTentative(m.e.id, before) });
+      toast(t.kind === 'back' ? '日付未定に戻しました' : `${t.label}に仮置きしました`, 'success', { label: '戻す', onClick: () => setTentative(m.e.id, before) });
     };
     const cancel = (e: PointerEvent) => { if (e.pointerId !== pid) return; hotRef.current = null; setHot(null); setDrag(null); };
     // 運んでいる間は、指の動きでページがスクロールしないようにする
