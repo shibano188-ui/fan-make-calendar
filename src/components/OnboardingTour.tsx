@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useState, useSyncExternalStore 
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Heart, Bell, BellRing, BellOff, CalendarCheck, CalendarDays, Megaphone, type LucideIcon } from 'lucide-react';
 import { recordAcquisition } from '../lib/acquisition';
-import { notificationPermission } from '../lib/notifications';
+import { notificationPermission, upcomingNotices } from '../lib/notifications';
 import type { CalendarEvent } from '../types';
 import type { Work } from '../lib/api';
 import { setAdsSuppressed } from '../lib/adSuppress';
@@ -30,7 +30,8 @@ import { ONBOARDING_KEY, TOUR_STEP_KEY, TOUR_EVENT_KEY, TOUR_CARDS_KEY, TOUR_EVE
 //   oma      … 前の作りの段（おまかせの画面のカードに ♡）。今は入らない。途中で閉じていた端末のためだけに残してある
 //   calendar … 自動でカレンダーへ移り、いいねした予定がその日に入ったのを見せる
 //   （calview … 前の段「予定はここに並びます」。次の calendar と同じ画面で2枚続いていたので、2027-01-02 に1枚にした。名前だけ残す）
-//   bell     … そのままベルを押して通知をONにする（ここで初めて通知の許可を聞く）
+//   bell     … そのままベルを押して通知をONにする（ここで初めて通知の許可を聞く）。
+//              ONにしても届かない人（bellSkip）には出さず、許可も聞かない
 //   （done … 前の段「通知がONになりました」。次へを押すだけだったので、2027-01-02 に最後の1問の上に重ねた。名前だけ残す）
 //   （2026-12-16 柴野: 投稿・自分だけの予定・アカウントの説明はここから外した。最初に覚えてもらうのは「♡・カレンダー・ベル」だけ。
 //    投稿は初めて＋を押したときの案内（post/PostGuide）、ほかは場面ごとのヒント（Hints.tsx・1日1つ）で伝える）
@@ -147,13 +148,31 @@ function afterCards(events: CalendarEvent[]): void {
   if (!likes.length) { writeStep(later ? 'source' : 'like'); return; }
   // 通知を入れてもらうのは、締切の一番近い予定（急ぐ物に入れてもらう。前は発売日の決まった物を先に選んでいて、あと2日の締切が
   // 吹き出しの下に隠れていた）。締切のある物が無ければ、カレンダーのその日に並ぶ、日付の決まった予定を先に
-  const liked = likes.map((id) => events.find((e) => e.id === id)).filter((e): e is CalendarEvent => !!e);
+  const all = likes.map((id) => events.find((e) => e.id === id)).filter((e): e is CalendarEvent => !!e);
+  // これから鳴る通知がある予定の中から（今日の朝を過ぎた締切などは、ONにしても届かない）。1つも無ければ全部から
+  const ring = all.filter((e) => upcomingNotices(e).length);
+  const liked = ring.length ? ring : all;
   const due = liked.filter(hasDue).sort((a, b) => a.preorderEnd!.localeCompare(b.preorderEnd!))[0];
   const show = due ?? liked.find((e) => e.date && !e.dateLabel && e.date >= todayStr()) ?? liked[0];
   likedEvent = show ? { ...show, likedByMe: true } : null;
   try { localStorage.setItem(TOUR_EVENT_KEY, show?.id ?? likes[0]); } catch { /* 無くてもカレンダーは開ける */ }
   // 条件を保存できていないときは「届きます」と言わない。「あとで」の人は、早く終わりたいので飛ばす
   writeStep(ruleSaved && !later ? 'tray' : 'calendar');
+}
+
+/** 通知をONにしても届かないわけ。届くなら null。開き直して予定の中身がまだ無い時は、届くものとして進める */
+async function bellSkip(): Promise<'unsupported' | 'denied' | 'silent' | null> {
+  const p = await notificationPermission();
+  if (p === 'unsupported' || p === 'denied') return p;
+  return likedEvent && likedEvent.id === tourEventId() && !upcomingNotices(likedEvent).length ? 'silent' : null;
+}
+/** 払う段へ。届かない人は最後の1問へ（嘘の「ONになりました」も、効かない許可の窓も出さない） */
+async function toBell(): Promise<void> {
+  const from = current;
+  const skip = await bellSkip();
+  if (current !== from) return;
+  if (skip) logMoment(`/tour/bell/skip-${skip}`);
+  if (skip) writeStep('source'); else if (from !== 'bell') writeStep('bell');
 }
 
 /** おまかせに ♡ できるカードが無い（全部スキップしたときも）。探すで ♡ してもらう */
@@ -256,6 +275,9 @@ export default function OnboardingTour() {
     return () => window.removeEventListener(LIKED_EVENT, onLiked);
   }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 払う段で閉じていた人が、開き直すまでに端末で切っていることもある
+  useEffect(() => { if (step === 'bell') void toBell(); }, [step]);
+
   // ベルを押して、通知の許可を聞き終えたら、最後の1問へ（通知が入った事は、その上に一言で。「カレンダーに登録されました」の途中で押しても進む）
   useEffect(() => {
     if (step !== 'calendar' && step !== 'bell') return;
@@ -323,7 +345,7 @@ export default function OnboardingTour() {
   return <TourLayer step={step} leaving={leaving}
     onNext={() => {
       if (step === 'tray') writeStep('calendar');
-      else if (step === 'calendar') writeStep('bell');
+      else if (step === 'calendar') void toBell();
     }} />;
 }
 
