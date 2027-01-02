@@ -24,6 +24,7 @@ import { buildWorkColorMap } from '../lib/workColors';
 import { logSearch } from '../lib/dataLogs';
 import { syncNotifyWithLike, scheduleForEvent } from '../lib/notifications';
 import { setLike } from '../lib/likeStore';
+import { passEvent, restorePassed } from '../lib/passed';
 import { useAuth } from '../contexts/AuthContext';
 import { useHiddenContent } from '../hooks/useHiddenContent';
 import { useToast } from '../components/ui/Toast';
@@ -199,11 +200,14 @@ export default function Saved() {
       const add = (list: CalendarEvent[]) => (list.some((it) => it.id === e.id) ? list : [...list, restored]);
       setItems((prev) => (prev ? add(prev) : prev));
       updateSaved(user.id, add);
+      restorePassed(e.id);
       if (mutedWas) setMutedEventId(e.id, true);
       if (notifyWas || (isPremiumCached() && !mutedWas)) { if (notifyWas) setNotifyOn(e.id, true); void scheduleForEvent(e).catch(() => {}); }
     };
     setItems((prev) => (prev ? prev.filter((it) => it.id !== e.id) : prev));
     updateSaved(user.id, (list) => list.filter((it) => it.id !== e.id));
+    // 外した予定を、おまかせの候補やホームのカードでもう一度聞かない（探す・詳細には出る）
+    if (!e.personal) passEvent(e.id);
     void syncNotifyWithLike(e, false);
     // 「外す」と決めて送る（切り替えにすると、ほかの端末で外してあった予定に ♡ が付き直す）。
     // 探す・詳細の ♡ にも映す（共有のいいねの状態を書き換えないと、探すに戻ったとき ♡ が付いたまま見える）
