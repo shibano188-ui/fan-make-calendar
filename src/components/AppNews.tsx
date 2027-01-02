@@ -9,7 +9,7 @@ import { logMoment } from '../lib/screenLog';
 import { SHOW_ONBOARDING, ONBOARDING_KEY } from '../lib/constants';
 import { markHintShownToday, markHintsSeen, markNewsShownToday } from '../lib/hintsSeen';
 import { hasAutoAddRules } from '../lib/autoAdd';
-import { CALENDAR, takeOverlay, useLeftFirstScreen } from '../lib/firstScreen';
+import { CALENDAR, leftFirstScreen, takeOverlay, useLeftFirstScreen } from '../lib/firstScreen';
 import { hasOshiCards } from '../lib/nextOne';
 import { tourBusy } from './OnboardingTour';
 
@@ -32,6 +32,8 @@ const onboarded = () => !SHOW_ONBOARDING || !!get(ONBOARDING_KEY);
 
 // この起動で、知らせを出すかどうかを決め終えたか・出したか
 let decided = false;
+// 出すと決めて、出せる画面を待っているか
+let waiting = false;
 let shown = false;
 let featureShown = false;
 /** この起動で知らせを出したか。運営からのお知らせ（SupportNoticeSheet）は、続けて出さずに次の起動へ回す */
@@ -41,6 +43,13 @@ export const featureNewsShownThisLaunch = (): boolean => featureShown;
 /** 知らせを出すか確かめているところ（下のバーの出る画面で）。ヒント（Hints.tsx）はこの間は待つ。
  *  待たないと、先に出たヒントが知らせに隠れて、その日の1つを使ってしまう。紹介がまだの人は、ほかの画面へ移っている間も待つ（同じ日に2つにしない） */
 export const newsPending = (): boolean => !decided && !!platform() && (TAB_ROOTS.includes(window.location.pathname) || (onboarded() && get(NEWS_KEY) !== NEWS_ID));
+
+/** newsPending のうち、ヒントも止める間。待っているだけなら、カレンダーと予定の詳細では止めない
+ *  （その2つしか見ない人には、知らせもヒントもずっと出なかった）。起動して最初のカレンダーには、今までどおり何もかぶせない */
+export const newsHoldsHints = (): boolean => {
+  const at = window.location.pathname;
+  return newsPending() && !(waiting && (at === CALENDAR ? leftFirstScreen() : !TAB_ROOTS.includes(at)));
+};
 
 // 知らせに並べる物。くどくならないよう、触ってほしい2つだけ（2026-12-28 メンバーのメモ「1つ、2つに絞って確実に使わせる」）
 const ROWS: { icon: ReactNode; title: string; text: string; to: string; name: string }[] = [
@@ -70,8 +79,8 @@ export default function AppNews() {
   const canShow = atTab && left && pathname !== CALENDAR && !(due?.kind === 'news' && pathname === '/auto-add');
 
   useEffect(() => {
-    // 案内の前に入れた人（新しく入れた人）は、紹介を見たことにする
-    if (!onboarded()) set(NEWS_KEY, NEWS_ID);
+    // 案内の前に入れた人（新しく入れた人）は、紹介を見たことにする。もうおまかせを始めた人も（出さない知らせを待つ間、ヒントまで止まっていた）
+    if (!onboarded() || hasAutoAddRules()) set(NEWS_KEY, NEWS_ID);
   }, []);
 
   useEffect(() => {
@@ -90,11 +99,15 @@ export default function AppNews() {
         const last = Number(get(UPDATE_KEY)?.split('@')[1] ?? 0);
         if (get(UPDATE_KEY)?.startsWith(`${latest}@`) && Date.now() - last < DAY) { decided = true; return; }
         found.current = true;
+        waiting = true;
         setDue({ kind: 'update', p, latest });
         return;
       }
+      // 条件は起動の後に読み終えることがあるので、ここでも見る
+      if (hasAutoAddRules()) set(NEWS_KEY, NEWS_ID);
       if (get(NEWS_KEY) === NEWS_ID) { decided = true; return; }
       found.current = true;
+      waiting = true;
       setDue({ kind: 'news' });
     }, 1500);
     // 決める前に予定の詳細などへ移ったら、下のバーの画面に戻った時にもう一度確かめる
@@ -109,7 +122,7 @@ export default function AppNews() {
       if (tourBusy() || document.querySelector('[role="dialog"]') || new URLSearchParams(window.location.search).has('story')) { timer = window.setTimeout(open, 1000); return; }
       decided = true;
       setDue(null);
-      // もうおまかせを始めた人には出さない
+      // 待っている間におまかせを始めた人には出さない
       if (due.kind === 'news' && hasAutoAddRules()) { set(NEWS_KEY, NEWS_ID); return; }
       if (!takeOverlay(due.kind)) return;
       // 同じ日に、投稿の声かけ（PostNudge）を続けて出さない

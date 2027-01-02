@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Crown, X } from 'lucide-react';
 import { useTourStep } from './OnboardingTour';
-import { newsPending, newsShownThisLaunch } from './AppNews';
+import { newsHoldsHints, newsShownThisLaunch } from './AppNews';
 import { postNudgeDue } from '../lib/postNudge';
 import { ONBOARDING_KEY, LIKED_EVENT, NOTIFY_CHANGE_EVENT, BELL_EVENT } from '../lib/constants';
 import { usePremium, PREMIUM_FEATURES } from '../lib/premium';
@@ -288,7 +288,7 @@ export default function HintLayer() {
       const survey = !!user && !IS_AUTOMATED && !newsShownThisLaunch() && !!document.querySelector('[data-bottom-nav]') && !surveyShownThisLaunch() && shouldAskSurvey(user.created_at);
       // 知らせ・アンケート・新着を見終えた所の「つぎの1つ」・「〜しました」の一言が出た画面では、閉じた後も続けて出さない
       if (survey || document.querySelector('[data-toast], [data-next-one], [role="dialog"][aria-label="新しくなったところ"], [role="dialog"][aria-label="アップデートのお知らせ"], [role="dialog"][aria-label="アンケート"]')) { here.current = true; return; }
-      if (document.querySelector('[role="dialog"], [role="menu"], [data-load-failed], [data-own-back], [data-search-suggest], [data-post-nudge], [data-launch-splash]') || document.body.dataset.tourStep || newsPending()) { timer = setTimeout(look, 1000); return; }
+      if (document.querySelector('[role="dialog"], [role="menu"], [data-load-failed], [data-own-back], [data-search-suggest], [data-post-nudge], [data-launch-splash]') || document.body.dataset.tourStep || newsHoldsHints()) { timer = setTimeout(look, 1000); return; }
       const used = hintShownToday();
       const tourDay = tourDoneToday();
       const seen = loadHintsSeen();
