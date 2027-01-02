@@ -161,7 +161,7 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
   const [replacing, setReplacing] = useState(false);
   const [stockReports, setStockReports] = useState<StockReport[]>([]);
   const [addingStock, setAddingStock] = useState(false);
-  const [reported, setReported] = useState(false);
+  const [reported, setReported] = useState<boolean | 'sending'>(false);
   const confirm = useConfirm();
   const [edits, setEdits] = useState<EventEdit[]>([]);
   // ＋αの提案（確認中・却下）。投稿者と運営以外の日付・状況・値段・購入リンクはここを通る（2026-09-29）
@@ -191,6 +191,7 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
   // 別の画面から「戻る」で帰ってきたときは開かない
   const addPrice = searchParams.get('add') === 'price';
   const [addOpen, setAddOpen] = useState(addPrice && !isBack);
+  const savingEdit = useRef(false);
   const [editing, setEditing] = useState(false); // 投稿者だけのその場編集（日付）
   const rootRef = useRef<HTMLDivElement>(null);
   const [getAppOpen, setGetAppOpen] = useState(false);
@@ -491,20 +492,27 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
     haptic.select();
     const ok = await confirm({ title: 'この投稿を通報しますか？', message: '不適切な内容・誤情報として運営に報告します。この投稿はあなたの画面から消えます', confirmLabel: '通報する', destructive: true });
     if (!ok) return;
+    setReported('sending');
+    try { await reportEvent(event.id, user.id, 'user_report'); }
+    catch { setReported(false); toast('送れませんでした', 'error'); return; }
     setReported(true);
-    await reportEvent(event.id, user.id, 'user_report').catch(() => {});
     // 通報したものは自分の画面から消す（一覧に残っていると通報が効いていないように見える）
     hideReportedEvent(event.id);
     toast('通報しました。この投稿は表示されなくなります');
     goBack();
   };
   const onSaveEdit = async (patch: EventPatch, evidence: string[] = []) => {
-    if (!user) return;
-    setEditing(false);
+    if (!user || savingEdit.current) return false;
     // 投稿者・運営は今までどおりすぐ反映。ほかの人は提案として送り、ボットが確かめてから反映する
     if (!canFix) return submitProposal(patch, evidence);
-    const ed = await addEventEdit(event.id, patch, user.id);
-    if (ed) setEdits((prev) => [...prev, ed]);
+    savingEdit.current = true;
+    const ed = await addEventEdit(event.id, patch, user.id).catch(() => null);
+    savingEdit.current = false;
+    // 保存できるまで欄を閉じない（失敗したら、入れた物を残す）
+    if (!ed) { toast('保存できませんでした', 'error'); return false; }
+    setEdits((prev) => [...prev, ed]);
+    setEditing(false);
+    return true;
   };
   const onRevertEdit = async (eid: string) => {
     haptic.select();
@@ -723,7 +731,7 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
             {canFix && (!editing ? (
               <button onClick={() => { haptic.select(); setEditing(true); }} disabled={!settled} className="pressable mt-2 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>日付を修正</button>
             ) : (
-              <EventEditForm event={eff} onClose={() => setEditing(false)} onSave={onSaveEdit} />
+              <EventEditForm event={eff} onClose={() => setEditing(false)} onSave={(patch) => void onSaveEdit(patch)} />
             ))}
             {canFix && edits.length > 0 && (
               <div className="mt-2">
@@ -752,8 +760,14 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
                 catch { toast('追加できませんでした。時間をおいてお試しください', 'error'); return false; }
               }}
               onRemove={(sid) => {
+                const gone = schedules.find((s) => s.id === sid);
                 setSchedules((prev) => prev.filter((s) => s.id !== sid));
-                removeEventSchedule(sid).catch(() => toast('消せませんでした', 'error'));
+                removeEventSchedule(sid).catch(() => {
+                  // 消せなかった行は、元の順に戻す
+                  const at = (s: EventSchedule) => s.start + (s.time ?? '99');
+                  if (gone) setSchedules((prev) => [...prev, gone].sort((a, b) => at(a).localeCompare(at(b))));
+                  toast('消せませんでした', 'error');
+                });
               }} />
 
             {/* 共有ページ: 押せるのは共有だけ。いいねの数は文字で出す。購入リンクは中身の中に（X から来た人に一番役に立つ） */}
@@ -976,8 +990,8 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
 
             {/* 通報（確認ダイアログあり）。共有ページでは出さない */}
             <div className={shared ? 'hidden' : 'mt-6'}>
-              <button onClick={onReport} disabled={reported} className="pressable text-[13px] text-label-tertiary">
-                {reported ? '通報しました' : '通報する'}
+              <button onClick={onReport} disabled={!!reported} className="pressable text-[13px] text-label-tertiary">
+                {reported === true ? '通報しました' : '通報する'}
               </button>
             </div>
           </div>

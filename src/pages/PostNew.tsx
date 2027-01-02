@@ -19,7 +19,9 @@ import { maybeAddWorkAlias } from '../lib/workAliases';
 import { searchProductCandidates, searchProductCandidatesWithMeta, titleMatchScore, retailerSearchUrls, highConfidenceCandidates, labelVariants, offerFromCandidate, buildPinnedOffer, variantMismatch, searchKeyword, type ProductCandidate } from '../lib/searchProduct';
 import { openExternal } from '../lib/openExternal';
 import type { CalendarEvent, EventSchedule, Offer } from '../types';
-import { useAuth } from '../contexts/AuthContext';
+import { useLoadGate } from '../hooks/useLoadGate';
+import { peekFollows } from '../lib/mineCache';
+import LoadFailed from '../components/ui/LoadFailed';
 import { useToast } from '../components/ui/Toast';
 import LineLoader from '../components/ui/LineLoader';
 import { useConfirm } from '../components/ui/ConfirmDialog';
@@ -110,7 +112,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     try { return localStorage.getItem('fan_post_add_calendar') !== '0'; } catch { return true; }
   });
   const [searchParams] = useSearchParams();
-  const { user } = useAuth();
+  const { user, lost, tries, retry } = useLoadGate();
   const toast = useToast();
   // 店の一覧ページの解析は運営だけ（api/parse-event.ts）。説明文もそれに合わせる
   const [isStaff, setIsStaff] = useState(false);
@@ -171,7 +173,12 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
   // Xから直接共有したとき・下書きを戻したとき・自分用の予定は最初から開く
   const [formOpen, setFormOpen] = useState<boolean>(personal || !!share.url || searchParams.get('demo') === '1' || !!draft0?.formOpen);
   // 自分用の予定: フォロー中の作品（ここからだけ選べる）と、自分で足したカテゴリ
-  const [myWorks, setMyWorks] = useState<Work[]>([]);
+  // null は、まだ読めていない
+  const [myWorks, setMyWorks] = useState<Work[] | null>(() => (personal && user ? peekFollows(user.id) : null));
+  // 直す画面: 中身が入ったか・読めなかったか・もう触ったか
+  const [loaded, setLoaded] = useState(!editingPersonal);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const touched = useRef(false);
   const [newCat, setNewCat] = useState('');
   // AI入力
   const [aiText, setAiText] = useState('');
@@ -829,7 +836,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
 
   const linkInfo = link.trim() ? affiliatize(link.trim()) : null;
   const canSave = personal
-    ? !!title.trim() && !!workId && !saving
+    ? !!title.trim() && !!workId && !saving && loaded
     : !!title.trim() && (!!workId || !!workQuery.trim()) && !saving;
 
   // ── 自分用の予定 ──────────────────────────────────────────
@@ -841,27 +848,37 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     }).catch(() => {});
   }, [personal, user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 直すときは今の中身をフォームに入れる
+  // 直すときは今の中身をフォームに入れる。端末の控えを先に入れ、取り直した物は、まだ触っていない時だけ入れ替える
+  const fillPersonal = (e: CalendarEvent) => {
+    setLoaded(true);
+    setType(e.type ?? 'event'); setWorkId(e.workId ?? null); setWorkName(e.workName ?? '');
+    setTitle(e.title); setCats(new Set(parseCategories(e.category)));
+    setDateTBD(!e.date || !!e.dateLabel); setDateLabel(e.dateLabel ?? '');
+    if (e.date) setDate(e.date);
+    setEndDate(e.endDate || e.date || '');
+    setAllDay(!e.time); setTime(e.time ?? ''); setEndTime(e.time ? e.endTime ?? '' : '');
+    setPrice(e.price != null ? String(e.price) : '');
+    setPrefecture(e.prefecture ?? ''); setLocationDetail(e.locationDetail ?? '');
+    setIsOrder(!!e.isOrderMade); setPreEndTouched(true);
+    if (e.preorderStart) setPreStart(e.preorderStart);
+    if (e.preorderEnd) setPreEnd(e.preorderEnd);
+    setPreAllDay(!(e.preorderStartTime || e.preorderEndTime)); setPreStartTime(e.preorderStartTime ?? ''); setPreEndTime(e.preorderEndTime ?? '');
+    setLink(e.link ?? ''); setImageUrl(e.imageUrl ?? '');
+    setShowExtra(!!e.memo); setMemo(e.memo ?? '');
+  };
   useEffect(() => {
-    if (!editingPersonal) return;
-    getPersonalEvent(personalId!).catch(() => (user && peekSaved(user.id)?.find((x) => x.id === personalId)) || null).then((e) => {
+    if (!editingPersonal || !user) return;
+    let on = true;
+    setLoadFailed(false);
+    const kept = loaded ? null : peekSaved(user.id)?.find((x) => x.id === personalId);
+    if (kept) fillPersonal(kept);
+    getPersonalEvent(personalId!).then((e) => {
+      if (!on) return;
       if (!e) { toast('予定が見つかりませんでした', 'error'); goBack(); return; }
-      setType(e.type ?? 'event'); setWorkId(e.workId ?? null); setWorkName(e.workName ?? '');
-      setTitle(e.title); setCats(new Set(parseCategories(e.category)));
-      if (e.dateLabel) { setDateTBD(true); setDateLabel(e.dateLabel); }
-      if (e.date) setDate(e.date); else setDateTBD(true);
-      setEndDate(e.endDate || e.date || '');
-      if (e.time) { setAllDay(false); setTime(e.time); setEndTime(e.endTime ?? ''); }
-      setPrice(e.price != null ? String(e.price) : '');
-      setPrefecture(e.prefecture ?? ''); setLocationDetail(e.locationDetail ?? '');
-      setIsOrder(!!e.isOrderMade); setPreEndTouched(true);
-      if (e.preorderStart) setPreStart(e.preorderStart);
-      if (e.preorderEnd) setPreEnd(e.preorderEnd);
-      if (e.preorderStartTime || e.preorderEndTime) { setPreAllDay(false); setPreStartTime(e.preorderStartTime ?? ''); setPreEndTime(e.preorderEndTime ?? ''); }
-      setLink(e.link ?? ''); setImageUrl(e.imageUrl ?? '');
-      if (e.memo) { setShowExtra(true); setMemo(e.memo); }
-    }).catch(() => {});
-  }, [personalId]); // eslint-disable-line react-hooks/exhaustive-deps
+      if (!touched.current) fillPersonal(e);
+    }).catch(() => { if (on) setLoadFailed(true); });
+    return () => { on = false; };
+  }, [personalId, user?.id, tries]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** 自分でカテゴリを足す（決まった一覧に無いもの） */
   const addCustomCat = () => {
@@ -1223,7 +1240,8 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           </div>
         </div>
 
-        <div className="px-4 pb-24">
+        <div className="px-4 pb-24" onInputCapture={() => { if (loaded) touched.current = true; }} onClickCapture={() => { if (loaded) touched.current = true; }}>
+          {!loaded && (loadFailed || lost ? <LoadFailed onRetry={retry} /> : <div className="py-16 flex justify-center"><LineLoader /></div>)}
           {/* オンボーディングの体験中であることを常に見せる（本当に投稿されると思わせない） */}
           {demo && (
             <div className="mt-3 rounded-[12px] px-3 py-2.5" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
@@ -1232,7 +1250,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
               </p>
             </div>
           )}
-          {personal && (
+          {personal && loaded && (
             <p className="text-[13px] text-label-tertiary mt-3 flex items-center gap-1">
               <Lock size={12} /> 自分だけに表示されます
             </p>
@@ -1385,7 +1403,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           </div>}
 
           {/* フォームは解析してから開く（Xのポストから追加）。自分用の予定・共有から来たときは最初から */}
-          {(personal || formOpen) && !review && !build && !(parsedList && share.url) && (<>
+          {(personal ? loaded : formOpen) && !review && !build && !(parsedList && share.url) && (<>
 
           {/* 画像プレビュー（AIが自動取得・全枚数） */}
           {imageUrl && (
@@ -1422,11 +1440,11 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           {personal ? (
             <>
               <div className={labelCls}>作品 <span style={{ color: 'var(--color-destructive)' }}>*</span></div>
-              {myWorks.length === 0 ? (
+              {myWorks?.length === 0 ? (
                 <p className="text-[13px] text-label-secondary">フォロー中の作品がありません。先に作品をフォローしてください。</p>
               ) : (
                 <div className="flex flex-wrap gap-1.5">
-                  {myWorks.map((w) => <Chip key={w.id} active={workId === w.id} onClick={() => { haptic.select(); setWorkId(w.id); setWorkName(w.name); }}>{w.name}</Chip>)}
+                  {(myWorks ?? (workId ? [{ id: workId, name: workName }] : [])).map((w) => <Chip key={w.id} active={workId === w.id} onClick={() => { haptic.select(); setWorkId(w.id); setWorkName(w.name); }}>{w.name}</Chip>)}
                 </div>
               )}
             </>
