@@ -246,7 +246,7 @@ export default function HintLayer() {
     shownMs.current = 0;
     marked.current = false;
     if (!hint) return;
-    const over = `[role="dialog"], [role="menu"]${hint.el ? '' : ', [data-toast]'}`;
+    const over = `[role="dialog"], [role="menu"], [data-load-failed]${hint.el ? '' : ', [data-toast]'}`;
     const t = setInterval(() => {
       if (document.querySelector(over)) { setHint(null); return; }
       if (document.visibilityState === 'visible') shownMs.current += TICK_MS;
@@ -281,14 +281,14 @@ export default function HintLayer() {
     const look = () => {
       // 今日の締切の行に重ねない（lib/dueToday.ts）
       if (user && coversDueToday(pathname, user.id)) { here.current = true; return; }
-      // シート・ダイアログ・検索の候補・案内・投稿の声かけが出ている間は待つ
+      // シート・ダイアログ・検索の候補・案内・投稿の声かけ・「もう一度読み込む」が出ている間は待つ
       // （起動画面が覆っている間も。部品が隠れて見えず、あとの順のヒントが先に今日の1つを使ってしまう）
       // アンケートが開く前にも出さない（一瞬だけ見えて隠れる）。下のバーの画面で開いた時だけ出るので、ほかの画面では待たない
       // 更新の知らせを出した起動では、アンケートは出ない（SurveySheet）ので、ヒントも止めない
       const survey = !!user && !IS_AUTOMATED && !newsShownThisLaunch() && !!document.querySelector('[data-bottom-nav]') && !surveyShownThisLaunch() && shouldAskSurvey(user.created_at);
       // 知らせ・アンケート・新着を見終えた所の「つぎの1つ」・「〜しました」の一言が出た画面では、閉じた後も続けて出さない
       if (survey || document.querySelector('[data-toast], [data-next-one], [role="dialog"][aria-label="新しくなったところ"], [role="dialog"][aria-label="アップデートのお知らせ"], [role="dialog"][aria-label="アンケート"]')) { here.current = true; return; }
-      if (document.querySelector('[role="dialog"], [role="menu"], [data-search-suggest], [data-post-nudge], [data-launch-splash]') || document.body.dataset.tourStep || newsPending()) { timer = setTimeout(look, 1000); return; }
+      if (document.querySelector('[role="dialog"], [role="menu"], [data-load-failed], [data-search-suggest], [data-post-nudge], [data-launch-splash]') || document.body.dataset.tourStep || newsPending()) { timer = setTimeout(look, 1000); return; }
       const used = hintShownToday();
       const tourDay = tourDoneToday();
       const seen = loadHintsSeen();

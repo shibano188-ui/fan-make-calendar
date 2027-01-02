@@ -18,6 +18,7 @@ import { getCached, setCached, loadCachedLarge, setCachedLarge, EXPLORE_EVENTS_K
 import { buildWorkColorMap, workColorOf } from '../lib/workColors';
 import { useAuth } from '../contexts/AuthContext';
 import { useLoadGate } from '../hooks/useLoadGate';
+import LoadFailed from '../components/ui/LoadFailed';
 import { noteLateNew } from '../lib/moments';
 import { nextFreeDelivery } from '../lib/story';
 import { logMoment } from '../lib/screenLog';
@@ -98,7 +99,9 @@ export default function Home() {
   // 通知から ?story=<作品> で開いた。ホームを開いたまま通知を押したときもここで開く（前は開いた直後の1回しか見ていなかった）
   const storyParam = searchParams.get('story');
   const { user, loading: authLoading } = useAuth();
-  const { tries } = useLoadGate();
+  const { lost, tries, retry } = useLoadGate();
+  /** 控えも無く、読めなかった物（予定・フォロー） */
+  const [failed, setFailed] = useState({ items: false, follows: false });
   const { isHidden } = useHiddenContent(user?.id);
   const toast = useToast();
   const premium = usePremium();
@@ -170,9 +173,10 @@ export default function Home() {
     const cached = getCached<CalendarEvent[]>(key);
     if (cached) setItems(cached);
     else void loadCachedLarge<CalendarEvent[]>(key).then((v) => { if (alive && v) setItems((prev) => prev ?? v); });
+    setFailed((f) => ({ ...f, items: false }));
     listExploreEvents(from, to)
       .then((d) => { if (!alive) return; setItems(d); setCachedLarge(key, d); })
-      .catch(() => { if (alive) setItems((prev) => prev ?? []); });
+      .catch(() => { if (alive) setFailed((f) => ({ ...f, items: true })); });
     return () => { alive = false; };
   }, [today, tries]);
 
@@ -207,8 +211,9 @@ export default function Home() {
     const fkey = `follows:${user.id}`;
     const cachedF = getCached<Work[]>(fkey);
     if (cachedF) { setFollows(cachedF); setFollowIds(new Set(cachedF.map((w) => w.id))); setFollowsReady(true); }
-    listAllParticipatedWorks(user.id).then((ws) => { setFollows(ws); setFollowIds(new Set(ws.map((w) => w.id))); setCached(fkey, ws); })
-      .catch(() => {}).finally(() => setFollowsReady(true));
+    setFailed((f) => ({ ...f, follows: false }));
+    listAllParticipatedWorks(user.id).then((ws) => { setFollows(ws); setFollowIds(new Set(ws.map((w) => w.id))); setCached(fkey, ws); setFollowsReady(true); })
+      .catch(() => setFailed((f) => ({ ...f, follows: true })));
     listFollowDates(user.id).then(setFollowDates).catch(() => {});
   };
 
@@ -464,7 +469,8 @@ export default function Home() {
   const { key: locKey } = useLocation();
   const cardsX = useRef(backValue<number>('home_cards_x', locKey, navType === 'POP'));
   // 通知から開いて束を決めている間も、読み込み中にしておく（アプリを開いたまま押した時も、数字が続けて変わらないように）
-  const loading = items === null || ((!followsReady || !!storyParam) && (authLoading || !!user));
+  const loading = items === null || !followsReady || (!!storyParam && (authLoading || !!user));
+  const unread = (items === null && failed.items) || (!followsReady && failed.follows) || (loading && lost);
   useLayoutEffect(() => {
     const el = cardsRef.current;
     if (!el) return;
@@ -539,7 +545,7 @@ export default function Home() {
       {alertRow}
       {/* おまかせ登録のすすめ（AutoAddNudge）は、下のバーにおまかせが入ったので外した（2026-12-28） */}
       {/* 作品のアイコンに推しの画像を入れられることの案内は、場面ごとのヒント（Hints.tsx の home-icon）にした（2026-11-07 柴野） */}
-      {loading ? (
+      {unread ? <LoadFailed onRetry={retry} /> : loading ? (
         <div className="px-3 pt-3"><SkeletonList count={2} /></div>
       ) : (
         <div ref={cardsRef} className="flex gap-3 overflow-x-auto snap-x snap-mandatory px-4 pt-3 pb-0.5 scroll-px-4" style={{ scrollbarWidth: 'none' }}>
