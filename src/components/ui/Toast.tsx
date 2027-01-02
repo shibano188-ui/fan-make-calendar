@@ -8,6 +8,7 @@ import { Check, AlertCircle } from 'lucide-react';
 type ToastType = 'success' | 'error';
 /** トーストに添えるボタン（「元に戻す」など）。付けたときは少し長く出す */
 type ToastAction = { label: string; onClick: () => void };
+/** message が空なら、出ている知らせを消す */
 type ShowToastFn = (message: string, type?: ToastType, action?: ToastAction) => void;
 
 /** ふだんの高さ（下のタブ・購入のバーの上） */
@@ -21,6 +22,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const show = useCallback<ShowToastFn>((message, type = 'success', action) => {
     if (timerRef.current) clearTimeout(timerRef.current);
+    if (!message) { setToast(null); return; }
     setToast({ message, type, action });
     timerRef.current = setTimeout(() => setToast(null), action ? 4500 : 2500);
   }, []);

@@ -31,6 +31,7 @@ import { haptic } from '../lib/haptics';
 import { likeEffect } from '../lib/likeEffect';
 import { useLike, setLike, getLike } from '../lib/likeStore';
 import { sendLike } from '../lib/likeQueue';
+import { unlikeWithUndo } from '../lib/unlike';
 import { followEffect } from '../lib/followEffect';
 import ImageCarousel from '../components/item/ImageCarousel';
 import { imageCredit, imagePage } from '../lib/imageCredit';
@@ -184,6 +185,7 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
   const [followCount, setFollowCount] = useState(() => (user && peekFollows(user.id)?.length) || 0);
   const [visits, setVisits] = useState<EventVisit[]>(ev?.visits ?? []);
   const [schedules, setSchedules] = useState<EventSchedule[]>(ev?.schedules ?? []);
+  const undoShown = useRef(false);
   const followPressed = useRef(false);
   /** 通知がONなら組み直す（下で中身を入れる） */
   const rebuild = useRef<() => Promise<void>>(async () => {});
@@ -344,7 +346,11 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
     haptic.select();
     if (!user) return false;
     // 続けて押しても順番に保存する（lib/likeQueue.ts）
-    return sendLike(full, !liked, liked, (want) => toggleLike(event.id, user.id, want));
+    const save = (want: boolean) => toggleLike(event.id, user.id, want);
+    if (liked && !document.body.dataset.tourStep) { undoShown.current = true; return unlikeWithUndo(full, save, toast); }
+    // 外してすぐ入れ直したら、前の「外しました」を消す
+    if (undoShown.current) { undoShown.current = false; toast(''); }
+    return sendLike(full, !liked, liked, save);
   };
 
   // 入れた日の通知は、この予定のベルに従う（ON にはしない・許可も聞かない）。ON ならその場で組み直す
