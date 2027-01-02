@@ -14,6 +14,7 @@
     "check:web": "node scripts/web-check.mjs",
     "check:admob": "node scripts/admob-retry-check.mjs",
     "check:affiliate": "tsx scripts/affiliate-check.mts",
+    "check:new-events": "tsx scripts/new-events-check.mts",
     "check:subscription": "tsx scripts/subscription-check.mts",
     "preview": "vite preview",
     "sync:android": "npm run build && CAP_REMOTE=1 npx cap sync android",
