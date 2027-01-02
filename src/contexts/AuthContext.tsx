@@ -32,6 +32,17 @@ function signInAnonymouslyOnce() {
   return anonSignIn;
 }
 
+/** 共有された予定のページ（/e/:id）を Web で見に来た人。アカウントを作らない（見るだけ。人数も膨らむ） */
+const onSharedPage = () => !Capacitor.isNativePlatform() && /^\/e\//.test(window.location.pathname);
+
+/** 利用者が決まらないまま止まった時のやり直し（圏外で初めて開いた人が、つながった後に使えるように）。
+ *  ログインの控えが残っている人は、getSession の中で更新をやり直すだけ。新しい人は作らない */
+export async function retrySignIn(): Promise<void> {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (session || storedSession() || onSharedPage()) return;
+  await signInAnonymouslyOnce();
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -81,8 +92,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
 
     // 既存セッションを確認し、なければ匿名サインイン（成功時は onAuthStateChange 経由で activate）。
-    // 共有された予定のページ（/e/:id）を Web で見に来た人はアカウントを作らない（見るだけ。人数も膨らむ）
-    const sharedPage = !Capacitor.isNativePlatform() && /^\/e\//.test(window.location.pathname);
+    const sharedPage = onSharedPage();
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session?.user) {
         activate(session.user);
@@ -119,7 +129,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
-    return () => { cancelled = true; subscription.unsubscribe(); };
+    // 最初の案内・カレンダー・ホームには読み直すボタンが無いので、つながったら自分でやり直す
+    const onOnline = () => { if (!activatedId) retrySignIn().catch(() => { /* 次につながった時にまた */ }); };
+    window.addEventListener('online', onOnline);
+
+    return () => { cancelled = true; window.removeEventListener('online', onOnline); subscription.unsubscribe(); };
   }, []);
 
   // アプリ復帰時に会員状態を読み直す（別端末での加入・解約や期限切れを拾う）。

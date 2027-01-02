@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useAuth } from '../contexts/AuthContext';
-import { supabase } from '../lib/supabase';
+import { retrySignIn, useAuth } from '../contexts/AuthContext';
 
 // 読み込みの入口（2027-01-02）。利用者が決まる前・つながっていない時に「まだありません」と言わないための共通の判定。
 // 使い方: user が無い間は何も入れない（骨組みのまま）。effect の依存に tries を入れ、読めなければ <LoadFailed onRetry={retry} /> を出す
@@ -26,8 +25,8 @@ export function useLoadGate() {
   const retry = useCallback(() => {
     setLost(false);
     setTries((n) => n + 1);
-    // 前にログインしていた人は、つながればここで戻る（AuthContext が user を入れる）
-    if (!user) supabase.auth.getSession().catch(() => {});
+    // つながっていれば、ここで利用者が決まる（AuthContext が user を入れる）
+    if (!user) retrySignIn().catch(() => {});
   }, [user]);
   return { user, lost, tries, retry };
 }
