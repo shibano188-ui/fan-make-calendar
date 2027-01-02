@@ -413,7 +413,7 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
   // 通知から開いた予定を買いに行って戻ってきたら、評価をお願いする良い場面（lib/review.ts）
   const openBuy = () => { if (buyUrl) { logMoment('/item/shop'); noteBuyTap(event); openBuyLink(event, 'item', user?.id); } };
   // 一覧のリンクは <a> のまま開く。ここは記録だけ（共有ページはログインが無く記録できない）
-  const tapLink = (o: Offer) => { logMoment('/item/shop/link'); noteBuyTap(event, true); if (!shared) logBuyClick(event.id, o, 'links', user?.id); };
+  const tapLink = (o: Offer) => { logMoment('/item/shop/link'); noteBuyTap(event); if (!shared) logBuyClick(event.id, o, 'links', user?.id); };
   // X で共有（タイトル・日付・#作品名 #FanHive ＋ LP）。中身は lib/share.ts（ストーリーと共通）
   const onShare = () => { void shareEvent(eff, workName, canHimekuri ? () => navigate(`/himekuri/${event.id}`) : undefined); };
   // これからの日付がある予定だけ。共有ページ（ログインなし）では出さない
@@ -563,7 +563,7 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
   // ─ 2026-11-07 デザインの一新（時刻表の考え）: 白地・細い線・余白。あと○日と値段は数字の書体で大きく、
   //   日付は〆受発の印を付けた行で並べる（カレンダーのボードと同じ印）。箱で囲むのは、行く日を選ぶなど操作のまとまりだけ ─
   const birthday = isBirthdayEvent(eff);
-  // 自分で入れた当落・支払い・お届けの日（♡ を外すと隠れる）
+  // 自分で入れた当落・支払い・届く日（♡ を外すと隠れる）
   const own = liked && user && !birthday ? ownDates : [];
   const countdownText = countdownLabel({ ...eff, visits, own }, type === 'goods', todayStr());
   const countdown = splitCountdown(birthday ? birthdayWording(countdownText) : countdownText);
@@ -848,9 +848,9 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
               </div>
             )}
 
-            {/* お届けは発売の後に来るので、過ぎた予定にも出す */}
+            {/* 届く日は発売の後に来るので、過ぎた予定にも出す */}
             {!shared && user && liked && !birthday && (
-              <div style={{ borderBottom: line }}><OwnDatesRow key={event.id} eventId={event.id} goods={type === 'goods'}
+              <div style={{ borderBottom: line }}><OwnDatesRow key={event.id} eventId={event.id}
                 release={type === 'goods' && eff.date ? { day: eff.date, rough: !!eff.dateLabel } : null}
                 yen={span && !range ? span.min : null} onChange={rebuildNotify} /></div>
             )}

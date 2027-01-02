@@ -1,6 +1,6 @@
 // ローカル通知（ネイティブのみ）。
 // 対象は「いいね済み × ベルON × 未来の日付」の予定。サーバー不要で端末にスケジュールする。
-// トリガー: 予約受付開始 / 予約締切 / 発売・開催 / 自分で入れた当落・支払い・お届けの日 の、◯日前（設定）と当日の朝9時。
+// トリガー: 予約受付開始 / 予約締切 / 発売・開催 / 自分で入れた当落・支払い・届く日 の、◯日前（設定）と当日の朝9時。
 // 時刻が分かっていれば、その1時間前にも出す（受付開始・締切・発売で揃える。2026-10-05 柴野）。
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
@@ -52,7 +52,7 @@ type Trigger = { kind: Kind; at: Date; title: string; body: string; key?: string
 export type Notice = Pick<Trigger, 'kind' | 'at' | 'key'>;
 
 /** その通知が何の日の物か */
-export type NoticeKind = '締切' | '受付開始' | '発売' | '開催' | '誕生日' | '行く日' | '当落' | '支払い' | 'お届け';
+export type NoticeKind = '締切' | '受付開始' | '発売' | '開催' | '誕生日' | '行く日' | '当落' | '支払い' | '届く日';
 
 /** 時刻が分かっている予定を、何分前に知らせるか。種類ごとに違うと「いつ来るのか」が分からなくなるので1つにする */
 const BEFORE_MIN = 60;
@@ -102,13 +102,13 @@ function triggersFor(e: CalendarEvent, { all = false } = {}): Trigger[] {
   const lead = loadNotifyLeadDays(); // マイページの「◯日前」設定
   const ownDates = ownDatesOf(readTentative(), e.id);
   // 自分で入れた日が元の予定の日と同じなら、同じ朝に2通になるので、自分の日の方だけにする。
-  // お届け＝発売日: もう頼んである物なので、発売は要らない。
+  // 届く日＝発売日: もう頼んである物なので、発売は要らない。
   // 支払い＝締切日: 同じ朝に同じ予定を開ける1通が残り、締切の時刻の1時間前もそのまま鳴るので、申し込みがまだでも逃さない
   const own: OwnDays = Object.fromEntries(ownDates.map(({ kind, day }) => [kind, day]));
   out.push(...scheduleTriggers(e, tag, lead, own));
   // 自分で入れた日。サーバーは知らないので、プレミアムでも端末から出す
   for (const { kind, day } of ownDates) {
-    const key = ownKey(e.id, kind), word = `${OWN_LABEL[kind]}の日`;
+    const key = ownKey(e.id, kind), word = kind === 'dlv' ? OWN_LABEL.dlv : `${OWN_LABEL[kind]}の日`;
     if (lead > 0) out.push({ key, kind: 'd1', at: morningOf(day, -lead), title: `${tag}${word}まであと${lead}日`, body: `「${e.title}」` });
     out.push({ key, kind: 'd0', at: morningOf(day), title: `${tag}本日は${word}です`, body: `「${e.title}」` });
   }
@@ -182,7 +182,7 @@ export function upcomingNoticeKinds(e: CalendarEvent): { kind: NoticeKind; at: D
 /** 「◯◯の前に知らせる」の◯◯。鳴る物がある種類を、急ぐ順に1つ。1つも鳴らなければ null */
 export function noticeWord(events: CalendarEvent[]): NoticeKind | null {
   const kinds = new Set(events.flatMap((e) => upcomingNoticeKinds(e).map((n) => n.kind)));
-  return (['締切', '受付開始', '発売', '開催', '誕生日', '行く日', '支払い', '当落', 'お届け'] as const).find((k) => kinds.has(k)) ?? null;
+  return (['締切', '受付開始', '発売', '開催', '誕生日', '行く日', '支払い', '当落', '届く日'] as const).find((k) => kinds.has(k)) ?? null;
 }
 
 /** ON にした時の一言。いちばん早く鳴る日の、残っている分だけを言う（「3日前と当日の朝」と言って、3日前がもう過ぎていた）。
