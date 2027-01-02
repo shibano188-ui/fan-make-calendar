@@ -166,7 +166,7 @@ export default function AppNews() {
   // 「あとで」の人に、同じおまかせの話を下の帯でもう1回しない（カレンダーの下の行は残る）
   const later = () => { markHintsSeen('oma-go', 'm-autoadd'); close(); };
   const hasRules = hasAutoAddRules();
-  const go = (to: string, name: string) => { logMoment(`/news/${name}`); close(); navigate(to, to === '/card' ? { state: { from: 'next' } } : undefined); };
+  const go = (to: string, name: string) => { logMoment(`/news/${name}`); close(); navigate(to, to === '/card' ? { state: { from: 'next' } } : name === 'own' ? { state: { quiet: true } } : undefined); };
   // 読み上げの名前は、ヒント（Hints.tsx）がこの知らせを見分けるのに使っているので変えない
   return (
     <Sheet onClose={later} showClose={false} maxHeight="85dvh" ariaLabel="新しくなったところ">

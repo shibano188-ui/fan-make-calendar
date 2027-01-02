@@ -210,7 +210,7 @@ const SCROLL_OFF = 24;
 const SAVED_FROM = ['/post', '/personal/', '/birthday'];
 
 export default function HintLayer() {
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
   const navigate = useNavigate();
   const tour = useTourStep();
   const premiumUser = usePremium();
@@ -239,7 +239,8 @@ export default function HintLayer() {
   const prevPath = useRef(pathname);
   useEffect(() => {
     retire();
-    here.current = prevPath.current !== pathname && SAVED_FROM.some((p) => prevPath.current.startsWith(p));
+    // 更新の知らせの行から、日を入れに来た画面でも出さない（別の機能の話で目をそらさない）
+    here.current = (prevPath.current !== pathname && SAVED_FROM.some((p) => prevPath.current.startsWith(p))) || (state as { quiet?: boolean } | null)?.quiet === true;
     prevPath.current = pathname;
   }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   // 出ている間にカード・シート・「その他」が開いたら引っ込める（見たことにはしない。上に重なったまま残っていた）。
