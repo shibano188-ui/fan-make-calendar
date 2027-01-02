@@ -411,9 +411,9 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
     } catch { setFollowing(prev); toast(prev ? '解除できませんでした' : 'フォローできませんでした', 'error'); }
   };
   // 通知から開いた予定を買いに行って戻ってきたら、評価をお願いする良い場面（lib/review.ts）
-  const openBuy = () => { if (buyUrl) { noteBuyTap(event); openBuyLink(event, 'item', user?.id); } };
+  const openBuy = () => { if (buyUrl) { logMoment('/item/shop'); noteBuyTap(event); openBuyLink(event, 'item', user?.id); } };
   // 一覧のリンクは <a> のまま開く。ここは記録だけ（共有ページはログインが無く記録できない）
-  const tapLink = (o: Offer) => { noteBuyTap(event); if (!shared) logBuyClick(event.id, o, 'links', user?.id); };
+  const tapLink = (o: Offer) => { logMoment('/item/shop/link'); noteBuyTap(event); if (!shared) logBuyClick(event.id, o, 'links', user?.id); };
   // X で共有（タイトル・日付・#作品名 #FanHive ＋ LP）。中身は lib/share.ts（ストーリーと共通）
   const onShare = () => { void shareEvent(eff, workName, canHimekuri ? () => navigate(`/himekuri/${event.id}`) : undefined); };
   // これからの日付がある予定だけ。共有ページ（ログインなし）では出さない
