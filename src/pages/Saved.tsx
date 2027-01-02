@@ -336,16 +336,19 @@ export default function Saved() {
     [workFacets, excludedWorks],
   );
 
+  // 薄い札がある間は、札の無い作品（フォローしていない作品の♡した予定）も出さない。
+  // 残すと、札は1つだけ濃いのに、今日にほかの作品が並ぶ。濃い札が1つも無い時（1作品の人）は、空にならないよう残す
+  const picking = followedWorks.some((w) => excludedWorks.has(w.id)) && followedWorks.some((w) => !excludedWorks.has(w.id));
   // 絞り込み適用後の最終集合（カレンダー/リスト共通）
   const filtered = useMemo(() => {
     return scopeItems.filter((e) => {
       if (selectedStatuses.size && !selectedStatuses.has(deriveStatus(e))) return false;
-      if (e.workId && excludedWorks.has(e.workId)) return false;
+      if (e.workId && (excludedWorks.has(e.workId) || (picking && !followedIds.has(e.workId)))) return false;
       if (selectedCategories.size && !parseCategories(e.category).some((c) => selectedCategories.has(c))) return false;
       if (allowedPrefs.size && (!e.prefecture || !allowedPrefs.has(e.prefecture))) return false;
       return true;
     });
-  }, [scopeItems, selectedStatuses, excludedWorks, selectedCategories, allowedPrefs]);
+  }, [scopeItems, selectedStatuses, excludedWorks, picking, followedIds, selectedCategories, allowedPrefs]);
 
   // 自分用の予定は詳細ページが無いので、押したら編集を開く
   const openItem = (e: CalendarEvent, query = '') => navigate(e.personal ? `/personal/${e.id}` : `/item/${e.id}${query}`);
