@@ -25,7 +25,8 @@ import { logSearch } from '../lib/dataLogs';
 import { syncNotifyWithLike, scheduleForEvent } from '../lib/notifications';
 import { setLike } from '../lib/likeStore';
 import { passEvent, restorePassed } from '../lib/passed';
-import { useAuth } from '../contexts/AuthContext';
+import { useLoadGate } from '../hooks/useLoadGate';
+import LoadFailed from '../components/ui/LoadFailed';
 import { useHiddenContent } from '../hooks/useHiddenContent';
 import { useToast } from '../components/ui/Toast';
 import { REGIONS, ADJACENT } from '../lib/prefectures';
@@ -56,7 +57,8 @@ function loadSavedSession() {
 export default function Saved() {
   const navigate = useNavigate();
   const actionSheet = useActionSheet();
-  const { user } = useAuth();
+  const { user, lost, tries, retry } = useLoadGate();
+  const [failed, setFailed] = useState(false);
   const { isHidden } = useHiddenContent(user?.id);
   const toast = useToast();
   // 作品・状態・カテゴリ・地域・近くの は、ホーム・探す・カレンダーで共通（lib/sharedFilters.ts）
@@ -111,7 +113,7 @@ export default function Saved() {
       setFollowedWorks(ws);
       try { localStorage.setItem(FOLLOWED_KEY, JSON.stringify(ws)); } catch { /* 表示は続ける */ }
     }).catch(() => {});
-  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [user?.id, tries]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const onChange = () => setWorkImages(loadWorkImages());
     window.addEventListener('fan-work-images', onChange);
@@ -176,15 +178,16 @@ export default function Saved() {
   useEffect(() => {
     if (!user) return;
     let alive = true;
+    setFailed(false);
     // 覚えている分を先に出し、裏で取り直して差し替える。地元の県は予定の表示を待たせない
     const cached = peekSaved(user.id);
     if (cached) setItems(cached);
     loadSaved(user.id)
       .then((d) => { if (alive) setItems(d); })
-      .catch(() => { if (alive && !cached) setItems([]); });
+      .catch(() => { if (alive && !cached) setFailed(true); });
     getHomePrefecture(user.id).then((hp) => { if (alive) setHomePref(hp); }).catch(() => {});
     return () => { alive = false; };
-  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [user?.id, tries]); // eslint-disable-line react-hooks/exhaustive-deps
 
 
   // 左へスワイプして外したとき（ボード）。いいねを外し、トーストの「元に戻す」で付け直してカレンダーに戻す。
@@ -558,7 +561,7 @@ export default function Saved() {
       )}
 
       {items === null && !tourEvent ? (
-        <SkeletonList count={4} />
+        failed || lost ? <LoadFailed onRetry={retry} /> : <SkeletonList count={4} />
       ) : (
         <SavedBoard events={shown} anchor={anchor} setAnchor={setAnchor} workImages={workImages} stickyTop={headerH}
           onOpen={openItem} onRemove={onRemove} userId={user?.id} onVisits={onVisits} todayTick={todayTick}
