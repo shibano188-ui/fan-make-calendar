@@ -4,7 +4,9 @@ import { X, Plus, Check, Sparkles, Link2, Loader2, Search, Share2, CalendarPlus,
 import Chip from '../components/ui/Chip';
 import { resolveWorkName, sameWorkName } from '../lib/workName';
 import { getMyStaffRole, getPersonalEvent, createPersonalEvent, updatePersonalEvent, deletePersonalEvent, searchWorks, getOrCreateWork, createEvents, addEventSchedules, toggleLike, upsertParticipation, findDuplicateEvents, findDuplicatesByTitleGlobal, distinguishSameNameByPlace, isOtherPlaceMatch, listAllParticipatedWorks, type Work } from '../lib/api';
-import { serializeCategories, parseCategories, parseImageUrls, serializeImageUrls, GOODS_SUBCATEGORIES, GOODS_TAG, ONBOARDING_DEMO_KEY } from '../lib/constants';
+import { serializeCategories, parseCategories, parseImageUrls, serializeImageUrls, GOODS_SUBCATEGORIES, GOODS_TAG, ONBOARDING_DEMO_KEY, isNotifyActive } from '../lib/constants';
+import { sendLike } from '../lib/likeQueue';
+import { notificationPermission, upcomingNotices } from '../lib/notifications';
 import { DEMO_POST_TEXT } from '../lib/demoPost';
 import { isPremiumCached, canFollowMore, freeFollowLimit } from '../lib/premium';
 import { affiliatize, buildOffer, primaryOffer, isAffiliateUrl, offerUrl, isNoiseLink } from '../lib/affiliate';
@@ -16,7 +18,7 @@ import { logAiExtraction, logSearch } from '../lib/dataLogs';
 import { maybeAddWorkAlias } from '../lib/workAliases';
 import { searchProductCandidates, searchProductCandidatesWithMeta, titleMatchScore, retailerSearchUrls, highConfidenceCandidates, labelVariants, offerFromCandidate, buildPinnedOffer, variantMismatch, searchKeyword, type ProductCandidate } from '../lib/searchProduct';
 import { openExternal } from '../lib/openExternal';
-import type { Offer } from '../types';
+import type { CalendarEvent, EventSchedule, Offer } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/ui/Toast';
 import LineLoader from '../components/ui/LineLoader';
@@ -181,7 +183,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     // 共有から来たときは、最初の1コマから組み上がる画面にする（入力欄が一瞬見えていた）
     share.url && !shareParsed ? { image: null, events: [], stage: 'post' } : null);
   // 投稿できた後の締めくくり（♡ が付いて「カレンダーに入りました」）を出している間
-  const [posted, setPosted] = useState<{ calendar: boolean } | null>(null);
+  const [posted, setPosted] = useState<{ calendar: boolean; notify: boolean } | null>(null);
   // 同じポストの2件目以降を確かめているところ（なぜ別の予定が出たのかを、上に1行で言う）
   const [followUp, setFollowUp] = useState(false);
   const alive = useRef(true);
@@ -1055,13 +1057,16 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
       // 運営以外の投稿は「確認中」で作る。本人のカレンダーにはすぐ入り、ボットが確かめてからみんなに公開する（2026-12-16）
       const createdIds = await createEvents(wid, [eventPayload], user.id, { pending: !isStaff });
       // AI が読み取った複数の回も一緒に入れる。入らなくても投稿は成立している
+      let schedules: EventSchedule[] = [];
       if (createdIds[0] && parsedSchedules.length) {
-        await addEventSchedules(createdIds[0], parsedSchedules.map((s) => ({ ...s, end: s.end ?? undefined, time: s.time ?? undefined, endTime: s.endTime ?? undefined }))).catch(() => {});
+        schedules = await addEventSchedules(createdIds[0], parsedSchedules.map((s) => ({ ...s, end: s.end ?? undefined, time: s.time ?? undefined, endTime: s.endTime ?? undefined }))).catch(() => []);
       }
       // カレンダーに登録＝保存（いいね）。外してあれば登録しない。
       // 下のフォローと互いに待たないので、並べて走らせる（前は1つずつ待っていた）
+      // 入れられなくても投稿は成立している。♡ で通知も ON になる人は、sendLike が通知も入れる
+      const created: CalendarEvent = { ...eventPayload, id: createdIds[0] ?? '', workId: wid, workName: workName || workQuery.trim(), schedules, likes: 0, likedByMe: false, createdAt: new Date().toISOString() };
       const liked = addToCalendar && createdIds[0]
-        ? toggleLike(createdIds[0], user.id, true).then(() => true).catch(() => false)   // 入れられなくても投稿は成立している
+        ? sendLike(created, true, false, (want) => toggleLike(created.id, user.id, want))
         : Promise.resolve(false);
 
       // AI入力を使った投稿なら教師データを記録（fire-and-forget）
@@ -1095,7 +1100,10 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
       const [inCalendar] = await Promise.all([liked, followed]);
       // 確かめるカードから投稿したときは、案内と同じ締めくくりを見せてから次へ進む（本当に保存できた後）
       if (review) {
-        setPosted({ calendar: inCalendar });
+        // 「通知ON」は、本当に通知が入った時だけ
+        const notify = inCalendar && isNotifyActive(created.id, isPremiumCached()) && upcomingNotices(created).length > 0
+          && (await notificationPermission()) === 'granted';
+        setPosted({ calendar: inCalendar, notify });
         await new Promise((r) => setTimeout(r, 2000));
         if (!alive.current) { clearDraft(); forgetShare(); return; }
         setPosted(null);
