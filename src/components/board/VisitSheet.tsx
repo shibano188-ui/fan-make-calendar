@@ -130,17 +130,23 @@ export function VisitPicker({ eventId, date, endDate, visits, userId, deadlineDa
         onChange([...visits, v].sort((a, b) => a.start.localeCompare(b.start)));
         toast(`${md(d)}（${WEEKDAYS[parse(d).getDay()]}）を行く日にしました`, 'success');
       } else {
-        // 期間の途中の日なら、外した日の前後を残す
-        await removeEventVisit(hit.id);
-        const rest = visits.filter((v) => v.id !== hit.id);
+        // 期間の途中の日なら、外した日の前後を残す。残す分を先に足す（元を先に消すと、足せなかった時に日が黙って減る）
+        const added: EventVisit[] = [];
         const parts: [string, string][] = [];
         if (hit.start < d) parts.push([hit.start, addDays(d, -1)]);
         if (d < hit.end) parts.push([addDays(d, 1), hit.end]);
-        for (const [s, t] of parts) {
-          const v = await addEventVisit(eventId, userId, s, t);
-          if (v) rest.push(v);
+        try {
+          for (const [s, t] of parts) {
+            const v = await addEventVisit(eventId, userId, s, t);
+            if (!v) throw new Error('add');
+            added.push(v);
+          }
+          await removeEventVisit(hit.id);
+        } catch (err) {
+          for (const v of added) void removeEventVisit(v.id).catch(() => {});
+          throw err;
         }
-        onChange(rest.sort((a, b) => a.start.localeCompare(b.start)));
+        onChange([...visits.filter((v) => v.id !== hit.id), ...added].sort((a, b) => a.start.localeCompare(b.start)));
         toast(`${md(d)}（${WEEKDAYS[parse(d).getDay()]}）を行く日から外しました`);
       }
     } catch {
