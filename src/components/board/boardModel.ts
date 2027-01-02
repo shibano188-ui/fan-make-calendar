@@ -119,11 +119,13 @@ export function buildDays(events: CalendarEvent[], own?: Record<string, string>)
   return days;
 }
 
-/** 会期の帯に並べるイベント（2日以上続き、今日以降も続くもの）。行く日を選んだものが上 */
+/** 会期の帯に並べるイベント（2日以上続き、会期中のもの）。行く日を選んだものが上 */
 export function longEvents(events: CalendarEvent[], today: string): CalendarEvent[] {
+  // 始まる前の物は、始まる日の行に出る。「今日」の箱にも入れると、同じ物が2回並び、何も無い日の「予定なし」も出ない
+  const inBox = (e: CalendarEvent) => e.date! <= today && e.endDate! >= today;
   const upcomingVisit = (e: CalendarEvent) => (e.visits ?? []).some((v) => v.end >= today);
   return events
-    .filter((e) => !e.personal && !isGoods(e) && e.date && e.endDate && e.endDate > e.date && e.endDate >= today)
+    .filter((e) => !e.personal && !isGoods(e) && e.date && e.endDate && e.endDate > e.date && inBox(e))
     .sort((a, b) => Number(upcomingVisit(b)) - Number(upcomingVisit(a)) || a.date!.localeCompare(b.date!) || a.endDate!.localeCompare(b.endDate!));
 }
 
