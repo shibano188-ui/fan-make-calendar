@@ -849,7 +849,8 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
 
             {/* お届けは発売の後に来るので、過ぎた予定にも出す */}
             {!shared && user && liked && !birthday && (
-              <div style={{ borderBottom: line }}><OwnDatesRow key={event.id} eventId={event.id} goods={type === 'goods'} onChange={rebuildNotify} /></div>
+              <div style={{ borderBottom: line }}><OwnDatesRow key={event.id} eventId={event.id} goods={type === 'goods'}
+                release={type === 'goods' && eff.date ? { day: eff.date, rough: !!eff.dateLabel } : null} onChange={rebuildNotify} /></div>
             )}
 
             {/* 行く日（期間のある予定のみ・イベント/グッズ共通。会期が終わったら選べないので出さない）。選ぶと自分のカレンダーはその日だけ表示する。
