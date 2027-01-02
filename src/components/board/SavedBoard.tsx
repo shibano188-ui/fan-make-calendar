@@ -817,10 +817,12 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
 
       {/* その日の全部・日付未定の一覧（外をタップするか下へ引くと閉じる） */}
       <Sheet open={sheet?.kind === 'day' || sheet?.kind === 'undated'} onClose={() => setSheet(null)}
+        // 払える行は地の色を持つので、行の外（端と下）も同じ地にそろえる
+        contentClassName={sheet?.kind === 'day' ? 'bg-bg-primary' : ''}
         title={sheet?.kind === 'day'
           ? <span className="flex items-baseline gap-2"><b className="text-[17px]" style={{ color: dayColor(dowOf(sheet.day)) }}>{md(sheet.day)}（{WEEKDAYS[dowOf(sheet.day)]}）</b><span className="text-[13px] text-label-secondary">{relLabel(sheet.day, today)}・{sheetList.length}件</span></span>
           : <b className="text-[17px]">日付未定 {undatedAll.length}件</b>}>
-        <div ref={dayBody} className="pb-6">
+        <div ref={dayBody} className={sheet?.kind === 'undated' ? 'px-4 pb-6' : 'px-3 pb-6'}>
           {sheet?.kind === 'day' && sheetList.map((m) => <ItemRow key={`${m.e.id}-${m.mark}-${m.label ?? ''}`} m={m} today={today} dot={dot} onOpen={onOpen} onShop={openShop} onRemove={onRemove} />)}
           {sheet?.kind === 'undated' && undatedAll.map((m) => {
             const at = tentative[m.e.id] && tentative[m.e.id] >= today ? tentative[m.e.id] : null;
