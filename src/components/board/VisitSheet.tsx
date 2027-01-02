@@ -111,7 +111,7 @@ export function VisitPicker({ eventId, date, endDate, visits, userId, deadlineDa
     const el = pagesRef.current;
     if (!el) return;
     haptic.select();
-    el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' });
+    el.scrollTo({ left: i * el.clientWidth, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   };
 
   // 押した日を足す・外す。保存が終わるまで次を受け付けない（同じ日の二重登録を防ぐ）

@@ -328,7 +328,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
     if (!todayTick) return;
     setFolded(false);
     setWeekShift(0);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   }, [todayTick]);
 
   const fold = () => setFolded(true);
@@ -381,7 +381,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
     // ページの高さは変わらない。今開いていれば、たたむと一覧が月の高さだけ上へずれるので、その分を引く
     const up = folded ? 0 : monthH;
     setFolded(true);
-    window.scrollTo({ top: Math.max(0, window.scrollY + row.getBoundingClientRect().top - up - stickyTop - BAR - 6), behavior: 'smooth' });
+    window.scrollTo({ top: Math.max(0, window.scrollY + row.getBoundingClientRect().top - up - stickyTop - BAR - 6), behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   };
 
   // カレンダーの上で: 横に払うと前後の月（たたんでいるときは前後の週）、上下に引くと 開く・たたむ
