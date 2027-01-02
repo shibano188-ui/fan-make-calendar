@@ -11,7 +11,10 @@ import { todayStr, deriveItemType } from '../../design/tokens';
 import { daysBetween } from '../../lib/relativeDay';
 import { haptic } from '../../lib/haptics';
 
-import { priceSpan, resolveBuy } from '../../lib/affiliate';
+import { getOffers, offerUrl, priceSpan, resolveBuy } from '../../lib/affiliate';
+import { logBuyClick } from '../../lib/dataLogs';
+import { openExternal } from '../../lib/openExternal';
+import { noteBuyTap } from '../../lib/review';
 import { stripWorkName } from '../../lib/stripWorkName';
 import { buildWorkColorMap, eventStyleOf, eventColorFrom } from '../../lib/workColors';
 import { usePremium } from '../../lib/premium';
@@ -526,6 +529,16 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
     if (!userId || (!canVisit && !(e.visits ?? []).length)) { onOpen(e); return; }
     setSheet({ kind: 'visit', id: e.id });
   };
+  // 「お店を見る」。お店が1つ（詳細の「購入リンク」と同じ数え方）ならそのまま開く。選ぶ物がある時だけ詳細の一覧へ
+  const openShop = (e: CalendarEvent) => {
+    haptic.select(); logMoment('/board/shop');
+    const offers = getOffers(e);
+    const url = offers.length === 1 ? offerUrl(offers[0]) : '';
+    if (!/^https?:/i.test(url)) { onOpen(e, '?tab=links'); return; }
+    noteBuyTap(e);
+    logBuyClick(e.id, offers[0], 'saved', userId);
+    void openExternal(url);
+  };
   const visitEvent = sheet?.kind === 'visit' ? events.find((e) => e.id === sheet.id) : undefined;
   const deadlineDays = useMemo(() => {
     const s = new Set<string>();
@@ -593,7 +606,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
       </button>
       {undatedOpen && (
         <>
-          {tourUndated && <div style={{ borderTop: '0.5px solid var(--separator)', borderBottom: '0.5px solid var(--separator)' }}><ItemRow m={tourUndated} hideMark today={today} dot={dot} onOpen={onOpen} onRemove={onRemove} /></div>}
+          {tourUndated && <div style={{ borderTop: '0.5px solid var(--separator)', borderBottom: '0.5px solid var(--separator)' }}><ItemRow m={tourUndated} hideMark today={today} dot={dot} onOpen={onOpen} onShop={openShop} onRemove={onRemove} /></div>}
           <p className="px-3 pt-1 text-[11px] text-label-secondary">長押しして、好きな場所へ仮置きできます</p>
           <div className="flex gap-2 overflow-x-auto no-scrollbar px-3 pt-2 pb-2">
             {undated.map((m) => (
@@ -724,7 +737,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
             )}
           </section>
         )}
-        {todayList.length > 0 && <Group list={todayList} pin={tourId} today={today} dot={dot} onOpen={onOpen} onRemove={onRemove} onDrag={startDrag} onAll={() => setSheet({ kind: 'day', day: today })} />}
+        {todayList.length > 0 && <Group list={todayList} pin={tourId} today={today} dot={dot} onOpen={onOpen} onShop={openShop} onRemove={onRemove} onDrag={startDrag} onAll={() => setSheet({ kind: 'day', day: today })} />}
         {/* 空白だと読み込めていないように見える。縦は点、左はイベントの箱の字にそろえる */}
         {!ganttList.length && !todayList.length && !onlyMarks.size && !narrowed && (future.length > 0 || undated.length > 0) && (
           <span className="pt-4 pl-3 text-[13px] leading-5 text-label-secondary">予定なし</span>
@@ -735,7 +748,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
       {future.map((d, i) => (
         <DayRow key={d} day={d} today={today} hot={hot?.kind === 'on' && hot.day === d} last={i === future.length - 1} due={days.get(d)!.some(isDue)}
           guess={days.get(d)!.every((m) => m.tentative)}>
-          <Group list={days.get(d)!} pin={tourId} today={today} dot={dot} onOpen={onOpen} onRemove={onRemove} onDrag={startDrag} onAll={() => setSheet({ kind: 'day', day: d })} />
+          <Group list={days.get(d)!} pin={tourId} today={today} dot={dot} onOpen={onOpen} onShop={openShop} onRemove={onRemove} onDrag={startDrag} onAll={() => setSheet({ kind: 'day', day: d })} />
         </DayRow>
       ))}
 
@@ -789,7 +802,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
           ? <span className="flex items-baseline gap-2"><b className="text-[17px]" style={{ color: dayColor(dowOf(sheet.day)) }}>{md(sheet.day)}（{WEEKDAYS[dowOf(sheet.day)]}）</b><span className="text-[13px] text-label-secondary">{relLabel(sheet.day, today)}・{sheetList.length}件</span></span>
           : <b className="text-[17px]">日付未定 {undatedAll.length}件</b>}>
         <div className="pb-6">
-          {sheet?.kind === 'day' && sheetList.map((m) => <ItemRow key={`${m.e.id}-${m.mark}-${m.label ?? ''}`} m={m} today={today} dot={dot} onOpen={onOpen} onRemove={onRemove} />)}
+          {sheet?.kind === 'day' && sheetList.map((m) => <ItemRow key={`${m.e.id}-${m.mark}-${m.label ?? ''}`} m={m} today={today} dot={dot} onOpen={onOpen} onShop={openShop} onRemove={onRemove} />)}
           {sheet?.kind === 'undated' && undatedAll.map((m) => {
             const at = tentative[m.e.id] && tentative[m.e.id] >= today ? tentative[m.e.id] : null;
             return (
@@ -1090,8 +1103,8 @@ function StyleDot({ color, mark, size }: { color?: string; mark: string; size: n
 }
 
 /** その日の予定。多い日は、発売・イベントを小さい画像で並べる（分け方は splitDay） */
-function Group({ list, pin, today, dot, onOpen, onRemove, onAll, onDrag }: {
-  list: Moment[]; pin?: string | null; today: string; dot: DotFn; onOpen: (e: CalendarEvent) => void; onRemove: (e: CalendarEvent) => void; onAll: () => void;
+function Group({ list, pin, today, dot, onOpen, onShop, onRemove, onAll, onDrag }: {
+  list: Moment[]; pin?: string | null; today: string; dot: DotFn; onOpen: (e: CalendarEvent) => void; onShop: (e: CalendarEvent) => void; onRemove: (e: CalendarEvent) => void; onAll: () => void;
   onDrag?: (m: Moment, x: number, y: number, pid: number) => void;
 }) {
   const { rows, rest } = splitDay(list, pin);
@@ -1099,7 +1112,7 @@ function Group({ list, pin, today, dot, onOpen, onRemove, onAll, onDrag }: {
     <section>
       {rows.map((m, i) => (
         <div key={`${m.e.id}-${m.mark}-${m.label ?? ''}`} style={{ borderTop: i ? '0.5px solid var(--separator)' : undefined }}>
-          <ItemRow m={m} today={today} dot={dot} onOpen={onOpen} onRemove={onRemove} onDrag={onDrag} />
+          <ItemRow m={m} today={today} dot={dot} onOpen={onOpen} onShop={onShop} onRemove={onRemove} onDrag={onDrag} />
         </div>
       ))}
       {rest.length > 0 && (
@@ -1170,8 +1183,8 @@ function Thumbs({ list, dot, onOpen, more }: { list: { e: CalendarEvent; mark?: 
 }
 
 /** 予定1件の行。押すと詳細、左へスワイプでカレンダーから外す */
-function ItemRow({ m, today, dot, onOpen, onRemove, hideMark, onDrag }: {
-  m: Moment; today: string; dot: DotFn; onOpen: (e: CalendarEvent, query?: string) => void; onRemove: (e: CalendarEvent) => void; hideMark?: boolean;
+function ItemRow({ m, today, dot, onOpen, onShop, onRemove, hideMark, onDrag }: {
+  m: Moment; today: string; dot: DotFn; onOpen: (e: CalendarEvent) => void; onShop: (e: CalendarEvent) => void; onRemove: (e: CalendarEvent) => void; hideMark?: boolean;
   onDrag?: (m: Moment, x: number, y: number, pid: number) => void;
 }) {
   const e = m.e;
@@ -1227,10 +1240,10 @@ function ItemRow({ m, today, dot, onOpen, onRemove, hideMark, onDrag }: {
             {sub ? <span className="text-label-secondary">{sub}</span>
               : span ? <b className="num text-[15px] font-extrabold">¥{span.min.toLocaleString('ja-JP')}{span.max > span.min ? '〜' : ''}</b>
               : deriveIsGoods(e) ? <span className="text-label-tertiary text-[11px]">価格未定</span> : null}
-            {/* 締切が3日以内で、買えるページが分かっているもの。押すと詳細のリンクのタブへ（2026-12-16） */}
+            {/* 締切が3日以内で、買えるページが分かっているもの。お店が1つならそのまま開く */}
             {toShop && (
               <span role="button" className="pressable tap-44 flex-shrink-0 ml-auto h-7 px-2.5 whitespace-nowrap rounded-full flex items-center text-[11px] font-bold" style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}
-                onClick={(ev) => { ev.stopPropagation(); haptic.select(); logMoment('/board/shop'); onOpen(e, '?tab=links'); }}>お店を見る</span>
+                onClick={(ev) => { ev.stopPropagation(); onShop(e); }}>お店を見る</span>
             )}
           </span>
         </span>
