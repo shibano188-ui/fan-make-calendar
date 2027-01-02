@@ -892,6 +892,10 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     for (const k of Object.keys(p) as (keyof PersonalDateValue)[]) set[k](p[k] ?? '');
   };
 
+  // 保存のボタンは上にあるので、下に出る失敗の字が見えない事がある
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (error) errorRef.current?.scrollIntoView({ block: 'nearest' }); }, [error]);
+
   const savePersonal = async () => {
     if (!user || !canSave || !workId) return;
     haptic.select();
@@ -1314,7 +1318,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
             // 小さい画面でも「投稿する」が必ず見えるように、下に貼り付ける
             <div className="sticky bottom-0 z-10 -mx-4 px-4 pb-3" style={{ backgroundColor: 'var(--bg-primary)', paddingBottom: 'max(12px, var(--sab))' }}>
               {dupBanner}
-              {error && <div className="text-[13px] mt-3" style={{ color: 'var(--color-destructive)' }}>{error}</div>}
+              {error && <div ref={errorRef} className="text-[13px] mt-3" style={{ color: 'var(--color-destructive)' }}>{error}</div>}
               <button onClick={onSubmit} disabled={!canSave}
                 className="pressable w-full mt-4 py-3.5 rounded-full text-[17px] font-bold flex items-center justify-center gap-2"
                 style={canSave ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-tertiary)' }}>
@@ -1749,7 +1753,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
             </>
           )}
 
-          {error && <div className="text-[13px] mt-4" style={{ color: 'var(--color-destructive)' }}>{error}</div>}
+          {error && <div ref={errorRef} className="text-[13px] mt-4" style={{ color: 'var(--color-destructive)' }}>{error}</div>}
 
           {/* 投稿ボタン（下部にも） */}
           <button onClick={onSubmit} disabled={!canSave}
