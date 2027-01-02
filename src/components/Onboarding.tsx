@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { setAdsSuppressed } from '../lib/adSuppress';
 import { ONBOARDING_KEY, TOUR_STEP_KEY } from '../lib/constants';
@@ -6,15 +6,32 @@ import OnboardingWorkPicker from './OnboardingWorkPicker';
 import OnboardingIntro from './OnboardingIntro';
 import { startTour } from './OnboardingTour';
 import { logScreen } from '../lib/screenLog';
+import { loadExploreRange } from '../lib/onboardingPreload';
+import { todayStr } from '../design/tokens';
+import { useAuth } from '../contexts/AuthContext';
+import { useHiddenContent } from '../hooks/useHiddenContent';
+import { blankDraft, eventsInWorks, poolOf } from './autoadd/ruleDraft';
+import type { Work } from '../lib/api';
+import type { CalendarEvent } from '../types';
 
 // 初回オンボーディング: ようこそ（OnboardingIntro）→ 推しの作品を選ぶ（2026-09-29 柴野の方針で作り直し）。
 //  - **スキップは無い**。1つ選ぶか、見つからない作品の追加を依頼するまで「次へ」を押せない。既定の作品を勝手に入れることもしない
 //  - 「次へ」のあとは説明のカードではなく、本物の画面で案内する（OnboardingTour）:
-//    探すで予定にいいね → カレンダーに入ったのを見る → ベルで通知をON
+//    おまかせの条件を1つ → 合う予定をカードで1枚ずつ → カレンダーに入ったのを見る → ベルで通知をON（2026-12-28）
+//  - 1つだけだと、そのあとに出る予定が少なくてがっかりさせる。選ぶたびに今ある予定の数が増えるのを見せて、3つまで誘う
+//    （1つでも進める）
+//  - 最後に選んだ作品の、いちばん近い1件（締切、無ければ発売・開催）を「次へ」の上に出す。数だけだと、何の予定かが3回押した先まで
+//    見えなかった。同じ1件が、このあとのカードの1枚目になる（autoadd/tourDeck）
 //  - 前にあった説明カード3枚とAI入力の体験は外した。AI入力の体験は投稿の入口を作り替えてから戻す
 //
 // 表示条件: 案内を見終えていない（ONBOARDING_KEY が無い）かつ、案内の続き（TOUR_STEP_KEY）にまだ入っていない。
 // ホームの上にだけ出す（予定詳細などをリンクから開いた人は、ホームに来たときに出る）。
+
+// 案内を見ない人の起動を重くしないよう分ける。ようこその画面が先に読んでおく（lib/onboardingPreload.ts）
+const OnboardingNear = lazy(() => import('./OnboardingNear'));
+
+/** ここまで選んでもらえると、予定がたくさんある感じになる */
+const PICK_GOAL = 3;
 
 export default function Onboarding() {
   const [show, setShow] = useState(() => {
@@ -22,13 +39,15 @@ export default function Onboarding() {
   });
   // 最初はようこその画面（ロゴのアニメーション・先読み）。「はじめる」で作品選びへ
   const [intro, setIntro] = useState(true);
-  const [count, setCount] = useState(0);
+  const [picked, setPicked] = useState<Work[]>([]);
   // 1つ目を選んだ瞬間だけ「次へ」を揺らす。数が増えるたびに揺らすとうるさい
   const [nudge, setNudge] = useState(0);
   // 見つからない作品の追加を依頼したか。選んでいなくても先へ進める
   const [requested, setRequested] = useState(false);
   const prevCount = useRef(0);
   const { pathname } = useLocation();
+  const { user } = useAuth();
+  const { isHidden } = useHiddenContent(user?.id);
 
   const visible = show && pathname === '/';
 
@@ -42,10 +61,23 @@ export default function Onboarding() {
     if (visible) logScreen(intro ? '/onboarding/intro' : '/onboarding/works');
   }, [visible, intro]);
 
-  const onCountChange = (n: number) => {
-    if (prevCount.current === 0 && n > 0) setNudge((k) => k + 1);
-    prevCount.current = n;
-    setCount(n);
+  // 今ある予定。ようこその画面が先読みを始めている（同じ物を受け取るだけ）。次のカードにもそのまま渡す
+  const [events, setEvents] = useState<CalendarEvent[] | null>(null);
+  useEffect(() => {
+    if (!visible) return;
+    let alive = true;
+    void loadExploreRange().then((es) => { if (alive) setEvents(es); });
+    return () => { alive = false; };
+  }, [visible]);
+  const today = todayStr();
+  const pool = useMemo(() => (events && picked.length ? poolOf(events, picked, user?.id, isHidden) : []), [events, picked, user?.id, isHidden]);
+  const count = useMemo(() => eventsInWorks(pool, blankDraft({ allWorks: true }), today).length, [pool, today]);
+  // 選んだ順（picked は新しく選んだ作品が先頭）
+  const inOrder = useMemo(() => [...picked].reverse(), [picked]);
+  const onChange = (works: Work[]) => {
+    if (prevCount.current === 0 && works.length > 0) setNudge((k) => k + 1);
+    prevCount.current = works.length;
+    setPicked(works);
   };
 
   const onRequested = () => {
@@ -56,20 +88,26 @@ export default function Onboarding() {
   if (!visible) return null;
   if (intro) return <OnboardingIntro onStart={() => setIntro(false)} />;
 
-  const canNext = count > 0 || requested;
+  const canNext = picked.length > 0 || requested;
   const next = () => {
     if (!canNext) return;
     setShow(false);
-    startTour(count === 0);
+    startTour(inOrder, events?.length ? events : null);
   };
 
   return (
     <div className="fixed inset-0 z-[300] max-w-app mx-auto flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <div className="flex-1 flex flex-col px-6 min-h-0" style={{ paddingTop: 'max(24px, calc(var(--sat) + 16px))' }}>
-        <OnboardingWorkPicker onCountChange={onCountChange} onRequested={onRequested} />
+        <OnboardingWorkPicker onChange={onChange} onRequested={onRequested} />
       </div>
 
-      <div className="px-8 pt-4" style={{ paddingBottom: 'max(40px, var(--sab))' }}>
+      {/* 高さはいつも空けておく（行や数が出たときに、上の作品の並びがずれないように） */}
+      <div className="flex-shrink-0 px-8 pt-3 h-[56px] flex items-end justify-between gap-3">
+        <Suspense fallback={null}>
+          <OnboardingNear pool={events && pool} picked={picked} count={count} today={today} left={PICK_GOAL - picked.length} />
+        </Suspense>
+      </div>
+      <div className="px-8 pt-3" style={{ paddingBottom: 'max(40px, var(--sab))' }}>
         {/* 選ぶ前は薄く、選んだら濃くなって1回揺れる（文字で「次へを押して」とは書かない） */}
         <button
           key={nudge}

@@ -220,8 +220,9 @@ export async function autoAdd(db: Db, budgetMs: number): Promise<Record<string, 
   // 全部読む（1000行で切ると、古い条件が多い人の分だけで埋まって、ほかの人の条件が黙って効かなくなる）
   let ruleRows: Record<string, unknown>[];
   try {
+    // 列は名指ししない。除外の列（sql/2026-12-28-autoadd-exclude.sql）がまだ無い DB で読めなくなり、だれにも入らなくなるため
     ruleRows = await selectAll<Record<string, unknown>>(() => db.from('auto_add_rules')
-      .select('id, user_id, work_id, kind, categories, keywords, preorder_only, prefectures, mode, updated_at')
+      .select('*')
       .eq('enabled', true).order('created_at', { ascending: true }).order('id', { ascending: true }));
   } catch (e) {
     // 表がまだ無い（SQL 未適用）・読めない → 何もしない。どこまで見たかも進めない

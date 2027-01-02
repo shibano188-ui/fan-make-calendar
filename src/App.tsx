@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation, useNavigationType } from 'react-router-dom';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { AuthProvider } from './contexts/AuthContext';
 import { ConfirmProvider } from './components/ui/ConfirmDialog';
@@ -10,12 +10,16 @@ import Onboarding from './components/Onboarding';
 import OnboardingTour, { useTourStep, tourBusy, TOUR_FINISHED_EVENT } from './components/OnboardingTour';
 import HintLayer from './components/Hints';
 import AppNews from './components/AppNews';
+import BirthdayHint from './components/birthday/BirthdayHint';
+import { splashBirthdayPeople } from './lib/birthdayMemo';
 import LaunchSplash, { markPageLoading } from './components/LaunchSplash';
 import { Capacitor } from '@capacitor/core';
 import { initAdMob, showBanner, hideBanner, removeLeftoverBanner } from './lib/admob';
 import { installExternalLinkHandler } from './lib/openExternal';
+import LikeFailToast from './components/LikeFailToast';
 import { useFeature } from './lib/premium';
 import { useAdsSuppressed } from './lib/adSuppress';
+import { LAB } from './lib/lab';
 import { SHOW_ONBOARDING, ONBOARDING_KEY } from './lib/constants';
 import { BANNER_ADS } from './lib/ads';
 import { requestTracking } from './lib/att';
@@ -24,6 +28,7 @@ import { entryReferrer, logScreen, screenName } from './lib/screenLog';
 import { recordAcquisition } from './lib/acquisition';
 import { eventIdFromUrl, widgetPathFromUrl, setPendingEvent, takePendingEvent, hasPendingEvent, readInstallReferrer } from './lib/deepLink';
 import { ScrollMemory } from './lib/scrollMemory';
+import { noteScreen } from './lib/firstScreen';
 
 // ピボット後IA（feat/pivot-rebuild）。旧 Calendar 中心の画面は順次置換。
 const AppShell        = lazy(() => import('./components/AppShell'));
@@ -37,6 +42,8 @@ const PostNew         = lazy(() => import('./pages/PostNew'));
 const BirthdayPost    = lazy(() => import('./pages/BirthdayPost'));
 const Feedback        = lazy(() => import('./pages/Feedback'));
 const Matome          = lazy(() => import('./pages/Matome'));
+const OshiCardEdit    = lazy(() => import('./pages/OshiCardEdit'));
+const Himekuri        = lazy(() => import('./pages/Himekuri'));
 const Survey          = lazy(() => import('./pages/Survey'));
 const ItemDetail      = lazy(() => import('./pages/ItemDetail'));
 const Customize       = lazy(() => import('./pages/Customize'));
@@ -56,16 +63,23 @@ const ShareTarget     = lazy(() => import('./pages/ShareTarget'));
 const SharedItem      = lazy(() => import('./pages/SharedItem'));
 // web版のデモ（design/panel ブランチ限定・PhoneFrame の外で全画面に描く）
 const NotFound        = lazy(() => import('./pages/NotFound'));
+// 買い切りのお試しの切り替え。VITE_LAB=1 のビルドにだけ入る
+const LabRoot = LAB ? lazy(() => import('./components/lab/LabRoot')) : null;
 
 function PageLoader() {
   // 起動画面は、これが出ている間は消えずに待つ（グルグルを見せない）
   useEffect(() => markPageLoading(), []);
+  const [people] = useState(splashBirthdayPeople);
   return (
-    <div className="flex items-center justify-center min-h-screen" style={{ backgroundColor: 'var(--bg-primary)' }}>
+    <div className="relative flex items-center justify-center min-h-screen" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <div
         className="w-6 h-6 rounded-full border-2 animate-spin"
         style={{ borderColor: 'var(--label-tertiary)', borderTopColor: 'var(--label-primary)' }}
       />
+      {/* 誕生日。すぐ終わる読み込みでは一瞬だけ光って見えるので、少し待ってから出す */}
+      <div className="absolute left-1/2 -translate-x-1/2" style={{ top: 'calc(50vh + 52px)' }}>
+        <BirthdayHint people={people} delayMs={300} />
+      </div>
     </div>
   );
 }
@@ -200,7 +214,8 @@ function firstUseOfLaunchUrl(url: string, who: string): boolean {
 // 共有ページ（fanhive.jp/e/<id>）のリンク・Android のストアから来た予定を開く（lib/deepLink.ts）。
 // 案内（オンボーディング）を終えた人はすぐ開く。途中の人は覚えておき、終わってタブの画面に戻ってから開く
 // （案内のあとの課金の案内などを飛ばさないように）
-const TAB_ROOTS = ['/', '/explore', '/saved', '/mypage'];
+// /explore は下のタブではなくなった（2026-12-28）が、下のバーの出る画面なので残す
+const TAB_ROOTS = ['/', '/auto-add', '/explore', '/saved', '/mypage'];
 function onboardingDone(): boolean {
   if (!SHOW_ONBOARDING) return true;
   try { return !!localStorage.getItem(ONBOARDING_KEY); } catch { return false; }
@@ -265,14 +280,14 @@ function ExternalLinkHandler() {
   return null;
 }
 
-// バナー広告を出す画面はホームと探すの2つだけ。
+// バナー広告を出す画面はホーム・おまかせ・探すだけ（2つ目のタブが探すからおまかせに替わったので足した。2026-12-28）。
 //
 // ⚠️ 表示の可否は**ここ1か所**で決める。以前は各ページの useAdBanner が出し入れしていたが、
 // バナーはWebViewの外側に出るネイティブのビューなので、制御していない画面
 // （/premium など）に持ち越される。実際、オンボーディング終了時に
 // 「広告抑制の解除」と「ホームの離脱」が同時に起きて show が hide を追い越し、
 // プレミアムの案内画面にバナーが残って**×ボタンが押せなく**なっていた。
-const AD_PATHS = ['/', '/explore'];
+const AD_PATHS = ['/', '/auto-add', '/explore'];
 
 /**
  * バナーを出さない画面へ移る**その瞬間**に消す（Reactの描画を待たない）。
@@ -333,9 +348,10 @@ function AdBannerController() {
 }
 
 // Androidの戻る（エッジスワイプ／ハードウェアキー）を購読し、
-// 履歴があれば前の画面へ戻る。ルートタブ（ホーム/探す/いいね/マイページ）では
+// 履歴があれば前の画面へ戻る。ルートタブ（ホーム/おまかせ/カレンダー/マイページ）では
 // 戻り先が無いのでアプリを終了する。未購読だと既定で即終了してしまうため必須。
-const ROOT_PATHS = ['/', '/explore', '/saved', '/mypage'];
+// 探すはおまかせ・ホームから開く画面になったので、戻るで前の画面へ（2026-12-28）
+const ROOT_PATHS = ['/', '/auto-add', '/saved', '/mypage'];
 function BackButtonHandler() {
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
@@ -353,6 +369,14 @@ function BackButtonHandler() {
     })();
     return () => { remove?.(); };
   }, []);
+  return null;
+}
+
+// 起動して最初の画面から、ほかのタブへ移ったかを覚える（lib/firstScreen.ts。かぶせる物は、移ってから出す）
+function FirstScreenWatch() {
+  const { pathname } = useLocation();
+  const navType = useNavigationType();
+  useLayoutEffect(() => { noteScreen(pathname, navType === 'REPLACE'); }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
 }
 
@@ -397,11 +421,13 @@ export default function App() {
           <NativeShareHandler />
           <DeepLinkHandler />
           <Suspense fallback={null}><NotificationTapHandler /></Suspense>
+          <LikeFailToast />
           <ExternalLinkHandler />
           <AdMobController />
           <AdBannerController />
           <BackButtonHandler />
           <ScrollMemory />
+          <FirstScreenWatch />
           <ScreenLogger />
           {/* 毎回の起動画面（ロゴが組み上がってふわっと消える）。案内より手前に出す。
               Suspense の外に置く＝画面の部品を読み込んでいる間も出ていて、その間のグルグルを覆う */}
@@ -420,9 +446,10 @@ export default function App() {
               {/* 前のデモ画面。どこからもリンクしていないので閉じた（12/19 点検） */}
               <Route path="/web"                      element={<Navigate to="/" replace />} />
 
-              {/* メインアプリ（新IA: ホーム/探す/いいね/マイページ ＋ 中央＋） */}
+              {/* メインアプリ（新IA: ホーム/おまかせ/カレンダー/マイページ ＋ 中央＋） */}
               <Route path="/*" element={
                 <PhoneFrame>
+                  {LabRoot && <Suspense fallback={null}><LabRoot /></Suspense>}
                   {SHOW_ONBOARDING && <Onboarding />}
                   {SHOW_ONBOARDING && <OnboardingTour />}
                   {/* 場面ごとのヒント（最初の案内が終わった人に、1回ずつ） */}
@@ -432,6 +459,8 @@ export default function App() {
                   <Routes>
                     <Route element={<AppShell />}>
                       <Route path="/"        element={<Home />} />
+                      <Route path="/auto-add" element={<AutoAdd />} />
+                      {/* 下のタブからは外したが、画面はそのまま（ホームのリンク・最初の案内・古いリンクが開く） */}
                       <Route path="/explore" element={<Explore />} />
                       <Route path="/saved"   element={<Saved />} />
                       <Route path="/mypage"  element={<MyPage />} />
@@ -445,6 +474,10 @@ export default function App() {
                     <Route path="/personal/:id" element={<PostNew personal />} />
                     <Route path="/item/:id" element={<ItemDetail />} />
                     <Route path="/matome" element={<Matome />} />
+                    {/* 推しカード（?id= で直す・無ければ新しく作る）と日めくりカレンダー（2026-12-28） */}
+                    <Route path="/card" element={<OshiCardEdit />} />
+                    <Route path="/himekuri" element={<Himekuri />} />
+                    <Route path="/himekuri/:id" element={<Himekuri />} />
                     <Route path="/customize" element={<Customize />} />
                     {/* AIテーマを作る画面は 2026-12-19 に外した（メンバーと相談）。古いリンクから来たらカスタマイズへ */}
                     <Route path="/customize/theme" element={<Navigate to="/customize" replace />} />
@@ -454,7 +487,6 @@ export default function App() {
                     <Route path="/ranking" element={<Navigate to="/mypage" replace />} />
                     <Route path="/notifications" element={<NotificationSettings />} />
                     <Route path="/notices" element={<Notices />} />
-                    <Route path="/auto-add" element={<AutoAdd />} />
                     <Route path="/widgets" element={<Widgets />} />
                     <Route path="/stickers" element={<Stickers />} />
                     <Route path="/premium" element={<Premium />} />

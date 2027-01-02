@@ -26,7 +26,7 @@ export const SearchSideButtons = forwardRef<HTMLDivElement, { gap: number; child
   <div ref={ref} data-gap={gap} className="flex items-center flex-shrink-0" style={{ gap }}>{children}</div>
 ));
 
-export default function ExpandingSearch({ value, onChange, placeholder, title, onSubmit, sideRef, suggest }: {
+export default function ExpandingSearch({ value, onChange, placeholder, title, onSubmit, sideRef, suggest, hint, startOpen = false }: {
   value: string; onChange: (v: string) => void; placeholder: string; title: ReactNode;
   /** Enter を押したとき（ホームは探すへ移る）。無ければキーボードを閉じるだけ */
   onSubmit?: (v: string) => void;
@@ -34,6 +34,10 @@ export default function ExpandingSearch({ value, onChange, placeholder, title, o
   sideRef?: RefObject<HTMLDivElement>;
   /** 打っている途中に検索欄の下へ出す候補（SearchSuggest の SuggestList）。キーボードが出ていて、何か入っているときだけ */
   suggest?: ReactNode;
+  /** ヒント（Hints.tsx）が虫眼鏡を指すための印。欄は見えない所まで横いっぱいにあるので、虫眼鏡そのものに付ける */
+  hint?: string;
+  /** 欄を開いて、字を打てる形で始める（ホームの虫めがねから来た時） */
+  startOpen?: boolean;
 }) {
   const areaRef = useRef<HTMLDivElement>(null);
   const pillRef = useRef<HTMLDivElement>(null);
@@ -46,6 +50,14 @@ export default function ExpandingSearch({ value, onChange, placeholder, title, o
   const [open, setOpen] = useState(!!value);
   const [focused, setFocused] = useState(false);
   const [shield, setShield] = useState(false);
+  /** 板の上で指を下ろしている間。離すまで板を残す（下の onShieldDown） */
+  const pressing = useRef(false);
+  // 候補・X・戻るで閉じた時は、板の上で指を離さないので、ここで外す（残っていて、次の最初の1回の押しを吸っていた）
+  useEffect(() => {
+    if (focused || !shield) return;
+    const t = setTimeout(() => { if (!pressing.current) setShield(false); }, 350);
+    return () => clearTimeout(t);
+  }, [focused, shield]);
   // 候補の一覧。キーボードを閉じたら少し待ってから消す（候補を押した瞬間に入力欄が外れて、押す前に消えないように）
   const [suggestOn, setSuggestOn] = useState(false);
   useEffect(() => {
@@ -116,6 +128,9 @@ export default function ExpandingSearch({ value, onChange, placeholder, title, o
 
   useEffect(() => () => anims.current.forEach((a) => a.cancel()), []);
 
+  // 描いてから開く（最初から開いた形で描くと、横のボタンがまだ無く、畳めない）
+  useEffect(() => { if (startOpen) { setOpen(true); inputRef.current?.focus({ preventScroll: true }); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const expand = () => {
     if (open) return;
     haptic.select();
@@ -138,8 +153,13 @@ export default function ExpandingSearch({ value, onChange, placeholder, title, o
   // 外を押したとき: キーボードを閉じ、空なら縮める。板は指を離すまで残して、下の予定が押されないようにする
   const onShieldDown = (e: React.PointerEvent) => {
     e.preventDefault();
+    pressing.current = true;
     inputRef.current?.blur();
     if (!value.trim()) collapse();
+  };
+  const onShieldUp = () => {
+    pressing.current = false;
+    window.setTimeout(() => { if (document.activeElement !== inputRef.current) setShield(false); }, 350);
   };
 
   // iOS は入力欄に focus した瞬間、カーソルを見せようと中身を横にずらすことがある。ずれたら戻す
@@ -157,7 +177,7 @@ export default function ExpandingSearch({ value, onChange, placeholder, title, o
         // 閉じているときは塗らず、ほかのアイコンのボタンと同じ見た目にする（2026-11-07 デザインの一新）
         style={{ backgroundColor: open ? 'var(--fill-tertiary)' : 'transparent', clipPath: open ? 'none' : `inset(0px 0px 0px calc(100% - ${D}px) round ${D / 2}px)` }}
         role={open ? undefined : 'button'} aria-label={open ? undefined : '検索'}>
-        <span ref={iconRef} className="flex-shrink-0 w-9 h-9 flex items-center justify-center"
+        <span ref={iconRef} data-hint={hint} className="flex-shrink-0 w-9 h-9 flex items-center justify-center"
           style={{ marginLeft: open ? 0 : `calc(100% - ${D}px)` }}>
           <Search size={open ? 17 : 20} aria-hidden style={{ color: open ? 'var(--label-secondary)' : 'var(--label-primary)' }} />
         </span>
@@ -194,7 +214,7 @@ export default function ExpandingSearch({ value, onChange, placeholder, title, o
         <div className="fixed inset-0" style={{ zIndex: 15, touchAction: 'none' }}
           onPointerDown={onShieldDown}
           onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (!focused) setShield(false); }}
-          onPointerUp={() => { window.setTimeout(() => { if (document.activeElement !== inputRef.current) setShield(false); }, 350); }} />,
+          onPointerUp={onShieldUp} onPointerCancel={onShieldUp} />,
         document.body,
       )}
     </div>

@@ -8,7 +8,6 @@ import { deriveItemType, deriveStatus, todayStr } from '../../design/tokens';
 import { displayImageUrls } from '../../lib/image';
 import { stripWorkName } from '../../lib/stripWorkName';
 import { buildWorkColorMap, eventColorFrom } from '../../lib/workColors';
-import { haptic } from '../../lib/haptics';
 import { logMoment } from '../../lib/screenLog';
 import OptImg from '../ui/OptImg';
 import NoImageArt from './NoImageArt';
@@ -53,7 +52,7 @@ export default function SameWorkBuys({ event }: { event: CalendarEvent }) {
           const img = displayImageUrls(e.imageUrl, e.authorId)[0];
           const span = priceSpan(e);
           return (
-            <button key={e.id} onClick={() => { haptic.select(); logMoment('/samework/open'); navigate(`/item/${e.id}?tab=links`); }} className="pressable w-[120px] flex-shrink-0 text-left">
+            <button key={e.id} onClick={() => { logMoment('/samework/open'); navigate(`/item/${e.id}?tab=links`); }} className="pressable w-[120px] flex-shrink-0 text-left">
               <span className="block w-[120px] h-[120px] rounded-[12px] overflow-hidden bg-fill-3">
                 {img ? <OptImg src={img} w={384} alt="" loading="lazy" className="w-full h-full object-contain" /> : <NoImageArt category={e.category} color={eventColorFrom(colors, e)} size="md" event={e} />}
               </span>

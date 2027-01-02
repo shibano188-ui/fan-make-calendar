@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { embedPost, officialPostId } from '../../lib/officialX';
 import { openExternal } from '../../lib/openExternal';
-import { haptic } from '../../lib/haptics';
 import { logMoment } from '../../lib/screenLog';
 
 /** 公式の X のポストを、押したらその場に出す（lib/officialX.ts）。公式のポストでなければ何も出さない */
@@ -19,7 +18,6 @@ export default function OfficialPost({ url }: { url?: string | null }) {
   if (!id || !url) return null;
 
   const open = async () => {
-    haptic.select();
     if (state === 'failed') { void openExternal(url); return; }
     const el = box.current;
     if (!el) return;

@@ -46,7 +46,7 @@ export default function Sheet({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   // Android の戻るで閉じる
-  useBackToClose(open, () => onCloseRef.current());
+  useBackToClose(open, () => dismiss());
   const reduced = prefersReducedMotion();
 
   const setY = (y: number) => {
@@ -93,35 +93,45 @@ export default function Sheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mounted]);
 
+  // 画面の外へ出た所で片づける。ばねが止まるまで待つと、見えないのに下を押せない間が約0.45秒残る
+  const leave = (velocity: number, done: () => void) => {
+    closingRef.current = true;
+    springRef.current?.stop();
+    let left = false;
+    const end = () => { if (left) return; left = true; done(); };
+    springRef.current = spring({
+      from: yRef.current, to: sheetHeight() + 40, velocity, damping: 1.0, response: 0.3,
+      onUpdate: (y) => {
+        setY(y);
+        if (y >= sheetHeight()) { springRef.current?.stop(); end(); }
+      },
+      onSettle: end,
+    });
+  };
+
   // 退場して閉じる（内部からの dismiss。完了後に onClose を親へ通知）
   const dismiss = (velocity = 0) => {
     if (closingRef.current) return;
-    closingRef.current = true;
     if (reduced) {
+      closingRef.current = true;
       const el = sheetRef.current;
       if (el) { el.style.transition = 'opacity 160ms ease'; el.style.opacity = '0'; }
       setTimeout(() => { setMounted(false); onCloseRef.current(); }, 160);
       return;
     }
-    springRef.current?.stop();
-    springRef.current = spring({
-      from: yRef.current, to: sheetHeight() + 40, velocity, damping: 1.0, response: 0.3,
-      onUpdate: setY,
-      onSettle: () => { setMounted(false); onCloseRef.current(); },
-    });
+    leave(velocity, () => { setMounted(false); onCloseRef.current(); });
   };
 
   // 親が open=false にしたら退場アニメーション後にアンマウント
   useEffect(() => {
     if (!open && mounted && !closingRef.current) {
-      closingRef.current = true;
-      if (reduced) { setMounted(false); return; }
+      if (reduced) { closingRef.current = true; setMounted(false); return; }
+      leave(0, () => setMounted(false));
+    } else if (open && mounted && closingRef.current && !reduced) {
+      // 閉じきる前に開き直された。今の位置から戻す（前は閉じたまま出てこなかった）
+      closingRef.current = false;
       springRef.current?.stop();
-      springRef.current = spring({
-        from: yRef.current, to: sheetHeight() + 40, damping: 1.0, response: 0.3,
-        onUpdate: setY,
-        onSettle: () => setMounted(false),
-      });
+      springRef.current = spring({ from: yRef.current, to: 0, damping: 0.85, response: 0.34, onUpdate: setY });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, mounted]);

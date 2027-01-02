@@ -20,7 +20,10 @@ export default function RollNumber({ value, rollKey, from }: {
     const el = ref.current;
     const prev = shown.get(rollKey);
     shown.set(rollKey, value);
-    if (!el || prev === value || prefersReducedMotion()) return;
+    if (!el) return;
+    // 回っている途中で数が変わると、片づけ（下）が前の数を書き戻した後にここへ来る。回さない時も今の数を書いておく
+    el.textContent = String(value);
+    if (prev === value || prefersReducedMotion()) return;
     // 同じ桁数の中だけを動く
     const digits = String(value).length;
     const lo = digits === 1 ? 0 : 10 ** (digits - 1);

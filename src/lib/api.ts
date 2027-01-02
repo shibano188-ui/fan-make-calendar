@@ -1,4 +1,4 @@
-import { supabase } from './supabase';
+import { canSave, ensureCanSave, supabase } from './supabase';
 import { sortByWorkOrder } from './workOrder';
 import type { CalendarEvent, EventSchedule, EventVisit, Offer } from '../types';
 import { parseCategories, loadMutedEventIds, loadMutedWorkIds, ANON_NAME, isOfficialUser, isReservedDisplayName, LIKED_EVENT } from './constants';
@@ -9,8 +9,11 @@ import { requestDeviceCalendarSync } from './deviceCalendar';
 import { requestGoogleSync } from './googleLink';
 import { noteLiked } from './moments';
 import { noteArrival, dropArrival } from './calArrivals';
+import { getLike } from './likeStore';
+import { keepFollows, keepLikedIds, noteFollow, noteLikes, noteMine, peekLikedIds } from './mineCache';
 import { todayStr } from '../design/tokens';
 import { loadCachedLarge, setCachedLarge, EXPLORE_EVENTS_KEY } from './swrCache';
+import { canAdvance, editsRemoved, keepListed, markEdits, restockEnded, EXPLORE_RECENT_MS, type ExploreStamp } from './exploreWindow';
 
 /** 2つのカテゴリ値（単一文字列 or JSON配列文字列）が完全に重ならない場合 true。
  *  どちらかが空なら false（＝別イベントとは判定しない）。複数カテゴリの重複検知に使う。 */
@@ -20,6 +23,10 @@ function categoriesDisjoint(a?: string | null, b?: string | null): boolean {
   if (ac.length === 0 || bc.length === 0) return false;
   return !ac.some(c => bc.includes(c));
 }
+
+/** 表がまだ無い DB（SQL を流す前）。この時だけ「無い」として進む。ほかの失敗は投げる
+ *  （失敗を「0件」で返すと、端末の控え・締切の通知・端末のカレンダーまで空にそろえてしまう。2027-01-02） */
+const noTable = (error: { code?: string } | null): boolean => error?.code === '42P01' || error?.code === 'PGRST205';
 
 export type Work = {
   id: string;
@@ -81,6 +88,7 @@ export async function getWorkById(id: string): Promise<Work | null> {
 }
 
 export async function getOrCreateWork(name: string): Promise<Work> {
+  await ensureCanSave();
   const { data: existing } = await supabase
     .from('works')
     .select('id, name, participant_count')
@@ -120,19 +128,22 @@ export async function getOrCreateWork(name: string): Promise<Work> {
 // ─── イベント ──────────────────────────────────────────────────────
 
 // 投稿者名を一括解決するヘルパー
-async function resolveAuthorNames(events: CalendarEvent[]): Promise<CalendarEvent[]> {
-  const authorIds = [...new Set(events.map(e => e.authorId).filter((id): id is string => !!id))];
-  if (authorIds.length === 0) return events;
-  const { data } = await supabase
+// known: もう分かっている名前。知らない人がいなければ問い合わせない
+async function resolveAuthorNames(events: CalendarEvent[], known?: Map<string, string>): Promise<CalendarEvent[]> {
+  const authorIds = [...new Set(events.map(e => e.authorId).filter((id): id is string => !!id && !known?.has(id)))];
+  if (authorIds.length === 0) return known ? events.map(e => ({ ...e, authorName: e.authorId ? known.get(e.authorId) : undefined })) : events;
+  const { data, error } = await supabase
     .from('user_settings')
     .select('user_id, display_name')
     .in('user_id', authorIds);
+  // 読めなかった時は名前を付けずに返す（「名無しさん」と控えに書かない）
+  if (error) return events;
   const nameMap = Object.fromEntries(
     (data ?? []).map(d => [d.user_id as string, (d.display_name as string | null) ?? ANON_NAME]),
   );
   return events.map(e => ({
     ...e,
-    authorName: e.authorId ? (nameMap[e.authorId] ?? ANON_NAME) : undefined,
+    authorName: e.authorId ? (known?.get(e.authorId) ?? nameMap[e.authorId] ?? ANON_NAME) : undefined,
   }));
 }
 
@@ -152,10 +163,12 @@ function normalizePrefecture(p: string | null | undefined): string | undefined {
 let editsByEvent = new Map<string, EventEdit[]>();
 let editsLoad: Promise<void> | null = null;
 export function ensureEventEdits(): Promise<void> {
-  editsLoad ??= (async () => {
-    const { data } = await supabase
+  if (editsLoad) return editsLoad;
+  const load = (async () => {
+    const { data, error } = await supabase
       .from('event_edits').select('id, event_id, patch, created_by, created_at')
       .order('created_at', { ascending: true });
+    if (error && !noTable(error)) throw error;
     const next = new Map<string, EventEdit[]>();
     for (const r of data ?? []) {
       const eventId = r.event_id as string;
@@ -170,7 +183,10 @@ export function ensureEventEdits(): Promise<void> {
     }
     editsByEvent = next;
   })();
-  return editsLoad;
+  editsLoad = load;
+  // 失敗した回は覚えない（覚えると、直す前の日付がその起動の間ずっと出る）
+  load.catch(() => { if (editsLoad === load) editsLoad = null; });
+  return load;
 }
 /** 修正・取り消し・復活の直後に一覧へ戻っても最新になるよう、次の取得で読み直させる。 */
 function invalidateEventEdits(): void { editsLoad = null; invalidateExploreEvents(); }
@@ -357,6 +373,7 @@ export async function createEvents(
    *  （api/_submissions.ts の checkPending。同じ予定が公開済みならそちらへまとめる）。2026-12-16 */
   opts?: { pending?: boolean },
 ): Promise<string[]> {
+  await ensureCanSave();
   const rows = await Promise.all(events.map(async e => {
     let pool = opts?.pending ? -1 : 0;
     if (e.date && !opts?.pending) {
@@ -858,29 +875,44 @@ export async function addLikeTap(eventId: string, _userId: string): Promise<numb
   return (data as number) ?? 0;
 }
 
-/** want を渡すとその状態にする（画面の表示が古くても、押した人の意図と逆にならない）。無ければ反転する */
 /** ♡ を押した予定を引くための控え（探すの一覧と、開いた詳細）。ヒントのきっかけ（lib/moments.ts）に使うだけ */
 const likeIndex = new Map<string, CalendarEvent>();
 function indexEvents(list: CalendarEvent[]): void {
   for (const e of list) likeIndex.set(e.id, e);
 }
+/** この起動で読んだ予定を id で引く（lib/peekEvent.ts） */
+export const peekIndexed = (id: string): CalendarEvent | null => likeIndex.get(id) ?? null;
 
+/** want を渡すとその状態にする（画面の表示が古くても、押した人の意図と逆にならない）。無ければ反転する。
+ *  保存できなければ投げる（読んでから書くと、圏外で読みのやり直しに7秒かかり、失敗に気づけるのが遅れるので、want があれば先に読まない） */
 export async function toggleLike(eventId: string, userId: string, want?: boolean): Promise<{ liked: boolean; count: number }> {
-  const { data: existing } = await supabase
-    .from('likes')
-    .select('id')
-    .eq('event_id', eventId)
-    .eq('user_id', userId)
-    .maybeSingle();
-
-  const liked = want ?? !existing;
-  if (existing && !liked) {
-    await supabase.from('likes').delete().eq('id', existing.id);
-  } else if (!existing && liked) {
-    await supabase.from('likes').insert({ event_id: eventId, user_id: userId });
+  await ensureCanSave();
+  let liked = want;
+  if (liked === undefined) {
+    const { data: existing, error } = await supabase
+      .from('likes')
+      .select('id')
+      .eq('event_id', eventId)
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error) throw error;
+    liked = !existing;
   }
 
-  // 画面に返す件数は likes を直接数える（ここは誰でも読めるので必ず正しい）
+  // 今回の書き込みで付いたか（もう付いていた＝23505 は成功として扱う。likes は event_id と user_id で一意）
+  let added = false;
+  if (liked) {
+    const { error } = await supabase.from('likes').insert({ event_id: eventId, user_id: userId });
+    if (error && error.code !== '23505') throw error;
+    added = !error;
+  } else {
+    const { error } = await supabase.from('likes').delete().eq('event_id', eventId).eq('user_id', userId);
+    if (error) throw error;
+  }
+  noteLikes(userId, [eventId], liked);
+
+  // 画面に返す件数は likes を直接数える（ここは誰でも読めるので必ず正しい）。
+  // ここから先は保存できた後なので、失敗しても投げない（数えられなければ、いま見えている数のまま）
   const { count } = await supabase
     .from('likes')
     .select('*', { count: 'exact', head: true })
@@ -898,17 +930,17 @@ export async function toggleLike(eventId: string, userId: string, want?: boolean
   requestGoogleSync();
 
   // カレンダーを開いたときに、この予定の日の点を落とす（lib/calArrivals.ts。どの画面の ♡ でも）
-  if (liked && !existing) noteArrival(eventId); else if (!liked) dropArrival(eventId);
+  if (added) noteArrival(eventId); else if (!liked) dropArrival(eventId);
 
   // オンボーディングの案内は「いいねしたらカレンダーへ」なので、どの画面で押しても拾えるように知らせる
-  if (!existing && liked) {
+  if (added) {
     window.dispatchEvent(new CustomEvent(LIKED_EVENT, { detail: { id: eventId } }));
     // ヒントを出す瞬間を数える（components/Hints.tsx）
     // 全員の ♡ が通る所なので、ここで何かあっても ♡ は成功のままにする
     try { noteLiked(likeIndex.get(eventId) ?? null); } catch { /* 数えないだけ */ }
   }
 
-  return { liked, count: count ?? 0 };
+  return { liked, count: count ?? getLike(eventId)?.count ?? likeIndex.get(eventId)?.likes ?? (liked ? 1 : 0) };
 }
 
 // ─── ユーザー設定 ──────────────────────────────────────────────────
@@ -939,6 +971,18 @@ export async function updateUserSettings(userId: string, s: SupabaseUserSettings
   if (error) throw error;
 }
 
+// 行が無い人の行を、テーマと色を空にして先に作る。空にしないと列の既定値（ライト・黒 #2C2C2A）が入り、
+// 名前や推しカードを保存した次の起動で、アプリの色が黒に変わる（2026-12-29）。もう行がある人には何も書かない
+const settingsRowReady = new Set<string>();
+async function ensureSettingsRow(userId: string): Promise<void> {
+  if (settingsRowReady.has(userId)) return;
+  const { error } = await supabase.from('user_settings')
+    .upsert({ user_id: userId, theme: null, font: null, accent_color: null }, { onConflict: 'user_id', ignoreDuplicates: true });
+  // 行を作れないまま続けて書くと、列の既定値（黒）の行ができるので、ここで止める
+  if (error) throw error;
+  settingsRowReady.add(userId);
+}
+
 export async function getDisplayName(userId: string): Promise<string | null> {
   const { data } = await supabase
     .from('user_settings')
@@ -951,32 +995,39 @@ export async function getDisplayName(userId: string): Promise<string | null> {
 export async function saveDisplayName(userId: string, name: string): Promise<void> {
   // 「FanHive」「公式」「運営」は公式アカウントと見分けがつかなくなるので使えない（constants.ts）
   if (!isOfficialUser(userId) && isReservedDisplayName(name)) throw new Error('reserved_name');
-  await supabase
+  await ensureCanSave();
+  await ensureSettingsRow(userId);
+  const { error } = await supabase
     .from('user_settings')
     .upsert(
       { user_id: userId, display_name: name.trim() || null, updated_at: new Date().toISOString() },
       { onConflict: 'user_id' },
     );
+  if (error) throw error;
+  noteMine(userId, { name: name.trim() });
 }
 
 // 居住地は本人にしか見せない。user_settings は公開プロフィール用に他人もselectできるため、
 // 本人限定select の user_private に置く（sql/2026-07-23-home-prefecture-private.sql で移送）。
 export async function getHomePrefecture(userId: string): Promise<string | null> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('user_private')
     .select('home_prefecture')
     .eq('user_id', userId)
     .maybeSingle();
+  if (error) throw error;
   return (data?.home_prefecture as string | null | undefined) ?? null;
 }
 
 export async function saveHomePrefecture(userId: string, prefecture: string | null): Promise<void> {
-  await supabase
+  await ensureCanSave();
+  const { error } = await supabase
     .from('user_private')
     .upsert(
       { user_id: userId, home_prefecture: prefecture, updated_at: new Date().toISOString() },
       { onConflict: 'user_id' },
     );
+  if (error) throw error;
 }
 
 export async function getAvatarEmoji(userId: string): Promise<string | null> {
@@ -989,12 +1040,16 @@ export async function getAvatarEmoji(userId: string): Promise<string | null> {
 }
 
 export async function saveAvatarEmoji(userId: string, emoji: string | null): Promise<void> {
-  await supabase
+  await ensureCanSave();
+  await ensureSettingsRow(userId);
+  const { error } = await supabase
     .from('user_settings')
     .upsert(
       { user_id: userId, avatar_emoji: emoji, updated_at: new Date().toISOString() },
       { onConflict: 'user_id' },
     );
+  if (error) throw error;
+  noteMine(userId, { avatar: emoji });
 }
 
 export async function getXUrl(userId: string): Promise<string | null> {
@@ -1007,65 +1062,87 @@ export async function getXUrl(userId: string): Promise<string | null> {
 }
 
 export async function saveXUrl(userId: string, xUrl: string | null): Promise<void> {
-  await supabase
+  await ensureCanSave();
+  await ensureSettingsRow(userId);
+  const { error } = await supabase
     .from('user_settings')
     .upsert(
       { user_id: userId, x_url: xUrl || null, updated_at: new Date().toISOString() },
       { onConflict: 'user_id' },
     );
+  if (error) throw error;
 }
 
 // プロフィール追加項目（一言コメント・推し・好きな作品）。
 // 要SQL: ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS bio TEXT, ADD COLUMN IF NOT EXISTS oshi TEXT, ADD COLUMN IF NOT EXISTS fav_works TEXT;
 // カラム未追加でもアプリが壊れないよう、取得は分離してベストエフォートにする。
-export type ProfileExtras = { bio: string | null; oshi: string | null; favWorks: string | null };
+// points（推しポイント）と since（いつから・YYYY-MM）は推しカードの1枚目から入る（2026-12-28・sql/2026-12-28-oshi-card-profile.sql）
+export type ProfileExtras = { bio: string | null; oshi: string | null; favWorks: string | null; points: string[]; since: string | null };
+// 列を足す SQL が流れる前の DB では読めない。一度分かったら、この起動の間は前からある列だけを読む
+let noCardColumns = false;
 
+/** 読めなければ投げる（空で返すと、書いてある推し・作品を「無い」と見せ、空で上書きする元になる） */
 export async function getProfileExtras(userId: string): Promise<ProfileExtras> {
-  const empty: ProfileExtras = { bio: null, oshi: null, favWorks: null };
-  try {
-    const { data, error } = await supabase
-      .from('user_settings')
-      .select('bio, oshi, fav_works')
-      .eq('user_id', userId)
-      .maybeSingle();
-    if (error || !data) return empty;
-    return {
-      bio: (data.bio as string | null) ?? null,
-      oshi: (data.oshi as string | null) ?? null,
-      favWorks: (data.fav_works as string | null) ?? null,
-    };
-  } catch { return empty; }
+  const read = (columns: string) => supabase.from('user_settings').select(columns).eq('user_id', userId).maybeSingle();
+  const all = !noCardColumns; // 同時に2つ呼ばれた時に、先に失敗した方の印で、もう片方の読み直しを飛ばさない
+  let res = await read(all ? 'bio, oshi, fav_works, oshi_points, oshi_since' : 'bio, oshi, fav_works');
+  if (res.error && all) { noCardColumns = noCardColumns || res.error.code === '42703'; res = await read('bio, oshi, fav_works'); }
+  if (res.error) throw res.error;
+  const data = res.data as unknown as Record<string, unknown> | null;
+  return {
+    bio: (data?.bio as string | null) ?? null,
+    oshi: (data?.oshi as string | null) ?? null,
+    favWorks: (data?.fav_works as string | null) ?? null,
+    points: Array.isArray(data?.oshi_points) ? (data.oshi_points as string[]).slice(0, 3) : [],
+    since: (data?.oshi_since as string | null) ?? null,
+  };
 }
 
-export async function saveProfileExtras(userId: string, extras: Partial<ProfileExtras>): Promise<void> {
+/** late … 失敗しても知らせない保存（推しカードの写し）。止めると二度と届かないので、つながるまで待たせておく */
+export async function saveProfileExtras(userId: string, extras: Partial<ProfileExtras>, { late = false } = {}): Promise<void> {
+  if (!late) await ensureCanSave();
+  await ensureSettingsRow(userId);
   const row: Record<string, unknown> = { user_id: userId, updated_at: new Date().toISOString() };
   if ('bio' in extras) row.bio = extras.bio?.trim() || null;
   if ('oshi' in extras) row.oshi = extras.oshi?.trim() || null;
   if ('favWorks' in extras) row.fav_works = extras.favWorks?.trim() || null;
   const { error } = await supabase.from('user_settings').upsert(row, { onConflict: 'user_id' });
   if (error) throw error;
+  noteMine(userId, {
+    ...('bio' in extras ? { bio: extras.bio?.trim() ?? '' } : {}),
+    ...('oshi' in extras ? { oshi: extras.oshi?.trim() ?? '' } : {}),
+    ...('favWorks' in extras ? { favWorks: extras.favWorks?.trim() ?? '' } : {}),
+  });
+  // 後から足した列は分けて書く。列がまだ無くて失敗しても、上の3つは入っている
+  if (!('points' in extras) && !('since' in extras)) return;
+  const more: Record<string, unknown> = { user_id: userId };
+  if ('points' in extras) more.oshi_points = extras.points?.length ? extras.points : null;
+  if ('since' in extras) more.oshi_since = extras.since || null;
+  const { error: moreError } = await supabase.from('user_settings').upsert(more, { onConflict: 'user_id' });
+  if (moreError && moreError.code !== '42703' && moreError.code !== 'PGRST204') throw moreError;
 }
 
+/** 名前が読めなければ投げる。数は読めなかった物だけ null（読めた名前まで捨てない） */
 export async function getUserPublicProfile(userId: string): Promise<{
   displayName: string | null;
   xUrl: string | null;
   avatarEmoji: string | null;
-  postedCount: number;
-  receivedLikes: number;
-  likesGiven: number;
-  reactionsGiven: number;
+  postedCount: number | null;
+  receivedLikes: number | null;
+  likesGiven: number | null;
   works: number;
-  birthdayPosts: number;
+  birthdayPosts: number | null;
 }> {
-  const [settingsRes, posted, likes, likesGv, reactionsGv, worksArr, birthday] = await Promise.all([
+  const orNull = (count: Promise<number>) => count.catch(() => null);
+  const [settingsRes, posted, likes, likesGv, worksArr, birthday] = await Promise.all([
     supabase.from('user_settings').select('display_name, x_url, avatar_emoji').eq('user_id', userId).maybeSingle(),
-    countUserPostedEvents(userId),
-    getTotalReceivedLikes(userId),
-    countUserLikesGiven(userId),
-    countUserReactionsGiven(userId),
+    orNull(countUserPostedEvents(userId)),
+    orNull(getTotalReceivedLikes(userId)),
+    orNull(countUserLikesGiven(userId)),
     listRecentWorks(userId),
-    countUserEventsByCategory(userId, '誕生日'),
+    orNull(countUserEventsByCategory(userId, '誕生日')),
   ]);
+  if (settingsRes.error) throw settingsRes.error;
   return {
     displayName: (settingsRes.data?.display_name as string | null) ?? null,
     xUrl: (settingsRes.data?.x_url as string | null) ?? null,
@@ -1073,7 +1150,6 @@ export async function getUserPublicProfile(userId: string): Promise<{
     postedCount: posted,
     receivedLikes: likes,
     likesGiven: likesGv,
-    reactionsGiven: reactionsGv,
     works: worksArr.length,
     birthdayPosts: birthday,
   };
@@ -1152,10 +1228,14 @@ export async function getCalendarAddData(eventId: string, userId?: string): Prom
 }
 
 export async function toggleCalendarAdd(eventId: string, userId: string): Promise<{ added: boolean; count: number }> {
-  const { data: existing } = await supabase
+  await ensureCanSave();
+  const { data: existing, error: readError } = await supabase
     .from('calendar_adds').select('id').eq('event_id', eventId).eq('user_id', userId).maybeSingle();
-  if (existing) await supabase.from('calendar_adds').delete().eq('id', existing.id);
-  else await supabase.from('calendar_adds').insert({ event_id: eventId, user_id: userId });
+  if (readError) throw readError;
+  const { error } = existing
+    ? await supabase.from('calendar_adds').delete().eq('id', existing.id)
+    : await supabase.from('calendar_adds').insert({ event_id: eventId, user_id: userId });
+  if (error) throw error;
   const { count } = await supabase
     .from('calendar_adds').select('*', { count: 'exact', head: true }).eq('event_id', eventId);
   return { added: !existing, count: count ?? 0 };
@@ -1163,37 +1243,44 @@ export async function toggleCalendarAdd(eventId: string, userId: string): Promis
 
 // ── 個人の「行く日（来店予定）」。本人のみ読み書き。events は書き換えない ──
 export async function listEventVisits(eventId: string, userId: string): Promise<EventVisit[]> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('event_visits').select('id, start_date, end_date')
     .eq('event_id', eventId).eq('user_id', userId).order('start_date');
+  if (error && !noTable(error)) throw error;
   return (data ?? []).map((r) => ({ id: r.id as string, start: r.start_date as string, end: r.end_date as string }));
 }
 
 export async function addEventVisit(eventId: string, userId: string, start: string, end: string): Promise<EventVisit | null> {
+  // 「行く」登録＝自分のカレンダーに出したいので、いいねも確保（案①）。先に付ける（♡ が無いと、行く日だけ入ってカレンダーに出ない）
+  try { await likeEvent(eventId, userId); } catch { return null; }
   const { data, error } = await supabase
     .from('event_visits').insert({ event_id: eventId, user_id: userId, start_date: start, end_date: end })
     .select('id, start_date, end_date').single();
   if (error || !data) return null;
-  // 「行く」登録＝自分のカレンダーに出したいので、いいねも確保（案①）
-  await likeEvent(eventId, userId).catch(() => {});
   requestGoogleSync();
   return { id: data.id as string, start: data.start_date as string, end: data.end_date as string };
 }
 
 export async function removeEventVisit(visitId: string): Promise<void> {
-  await supabase.from('event_visits').delete().eq('id', visitId);
+  await ensureCanSave();
+  const { error } = await supabase.from('event_visits').delete().eq('id', visitId);
+  if (error) throw error;
   requestGoogleSync();
 }
 
 // いいねを冪等に付与（無ければ追加して like_count 更新）。toggleLike と違い解除しない。
 export async function likeEvent(eventId: string, userId: string): Promise<void> {
-  const { data: existing } = await supabase
+  await ensureCanSave();
+  const { data: existing, error: readError } = await supabase
     .from('likes').select('id').eq('event_id', eventId).eq('user_id', userId).maybeSingle();
+  if (readError) throw readError;
   if (existing) return;
-  await supabase.from('likes').insert({ event_id: eventId, user_id: userId });
-  const { count } = await supabase
-    .from('likes').select('*', { count: 'exact', head: true }).eq('event_id', eventId);
-  await supabase.from('events').update({ like_count: count ?? 0 }).eq('id', eventId);
+  const { error } = await supabase.from('likes').insert({ event_id: eventId, user_id: userId });
+  if (error && error.code !== '23505') throw error;
+  noteLikes(userId, [eventId], true);
+  if (error) return;
+  // events を直接 UPDATE しない（他人の投稿では黙って弾かれる。自分の投稿でも、数えられなかった時に 0 を書いていた）。toggleLike と同じ
+  await supabase.rpc('sync_like_count', { p_event_id: eventId });
   requestGoogleSync();
 }
 
@@ -1208,6 +1295,7 @@ export async function listOfferContribs(eventId: string): Promise<OfferContrib[]
 }
 
 export async function addOfferContrib(eventId: string, offer: Offer, userId: string): Promise<OfferContrib | null> {
+  if (!(await canSave())) return null;
   const { data, error } = await supabase
     .from('event_offer_contribs').insert({ event_id: eventId, offer, created_by: userId }).select('id, offer, created_by').single();
   if (error) return null;
@@ -1215,7 +1303,9 @@ export async function addOfferContrib(eventId: string, offer: Offer, userId: str
 }
 
 export async function removeOfferContrib(id: string): Promise<void> {
-  await supabase.from('event_offer_contribs').delete().eq('id', id);
+  await ensureCanSave();
+  const { error } = await supabase.from('event_offer_contribs').delete().eq('id', id);
+  if (error) throw error;
 }
 
 /** 投稿本体の販路リストを差し替える（投稿者のみ。RLS events_update_self で他人は0件更新になる）。
@@ -1223,6 +1313,7 @@ export async function removeOfferContrib(id: string): Promise<void> {
  * getOffers の旧 link フォールバックで消したリンクが復活しないよう link 系も null にする。
  * price は「商品の値段」であってリンクの属性ではないので触らない（手入力値を壊さない）。 */
 export async function updateEventOffers(eventId: string, offers: Offer[]): Promise<void> {
+  await ensureCanSave();
   const prim = primaryOffer(offers);
   const { data, error } = await supabase
     .from('events')
@@ -1253,14 +1344,16 @@ export type EventPatch = Partial<Pick<CalendarEvent, 'date' | 'dateLabel' | 'end
 };
 export type EventEdit = { id: string; patch: EventPatch; createdBy: string | null; createdAt: string };
 
+/** 読めなかった時は、一覧で重ねた分を返す（空だと、直す前の日付に戻って見える） */
 export async function listEventEdits(eventId: string): Promise<EventEdit[]> {
   const { data, error } = await supabase
     .from('event_edits').select('id, patch, created_by, created_at').eq('event_id', eventId).order('created_at', { ascending: true });
-  if (error) return [];
+  if (error) return editsByEvent.get(eventId) ?? [];
   return (data ?? []).map((r) => ({ id: r.id as string, patch: (r.patch as EventPatch) ?? {}, createdBy: (r.created_by as string | null) ?? null, createdAt: r.created_at as string }));
 }
 
 export async function addEventEdit(eventId: string, patch: EventPatch, userId: string): Promise<EventEdit | null> {
+  if (!(await canSave())) return null;
   const { data, error } = await supabase
     .from('event_edits').insert({ event_id: eventId, patch, created_by: userId }).select('id, patch, created_by, created_at').single();
   if (error) return null;
@@ -1269,7 +1362,9 @@ export async function addEventEdit(eventId: string, patch: EventPatch, userId: s
 }
 
 export async function removeEventEdit(id: string): Promise<void> {
-  await supabase.from('event_edits').delete().eq('id', id);
+  await ensureCanSave();
+  const { error } = await supabase.from('event_edits').delete().eq('id', id);
+  if (error) throw error;
   invalidateEventEdits(); // 「戻す」で元に戻した内容を一覧にも反映する
 }
 
@@ -1310,6 +1405,7 @@ export async function listStockReports(eventId: string): Promise<StockReport[]> 
 }
 
 export async function addStockReport(eventId: string, note: string, userId: string): Promise<StockReport | null> {
+  if (!(await canSave())) return null;
   const { data, error } = await supabase
     .from('stock_reports').insert({ event_id: eventId, note, created_by: userId }).select('id, note, created_by, created_at').single();
   if (error) return null;
@@ -1317,22 +1413,26 @@ export async function addStockReport(eventId: string, note: string, userId: stri
 }
 
 export async function removeStockReport(id: string): Promise<void> {
-  await supabase.from('stock_reports').delete().eq('id', id);
+  await ensureCanSave();
+  const { error } = await supabase.from('stock_reports').delete().eq('id', id);
+  if (error) throw error;
 }
 
-/** raw: true でパッチを重ねない生の値を返す（詳細ページ用。自分で履歴を重ねるため） */
+/** raw: true でパッチを重ねない生の値を返す（詳細ページ用。自分で履歴を重ねるため）。
+ *  null は「本当に無い」だけ（行が無い・id の形でない）。読めなければ投げる */
 export async function getEventById(eventId: string, userId?: string, opts?: { raw?: boolean }): Promise<CalendarEvent | null> {
   if (!opts?.raw) await ensureEventEdits(); // 共同編集の修正を重ねた実効値で返す
-  const { data, error } = await supabase.from('events').select('*').eq('id', eventId).single();
-  if (error) return null;
+  // 自分の ♡ は、予定を待たずに一緒に聞く
+  const [{ data, error }, like] = await Promise.all([
+    supabase.from('events').select('*').eq('id', eventId).single(),
+    userId ? supabase.from('likes').select('id').eq('event_id', eventId).eq('user_id', userId).maybeSingle() : null,
+  ]);
+  if (error?.code === 'PGRST116' || error?.code === '22P02') return null;
+  if (error) throw error;
   const row = data as Record<string, unknown>;
   const ev = opts?.raw ? buildEvent(row) : rowToEvent(row);
   likeIndex.set(ev.id, ev);
-  if (userId) {
-    const { data: like } = await supabase
-      .from('likes').select('id').eq('event_id', eventId).eq('user_id', userId).maybeSingle();
-    ev.likedByMe = !!like;
-  }
+  if (userId && like) ev.likedByMe = like.error ? !!peekLikedIds(userId)?.has(eventId) : !!like.data;
   return ev;
 }
 
@@ -1400,8 +1500,11 @@ export async function listAllParticipatedWorkEvents(
 
 // 自分がいいね済みの event_id 一覧（タイルの♡塗り反映用）。
 export async function listLikedEventIds(userId: string): Promise<Set<string>> {
-  const { data } = await supabase.from('likes').select('event_id').eq('user_id', userId);
-  return new Set((data ?? []).map((r) => r.event_id as string));
+  const { data, error } = await supabase.from('likes').select('event_id').eq('user_id', userId);
+  if (error) throw error;
+  const ids = new Set((data ?? []).map((r) => r.event_id as string));
+  keepLikedIds(userId, ids);
+  return ids;
 }
 
 // いいね（保存）タブ: 自分がいいねした予定 ＋ 自分が投稿した予定 を取得（重複排除）。
@@ -1414,12 +1517,16 @@ export async function listLikedEventIds(userId: string): Promise<Set<string>> {
 // 以前は「自分が投稿した予定」も無条件に足していたので、投稿すると必ずカレンダーに入り、外せなかった。
 // 投稿時に入れるかどうかは投稿フォームのトグル（＝保存＝いいね）で決める。
 export async function listSavedEvents(userId: string): Promise<CalendarEvent[]> {
+  // どれか1つでも読めなければ投げる（欠けた一覧を控えに書かない・欠けた物で通知を組み直さない）
   const [, likesRes, visitsRes] = await Promise.all([
     ensureEventEdits(), // 共同編集の修正を重ねた実効値で返す（rowToEvent より先に終わっている必要がある）
     supabase.from('likes').select('event_id, events!likes_event_id_fkey(*, works(name))').eq('user_id', userId),
     supabase.from('event_visits').select('id, event_id, start_date, end_date').eq('user_id', userId),
   ]);
+  if (likesRes.error) throw likesRes.error;
+  if (visitsRes.error && !noTable(visitsRes.error)) throw visitsRes.error;
   const likedIds = new Set((likesRes.data ?? []).map((r) => r.event_id as string));
+  keepLikedIds(userId, likedIds);
   const rows: Record<string, unknown>[] = [
     ...(likesRes.data ?? [])
       .map((r) => (r as Record<string, unknown>).events as Record<string, unknown> | null)
@@ -1443,11 +1550,11 @@ export async function listSavedEvents(userId: string): Promise<CalendarEvent[]> 
   }
   // 日程（複数部・二次受付など。カレンダーと通知の両方で使う）・投稿者の名前・自分用の予定は、互いを待たずに同時に取る
   // （前は順番に待っていて、♡からカレンダーまでが重かった・12/19 軽量化）。
-  // 自分用の予定は、テーブルがまだ無い環境（SQL未適用）では黙って空にする
+  // 自分用の予定は、テーブルがまだ無い環境（SQL未適用）でだけ空にする
   const [scheds, named, personal] = await Promise.all([
     listEventSchedules([...map.keys()]),
     resolveAuthorNames([...map.values()]),
-    listPersonalEvents(userId).catch(() => [] as CalendarEvent[]),
+    listPersonalEvents(userId).catch((e): CalendarEvent[] => { if (noTable(e as { code?: string })) return []; throw e; }),
   ]);
   const byId = new Map(named.map((e) => [e.id, e]));
   for (const s of scheds) {
@@ -1473,13 +1580,19 @@ function toSchedule(r: Record<string, unknown>): EventSchedule & { eventId: stri
 
 export async function listEventSchedules(eventIds: string[]): Promise<(EventSchedule & { eventId: string })[]> {
   if (eventIds.length === 0) return [];
-  const { data, error } = await supabase.from('event_schedules').select('*').in('event_id', eventIds).order('start_date').order('start_time');
-  if (error) return [];
-  return (data ?? []).map((r) => toSchedule(r as Record<string, unknown>));
+  // id は URL に並ぶので、♡ が多い人でも長くなりすぎないよう100件ずつに分ける
+  const chunks = Array.from({ length: Math.ceil(eventIds.length / 100) }, (_, i) => eventIds.slice(i * 100, i * 100 + 100));
+  const got = await Promise.all(chunks.map((ids) =>
+    supabase.from('event_schedules').select('*').in('event_id', ids).order('start_date').order('start_time')));
+  return got.flatMap(({ data, error }) => {
+    if (error && !noTable(error)) throw error;
+    return (data ?? []).map((r) => toSchedule(r as Record<string, unknown>));
+  });
 }
 
 export async function addEventSchedules(eventId: string, items: EventScheduleInput[]): Promise<EventSchedule[]> {
   if (items.length === 0) return [];
+  await ensureCanSave();
   const { data, error } = await supabase.from('event_schedules').insert(items.map((s) => ({
     event_id: eventId, kind: s.kind, label: s.label, start_date: s.start, end_date: s.end ?? null,
     start_time: s.time ?? null, end_time: s.endTime ?? null,
@@ -1489,6 +1602,7 @@ export async function addEventSchedules(eventId: string, items: EventScheduleInp
 }
 
 export async function removeEventSchedule(id: string): Promise<void> {
+  await ensureCanSave();
   const { error } = await supabase.from('event_schedules').delete().eq('id', id);
   if (error) throw error;
 }
@@ -1605,11 +1719,13 @@ export async function listPersonalEvents(userId: string): Promise<CalendarEvent[
 }
 
 export async function getPersonalEvent(id: string): Promise<CalendarEvent | null> {
-  const { data } = await supabase.from('personal_events').select('*, works(name)').eq('id', id).maybeSingle();
+  const { data, error } = await supabase.from('personal_events').select('*, works(name)').eq('id', id).maybeSingle();
+  if (error && !noTable(error) && error.code !== '22P02') throw error;
   return data ? personalToEvent(data as Record<string, unknown>) : null;
 }
 
 export async function createPersonalEvent(e: PersonalEventInput): Promise<CalendarEvent> {
+  await ensureCanSave();
   const data = await writePersonal(personalRow(e), (r) => supabase.from('personal_events').insert(r).select('*, works(name)').single());
   if (!data) throw new Error('personal_events insert returned nothing');
   requestGoogleSync();
@@ -1617,12 +1733,14 @@ export async function createPersonalEvent(e: PersonalEventInput): Promise<Calend
 }
 
 export async function updatePersonalEvent(id: string, e: PersonalEventInput): Promise<void> {
+  await ensureCanSave();
   await writePersonal({ ...personalRow(e), updated_at: new Date().toISOString() },
     (r) => supabase.from('personal_events').update(r).eq('id', id).select('id').maybeSingle());
   requestGoogleSync();
 }
 
 export async function deletePersonalEvent(id: string): Promise<void> {
+  await ensureCanSave();
   const { error } = await supabase.from('personal_events').delete().eq('id', id);
   if (error) throw error;
   requestGoogleSync();
@@ -1638,6 +1756,7 @@ export type EditProposal = {
 };
 
 export async function proposeEdit(eventId: string, patch: EditProposal['patch'], evidenceUrls: string[] = []): Promise<EditProposal | null> {
+  if (!(await canSave())) return null;
   const { data, error } = await supabase.from('edit_proposals')
     .insert({ event_id: eventId, patch, evidence_urls: evidenceUrls })
     .select('id, patch, evidence_urls, created_by, status, reason, created_at').single();
@@ -1669,8 +1788,9 @@ function toProposal(r: Record<string, unknown>): EditProposal {
 // 前は「1年前〜1年半後」を全部（約1万件・転送約5MB）、起動のたびに取っていた。
 //   - 終わった予定は取らない。「過去」を押したときだけ listPastExploreEvents で取る（同日のミーティングで決定）
 //   - 端末に残した一覧が30分以内のものなら、取り直さずにそれを使う
-//   - 30分を過ぎても同じ日なら、前回から変わった予定（events.updated_at）と消えた予定（deleted_events）だけ取って重ねる。
-//     列が無い DB（sql/2026-11-13-events-updated-at.sql を流す前）では、今まで通り全部取る
+//   - 30分を過ぎたら、前回から変わった予定（events.updated_at）と消えた予定（deleted_events）だけ取って重ねる。
+//     日付が変わった時も同じ（期間が進んだ分の足し引きは lib/exploreWindow.ts・2027-01-02。前は毎朝1回、全部取り直していた）。
+//     全部取り直すのは7日に1回。列が無い DB（sql/2026-11-13-events-updated-at.sql を流す前）では、今まで通り全部取る
 const EXPLORE_FRESH_MS = 2 * 60 * 1000;
 const EXPLORE_REUSE_MS = 30 * 60 * 1000;
 const EXPLORE_AT_LS = 'fanhive_explore_at';
@@ -1686,20 +1806,36 @@ export function listExploreEvents(from: string, to: string): Promise<CalendarEve
   const key = `${from}_${to}`;
   const hit = exploreLoads.get(key);
   if (hit && Date.now() - hit.at < EXPLORE_FRESH_MS) return hit.load;
+  return startExploreLoad(from, to, EXPLORE_REUSE_MS);
+}
+
+/** 覚えている一覧・端末に残した一覧で済ませず、いまの一覧を取る（通知から開いた時。控えには、知らせた新着がまだ入っていない）。
+ *  いま取ったばかりなら、それを使う */
+export async function refreshExploreEvents(from: string, to: string): Promise<CalendarEvent[]> {
+  const since = Date.now() - 10 * 1000;
+  const loaded = await exploreLoads.get(`${from}_${to}`)?.load.catch(() => null);
+  return loaded && (readExploreStamp()?.at ?? 0) >= since ? loaded : startExploreLoad(from, to, 0);
+}
+
+/** reuseMs: 端末に残した一覧がこれより新しければ、取り直さずに使う */
+function startExploreLoad(from: string, to: string, reuseMs: number): Promise<CalendarEvent[]> {
+  const key = `${from}_${to}`;
   const load = (async () => {
     const stamp = readExploreStamp();
-    const stored = stamp?.key === key ? await loadStoredExplore() : null;
-    if (stamp && stored && Date.now() - stamp.at < EXPLORE_REUSE_MS) return stored;
-    if (stamp?.cursor && stored) {
+    const now = Date.now();
+    const advance = !!stamp && canAdvance(stamp, key, now);
+    const stored = stamp && (advance || stamp.key === key) ? await loadStoredExplore() : null;
+    if (stamp?.key === key && stored && now - stamp.at < reuseMs) return stored;
+    if (stamp?.cursor && advance && stored) {
       try {
-        const r = await fetchExploreDiff(from, to, stored, stamp.cursor);
-        saveExplore(key, r.events, r.cursor);
+        const r = await fetchExploreDiff(from, to, stored, stamp, stamp.cursor);
+        saveExplore(key, r.events, r.cursor, stamp.fullAt ?? null);
         return r.events;
       } catch { /* 差分が取れなければ全部取り直す */ }
     }
     // 「最後に変わった時刻」も一緒に取る。取っている間に変わった予定は、時刻を2分戻してあるので次の差分で拾う
     const [cursor, events] = await Promise.all([latestEventsCursor(), fetchExploreEvents(from, to)]);
-    saveExplore(key, events, cursor);
+    saveExplore(key, events, cursor, now);
     return events;
   })();
   exploreLoads.set(key, { at: Date.now(), load });
@@ -1709,22 +1845,21 @@ export function listExploreEvents(from: string, to: string): Promise<CalendarEve
   return load;
 }
 
-/** 端末に残した一覧の期間・取った時刻・差分の起点（DB の updated_at） */
-type ExploreStamp = { key: string; at: number; cursor: string | null };
 function readExploreStamp(): ExploreStamp | null {
   try {
     const s = JSON.parse(localStorage.getItem(EXPLORE_AT_LS) ?? 'null') as Partial<ExploreStamp> | null;
-    return s?.key && s.at ? { key: s.key, at: s.at, cursor: s.cursor ?? null } : null;
+    return s?.key && s.at ? { key: s.key, at: s.at, cursor: s.cursor ?? null, fullAt: s.fullAt ?? null, edits: s.edits ?? null } : null;
   } catch { return null; }
 }
+const editTimes = (): string[] => [...editsByEvent.values()].flat().map((x) => x.createdAt);
 async function loadStoredExplore(): Promise<CalendarEvent[] | null> {
   const v = await loadCachedLarge<CalendarEvent[]>(EXPLORE_EVENTS_KEY);
   return Array.isArray(v) && v.length ? v : null;
 }
 /** 一覧を端末に残す（画面側も同じものを setCachedLarge するが、同じ配列なら書き直さない） */
-function saveExplore(key: string, events: CalendarEvent[], cursor: string | null): void {
+function saveExplore(key: string, events: CalendarEvent[], cursor: string | null, fullAt: number | null): void {
   setCachedLarge(EXPLORE_EVENTS_KEY, events);
-  try { localStorage.setItem(EXPLORE_AT_LS, JSON.stringify({ key, at: Date.now(), cursor })); } catch { /* noop */ }
+  try { localStorage.setItem(EXPLORE_AT_LS, JSON.stringify({ key, at: Date.now(), cursor, fullAt, edits: markEdits(editTimes()) } satisfies ExploreStamp)); } catch { /* noop */ }
 }
 
 /** いま DB で最後に変わった予定の時刻。列が無い DB では null（差分を使わない）。
@@ -1740,13 +1875,12 @@ async function latestEventsCursor(): Promise<string | null> {
   } catch { return null; }
 }
 
-/** 最近足された予定とみなす期間。発売日が過ぎていても「新着」に出る */
-const EXPLORE_RECENT_MS = 14 * 24 * 60 * 60 * 1000;
 /** 共同編集で日付・発売状況を直した予定（元の行の日付では漏れることがある） */
 const hasDatePatch = (id: string) => (editsByEvent.get(id) ?? [])
   .some((x) => 'date' in x.patch || 'endDate' in x.patch || 'saleStatus' in x.patch || 'preorderEnd' in x.patch);
 
-/** fetchExploreEvents が取る行かどうか（差分で来た行を、一覧に入れるか外すか決める）。条件は fetchExploreEvents と揃えること */
+/** fetchExploreEvents が取る行かどうか（差分で来た行を、一覧に入れるか外すか決める）。
+ *  条件は fetchExploreEvents と、日付が変わった時に残すかを決める exploreWindow.ts の keepListed と揃えること（3か所） */
 function isExploreRow(r: Record<string, unknown>, from: string, to: string, start: string): boolean {
   if (r.pool !== 0) return false;
   if (hasDatePatch(r.id as string)) return true;
@@ -1763,35 +1897,44 @@ function isExploreRow(r: Record<string, unknown>, from: string, to: string, star
   return (r.created_at as string) >= new Date(Date.now() - EXPLORE_RECENT_MS).toISOString();
 }
 
-/** 前回の一覧に、cursor より後に変わった・消えた予定だけを重ねる。修正（event_edits）が足された予定も取り直す */
-async function fetchExploreDiff(from: string, to: string, stored: CalendarEvent[], cursor: string): Promise<{ events: CalendarEvent[]; cursor: string | null }> {
+/** 前回の一覧に、cursor より後に変わった・消えた予定だけを重ねる。修正（event_edits）が足された予定も取り直す。
+ *  期間が前に進んでいれば、後ろに伸びた分を足し、終わった予定を外す */
+async function fetchExploreDiff(from: string, to: string, stored: CalendarEvent[], stamp: ExploreStamp, cursor: string): Promise<{ events: CalendarEvent[]; cursor: string | null }> {
   const editsReady = ensureEventEdits();
+  editsReady.catch(() => {});   // 失敗は下の await で受ける（先にほかが失敗した時に、受け手の無い失敗にしない）
   const today = todayStr();
   const start = from > today ? from : today;
-  const [next, changed, deleted, edits] = await Promise.all([
+  const now = Date.now();
+  const moved = stamp.key !== `${from}_${to}`;
+  const prevTo = stamp.key.split('_')[1];
+  const [next, changed, deleted, edits, tail] = await Promise.all([
     latestEventsCursor(),
     // pool を外した予定も「外す」ために拾う（pool では絞らない）
     fetchAllPages((q) => q.gt('updated_at', cursor), undefined, false),
     supabase.from('deleted_events').select('id').gt('deleted_at', cursor),
-    supabase.from('event_edits').select('event_id').gt('created_at', cursor),
+    supabase.from('event_edits').select('id, event_id').gt('created_at', cursor),
+    to > prevTo ? fetchAllPages((q) => q.gt('event_date', prevTo).lte('event_date', to)) : [],
   ]);
   if (!next || deleted.error || edits.error) throw new Error('差分を取れませんでした');
-  const have = new Set(changed.map((r) => r.id as string));
-  const editedIds = [...new Set((edits.data ?? []).map((r) => r.event_id as string))].filter((id) => !have.has(id));
-  for (let i = 0; i < editedIds.length; i += 200) {
-    const { data, error } = await eventsQuery().in('id', editedIds.slice(i, i + 200));
-    if (error) throw error;
-    changed.push(...((data ?? []) as Record<string, unknown>[]));
-  }
+  // 1000件ちょうどは、切れている見込み
+  if ((deleted.data?.length ?? 0) >= 1000 || (edits.data?.length ?? 0) >= 1000) throw new Error('差分が多すぎます');
   await editsReady;
+  // この起動で読んだ後に足された直しがあれば、重ねる前に読み直す（起点は進むので、ここで重ねないと次に全部取るまで古いまま）
+  const known = new Set([...editsByEvent.values()].flat().map((x) => x.id));
+  if ((edits.data ?? []).some((r) => !known.has(r.id as string))) { editsLoad = null; await ensureEventEdits(); }
+  if (editsRemoved(stamp.edits, editTimes())) throw new Error('取り消された直しがあります');
+  const have = new Set(changed.map((r) => r.id as string));
+  const again = [...(edits.data ?? []).map((r) => r.event_id as string), ...stored.filter((e) => restockEnded(e, now)).map((e) => e.id)];
+  const againIds = [...new Set(again)].filter((id) => !have.has(id));
+  for (let i = 0; i < againIds.length; i += 200) changed.push(...rowsOf(await eventsQuery().in('id', againIds.slice(i, i + 200))));
   const gone = new Set((deleted.data ?? []).map((r) => r.id as string));
-  for (const r of changed) gone.add(r.id as string);
-  const fresh = await rowsToExploreEvents([changed.filter((r) => isExploreRow(r, from, to, start))]);
-  if (!gone.size) return { events: stored, cursor: next };
-  const d = (e: CalendarEvent) => e.date ?? '9999';
-  const events = [...stored.filter((e) => !gone.has(e.id)), ...fresh]
-    .sort((a, b) => cmp(d(a), d(b)) || cmp(a.id, b.id));
-  return { events, cursor: next };
+  for (const r of [...changed, ...tail]) gone.add(r.id as string);
+  const w = { from, to, today, now, labelFrom: shiftMonthsStr(start, -4) };
+  const kept = stored.filter((e) => !gone.has(e.id) && (!moved || keepListed(e, w, hasDatePatch(e.id))));
+  const names = new Map(stored.flatMap((e) => (e.authorId && e.authorName ? [[e.authorId, e.authorName] as const] : [])));
+  const fresh = await rowsToExploreEvents([[...changed, ...tail].filter((r) => isExploreRow(r, from, to, start))], names);
+  if (!fresh.length && kept.length === stored.length) return { events: stored, cursor: next };
+  return { events: sortByDate([...kept, ...fresh]), cursor: next };
 }
 
 // 前回のページ数。1回目で総数を数えてから残りを取ると往復が2回になるので、前回と同じ数だけ最初から並べて取る
@@ -1832,23 +1975,29 @@ function shiftMonthsStr(base: string, n: number): string {
   return todayStr(d);
 }
 
-/** 取った行を id で1つにし、日付順（同じ日は id 順）に並べて、修正・投稿者名を重ねた予定にする */
-async function rowsToExploreEvents(groups: Record<string, unknown>[][]): Promise<CalendarEvent[]> {
+/** 直した後の日付の順（同じ日は id 順）。全部取った時も差分を重ねた時も同じ並びにする */
+const sortByDate = (events: CalendarEvent[]): CalendarEvent[] =>
+  events.sort((a, b) => cmp(a.date ?? '9999', b.date ?? '9999') || cmp(a.id, b.id));
+
+/** 取った行を id で1つにし、修正・投稿者名を重ねた予定にして、日付順に並べる */
+async function rowsToExploreEvents(groups: Record<string, unknown>[][], names?: Map<string, string>): Promise<CalendarEvent[]> {
   // 取っている間にボットが予定を足すと区切りがずれて同じ行が2回来るので、id で1つにする
   const seen = new Set<string>();
   const rows = groups.flat().filter((e) => !seen.has(e.id as string) && !!seen.add(e.id as string));
-  const date = (r: Record<string, unknown>) => (r.event_date as string | null) ?? '9999';
-  rows.sort((a, b) => cmp(date(a), date(b)) || cmp(a.id as string, b.id as string));
-  const events = rows.map((e) => {
+  const events = sortByDate(rows.map((e) => {
     const works = e.works as { name: string } | null;
     return { ...rowToEvent(e), workName: works?.name ?? '' };
-  });
-  return resolveAuthorNames(events);
+  }));
+  return resolveAuthorNames(events, names);
 }
+
+/** 一部だけ読めた一覧は「全部そろった」ことにしない（端末に残り、差分では二度と戻らない） */
+const rowsOf = (r: { data: unknown; error: unknown }): Record<string, unknown>[] => { if (r.error) throw r.error; return (r.data ?? []) as Record<string, unknown>[]; };
 
 async function fetchExploreEvents(from: string, to: string): Promise<CalendarEvent[]> {
   // 共同編集の修正を重ねた実効値で返す。重ねるのは受け取ったあとなので、予定の取得と同時に走らせる
   const editsReady = ensureEventEdits();
+  editsReady.catch(() => {});   // 失敗は下の await で受ける（先にほかが失敗した時に、受け手の無い失敗にしない）
   const today = todayStr();
   const start = from > today ? from : today;
   // これからの予定（終わりが今日以降）
@@ -1861,17 +2010,17 @@ async function fetchExploreEvents(from: string, to: string): Promise<CalendarEve
     // 在庫ありの店があるもの（発売中）。在庫表記が古いものは画面側で発売済みに回る
     fetchAllPages((q) => q.gte('event_date', from).lt('event_date', start).filter('offers', 'cs', JSON.stringify([{ inStock: true }]))),
     // 公式ストアの在庫品は発売日が古くても今買える（期間より前のものも）
-    eventsQuery().like('retailer', 'ブラックスター%').lt('event_date', start).limit(1000).then((r) => (r.data ?? []) as Record<string, unknown>[]),
+    eventsQuery().like('retailer', 'ブラックスター%').lt('event_date', start).limit(1000).then(rowsOf),
     // 予約・受注の受付がまだ続いているもの
     fetchAllPages((q) => q.lt('event_date', start).gte('preorder_end_date', start)),
     // 「上旬」「春頃」など幅のある日付。行の日付（時期の始まり）が過ぎても、時期の終わりまでは発売中・開催中
     fetchAllPages((q) => q.gte('event_date', shiftMonthsStr(start, -4)).lt('event_date', start).not('date_label', 'is', null)),
     // 最近足された予定。発売日が過ぎていても「新着」には出る
     eventsQuery().lt('event_date', start).gte('created_at', new Date(Date.now() - EXPLORE_RECENT_MS).toISOString())
-      .limit(1000).then((r) => (r.data ?? []) as Record<string, unknown>[]),
-    // 最近再入荷した予定。発売日が何か月前でも「新着」に戻る（列が無い DB では error になるので空にする）
+      .limit(1000).then(rowsOf),
+    // 最近再入荷した予定。発売日が何か月前でも「新着」に戻る（列が無い DB では空にする）
     eventsQuery().lt('event_date', start).gte('restocked_at', new Date(Date.now() - EXPLORE_RECENT_MS).toISOString())
-      .limit(1000).then((r) => (r.error ? [] : (r.data ?? []) as Record<string, unknown>[]), () => [] as Record<string, unknown>[]),
+      .limit(1000).then((r) => (r.error?.code === '42703' ? [] : rowsOf(r))),
   ] : [none];
   const groups = await Promise.all([upcoming, ...pastAlive]);
   // 共同編集で日付・発売状況を直した予定は、元の行の日付では漏れることがあるので id で取り足す
@@ -1879,8 +2028,7 @@ async function fetchExploreEvents(from: string, to: string): Promise<CalendarEve
   const have = new Set(groups.flat().map((r) => r.id as string));
   const edited = [...editsByEvent.keys()].filter((id) => !have.has(id) && hasDatePatch(id));
   for (let i = 0; i < edited.length; i += 200) {
-    const { data } = await eventsQuery().in('id', edited.slice(i, i + 200));
-    groups.push((data ?? []) as Record<string, unknown>[]);
+    groups.push(rowsOf(await eventsQuery().in('id', edited.slice(i, i + 200))));
   }
   return rowsToExploreEvents(groups);
 }
@@ -1893,6 +2041,7 @@ export function listPastExploreEvents(from: string): Promise<CalendarEvent[]> {
   if (hit) return hit;
   const load = (async () => {
     const editsReady = ensureEventEdits();
+    editsReady.catch(() => {});   // 失敗は下の await で受ける（先にほかが失敗した時に、受け手の無い失敗にしない）
     const rows = await fetchAllPages((q) => q
       .gte('event_date', from)
       .lt('event_date', today)
@@ -1911,6 +2060,7 @@ export async function updateEvent(
   eventId: string,
   data: Partial<Pick<CalendarEvent, 'title' | 'date' | 'dateLabel' | 'time' | 'endDate' | 'endTime' | 'category' | 'link' | 'memo' | 'prefecture' | 'locationDetail' | 'locationMapLink' | 'isOrderMade' | 'preorderStart' | 'preorderEnd' | 'preorderStartTime' | 'preorderEndTime' | 'imageUrl'>>,
 ): Promise<void> {
+  await ensureCanSave();
   const row: Record<string, unknown> = {};
   if (data.title !== undefined) row.title = data.title;
   if (data.date !== undefined) row.event_date = data.date || null;
@@ -1969,6 +2119,7 @@ export async function getMyStaffRole(userId: string): Promise<'admin' | 'bot' | 
 }
 
 export async function deleteEvent(eventId: string): Promise<void> {
+  await ensureCanSave();
   // 本人のみ削除可（投稿者チェックは関数側）。likes も関数内で削除
   const { error } = await supabase.rpc('delete_event', { p_event_id: eventId });
   if (error) throw error;
@@ -1978,6 +2129,7 @@ export async function deleteEvent(eventId: string): Promise<void> {
 // ─── 通報 ──────────────────────────────────────────────────────────
 
 export async function reportEvent(eventId: string, reporterId: string, reason: string): Promise<void> {
+  await ensureCanSave();
   const { error } = await supabase.from('reports').insert({
     event_id: eventId,
     reporter_id: reporterId,
@@ -2000,6 +2152,7 @@ export async function getReportedEventIds(reporterId: string): Promise<string[]>
 // 自分の画面から相手の投稿を消すだけの片方向の設定。相手には何も伝わらない。
 
 export async function blockUser(blockerId: string, blockedId: string): Promise<void> {
+  await ensureCanSave();
   const { error } = await supabase
     .from('blocks')
     .upsert({ blocker_id: blockerId, blocked_id: blockedId }, { onConflict: 'blocker_id,blocked_id' });
@@ -2007,6 +2160,7 @@ export async function blockUser(blockerId: string, blockedId: string): Promise<v
 }
 
 export async function unblockUser(blockerId: string, blockedId: string): Promise<void> {
+  await ensureCanSave();
   const { error } = await supabase
     .from('blocks')
     .delete()
@@ -2045,14 +2199,13 @@ export async function listBlockedUsers(blockerId: string): Promise<{ userId: str
 // ─── リアクション ─────────────────────────────────────────────────
 
 export async function setReaction(eventId: string, userId: string, type: string | null): Promise<void> {
-  if (type === null) {
-    await supabase.from('reactions').delete().eq('event_id', eventId).eq('user_id', userId);
-  } else {
-    await supabase.from('reactions').upsert(
+  const { error } = type === null
+    ? await supabase.from('reactions').delete().eq('event_id', eventId).eq('user_id', userId)
+    : await supabase.from('reactions').upsert(
       { event_id: eventId, user_id: userId, reaction_type: type },
       { onConflict: 'event_id,user_id' },
     );
-  }
+  if (error) throw error;
 }
 
 export async function getReactionData(
@@ -2086,6 +2239,7 @@ export async function getMyReactionsBatch(eventIds: string[], userId: string): P
 // サーバー側で自動維持する。クライアントから count して書き戻すと participations の RLS で
 // 自分の行しか見えず常に 1 に上書きされてしまうため、ここでは集計しない。
 export async function upsertParticipation(workId: string, userId: string): Promise<void> {
+  await ensureCanSave();
   const { error } = await supabase
     .from('participations')
     .upsert(
@@ -2093,14 +2247,18 @@ export async function upsertParticipation(workId: string, userId: string): Promi
       { onConflict: 'work_id,user_id' },
     );
   if (error) throw error;
+  noteFollow(userId, workId, true);
 }
 
 export async function leaveCalendar(workId: string, userId: string): Promise<void> {
-  await supabase
+  await ensureCanSave();
+  const { error } = await supabase
     .from('participations')
     .delete()
     .eq('work_id', workId)
     .eq('user_id', userId);
+  if (error) throw error;
+  noteFollow(userId, workId, false);
 }
 
 // ─── 発見タブ: 参加中の全作品の今日以降のイベント ────────────────
@@ -2200,15 +2358,17 @@ export async function listAllParticipatedWorks(userId: string): Promise<Work[]> 
     .eq('user_id', userId)
     .order('last_visited_at', { ascending: false });
 
-  if (error) return [];
+  if (error) throw error;
 
   // 自分で並べ替えていればその順。していなければ最後に見た順のまま
-  return sortByWorkOrder((data ?? [])
+  const works = sortByWorkOrder((data ?? [])
     .filter(p => p.works)
     .map(p => {
       const w = p.works as unknown as { id: string; name: string; participant_count: number };
       return { id: w.id, name: w.name, participantCount: w.participant_count };
     }));
+  keepFollows(userId, works);
+  return works;
 }
 
 /** 作品をフォローした日（ホームの「◯日フォロー中」）。participations.created_at を使う。
@@ -2220,29 +2380,32 @@ export async function listFollowDates(userId: string): Promise<Map<string, strin
 }
 
 export async function countUserPostedEvents(userId: string): Promise<number> {
-  const { count } = await supabase
+  const { count, error } = await supabase
     .from('events')
     .select('id', { count: 'exact', head: true })
     .eq('author_id', userId);
+  if (error) throw error;
   return count ?? 0;
 }
 
 /** もらったいいねの数。**自分でつけたものは数えない**
  *  （投稿時に「カレンダーに登録」で自分のいいねが付くため。ランキングの集計も自演は数えていない）。 */
 export async function getTotalReceivedLikes(userId: string): Promise<number> {
-  const { count } = await supabase
+  const { count, error } = await supabase
     .from('likes')
     .select('event_id, events!inner(author_id)', { count: 'exact', head: true })
     .eq('events.author_id', userId)
     .neq('user_id', userId);
+  if (error) throw error;
   return count ?? 0;
 }
 
 export async function countUserLikesGiven(userId: string): Promise<number> {
-  const { count } = await supabase
+  const { count, error } = await supabase
     .from('likes')
     .select('*', { count: 'exact', head: true })
     .eq('user_id', userId);
+  if (error) throw error;
   return count ?? 0;
 }
 
@@ -2255,37 +2418,14 @@ export async function countUserReactionsGiven(userId: string): Promise<number> {
   return count ?? 0;
 }
 
-/** 自分がスタンプを押した予定（探すの「スタンプ」・2026-11-07）。予定ごとに押した種類をまとめ、最後に押した順 */
-export type StampedEvent = { event: CalendarEvent; stamps: string[]; at: string };
-export async function listMyStampedEvents(userId: string): Promise<StampedEvent[]> {
-  const [, res] = await Promise.all([
-    ensureEventEdits(),
-    supabase.from('event_stamps').select('event_id, stamp, created_at, events(*, works(name))')
-      .eq('user_id', userId).order('created_at', { ascending: false }).limit(2000),
-  ]);
-  if (res.error) throw res.error;
-  const map = new Map<string, StampedEvent>();
-  for (const r of (res.data ?? []) as Record<string, unknown>[]) {
-    const row = r.events as Record<string, unknown> | null;
-    // 消された・運営が隠した予定は出さない
-    if (!row || row.pool !== 0) continue;
-    const id = r.event_id as string;
-    const cur = map.get(id);
-    if (cur) { cur.stamps.push(r.stamp as string); continue; }
-    const works = row.works as { name: string } | null;
-    map.set(id, { event: { ...rowToEvent(row), workName: works?.name ?? '' }, stamps: [r.stamp as string], at: r.created_at as string });
-  }
-  return [...map.values()];
-}
-
 export async function countUserEventsByCategory(userId: string, category: string): Promise<number> {
   // category は単一文字列 or JSON配列文字列で保存されるため、取得してJS側で判定する
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('events')
     .select('category')
     .eq('author_id', userId);
-  if (!data) return 0;
-  return data.filter(r => parseCategories(r.category as string | null).includes(category)).length;
+  if (error) throw error;
+  return (data ?? []).filter(r => parseCategories(r.category as string | null).includes(category)).length;
 }
 
 // ─── 値下げ・再入荷（プレミアム）───────────────────────────────
@@ -2313,12 +2453,13 @@ export async function listMyPriceChanges(userId: string, days = 30): Promise<Pri
   const likedIds = [...(await listLikedEventIds(userId))].filter((id) => !mutedEvents.has(id));
   if (!likedIds.length) return [];
   const since = new Date(Date.now() - days * 86400000).toISOString();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('price_changes')
     .select('id, event_id, kind, old_price, new_price, created_at')
     .in('event_id', likedIds)
     .gte('created_at', since)
     .order('created_at', { ascending: false });
+  if (error) throw error;
   if (!data?.length) return [];
 
   const latest = new Map<string, Record<string, unknown>>();
@@ -2327,8 +2468,9 @@ export async function listMyPriceChanges(userId: string, days = 30): Promise<Pri
     if (!latest.has(key)) latest.set(key, r as Record<string, unknown>); // 並びが新しい順なので先勝ち
   }
   const rows = [...latest.values()];
-  const { data: evs } = await supabase
+  const { data: evs, error: evError } = await supabase
     .from('events').select('*, works(name)').in('id', [...new Set(rows.map((r) => r.event_id as string))]);
+  if (evError) throw evError;
   const events = new Map<string, CalendarEvent>();
   for (const e of evs ?? []) {
     const r = e as Record<string, unknown>;
@@ -2377,6 +2519,7 @@ export async function getOrCreateIcsToken(userId: string): Promise<string | null
 
 /** URLが漏れたときに作り直す。前のURLはその瞬間に無効になる。 */
 export async function regenerateIcsToken(userId: string): Promise<string | null> {
+  if (!(await canSave())) return null;
   const token = newIcsToken();
   const { error } = await supabase.from('ics_tokens').update({ token }).eq('user_id', userId);
   if (error) return null;
@@ -2427,8 +2570,8 @@ export async function listNotices(userId: string, days = 60): Promise<Notice[]> 
     .gte('created_at', since)
     .order('created_at', { ascending: false })
     .limit(200);
-  if (error || !data) return [];
-  return data.map((r) => ({
+  if (error) throw error;
+  return (data ?? []).map((r) => ({
     id: r.id as string,
     kind: r.kind as NoticeKind,
     title: r.title as string,
@@ -2464,6 +2607,7 @@ export async function listSupportNotices(userId: string): Promise<Notice[]> {
 export type FeedbackKind = 'bug' | 'improve' | 'feature' | 'other';
 
 export async function sendFeedback(kinds: FeedbackKind[], body: string, meta: { platform: string; build: string; page?: string }): Promise<void> {
+  await ensureCanSave();
   const { error } = await supabase.from('feedbacks').insert({
     kinds, body: body.trim().slice(0, 2000),
     platform: meta.platform, build: meta.build, page: meta.page ?? null,

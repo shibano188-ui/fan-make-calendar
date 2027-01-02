@@ -5,6 +5,7 @@ import Sheet from '../ui/Sheet';
 import { todayStr } from '../../design/tokens';
 import { daysBetween } from '../../lib/relativeDay';
 import { haptic } from '../../lib/haptics';
+import { prefersReducedMotion } from '../../lib/fluid';
 import { stripWorkName } from '../../lib/stripWorkName';
 import { addEventVisit, removeEventVisit } from '../../lib/api';
 import { useToast } from '../ui/Toast';
@@ -42,7 +43,7 @@ export default function VisitSheet({ event: e, userId, deadlineDays, onChange, o
       <div className="px-4 pb-6 flex flex-col gap-3">
         <VisitPicker eventId={e.id} date={e.date} endDate={e.endDate} visits={e.visits ?? []} userId={userId} deadlineDays={deadlineDays} onChange={onChange} />
         <button className="pressable w-full py-2.5 rounded-[12px] text-[13px] font-bold" style={{ backgroundColor: 'var(--fill-tertiary)' }}
-          onClick={() => { haptic.select(); onOpenDetail(); }}>
+          onClick={() => onOpenDetail()}>
           詳細を見る
         </button>
       </div>
@@ -101,11 +102,16 @@ export function VisitPicker({ eventId, date, endDate, visits, userId, deadlineDa
     el.scrollLeft = i * el.clientWidth;
     setPage(i);
   }, [months.length, open]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 詳細画面では画面の外に開くことがあるので、見える所まで送る（上の棒と下の固定バーに隠れない余白を scroll-m で取る）
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (foldable && open) rootRef.current?.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  }, [foldable, open]);
   const goPage = (i: number) => {
     const el = pagesRef.current;
     if (!el) return;
     haptic.select();
-    el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' });
+    el.scrollTo({ left: i * el.clientWidth, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   };
 
   // 押した日を足す・外す。保存が終わるまで次を受け付けない（同じ日の二重登録を防ぐ）
@@ -124,17 +130,24 @@ export function VisitPicker({ eventId, date, endDate, visits, userId, deadlineDa
         onChange([...visits, v].sort((a, b) => a.start.localeCompare(b.start)));
         toast(`${md(d)}（${WEEKDAYS[parse(d).getDay()]}）を行く日にしました`, 'success');
       } else {
-        // 期間の途中の日なら、外した日の前後を残す
-        await removeEventVisit(hit.id);
-        const rest = visits.filter((v) => v.id !== hit.id);
+        // 期間の途中の日なら、外した日の前後を残す。残す分を先に足す（元を先に消すと、足せなかった時に日が黙って減る）
+        const added: EventVisit[] = [];
         const parts: [string, string][] = [];
         if (hit.start < d) parts.push([hit.start, addDays(d, -1)]);
         if (d < hit.end) parts.push([addDays(d, 1), hit.end]);
-        for (const [s, t] of parts) {
-          const v = await addEventVisit(eventId, userId, s, t);
-          if (v) rest.push(v);
+        try {
+          for (const [s, t] of parts) {
+            const v = await addEventVisit(eventId, userId, s, t);
+            if (!v) throw new Error('add');
+            added.push(v);
+          }
+          // 消えたのに返事だけ届かないことがある。もう一度だけ送る（ここで失敗にすると、下で足した分も消えて日が減る）
+          await removeEventVisit(hit.id).catch(() => removeEventVisit(hit.id));
+        } catch (err) {
+          for (const v of added) void removeEventVisit(v.id).catch(() => {});
+          throw err;
         }
-        onChange(rest.sort((a, b) => a.start.localeCompare(b.start)));
+        onChange([...visits.filter((v) => v.id !== hit.id), ...added].sort((a, b) => a.start.localeCompare(b.start)));
         toast(`${md(d)}（${WEEKDAYS[parse(d).getDay()]}）を行く日から外しました`);
       }
     } catch {
@@ -144,25 +157,31 @@ export function VisitPicker({ eventId, date, endDate, visits, userId, deadlineDa
     }
   };
 
+  const note = chosenList.length ? `${chosenList.length}日 選んでいます` : open ? '複数選択可' : '選んだ日だけカレンダーに表示';
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-baseline gap-2 pt-1">
-        <span className="text-[13px] font-bold">行く日</span>
-        <span className="text-[11px] text-label-secondary">{chosenList.length ? `${chosenList.length}日 選んでいます` : open ? '複数選択可' : '選んだ日だけカレンダーに表示'}</span>
-        {foldable && months.length > 0 && (
-          <button className="pressable ml-auto flex items-center gap-0.5 text-[13px] font-bold self-center" aria-expanded={open}
-            onClick={async () => { haptic.select(); if (!open && !chosenList.length && await gate('visits')) return; setOpen((v) => !v); }}>
+    <div ref={rootRef} className={foldable ? 'flex flex-col scroll-mt-28 scroll-mb-28' : 'flex flex-col gap-3'}>
+      {foldable && months.length > 0 ? (
+        <button className="pressable w-full flex items-center gap-2 min-h-[46px] text-left" aria-expanded={open}
+          onClick={async () => { if (!open && !chosenList.length && await gate('visits')) return; setOpen((v) => !v); }}>
+          <span className="text-[13px] font-bold">行く日</span>
+          <span className="flex-1 min-w-0 truncate text-[11px] text-label-secondary">{note}</span>
+          <span className="flex items-center gap-0.5 text-[13px] font-bold">
             {open ? 'たたむ' : chosenList.length ? '変える' : '選ぶ'}
             <ChevronDown size={16} className="text-label-secondary" style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform .25s' }} />
-          </button>
-        )}
-      </div>
+          </span>
+        </button>
+      ) : (
+        <div className="flex items-baseline gap-2 pt-1">
+          <span className="text-[13px] font-bold">行く日</span>
+          <span className="text-[11px] text-label-secondary">{note}</span>
+        </div>
+      )}
       {chosenList.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
+        <div className={`flex flex-wrap gap-1.5 ${foldable ? 'pb-3' : ''}`}>
           {chosenList.map((d) => {
             const n = daysBetween(today, d);
             return (
-              <span key={d} className="text-[13px] font-bold rounded-[8px] px-2 py-0.5" style={{ color: '#a07800', boxShadow: `inset 0 0 0 1px ${MARKS['行'].color}` }}>
+              <span key={d} className="text-[13px] font-bold rounded-[8px] px-2 py-0.5" style={{ color: 'var(--label-primary)', boxShadow: `inset 0 0 0 1px ${MARKS['行'].color}` }}>
                 {md(d)}（{WEEKDAYS[parse(d).getDay()]}）・{n === 0 ? '今日' : `あと${n}日`}
               </span>
             );
@@ -173,7 +192,7 @@ export function VisitPicker({ eventId, date, endDate, visits, userId, deadlineDa
       {months.length === 0 ? (
         <p className="text-[13px] text-label-secondary py-2">会期は終わっています。</p>
       ) : open && (
-        <div className="flex flex-col gap-2">
+        <div className={`flex flex-col gap-2 ${foldable ? 'pb-3' : ''}`}>
           <div className="flex items-center">
             <span className="text-[15px] font-bold">{Number(months[page]?.slice(5, 7))}月</span>
             {months.length > 1 && (
@@ -185,7 +204,7 @@ export function VisitPicker({ eventId, date, endDate, visits, userId, deadlineDa
               </span>
             )}
           </div>
-          <div ref={pagesRef} className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar" style={{ overscrollBehaviorX: 'contain' }}
+          <div ref={pagesRef} data-alpha-clear className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar" style={{ overscrollBehaviorX: 'contain' }}
             onScroll={(ev) => { const el = ev.currentTarget; setPage(Math.round(el.scrollLeft / Math.max(1, el.clientWidth))); }}>
             {months.map((m) => <MonthGrid key={m} month={m} from={from} to={to} today={today} chosen={chosen} deadlineDays={deadlineDays} onPick={toggle} />)}
           </div>

@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
-import { resolveBuy } from './affiliate';
+import { resolveBuy, offerUrl, isAffiliateUrl } from './affiliate';
 import { openExternal } from './openExternal';
-import type { CalendarEvent } from '../types';
+import type { CalendarEvent, Offer } from '../types';
 
 // データ資産化の蛇口（Projects/fanhive-data-asset-plan.md の①④）。
 // どちらも fire-and-forget: 失敗（テーブル未作成・オフライン等）は完全に握りつぶし、
@@ -54,27 +54,36 @@ export function logSearch(
   }).then(() => {}, () => {});
 }
 
+/** 押した場所。links＝詳細の「購入リンク」の一覧。explore・saved は今は使っていない（2026-07 の古い行にある） */
+type BuyFrom = 'home' | 'explore' | 'saved' | 'item' | 'links';
+
 /**
- * ④購入リンクを開く＋クリックをログ（需要シグナル・リンク構造の学習素材）。
- * 各ページの onBuy はこれを呼ぶだけにする。
+ * ④購入リンクを押した記録だけ（需要シグナル・リンク構造の学習素材）。リンクを開くのは呼ぶ側（<a> のまま）。
+ * ログは完全なおまけ。ここで例外が出てもリンクが開かないことが無いよう全部 try で囲う
+ * （2026-08 の審査却下は「リンクが開かない」だったので、開く動作は何があっても守る）。
  */
-export function openBuyLink(e: CalendarEvent, from: 'home' | 'explore' | 'saved' | 'item', userId?: string | null): void {
-  const { url, retailer, mode } = resolveBuy(e);
-  if (!url) return;
-  // ログは完全なおまけ。ここで例外が出てもリンクが開かないことが無いよう try で囲う
-  // （2026-08 の審査却下は「リンクが開かない」だったので、開く動作は何があっても守る）。
+export function logBuyClick(eventId: string, o: Pick<Offer, 'url' | 'affiliateUrl' | 'retailer'>, from: BuyFrom, userId?: string | null): void {
   try {
+    const url = offerUrl(o);
+    if (!url) return;
     let domain: string | null = null;
     try { domain = new URL(url).hostname; } catch { /* 不正URLでもログは諦めるだけ */ }
     void supabase.from('buy_click_logs').insert({
       user_id: userId ?? null,
-      event_id: e.id,
+      event_id: eventId,
       url,
       domain,
-      retailer: retailer || null,
-      has_affiliate: mode === 'cart',
+      retailer: o.retailer || null,
+      has_affiliate: isAffiliateUrl(url),
       source: from,
     }).then(() => {}, () => {});
   } catch { /* noop */ }
+}
+
+/** 代表の購入リンクを開く＋クリックをログ。各ページの onBuy はこれを呼ぶだけにする。 */
+export function openBuyLink(e: CalendarEvent, from: BuyFrom, userId?: string | null): void {
+  const { url, retailer } = resolveBuy(e);
+  if (!url) return;
+  logBuyClick(e.id, { url, retailer }, from, userId);
   void openExternal(url);
 }

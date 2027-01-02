@@ -16,7 +16,7 @@ export function describePatch(p: EditProposal['patch'], type: CalendarEvent['typ
   if ('date' in p) out.push(`${type === 'goods' ? '発売日' : '日付'}を ${md(p.date)} に`);
   if ('endDate' in p) out.push(`終了日を ${md(p.endDate)} に`);
   if ('time' in p) out.push(`時刻を ${p.time || 'なし'} に`);
-  if ('preorderStart' in p) out.push(`予約開始を ${md(p.preorderStart)} に`);
+  if ('preorderStart' in p) out.push(`受付開始を ${md(p.preorderStart)} に`);
   if ('preorderEnd' in p) out.push(`予約締切を ${md(p.preorderEnd)} に`);
   if ('isOrderMade' in p) out.push(p.isOrderMade ? '予約・受注ありに' : '予約・受注なしに');
   if (p.saleStatus) out.push(`${type === 'goods' ? '発売状況' : '開催状況'}を「${type === 'goods' && p.saleStatus === 'ended' ? '売り切れ' : STATUS[p.saleStatus][type === 'goods' ? 'goodsLabel' : 'eventLabel']}」に`);
@@ -65,10 +65,10 @@ export default function PendingProposals({ event, proposals, userId, onAgree }: 
             <div key={head.id} className="flex items-center gap-2 mt-2">
               <div className="flex-1 min-w-0 text-[13px] leading-snug">
                 {describePatch(head.patch, type).join('・')}
-                <span className="text-[11px] text-label-tertiary">{count > 1 ? `（${count}人）` : ''}</span>
+                <span className="text-[11px] text-label-secondary">{count > 1 ? `（${count}人）` : ''}</span>
               </div>
               {mine ? (
-                <span className="text-[11px] text-label-tertiary flex-shrink-0">あなたの提案</span>
+                <span className="text-[11px] text-label-secondary flex-shrink-0">あなたの提案</span>
               ) : userId && (
                 <button onClick={() => { haptic.select(); onAgree(head); }}
                   className="pressable flex-shrink-0 flex items-center gap-1 text-[13px] font-bold h-7 px-3 rounded-full"

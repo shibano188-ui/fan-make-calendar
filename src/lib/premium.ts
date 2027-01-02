@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { BANNER_ADS } from './ads';
+import { useOwned } from './onetime';
 import { supabase } from './supabase';
 import { scheduleTrialEndReminder } from './notifications';
 
@@ -17,6 +18,7 @@ import { scheduleTrialEndReminder } from './notifications';
 // 有料ゲートに入れる機能は [[2026-07-25-fanhive-premium-mvp]] で確定した6つ＋
 // 「フォロー作品の新着まとめ」（2026-08-04 追加 → [[2026-08-04-new-event-digest-premium]]）。
 
+/** canceled は返金。解約しただけの人は、期限まで active のまま（api/_subscription.ts） */
 export type SubscriptionStatus = 'free' | 'active' | 'grace' | 'canceled';
 
 export type Subscription = {
@@ -25,7 +27,7 @@ export type Subscription = {
   /** 期限。null は無期限（手動付与など） */
   expiresAt: string | null;
   provider: string | null;
-  /** RevenueCat の period_type（TRIAL / NORMAL / INTRO）。無料お試し中かの判定に使う */
+  /** RevenueCat の period_type（TRIAL / NORMAL / INTRO）。解約した人は後ろに _CANCELED が付く。無料お試し中かの判定に使う */
   periodType: string | null;
 };
 
@@ -34,7 +36,7 @@ export const FREE_SUBSCRIPTION: Subscription = { status: 'free', plan: null, exp
 /** 有料ゲートをかける機能。増やすときはここに足してから使う（散らばった文字列判定にしない）。 */
 export const PREMIUM_FEATURES = {
   /** おまかせ登録: 先に決めた条件に合う新しい予定が、自動でカレンダーに入る（2026-12-16 追加。/auto-add・api/_autoadd.ts） */
-  autoAdd: 'おまかせ登録',
+  autoAdd: 'おまかせ',
   /** 受付開始を検知した時点で即プッシュ */
   instantAlerts: '受付開始の瞬間に通知',
   /** フォロー作品の新着を、朝を待たずに知る（2026-10-04 見直し。毎朝9時のまとめは無料にも送るようにしたので、
@@ -88,43 +90,12 @@ export function freeFollowLimit(): number {
   return accountCreatedAt !== null && accountCreatedAt >= FOLLOW_LIMIT_SINCE ? FREE_FOLLOW_LIMIT_NEW : FREE_FOLLOW_LIMIT_LEGACY;
 }
 
-/** 上限に当たったときの見出し */
-export function followLimitTitle(): string {
-  return `フォローは無料で${freeFollowLimit()}作品まで`;
-}
-
 /** 案内画面に出す並び順。効き目の大きい順に置く（上から読まれて途中でやめられる前提）。
  *  PREMIUM_FEATURES に足したらここにも足す（漏れると案内に出ない）。 */
 export const PREMIUM_FEATURE_ORDER: PremiumFeature[] = [
   'autoAdd', 'instantAlerts', 'priceAlerts', 'unlimitedFollow', ...(BANNER_ADS ? ['noAds' as const] : []), 'newEventDigest',
   'calendarAutoSync', 'filters', 'visits', 'customLook', 'eventStyle',
 ];
-
-/** 案内画面に出す一行説明。使う人の言葉で書く（機能名だけでは何が嬉しいか伝わらない）。
- */
-export const PREMIUM_FEATURE_NOTES: Record<PremiumFeature, string> = {
-  autoAdd: '条件に合う新しい予定が、自動でカレンダーに入ります。条件の数に上限はありません。',
-  instantAlerts: '受付開始の時刻が決まっている予定は、始まった時刻にお知らせします。',
-  priceAlerts: 'いいねしたグッズが過去最安になったときと、在庫が戻ったときに届きます。',
-  newEventDigest: '新着を朝9時まで待たずに見られます。通知の届き方は作品ごとに選べます。',
-  noAds: '',
-  calendarAutoSync: 'いいねした予定と自分の投稿が、Apple・Google・Outlookのカレンダーに自動で入ります。',
-  unlimitedFollow: '',
-  filters: '受付中・カテゴリ・地域などで、予定を絞り込めます。',
-  visits: '選んだ日だけがカレンダーに入ります。',
-  customLook: '',
-  eventStyle: '',
-};
-
-/** 無料の人が課金者向けの機能を押したときの案内（usePremiumGate）。見出しだけで分かるくらい短く */
-export const PREMIUM_GATE_TITLES: Partial<Record<PremiumFeature, string>> = {
-  filters: '絞り込みはプレミアム',
-  visits: '行く日はプレミアム',
-  customLook: 'この設定はプレミアム',
-  eventStyle: '色とアイコンはプレミアム',
-  // おまかせ登録そのものは無料でも使える（条件1つ・候補を自分で ♡）。止めるのは、自動・まとめて・2つ目の条件
-  autoAdd: '自動で入れるのはプレミアム',
-};
 
 /** もう1作品フォローできるか。`count` は今フォローしている数。 */
 export function canFollowMore(count: number, premium: boolean): boolean {
@@ -219,10 +190,11 @@ export function usePremium(): boolean {
   return useSyncExternalStore(subscribe, () => premium, () => premium);
 }
 
-/** その機能が使えるか。今は全機能が同一プランなので実質 usePremium と同じだが、
- *  プランを分けたときに呼び出し側を書き換えずに済むよう機能名で問い合わせる形にしておく。 */
-export function useFeature(_feature: PremiumFeature): boolean {
-  return usePremium();
+/** その機能が使えるか。プランは1つなので usePremium と同じ。広告なしだけは、買い切りの人も使える */
+export function useFeature(feature: PremiumFeature): boolean {
+  // ⚠️ `||` の右でフックを呼ぶと、呼ばれない回があり順序が崩れる。先に2つとも呼ぶ
+  const premium = usePremium(), noAds = useOwned('noAds');
+  return premium || (feature === 'noAds' && noAds);
 }
 
 /** 受付開始の即時通知（instantAlerts）を案内してよい予定か（2026-10-05）。

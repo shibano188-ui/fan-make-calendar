@@ -1,21 +1,39 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Heart, Bell, BellRing, BellOff, CalendarCheck, CalendarDays, Megaphone } from 'lucide-react';
+import { Heart, Bell, BellOff, CalendarCheck, CalendarDays, Megaphone, Search, type LucideIcon } from 'lucide-react';
 import { recordAcquisition } from '../lib/acquisition';
-import { notificationPermission } from '../lib/notifications';
+import { notificationPermission, upcomingNotices } from '../lib/notifications';
 import type { CalendarEvent } from '../types';
+import type { Work } from '../lib/api';
 import { setAdsSuppressed } from '../lib/adSuppress';
 import { requestTracking } from '../lib/att';
 import { haptic } from '../lib/haptics';
-import { logScreen } from '../lib/screenLog';
-import { markHintShownToday, markTourDoneToday } from '../lib/hintsSeen';
-import { ONBOARDING_KEY, TOUR_STEP_KEY, TOUR_EVENT_KEY, TOUR_EVENT, LIKED_EVENT, BELL_EVENT, FEATURE_PREMIUM, loadNotifyLeadDays } from '../lib/constants';
+import { logMoment, logScreen } from '../lib/screenLog';
+import { markHintShownToday, markHintsSeen, markTourDoneToday } from '../lib/hintsSeen';
+import { todayStr } from '../design/tokens';
+import { loadTourCards, resetTourCards } from '../lib/tourCards';
+import { usePremium } from '../lib/premium';
+import TrayIcon from './nav/TrayIcon';
+import TourBubble, { DIM, Spotlight, useRect } from './TourBubble';
+import { ONBOARDING_KEY, TOUR_STEP_KEY, TOUR_EVENT_KEY, TOUR_CARDS_KEY, TOUR_EVENT, LIKED_EVENT, BELL_EVENT, FEATURE_PREMIUM } from '../lib/constants';
 
 // オンボーディングの続き: **本物の画面**で、これから使う操作を1回ずつやってもらう（2026-09-29 柴野）。
-//   like     … 探すで気になる予定の ♡ を押す
+//   rule     … おまかせの条件を1つ決める（聞くのは「何を」だけ。OnboardingRule.tsx）
+//   cards    … 条件に合う今ある予定を、画面いっぱいのカードで ♡・スキップ（OnboardingCards.tsx）
+//   home     … ホームの作品カードの「この作品を探す」と虫めがねを1回だけ見せる（種類を絞った人が「選ばなかった物はもう見られない」と
+//              思わないように。2027-01-02 柴野）。カードが無ければ飛ばす
+//   tray     … 新しい予定が届く所（下の「おまかせ」）を1回だけ指す。プレミアムの人は自動で入るので「カレンダー」
+//              （2026-12-29 柴野「唐突だから、これから何するのか・何が便利なのかを、くどくなりすぎない程度にガイドしつつ」。
+//               rule と cards の初めにも、後半と同じ吹き出しを1つずつ置く）
+//   like     … 探すで気になる予定の ♡ を押す。カードで ♡ が付かなかった人（選んだ作品に予定が無い・作品を選ばず
+//              依頼だけ・ぜんぶスキップした・♡ を保存できなかった・予定が読めなかった）だけがここへ回る。
+//              「あとで」で抜けた人は回さず、最後の1問へ
+//   oma      … 前の作りの段（おまかせの画面のカードに ♡）。今は入らない。途中で閉じていた端末のためだけに残してある
 //   calendar … 自動でカレンダーへ移り、いいねした予定がその日に入ったのを見せる
-//   bell     … そのままベルを押して通知をONにする（ここで初めて通知の許可を聞く）
-//   done     … 「これで通知が届きます！」（何日前に届くか・どこで変えられるか）
+//   （calview … 前の段「予定はここに並びます」。次の calendar と同じ画面で2枚続いていたので、2027-01-02 に1枚にした。名前だけ残す）
+//   bell     … そのままベルを押して通知をONにする（ここで初めて通知の許可を聞く）。
+//              ONにしても届かない人（bellSkip）には出さず、許可も聞かない
+//   （done … 前の段「通知がONになりました」。次へを押すだけだったので、2027-01-02 に無くした。名前だけ残し、許可されなかった時の一言に使う）
 //   （2026-12-16 柴野: 投稿・自分だけの予定・アカウントの説明はここから外した。最初に覚えてもらうのは「♡・カレンダー・ベル」だけ。
 //    投稿は初めて＋を押したときの案内（post/PostGuide）、ほかは場面ごとのヒント（Hints.tsx・1日1つ）で伝える）
 //   source   … 「FanHiveをどこで知りましたか？」の1問（2026-11-13）。1回押せば終わる。ここだけ「スキップ」がある。
@@ -26,12 +44,18 @@ import { ONBOARDING_KEY, TOUR_STEP_KEY, TOUR_EVENT_KEY, TOUR_EVENT, LIKED_EVENT,
 //
 // 段階は端末に残す（途中でアプリを閉じても、次の起動で続きから）。
 
-export type TourStep = 'like' | 'calview' | 'calendar' | 'bell' | 'done' | 'source';
+export type TourStep = 'rule' | 'cards' | 'home' | 'tray' | 'oma' | 'like' | 'calview' | 'calendar' | 'bell' | 'done' | 'source';
+
+const STEPS: readonly string[] = ['rule', 'cards', 'home', 'tray', 'oma', 'like', 'calview', 'calendar', 'bell', 'done', 'source'] satisfies TourStep[];
 
 function readStep(): TourStep | null {
   try {
     const v = localStorage.getItem(TOUR_STEP_KEY);
-    if (v === 'like' || v === 'calview' || v === 'calendar' || v === 'bell' || v === 'done' || v === 'source') return v;
+    // 途中の作りで閉じた人（♡ から条件を提案していた段・条件を決めずにカードへ進んでいた段）は、条件から
+    if (v === 'offer' || (v === 'cards' && !loadTourCards().rule)) return 'rule';
+    if (v === 'calview') return 'calendar';
+    if (v === 'done') return 'source';
+    if (v && STEPS.includes(v)) return v as TourStep;
     // 前の版の途中（投稿・自分だけの予定・アカウントの説明）で閉じた人は、最後の1問から
     return v === 'post' || v === 'personal' || v === 'account' ? 'source' : null;
   } catch { return null; }
@@ -40,7 +64,7 @@ function readStep(): TourStep | null {
 function writeStep(step: TourStep | null): void {
   try {
     if (step) localStorage.setItem(TOUR_STEP_KEY, step);
-    else { localStorage.removeItem(TOUR_STEP_KEY); localStorage.removeItem(TOUR_EVENT_KEY); }
+    else { localStorage.removeItem(TOUR_STEP_KEY); localStorage.removeItem(TOUR_EVENT_KEY); localStorage.removeItem(TOUR_CARDS_KEY); }
   } catch { /* 残せなくても、この起動の間は続けられる */ }
   if (step !== current) logScreen(`/tour/${step ?? 'end'}`);
   current = step;
@@ -83,6 +107,12 @@ export function finishTourNow(): void {
 /** いいねの知らせ（LIKED_EVENT）の中身。カードからは予定そのものも付けて、保存の通信を待たずに知らせる */
 export type LikedDetail = { id: string; event?: CalendarEvent };
 
+/** カレンダーで見せる・払ってもらう行。発売が「下旬」の予定は、日付未定の欄にも同じ予定が出るので、締切などの日の行を先に */
+export function tourRow(id: string): Element | null {
+  const row = `[data-card-id="${CSS.escape(id)}"]`;
+  return document.querySelector(`[data-board-day] ${row}`) ?? document.querySelector(row);
+}
+
 // 案内の中でいいねした予定。カレンダーは保存済みの予定を取り直して描くが、いいねの保存がまだ届いていなくても
 // その予定を出せるように持っておく（この起動の間だけ）
 let likedEvent: CalendarEvent | null = null;
@@ -94,21 +124,82 @@ export function tourLikedEvent(): CalendarEvent | null {
 // 作品を1つも選ばず、追加の依頼だけで進んだ人か（探すには予定の多い作品が出るので、そのわけを伝える）
 let noWorkPicked = false;
 
-/** 作品を選び終えたら呼ぶ。探すへ移るのは OnboardingTour が段階を見てやる */
-export function startTour(noWork = false): void {
-  noWorkPicked = noWork;
-  writeStep('like');
+// 作品選びで選んだ作品（選んだ順）と、そこで読み終えていた予定（この起動の間だけ。フォローの保存や取り直しを待たずに使う）
+let pickedWorks: Work[] | null = null;
+let pickedEvents: CalendarEvent[] | null = null;
+
+/** 作品を選び終えたら呼ぶ。works は選んだ順。次の画面へ移るのは OnboardingTour が段階を見てやる */
+export function startTour(works: Work[], events: CalendarEvent[] | null): void {
+  noWorkPicked = works.length === 0;
+  pickedWorks = works.length ? works : null;
+  pickedEvents = events;
+  if (works.length) resetTourCards(works.map((w) => w.id));
+  writeStep(works.length ? 'rule' : 'like');
 }
+
+/** 締切がこれから（今日を含む）の予定か */
+const hasDue = (e: CalendarEvent): boolean => !!e.preorderEnd && e.preorderEnd >= todayStr();
+
+/** カードのあと。♡ した予定があれば、カレンダーで見せる1件を決めてそこへ。events は、この起動で読めている予定 */
+function afterCards(events: CalendarEvent[]): void {
+  if (current !== 'cards') return;
+  const { likes, later, ruleSaved, done } = loadTourCards();
+  // もうカードを払った人に、ホームの新着のカードで同じ手本（story/SwipeCards の幕）を出さない
+  if (done.length) markHintsSeen('swipe-cards');
+  if (!likes.length) { writeStep(later ? 'source' : 'like'); return; }
+  // 通知を入れてもらうのは、締切の一番近い予定（急ぐ物に入れてもらう。前は発売日の決まった物を先に選んでいて、あと2日の締切が
+  // 吹き出しの下に隠れていた）。締切のある物が無ければ、カレンダーのその日に並ぶ、日付の決まった予定を先に
+  const all = likes.map((id) => events.find((e) => e.id === id)).filter((e): e is CalendarEvent => !!e);
+  // これから鳴る通知がある予定の中から（今日の朝を過ぎた締切などは、ONにしても届かない）。1つも無ければ全部から
+  const ring = all.filter((e) => upcomingNotices(e).length);
+  const liked = ring.length ? ring : all;
+  const due = liked.filter(hasDue).sort((a, b) => a.preorderEnd!.localeCompare(b.preorderEnd!))[0];
+  const show = due ?? liked.find((e) => e.date && !e.dateLabel && e.date >= todayStr()) ?? liked[0];
+  likedEvent = show ? { ...show, likedByMe: true } : null;
+  try { localStorage.setItem(TOUR_EVENT_KEY, show?.id ?? likes[0]); } catch { /* 無くてもカレンダーは開ける */ }
+  // 条件を保存できていないときは「届きます」と言わない。「あとで」の人は、早く終わりたいので飛ばす
+  writeStep(ruleSaved && !later ? 'home' : 'calendar');
+}
+
+/** 通知をONにしても届かないわけ。届くなら null。開き直して予定の中身がまだ無い時は、届くものとして進める */
+async function bellSkip(): Promise<'unsupported' | 'denied' | 'silent' | null> {
+  const p = await notificationPermission();
+  if (p === 'unsupported' || p === 'denied') return p;
+  return likedEvent && likedEvent.id === tourEventId() && !upcomingNotices(likedEvent).length ? 'silent' : null;
+}
+/** 払う段へ。届かない人は最後の1問へ（嘘の「ONになりました」も、効かない許可の窓も出さない） */
+async function toBell(): Promise<void> {
+  const from = current;
+  const skip = await bellSkip();
+  if (current !== from) return;
+  if (skip) logMoment(`/tour/bell/skip-${skip}`);
+  if (skip) writeStep('source'); else if (from !== 'bell') writeStep('bell');
+}
+
+/** おまかせに ♡ できるカードが無い（全部スキップしたときも）。探すで ♡ してもらう */
+export function tourToExplore(): void {
+  if (current === 'oma') writeStep('like');
+}
+
+const OnboardingCards = lazy(() => import('./OnboardingCards'));
+const OnboardingRule = lazy(() => import('./OnboardingRule'));
+/** ホームに作品カードが出てこないときに、次の段へ進めるまで */
+const HOME_WAIT_MS = 1500;
+/** おまかせの画面が出てこないときに、探すへ回すまで */
+const OMA_WAIT_MS = 10000;
 
 // 段階ごとの吹き出し。本文は短く（長いと読まれない）
 // 2026-11-07 柴野「文章が長くてAIくさい」→ 見出しだけで分かるように短く。本文は無くてよいものは無し
-const COPY: Record<TourStep, { icon: typeof Heart; title: string; body?: string }> = {
+type BubbleStep = Exclude<TourStep, 'rule' | 'cards' | 'calview'>;
+const COPY: Record<BubbleStep, { icon: LucideIcon; title: string; body?: ReactNode }> = {
+  oma: { icon: Heart, title: '気になる予定に ♡', body: 'カレンダーに入ります' },
   like: { icon: Heart, title: '気になる予定に ♡', body: 'カレンダーに入ります' },
-  calview: { icon: CalendarDays, title: '予定はここに並びます' },
+  home: { icon: Search, title: '探すのは、ここから', body: <>選ばなかった種類も、ほかの作品も<span className="block">誕生日とイベントも、ここから</span></> },
+  tray: { icon: TrayIcon, title: '新しく出たら、ここに届きます' },
   calendar: { icon: CalendarCheck, title: '♡した予定が入りました' },
   bell: { icon: Bell, title: '右へ払って、通知をON' },
-  // 本文は通知の設定（何日前か）に合わせて Bubble で組み立てる
-  done: { icon: BellRing, title: '通知がONになりました' },
+  // 許可されなかった時だけ（ONになった事は、払った行の「通知ON」で見ている）
+  done: { icon: BellOff, title: '通知はあとからONにできます', body: '端末の設定で通知を許可すると届きます' },
   source: { icon: Megaphone, title: 'FanHiveをどこで知りましたか？' },
 };
 
@@ -123,14 +214,13 @@ const SOURCES: { label: string; value: string }[] = [
   { label: 'その他', value: 'other' },
 ];
 
-// ベルを押したあと、通知が許可されなかったか（「これで通知が届きます」と言わないため）
+// いまベルを押して、通知が許可されなかったか（最後の1問の上に一言。開き直して質問から始まった人には出さない）
 let notifyDenied = false;
 
-/** 「これで通知が届きます」の本文。いつ届くかは通知の設定（何日前）に合わせる */
-function doneBody(): string {
-  const lead = loadNotifyLeadDays();
-  const when = lead > 0 ? `${lead}日前と当日の朝` : '当日の朝';
-  return `${when}にお知らせします`;
+/** 払う予定で、最初に鳴る日時（2/5（金）9:00）。開き直して予定の中身がまだ無い時は出さない */
+function firstRing(): string | undefined {
+  const at = likedEvent && likedEvent.id === tourEventId() ? upcomingNotices(likedEvent)[0]?.at : undefined;
+  return at && `${at.getMonth() + 1}/${at.getDate()}（${'日月火水木金土'[at.getDay()]}）${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')}`;
 }
 
 export default function OnboardingTour() {
@@ -138,6 +228,8 @@ export default function OnboardingTour() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [leaving, setLeaving] = useState(false);
+  // 条件の「ほかの作品も」から、プレミアムの案内を見ている間（戻ると続きから）
+  const onPremium = step === 'rule' && pathname.startsWith('/premium');
 
   // 光らせる・タブを止めるのは CSS に任せる（どの画面の部品にも手を入れずに済む）
   useEffect(() => {
@@ -152,14 +244,21 @@ export default function OnboardingTour() {
 
   // 段階に合った画面へ連れていく。予定詳細（/item/…）は開いてよい（詳細の ♡・ベルでも進める）
   useEffect(() => {
-    if (!step || pathname.startsWith('/item/')) return;
-    const want = step === 'like' ? '/explore' : '/saved';
+    if (!step || pathname.startsWith('/item/') || onPremium) return;
+    const want = step === 'rule' || step === 'cards' || step === 'home' || step === 'tray' ? '/' : step === 'oma' ? '/auto-add' : step === 'like' ? '/explore' : '/saved';
     if (pathname !== want) navigate(want, { replace: true });
   }, [step, pathname]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 通信が遅い・読み込めないなどで候補のカードが出てこなければ、探すへ（閉じ込めない）
+  useEffect(() => {
+    if (step !== 'oma') return;
+    const t = setTimeout(() => { if (!document.querySelector('[data-tour="oma-deck"]')) tourToExplore(); }, OMA_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [step]);
+
   // ♡ を押したら、少し待って（♡ の動きを見せてから）カレンダーへ
   useEffect(() => {
-    if (step !== 'like') return;
+    if (step !== 'like' && step !== 'oma') return;
     const onLiked = (e: Event) => {
       const { id, event } = (e as CustomEvent<LikedDetail>).detail;
       try { localStorage.setItem(TOUR_EVENT_KEY, id); } catch { /* 無くてもカレンダーは開ける */ }
@@ -167,21 +266,26 @@ export default function OnboardingTour() {
       // ♡ の動きが見える分だけ待つ。カード（ItemCard）は保存の通信を待たずに知らせてくるので、ここが待ち時間のすべて
       setLeaving(true);
       // 前は 400ms 待っていて、♡からカレンダーが出るまでが重く感じた（柴野）
-      setTimeout(() => { setLeaving(false); writeStep('calview'); navigate('/saved'); }, 220);
+      setTimeout(() => { setLeaving(false); writeStep('calendar'); navigate('/saved'); }, 220);
     };
     window.addEventListener(LIKED_EVENT, onLiked);
     return () => window.removeEventListener(LIKED_EVENT, onLiked);
   }, [step]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ベルを押して、通知の許可を聞き終えたら「これで通知が届きます」へ（「カレンダーに登録されました」の途中で押しても進む）
+  // 払う段で閉じていた人が、開き直すまでに端末で切っていることもある
+  useEffect(() => { if (step === 'bell') void toBell(); }, [step]);
+
+  // ベルを押して、通知の許可を聞き終えたら、最後の1問へ（許可されなかった時だけ、その上に一言。「カレンダーに登録されました」の途中で押しても進む）
   useEffect(() => {
     if (step !== 'calendar' && step !== 'bell') return;
+    // 払う前の許可。ここで端末の窓が出た人と、もう許していた人を分けて数える
+    const before = notificationPermission().catch(() => 'unsupported' as const);
     const onBell = () => {
-      // 許可されなかった（または端末で切られている）ときは「届きます」と言わない
+      void before.then(async (b) => logMoment(`/tour/notify/${b === 'prompt' ? 'ask/' : ''}${await notificationPermission()}`)).catch(() => {});
       // 行が右へ飛んで戻ってくる（約1.1秒）のを待ってから次へ。途中で進むと、吹き出しが動いている行に合わせて出てしまう
       const wait = new Promise((r) => setTimeout(r, 1100));
       Promise.all([notificationPermission().then((p) => { notifyDenied = p === 'denied' || p === 'prompt'; }).catch(() => {}), wait])
-        .finally(() => writeStep('done'));
+        .finally(() => writeStep('source'));
     };
     window.addEventListener(BELL_EVENT, onBell);
     return () => window.removeEventListener(BELL_EVENT, onBell);
@@ -196,6 +300,8 @@ export default function OnboardingTour() {
 
   const finish = async () => {
     finishing = true;
+    // 案内で送った分を戻す（カレンダーは、消える時の位置を覚えていて、上の切れた所から始まっていた）
+    window.scrollTo(0, 0);
     try { localStorage.setItem(ONBOARDING_KEY, '1'); } catch { /* ignore */ }
     // 案内を終えた日は、場面ごとのヒントを出さない（続けて出ると、案内がまだ続いているように見える）
     markHintShownToday();
@@ -215,7 +321,16 @@ export default function OnboardingTour() {
   };
 
   // 予定詳細では出さない（上の「戻る」に重なる）。詳細の ♡・ベルでも先へ進む
-  if (!step || pathname.startsWith('/item/')) return null;
+  if (!step || step === 'calview' || step === 'done' || pathname.startsWith('/item/') || onPremium) return null;
+  if (step === 'rule' || step === 'cards') {
+    return (
+      <Suspense fallback={<div className="fixed inset-0 z-[300] max-w-app mx-auto" style={{ backgroundColor: 'var(--bg-primary)' }} />}>
+        {step === 'rule'
+          ? <OnboardingRule picked={pickedWorks} events={pickedEvents} onDone={() => { if (current === 'rule') writeStep('cards'); }} />
+          : <OnboardingCards picked={pickedWorks} events={pickedEvents} onDone={afterCards} />}
+      </Suspense>
+    );
+  }
   if (step === 'source') {
     return <SourceQuestion onAnswer={(value) => {
       haptic.select();
@@ -225,10 +340,9 @@ export default function OnboardingTour() {
   }
   return <TourLayer step={step} leaving={leaving}
     onNext={() => {
-      haptic.select();
-      if (step === 'calview') writeStep('calendar');
-      else if (step === 'calendar') writeStep('bell');
-      else if (step === 'done') writeStep('source');
+      if (step === 'home') writeStep('tray');
+      else if (step === 'tray') writeStep('calendar');
+      else if (step === 'calendar') void toBell();
     }} />;
 }
 
@@ -240,60 +354,78 @@ export default function OnboardingTour() {
 //  - 幕は指を止める。明るく残したところだけ押せる
 //
 //   like     … 上の見出しと下のタブを幕で覆い、予定の一覧だけ明るく残す（スクロールして選んでもらう）
+//   oma      … 候補のカードとボタンを抜く（ここだけ触れる）。吹き出しは下に置いて ♡ のボタンを指す
+//   home     … 作品カードの「この作品を探す」と、右上の虫めがねを抜く（押させない）。「次へ」で進む
+//   tray     … 下のタブの1つを抜く（押させない）。「次へ」で進む
 //   calendar … 同じく見出しとタブを覆い、カレンダー（その日に色が付いている）と日のパネルを見せる。「次へ」で進む
 //   bell     … その予定の行を抜く（ここだけ触れる）。右へ払うと通知がONになって次へ
-
-// 後ろの見出し・検索欄が透けて読めない濃さにする（薄いと「後ろが見えていてダサい」）
-const DIM = 'rgba(0,0,0,0.8)';
-
-type Rect = { top: number; left: number; width: number; height: number };
-
-/** 目印の要素の位置を毎フレーム追う（シートが下から出てくる・スクロールする・画像で高さが変わる） */
-function useRect(find: () => Element | null): Rect | null {
-  const [rect, setRect] = useState<Rect | null>(null);
-  useEffect(() => {
-    let raf = 0;
-    let last = '';
-    const tick = () => {
-      const el = find();
-      const r = el?.getBoundingClientRect();
-      const next = r && r.width > 0 ? { top: r.top, left: r.left, width: r.width, height: r.height } : null;
-      const key = next ? `${Math.round(next.top)},${Math.round(next.left)},${Math.round(next.width)},${Math.round(next.height)}` : '';
-      if (key !== last) { last = key; setRect(next); }
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [find]);
-  return rect;
-}
 
 const findHeader = () => document.querySelector('[data-skin-bar="main"]');
 const findNav = () => document.querySelector('[data-bottom-nav] > *');
 const findDayHeading = () => document.querySelector('[data-tour="day-heading"]');
-const findCalendar = () => document.querySelector('[data-tour="calendar"]');
+const findWorkSearch = () => document.querySelector('[data-tour="work-search"]');
+const findHomeSearch = () => document.querySelector('[data-hint="home-search"]');
+const findTray = () => document.querySelector('[data-bottom-nav] [aria-label="おまかせ"]');
+const findCalendarTab = () => document.querySelector('[data-bottom-nav] [data-nav-cal]');
+const findDeck = () => document.querySelector('[data-tour="oma-deck"]');
+const findDeckLike = () => document.querySelector('[data-tour="oma-like"]');
 
-function TourLayer({ step, leaving, onNext }: { step: TourStep; leaving: boolean; onNext: () => void }) {
+function TourLayer({ step, leaving, onNext }: { step: Exclude<BubbleStep, 'done' | 'source'>; leaving: boolean; onNext: () => void }) {
   const id = tourEventId();
-  const framed = step === 'like' || step === 'calendar' || step === 'done';
+  const premium = usePremium();
+  const framed = step === 'like' || step === 'calendar';
   const header = useRect(framed ? findHeader : nothing);
   const nav = useRect(framed ? findNav : nothing);
-  // カレンダーに登録されました・これで通知が届きます: 吹き出しを日のパネルの予定のすぐ上に置く（上の見出しの位置だと、見てほしい予定から遠い）
-  const findTourCard = useCallback(() => (id ? document.querySelector(`[data-card-id="${CSS.escape(id)}"]`) : null), [id]);
+  // カレンダーに登録されました: 吹き出しを日のパネルの予定のすぐ上に置く（上の見出しの位置だと、見てほしい予定から遠い）
+  const findTourCard = useCallback(() => (id ? tourRow(id) : null), [id]);
   const findCardBox = useCallback(() => { const el = findTourCard(); return el?.closest('[data-swipe-row]') ?? el; }, [findTourCard]);
-  const card = useRect(step === 'calendar' || step === 'done' ? findCardBox : nothing);
+  const card = useRect(step === 'calendar' ? findCardBox : nothing);
   // 日のパネルの見出し（日付）。吹き出しはこれより上に置く（どの日に入ったかを隠さない）
-  const dayHeading = useRect(step === 'calendar' || step === 'done' ? findDayHeading : nothing);
+  const dayHeading = useRect(step === 'calendar' ? findDayHeading : nothing);
   // 右へ払う段階は、払っても動かない外側の箱（SwipeRow）を抜く（行と一緒に枠が動くと、下から出る「通知ON」が暗いままになる）
   const findSwipeBox = useCallback(() => { const el = findTourCard(); return el?.closest('[data-swipe-row]') ?? el; }, [findTourCard]);
-  const target = useRect(step === 'bell' ? findSwipeBox : step === 'calview' ? findCalendar : nothing);
+  const target = useRect(step === 'bell' ? findSwipeBox : step === 'home' ? findWorkSearch : step === 'tray' ? (premium ? findCalendarTab : findTray) : step === 'oma' ? findDeck : nothing);
+  const homeSearch = useRect(step === 'home' ? findHomeSearch : nothing);
+  const deckLike = useRect(step === 'oma' ? findDeckLike : nothing);
 
-  // カレンダーは、画面が一番上へ戻ってから光らせる（少し待つ）
-  const [settled, setSettled] = useState(step !== 'calview');
+  // 作品カードが無い・読めていない時は、指す物が無いので次の段へ
+  const noCard = step === 'home' && !target;
   useEffect(() => {
-    if (step !== 'calview') { setSettled(true); return; }
-    setSettled(false);
-    const t = setTimeout(() => setSettled(true), 380);
+    if (!noCard) return;
+    const t = setTimeout(() => { logMoment('/tour/home/skip'); writeStep('tray'); }, HOME_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [noCard]);
+
+  // フォローを読み終えて作品カードが増えると、カードの並びが右へ送られたままになり、指すカードが画面の外へ出る。先頭へ戻す
+  const targetX = step === 'home' && target ? Math.round(target.left) : null;
+  useEffect(() => {
+    if (targetX === null) return;
+    const row = findWorkSearch()?.closest('.snap-x');
+    if (row) row.scrollLeft = 0;
+  }, [targetX]);
+
+  // 予定を見せる・払う段の間は、縦に動かさない（動かすと、払う行が見出しの裏へ入る）。画面の側から送る分は止まらない
+  const still = step === 'home' || step === 'calendar' || step === 'bell';
+  useEffect(() => {
+    if (!still) return;
+    const stop = (e: Event) => { if (e.cancelable) e.preventDefault(); };
+    window.addEventListener('touchmove', stop, { passive: false });
+    window.addEventListener('wheel', stop, { passive: false });
+    return () => { window.removeEventListener('touchmove', stop); window.removeEventListener('wheel', stop); };
+  }, [still]);
+
+  // 入った予定の行が見つかって、真ん中へ送り終わる（Saved が約0.4秒で送る）まで、吹き出しを出さない（出してから動くと読めない）。長くても0.8秒
+  const [stopped, setStopped] = useState(false);
+  const settled = step !== 'calendar' || stopped;
+  const cardTop = card ? Math.round(card.top) : null;
+  useEffect(() => {
+    if (step !== 'calendar' || cardTop === null) return;
+    const t = setTimeout(() => setStopped(true), 360);
+    return () => clearTimeout(t);
+  }, [step, cardTop]);
+  useEffect(() => {
+    if (step !== 'calendar') return;
+    const t = setTimeout(() => setStopped(true), 800);
     return () => clearTimeout(t);
   }, [step]);
 
@@ -304,20 +436,20 @@ function TourLayer({ step, leaving, onNext }: { step: TourStep; leaving: boolean
   if (framed) {
     const top = Math.max(header ? header.top + header.height : 0, 0);
     const bottom = nav ? nav.top - 10 : vh;
-    // 予定のカードが見えていれば、吹き出しはその上に（矢印でカード、通知の段はベルを指す）
+    // 予定のカードが見えていれば、吹き出しはその上に（矢印でカードを指す）
     const nearCard = step !== 'like' && card && card.top > top + 120;
     return (
       <div className="fixed inset-0 z-[250] pointer-events-none" style={fade}>
-        {/* 見せるだけの段階（♡した予定・通知がONに）は、真ん中も触れないようにする（予定を押して詳細へ行く・払う、などで案内が崩れる）。
+        {/* 見せるだけの段階（♡した予定）は、真ん中も触れないようにする（予定を押して詳細へ行く・払う、などで案内が崩れる）。
             ♡ の段階はスクロールして選ぶので塞がない（カードは ♡ だけ押せる・index.css） */}
         {step !== 'like' && <div className="absolute inset-x-0 pointer-events-auto" style={{ top, bottom: vh - bottom, touchAction: 'none' }} />}
         {/* 上の幕。見出し・検索欄・作品の並びを覆う。探すの段は、その上に案内を載せる */}
         <div className="absolute inset-x-0 top-0 pointer-events-auto flex flex-col justify-end px-4 pb-3"
           // 高さは見出しの下端まで。吹き出しの方が高ければ伸ばす（上にはみ出して見出しが切れないように）
-          style={{ minHeight: `max(${Math.max(top, 0)}px, calc(var(--sat) + ${nearCard ? 0 : 96}px))`, paddingTop: nearCard ? undefined : 'calc(var(--sat) + 8px)', backgroundColor: DIM }}>
-          {!nearCard && <Bubble step={step} arrow={step === 'done' ? undefined : 'down'} onNext={step === 'like' ? undefined : onNext} />}
+          style={{ minHeight: `max(${Math.max(top, 0)}px, calc(var(--sat) + ${nearCard || !settled ? 0 : 96}px))`, paddingTop: nearCard || !settled ? undefined : 'calc(var(--sat) + 8px)', backgroundColor: DIM }}>
+          {!nearCard && settled && <Bubble step={step} arrow="down" onNext={step === 'like' ? undefined : onNext} />}
         </div>
-        {nearCard && (
+        {nearCard && settled && (
           <div className="absolute inset-x-0 px-4" style={{ bottom: vh - Math.min(card.top, dayHeading?.top ?? card.top) + 10 }}>
             <Bubble step={step} arrow="down"
               // 矢印は予定のカードの真ん中へ（ベルの真上を狙うと、パネルの「＋」を指しているように見えた）
@@ -331,30 +463,30 @@ function TourLayer({ step, leaving, onNext }: { step: TourStep; leaving: boolean
     );
   }
 
-  // bell: その予定の行を抜く（ここだけ触れる）。calview: カレンダーを抜く（押させない。「次へ」で進む）。
+  // bell: その予定の行を抜く（ここだけ触れる）。tray: 下のタブを抜く（押させない。「次へ」で進む）。
   // 見つかるまで（シートが出てくる途中など）は全体を暗くして吹き出しだけ出す
   const pad = 2;
-  const hole = settled && target && {
+  const hole = target && {
     top: target.top - pad, left: target.left - pad,
-    width: target.width + pad * 2, height: target.height + pad * 2,
+    // 候補のカードは、下のボタンの名前が縁にくっつかないように少し広く
+    width: target.width + pad * 2, height: target.height + pad * 2 + (step === 'oma' ? 8 : 0),
+  };
+  const also = homeSearch && {
+    top: homeSearch.top - pad, left: homeSearch.left - pad, width: homeSearch.width + pad * 2, height: homeSearch.height + pad * 2,
   };
   const radius = 12;
   // 吹き出しは、抜いたところの上に余裕があれば上、無ければ下
   const above = hole ? hole.top > 190 : true;
-  const arrowX = hole ? hole.left + hole.width / 2 : vw / 2;
+  const arrowX = deckLike ? deckLike.left + deckLike.width / 2 : hole ? hole.left + hole.width / 2 : vw / 2;
+  // おまかせの画面・作品カードが出てくるまでは、触れないようにするだけ（真っ暗にして待たせない）
+  if ((step === 'oma' || step === 'home') && !hole) return <div className="fixed inset-0 z-[250]" />;
 
   return (
     <div className="fixed inset-0 z-[250] pointer-events-none" style={fade}>
       {hole ? (
         <>
-          {/* 暗い幕（抜いた穴のまわりを大きな影で塗る。影は指を通すので、下の4枚で止める） */}
-          <div className="absolute" style={{ ...hole, borderRadius: radius, boxShadow: `0 0 0 200vmax ${DIM}`, transition: 'all 0.25s ease' }} />
-          <div className="absolute inset-x-0 top-0 pointer-events-auto" style={{ height: Math.max(hole.top, 0) }} />
-          <div className="absolute inset-x-0 bottom-0 pointer-events-auto" style={{ top: hole.top + hole.height }} />
-          <div className="absolute left-0 pointer-events-auto" style={{ top: hole.top, height: hole.height, width: Math.max(hole.left, 0) }} />
-          <div className="absolute right-0 pointer-events-auto" style={{ top: hole.top, height: hole.height, left: hole.left + hole.width }} />
-          {/* 押させない段階（見せるだけ。「次へ」で進む） */}
-          {step !== 'bell' && <div className="absolute pointer-events-auto" style={hole} />}
+          {/* 見せるだけの段階は押させない。「次へ」で進む */}
+          <Spotlight hole={hole} radius={radius} block={step === 'home' || step === 'tray'} also={also} />
           {/* 右へ払う段階: 行の上に「→」を流して、払う向きを見せる */}
           {step === 'bell' && (
             <div className="absolute overflow-hidden pointer-events-none" style={{ ...hole, borderRadius: radius }}>
@@ -366,12 +498,12 @@ function TourLayer({ step, leaving, onNext }: { step: TourStep; leaving: boolean
       ) : (
         <div className="absolute inset-0 pointer-events-auto" style={{ backgroundColor: DIM }} />
       )}
-      {settled && <div className="absolute inset-x-0 px-4"
+      <div className="absolute inset-x-0 px-4"
         style={hole
           ? (above ? { bottom: vh - hole.top + 12 } : { top: hole.top + hole.height + 12 })
           : { top: 'calc(var(--sat) + 16px)' }}>
-        <Bubble step={step} arrow={hole ? (above ? 'down' : 'up') : undefined} arrowX={arrowX} onNext={step === 'bell' ? undefined : onNext} />
-      </div>}
+        <Bubble step={step} arrow={hole ? (above ? 'down' : 'up') : undefined} arrowX={arrowX} onNext={step === 'home' || step === 'tray' ? onNext : undefined} />
+      </div>
     </div>
   );
 }
@@ -389,7 +521,8 @@ function SourceQuestion({ onAnswer }: { onAnswer: (value: string) => void }) {
   };
   const { icon: Icon, title } = COPY.source;
   return (
-    <div className="fixed inset-0 z-[250] flex items-center px-4" style={{ backgroundColor: DIM }}>
+    <div className="fixed inset-0 z-[250] flex flex-col justify-center gap-3 px-4" style={{ backgroundColor: DIM }}>
+      {notifyDenied && <div className="w-full max-w-app mx-auto"><Bubble step="done" /></div>}
       <div className="w-full max-w-app mx-auto rounded-[16px] px-4 py-4 shadow-float"
         style={{ backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)', animation: 'tourBubbleIn 0.35s cubic-bezier(0.32,0.72,0,1) both' }}>
         <div className="flex items-center gap-3">
@@ -419,57 +552,14 @@ function SourceQuestion({ onAnswer }: { onAnswer: (value: string) => void }) {
 }
 
 /** 案内の吹き出し。アプリの部品と見間違えないよう、暗い地に白い文字で出す */
-function Bubble({ step, arrow, arrowX, onNext }: { step: TourStep; arrow?: 'up' | 'down'; arrowX?: number; onNext?: () => void }) {
-  const denied = step === 'done' && notifyDenied;
-  const { icon: Icon, title } = denied ? { icon: BellOff, title: '通知はあとからONにできます' } : COPY[step];
-  const body = denied ? '端末の設定で通知を許可すると届きます'
-    : step === 'done' ? doneBody()
+function Bubble({ step, arrow, arrowX, onNext }: { step: BubbleStep; arrow?: 'up' | 'down'; arrowX?: number; onNext?: () => void }) {
+  // プレミアムの人は自動で入るので、カレンダーのタブを指している
+  const premium = usePremium();
+  const { icon: Icon, title } = step === 'tray' && premium ? { ...COPY.tray, icon: CalendarDays } : COPY[step];
+  const body = step === 'bell' ? firstRing()
     : step === 'like' && noWorkPicked ? '予定の多い作品を表示しています'
     // 日付未定（下旬・春頃など）の予定は「日付未定」の欄に入る
-    : step === 'calendar' && likedEvent && (!likedEvent.date || likedEvent.dateLabel) ? '日付が決まると、その日に並びます'
+    : step === 'calendar' && likedEvent && !hasDue(likedEvent) && (!likedEvent.date || likedEvent.dateLabel) ? '日付が決まると、その日に並びます'
     : COPY[step].body;
-  const ref = useRef<HTMLDivElement>(null);
-  // 矢印は目印の真上（真下）に。吹き出しの端からはみ出さないように寄せる
-  const [left, setLeft] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    const r = ref.current?.getBoundingClientRect();
-    if (!r || arrowX === undefined) { setLeft(null); return; }
-    setLeft(Math.min(Math.max(arrowX - r.left, 24), r.width - 24));
-  }, [arrowX]);
-  const tip = (dir: 'up' | 'down') => (
-    <div className="absolute w-3.5 h-3.5 rotate-45"
-      style={{
-        backgroundColor: 'var(--label-primary)',
-        left: (left ?? 0) - 7,
-        visibility: left === null && arrowX !== undefined ? 'hidden' : 'visible',
-        ...(dir === 'down' ? { bottom: -6 } : { top: -6 }),
-        ...(left === null && arrowX === undefined ? { left: 'calc(50% - 7px)' } : {}),
-      }} />
-  );
-  return (
-    <div ref={ref} key={step} className="pointer-events-auto relative rounded-[16px] px-4 py-3.5 shadow-float"
-      style={{ backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)', animation: 'tourBubbleIn 0.35s cubic-bezier(0.32,0.72,0,1) both' }}>
-      {arrow === 'up' && tip('up')}
-      <div className="flex items-center gap-3">
-      <div className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0" style={{ backgroundColor: 'var(--accent-color)' }}>
-        <Icon size={20} style={{ color: 'var(--accent-on)' }} />
-      </div>
-      <div className="flex-1 min-w-0">
-        <p className="text-[15px] font-bold leading-snug">{title}</p>
-        {body && <p className="text-[13px] leading-snug mt-0.5" style={{ opacity: 0.75 }}>{body}</p>}
-      </div>
-      </div>
-      {/* 「次へ」は文の下に置く（横に並べると文が細切れに折り返す） */}
-      {onNext && (
-        <div className="flex justify-end mt-2.5">
-          <button onClick={onNext}
-            className="pressable px-5 py-2 rounded-full text-[13px] font-bold"
-            style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
-            次へ
-          </button>
-        </div>
-      )}
-      {arrow === 'down' && tip('down')}
-    </div>
-  );
+  return <TourBubble key={step} icon={Icon} title={title} body={body} arrow={arrow} arrowX={arrowX} onNext={onNext} />;
 }

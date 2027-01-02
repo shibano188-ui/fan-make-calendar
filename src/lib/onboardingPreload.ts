@@ -8,7 +8,7 @@ import { ONBOARDING_FEATURED_WORKS } from './constants';
 // ようこその画面（OnboardingIntro）がロゴのアニメーションの間に呼び、作品選び・探す・カレンダーで使うものを先にそろえる:
 //   - 作品の候補（SNS の8作品＋これからの予定が多い作品）… 作品選びがそのまま使う（同じ Promise を返す）
 //   - ホーム・探すと同じ範囲の予定の一覧 … 作品の候補の数え上げと、探すの表示に使う（api 側で2分覚えている）
-//   - 次に開く画面のプログラム（探す・カレンダー・マイページ・課金の案内）… 画面を移るときの読み込みをなくす
+//   - 次に開く画面のプログラム（条件・カード・おまかせ・探す・カレンダー・マイページ・課金の案内）… 画面を移るときの読み込みをなくす
 
 /** 候補に出すのに要る、これからの予定の数 */
 const MIN_UPCOMING = 5;
@@ -69,7 +69,7 @@ export function preloadOnboarding(maxMs = 2500): Promise<void> {
   void loadPickerCandidates().catch(() => {});
   const quick = Promise.allSettled([
     loadFeaturedWorks(),
-    import('../pages/Explore'), import('../pages/Saved'), import('../pages/MyPage'), import('../pages/Premium'),
+    import('../components/OnboardingNear'), import('../components/OnboardingCards'), import('../components/OnboardingRule'), import('../pages/AutoAdd'), import('../pages/Explore'), import('../pages/Saved'), import('../pages/MyPage'), import('../pages/Premium'),
   ]).then(() => undefined);
   return Promise.race([quick, new Promise<void>((r) => setTimeout(r, maxMs))]);
 }

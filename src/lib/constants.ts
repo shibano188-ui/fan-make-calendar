@@ -31,6 +31,8 @@ export const ONBOARDING_FEATURED_WORKS = ['葬送のフリーレン', '呪術廻
 export const TOUR_STEP_KEY = 'fan_tour_step_v1';
 /** 案内の中でいいねした予定の id。カレンダーでその日を開いて見せるために使う */
 export const TOUR_EVENT_KEY = 'fan_tour_event_v1';
+/** 案内のカード（OnboardingCards）の途中の覚え書き。並べたカードと、どこまで決めたか */
+export const TOUR_CARDS_KEY = 'fan_tour_cards_v1';
 /** 案内の段階が変わったことを知らせる window のイベント名 */
 export const TOUR_EVENT = 'fan-tour';
 /** いいねした（外したときは出さない）ことを知らせる window のイベント名。detail は予定の id */
@@ -46,6 +48,12 @@ export const FOLLOWS_EVENT = 'fan-follows';
 /** 起動したときに最初に出す画面。カレンダーが主役のアプリなので既定はカレンダー。
  *  ホームに戻すなら '/' にする。 */
 export const START_PATH: string = '/saved';
+
+// 起動して START_PATH に差し替えた印。カレンダーが最初の1回だけ読む（週の帯から始めるため）
+let bootAtStart = false;
+export const markBootAtStart = () => { bootAtStart = true; };
+export const isBootAtStart = () => bootAtStart;
+export const clearBootAtStart = () => { bootAtStart = false; };
 
 // ─── 一度きりのヒント（コンテキスト内チュートリアル用） ─────────────────
 // 初めて呼ばれたときだけ true（＝ヒントを出す）。以後は false。端末ごと・localStorage。
@@ -200,6 +208,9 @@ export function saveCategoryFilters(filters: Record<string, string[]>): void {
   localStorage.setItem(CATEGORY_FILTERS_KEY, JSON.stringify(filters));
 }
 
+/** この端末で最後に使った人の id（lib/lastUser.ts） */
+export const LAST_USER_KEY = 'fan_last_user';
+
 /**
  * アカウントが変わるとき（ログアウト・別アカウントでログイン）に消すキャッシュ。
  *
@@ -212,6 +223,7 @@ export function saveCategoryFilters(filters: Record<string, string[]>): void {
  * localStorage.clear() は後者まで巻き込むため、ログアウトでは使わないこと。
  */
 const ACCOUNT_SCOPED_KEYS = [
+  LAST_USER_KEY,
   'fan_liked_event_ids',    // likes テーブル
   'fan_calendar_event_ids', // calendar_adds テーブル
   'fan_reactions',          // reactions テーブル
@@ -223,6 +235,8 @@ export function clearAccountScopedCache(): void {
   for (const k of ACCOUNT_SCOPED_KEYS) {
     try { localStorage.removeItem(k); } catch { /* noop */ }
   }
+  // マイページの中身の控え（lib/mineCache.ts。鍵に利用者の id が付く）
+  try { Object.keys(localStorage).filter((k) => k.startsWith('swr:mypage:')).forEach((k) => localStorage.removeItem(k)); } catch { /* noop */ }
   // 重要マーク・通知ベル・非表示作品・配色はサーバーに写しがある場合のみ捨てる
   // （ログインし直せば戻る）。未同期なら端末に残す。
   clearSyncedAppState();
@@ -450,28 +464,6 @@ export function saveBellPrefs(p: BellPrefs, choseOnLike = false): void {
   try { localStorage.setItem(BELL_PREFS_KEY, JSON.stringify({ ...p, ...(chosen ? { onLikeChosen: true } : {}) })); } catch { /* noop */ }
 }
 
-// 無料の人が受付前のグッズのベルを押したときの「受付開始の瞬間の通知はプレミアムで」も週1回まで（2026-10-05）
-const INSTANT_HINT_KEY = 'fan_instant_hint_at';
-export function takeInstantHint(now = Date.now()): boolean {
-  try {
-    const last = Number(localStorage.getItem(INSTANT_HINT_KEY) ?? 0);
-    if (now - last < 7 * 86400000) return false;
-    localStorage.setItem(INSTANT_HINT_KEY, String(now));
-    return true;
-  } catch { return false; }
-}
-
-// 無料の人がグッズのベルを押したときの「値下げ通知はプレミアムで」は週1回まで
-const PRICE_HINT_KEY = 'fan_price_hint_at';
-export function takePriceHint(now = Date.now()): boolean {
-  try {
-    const last = Number(localStorage.getItem(PRICE_HINT_KEY) ?? 0);
-    if (now - last < 7 * 86400000) return false;
-    localStorage.setItem(PRICE_HINT_KEY, String(now));
-    return true;
-  } catch { return false; }
-}
-
 // ─── 作品表示ON/OFF（hiddenWorkIds）永続化 ─────────────────────────────
 const HIDDEN_WORK_IDS_KEY = 'fan_hidden_work_ids';
 export function loadHiddenWorkIds(): Set<string> {
@@ -513,12 +505,9 @@ export function loadMutedWorkIds(): Set<string> {
   try { return new Set(JSON.parse(localStorage.getItem(MUTED_WORKS_KEY) ?? '[]') as string[]); }
   catch { return new Set(); }
 }
-export function toggleMutedWorkId(id: string): Set<string> {
-  const set = loadMutedWorkIds();
-  if (set.has(id)) set.delete(id); else set.add(id);
-  localStorage.setItem(MUTED_WORKS_KEY, JSON.stringify([...set]));
-  pushAppState('muted_work_ids', [...set]);
-  return new Set(set);
+/** 端末の控えだけを書く。サーバーへの保存は lib/push.ts の setWorkMuted */
+export function saveMutedWorkIds(ids: string[]): void {
+  try { localStorage.setItem(MUTED_WORKS_KEY, JSON.stringify(ids)); } catch { /* noop */ }
 }
 
 // ─── 地域フィルター: Calendar ↔ Discover 間で共有 ─────────────────────

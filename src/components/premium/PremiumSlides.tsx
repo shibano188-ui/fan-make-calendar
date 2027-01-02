@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { BANNER_ADS } from '../../lib/ads';
+import { useOwned } from '../../lib/onetime';
 import { useNavigate } from 'react-router-dom';
 import { haptic } from '../../lib/haptics';
+import { hasAutoAddRules } from '../../lib/autoAdd';
 
 // 課金の案内の本体（2026-11-26 柴野「文字だけで説明していて、文字が多すぎる。オンボーディングの最後に急に出ると読む気が失せる」）。
 // 1枚に一言だけ。何が起きるかは絵の動きで見せる。自動で送り、指でも払える。
@@ -261,14 +263,16 @@ const FIRST: Record<string, Slide | string> = {
 /** from: どこから来たか（/premium?from=…）。その機能の一枚を先頭にする */
 export function PremiumSlides({ from }: { from?: string | null }) {
   const navigate = useNavigate();
+  const adsGone = useOwned('noAds');
   // LP（public/lp.html の「料金」）に、この base の7枚を写してある（2026-12-23。色は LP の3色に置き換え）。
   // 並び・一言（line）・補足（note）・絵を変えたら、LP も直す（docs/WORKFLOW.md の「LP」）
   const base: Slide[] = [
     // 目玉なので先頭（2026-12-16 柴野。アンケートで「条件を決めて自動で入れてほしい」が35%）。無料の人も条件を作って、当たる予定まで見られる。
-    // その画面の保存から来た人（from=autoAdd）には、戻るリンクは出さない
-    { key: 'autoAdd', art: <AutoAddArt />, line: '条件に合う予定が自動で入る', to: from === 'autoAdd' ? undefined : { path: '/auto-add', label: '条件を作ってみる' } },
+    // その画面の保存から来た人（from=autoAdd）と、もう条件がある人（最初の案内で作った人も）には、リンクは出さない
+    { key: 'autoAdd', art: <AutoAddArt />, line: '条件に合う予定が自動で入る', to: from === 'autoAdd' || hasAutoAddRules() ? undefined : { path: '/auto-add', label: '条件を作ってみる' } },
     { key: 'follow', art: <FollowArt />, line: 'フォローは無制限' },
-    ...(BANNER_ADS ? [{ key: 'noads', art: <NoAdsArt />, line: '広告なし' }] : []),
+    // 広告だけ消した人には、もう持っている物なので出さない
+    ...(BANNER_ADS && !adsGone ? [{ key: 'noads', art: <NoAdsArt />, line: '広告なし' }] : []),
     { key: 'alert', art: <AlertArt />, line: '受付開始の瞬間に通知' },
     { key: 'price', art: <PriceArt />, line: '値下げ・再入荷を通知' },
     // 分かりにくい3つだけ、短い補足を1行（2026-11-26 柴野「そもそもどういうこと？ってなりそう」）
@@ -307,7 +311,7 @@ export function PremiumSlides({ from }: { from?: string | null }) {
             <p className={`${s.line.length > 14 ? 'text-[20px]' : 'text-[24px]'} font-extrabold mt-3 text-center leading-tight whitespace-nowrap`}>{s.line}</p>
             {s.to ? (
               <div className="mt-1.5 min-h-[32px]">
-                <button onClick={() => { haptic.select(); navigate(s.to!.path); }} className="pressable text-[12px] underline px-2 py-1" style={{ color: 'var(--accent-text)' }}>{s.to.label}</button>
+                <button onClick={() => navigate(s.to!.path)} className="pressable text-[12px] underline px-2 py-1" style={{ color: 'var(--accent-text)' }}>{s.to.label}</button>
               </div>
             ) : (
               <p className="text-[12px] text-label-secondary mt-1.5 min-h-[32px] px-2 text-center leading-snug">{s.note ?? ''}</p>

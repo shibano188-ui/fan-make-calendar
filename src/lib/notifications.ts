@@ -1,6 +1,6 @@
 // ローカル通知（ネイティブのみ）。
 // 対象は「いいね済み × ベルON × 未来の日付」の予定。サーバー不要で端末にスケジュールする。
-// トリガー: 予約受付開始 / 予約締切 / 発売・開催 の、◯日前（設定）と当日の朝9時。
+// トリガー: 予約受付開始 / 予約締切 / 発売・開催 / 自分で入れた当落・支払い・届く日 の、◯日前（設定）と当日の朝9時。
 // 時刻が分かっていれば、その1時間前にも出す（受付開始・締切・発売で揃える。2026-10-05 柴野）。
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
@@ -10,6 +10,9 @@ import { isNotifyOn, loadBellPrefs, loadMutedEventIds, loadNotifyEventIds, loadN
 import { waitForTrackingDialog } from './att';
 import { isPremiumCached } from './premium';
 import { pushReady } from './push';
+import { OWN_KINDS, OWN_LABEL, ownDatesOf, ownKey, type OwnKind } from './ownDates';
+import { readTentative } from './tentative';
+import { isBirthdayEvent } from './birthday';
 
 /** サーバーが同じ通知をプッシュで送るか（プレミアム かつ この端末に届く見込みがある）。
  *  そのときだけ端末からは出さない（二重に鳴らさない）。届かない端末では端末から出す（2026-12-05） */
@@ -43,8 +46,13 @@ function morningOf(dateStr: string, dayOffset = 0, hour = 9): Date {
   return d;
 }
 
-/** key は通知IDの元。日程の分は `<予定のid>:<日程のid>` にして、本体の通知と重ならないようにする */
+/** key は通知IDの元。日程の分は `<予定のid>:<日程のid>`、自分で入れた日は `<予定のid>:<種類>` にして、本体の通知と重ならないようにする */
 type Trigger = { kind: Kind; at: Date; title: string; body: string; key?: string };
+/** これから鳴る通知1つ分（画面の言葉を、実際に鳴る物に合わせるため） */
+export type Notice = Pick<Trigger, 'kind' | 'at' | 'key'>;
+
+/** その通知が何の日の物か */
+export type NoticeKind = '締切' | '受付開始' | '発売' | '開催' | '誕生日' | '行く日' | '当落' | '支払い' | '届く日';
 
 /** 時刻が分かっている予定を、何分前に知らせるか。種類ごとに違うと「いつ来るのか」が分からなくなるので1つにする */
 const BEFORE_MIN = 60;
@@ -58,19 +66,23 @@ function beforeTime(dateStr: string, time: string, beforeMin: number): Date {
 }
 const hm = (t?: string | null) => (t ? t.slice(0, 5) : '');
 
-/** 日程（昼の部・二次受付など）ごとの通知 */
-function scheduleTriggers(e: CalendarEvent, tag: string, lead: number): Trigger[] {
+type OwnDays = Partial<Record<OwnKind, string>>;
+
+/** 日程（昼の部・二次受付など）ごとの通知。own … 自分で入れた日（同じ朝に2通鳴らさない。triggersFor と同じ決まり） */
+function scheduleTriggers(e: CalendarEvent, tag: string, lead: number, own: OwnDays): Trigger[] {
+  const goods = deriveItemType(e) === 'goods';
   return (e.schedules ?? []).flatMap((s): Trigger[] => {
     const key = `${e.id}:${s.id}`;
     const out: Trigger[] = [];
     if (s.kind === 'preorder') {
       out.push({ key, kind: 'pstart0', at: morningOf(s.start), title: `${tag}本日から${s.label}`, body: `「${e.title}」` });
-      if (s.end) {
+      if (s.end && s.end !== own.pay) {
         if (lead > 0) out.push({ key, kind: 'pend1', at: morningOf(s.end, -lead), title: `${tag}${s.label}の締切まであと${lead}日`, body: `「${e.title}」` });
         out.push({ key, kind: 'pend0', at: morningOf(s.end), title: `${tag}本日が${s.label}の締切`, body: `「${e.title}」` });
       }
       return out;
     }
+    if (goods && s.start === own.dlv) return out;
     if (lead > 0) out.push({ key, kind: 'd1', at: morningOf(s.start, -lead), title: `${tag}${s.label}まであと${lead}日`, body: `「${e.title}」` });
     out.push({ key, kind: 'd0', at: morningOf(s.start), title: `${tag}本日 ${s.label}${s.time ? `（${s.time}〜）` : ''}`, body: `「${e.title}」` });
     if (s.time) out.push({ key, kind: 'd0T', at: beforeTime(s.start, s.time, BEFORE_MIN), title: `${tag}まもなく ${s.label}（${s.time}〜）`, body: `「${e.title}」` });
@@ -78,13 +90,28 @@ function scheduleTriggers(e: CalendarEvent, tag: string, lead: number): Trigger[
   });
 }
 
-function triggersFor(e: CalendarEvent): Trigger[] {
+/** その予定の日そのものの言葉（行く日・回・自分で入れた日は別）。知らせの題・見終えた所・ベルの言葉で同じ物を使う */
+const dayWord = (e: CalendarEvent): NoticeKind => (isBirthdayEvent(e) ? '誕生日' : deriveItemType(e) === 'goods' ? '発売' : '開催');
+
+/** all … サーバーが代わりに送る分（会員）も入れる。届くかどうかを数える時だけ使い、端末に組む時には付けない */
+function triggersFor(e: CalendarEvent, { all = false } = {}): Trigger[] {
+  const fromServer = !all && serverSends();
   const out: Trigger[] = [];
   const tag = e.workName ? `【${e.workName}】` : '';
-  const isGoods = deriveItemType(e) === 'goods';
-  const onsaleWord = isGoods ? '発売' : '開催';
+  const onsaleWord = dayWord(e);
   const lead = loadNotifyLeadDays(); // マイページの「◯日前」設定
-  out.push(...scheduleTriggers(e, tag, lead));
+  const ownDates = ownDatesOf(readTentative(), e.id);
+  // 自分で入れた日が元の予定の日と同じなら、同じ朝に2通になるので、自分の日の方だけにする。
+  // 届く日＝発売日: もう頼んである物なので、発売は要らない。
+  // 支払い＝締切日: 同じ朝に同じ予定を開ける1通が残り、締切の時刻の1時間前もそのまま鳴るので、申し込みがまだでも逃さない
+  const own: OwnDays = Object.fromEntries(ownDates.map(({ kind, day }) => [kind, day]));
+  out.push(...scheduleTriggers(e, tag, lead, own));
+  // 自分で入れた日。サーバーは知らないので、プレミアムでも端末から出す
+  for (const { kind, day } of ownDates) {
+    const key = ownKey(e.id, kind), word = kind === 'dlv' ? OWN_LABEL.dlv : `${OWN_LABEL[kind]}の日`;
+    if (lead > 0) out.push({ key, kind: 'd1', at: morningOf(day, -lead), title: `${tag}${word}まであと${lead}日`, body: `「${e.title}」` });
+    out.push({ key, kind: 'd0', at: morningOf(day), title: `${tag}本日は${word}です`, body: `「${e.title}」` });
+  }
   const hasSession = e.schedules?.some((s) => s.kind === 'session');
   const hasPreorder = e.schedules?.some((s) => s.kind === 'preorder');
 
@@ -93,15 +120,16 @@ function triggersFor(e: CalendarEvent): Trigger[] {
   if (e.preorderStart && !hasPreorder) {
     if (lead > 0) out.push({ kind: 'pstart', at: morningOf(e.preorderStart, -lead), title: `${tag}受付開始まであと${lead}日`, body: `「${e.title}」` });
     // プレミアムで時刻の無い予定は、サーバーが同じ朝9時に「受付が始まりました」を送るので、端末からは出さない
-    if (e.preorderStartTime || !serverSends()) out.push({ kind: 'pstart0', at: morningOf(e.preorderStart), title: `${tag}本日受付開始${e.preorderStartTime ? `（${hm(e.preorderStartTime)}〜）` : ''}`, body: `「${e.title}」` });
+    if (e.preorderStartTime || !fromServer) out.push({ kind: 'pstart0', at: morningOf(e.preorderStart), title: `${tag}本日受付開始${e.preorderStartTime ? `（${hm(e.preorderStartTime)}〜）` : ''}`, body: `「${e.title}」` });
     // 時刻が分かっていれば1時間前にも（人気のグッズは開始から数分で売り切れる）
     if (e.preorderStartTime) out.push({ kind: 'pstartT', at: beforeTime(e.preorderStart, e.preorderStartTime, BEFORE_MIN), title: `${tag}まもなく受付開始（${hm(e.preorderStartTime)}〜）`, body: `「${e.title}」` });
   }
   if (e.preorderEnd && !hasPreorder) {
-    if (lead > 0) out.push({ kind: 'pend1', at: morningOf(e.preorderEnd, -lead), title: `${tag}予約締切まであと${lead}日`, body: `「${e.title}」` });
-    out.push({ kind: 'pend0', at: morningOf(e.preorderEnd), title: `${tag}本日が予約締切${e.preorderEndTime ? `（${hm(e.preorderEndTime)}まで）` : ''}`, body: `「${e.title}」` });
+    const paid = e.preorderEnd === own.pay;
+    if (lead > 0 && !paid) out.push({ kind: 'pend1', at: morningOf(e.preorderEnd, -lead), title: `${tag}予約締切まであと${lead}日`, body: `「${e.title}」` });
+    if (!paid) out.push({ kind: 'pend0', at: morningOf(e.preorderEnd), title: `${tag}本日が予約締切${e.preorderEndTime ? `（${hm(e.preorderEndTime)}まで）` : ''}`, body: `「${e.title}」` });
     // 締切は買う時間が要るので1時間前。プレミアムはサーバーが同じ時刻に送る（早期終了なら送らない）ので、端末からは出さない
-    if (e.preorderEndTime && !serverSends()) out.push({ kind: 'pendT', at: beforeTime(e.preorderEnd, e.preorderEndTime, BEFORE_MIN), title: `${tag}まもなく予約締切（${hm(e.preorderEndTime)}まで）`, body: `「${e.title}」` });
+    if (e.preorderEndTime && !fromServer) out.push({ kind: 'pendT', at: beforeTime(e.preorderEnd, e.preorderEndTime, BEFORE_MIN), title: `${tag}まもなく予約締切（${hm(e.preorderEndTime)}まで）`, body: `「${e.title}」` });
   }
   // 開催の回が登録されていれば、本体の日付の通知は回の通知と重なるので出さない
   if (hasSession) return out;
@@ -109,6 +137,7 @@ function triggersFor(e: CalendarEvent): Trigger[] {
   const today = new Date().toISOString().slice(0, 10);
   const nextVisit = (e.visits ?? [])
     .map((v) => v.start).filter((d) => d >= today).sort()[0];
+  if (!nextVisit && own.dlv && e.date && deriveItemType(e) === 'goods' && own.dlv === datePeriod(e.date, e.dateLabel).start) return out;
   // 確定していない発売日（上旬・月のみ・季節など）の date は並び替え用の仮の日。「本日発売」「あと◯日」は出さず、
   // その時期に入った日の朝に1回だけ知らせる（「10月中」の予定に10/31の朝「本日発売」が届いていた。2026-09-28）
   if (!nextVisit && e.date && e.dateLabel) {
@@ -124,6 +153,66 @@ function triggersFor(e: CalendarEvent): Trigger[] {
     if (!nextVisit && e.time) out.push({ kind: 'd0T', at: beforeTime(e.date!, e.time, BEFORE_MIN), title: `${tag}まもなく${word}（${hm(e.time)}〜）`, body: `「${e.title}」` });
   }
   return out;
+}
+
+/** この予定で、これから鳴る通知（早い順）。「お知らせします」と言う前に数える。1つも無ければ、ベルを ON にしても何も届かない。
+ *  通知の設定（◯日前）と予定の日時だけで決める。許可・ベルの ON・端末の対応は見ない */
+export function upcomingNotices(e: CalendarEvent): Notice[] {
+  const now = Date.now();
+  return triggersFor(e, { all: true }).filter((t) => t.at.getTime() > now)
+    .sort((a, b) => a.at.getTime() - b.at.getTime()).map(({ kind, at, key }) => ({ kind, at, key }));
+}
+
+/** その通知が何の日の物か。見終えた所（noticeWord）とベル（noticeText）の言葉は、ここの1つで決める */
+function kindOf(e: CalendarEvent, t: Notice): NoticeKind {
+  const own = OWN_KINDS.find((k) => t.key === ownKey(e.id, k));
+  if (own) return OWN_LABEL[own] as NoticeKind;
+  if (t.kind.startsWith('pstart')) return '受付開始';
+  if (t.kind.startsWith('pend')) return '締切';
+  if (t.key) return '開催';   // 回
+  const today = new Date().toISOString().slice(0, 10);
+  return (e.visits ?? []).some((v) => v.start >= today) ? '行く日' : dayWord(e);
+}
+
+/** 上の通知が、それぞれ何の日の物か（早い順）。数え方は upcomingNotices の1つだけ */
+export function upcomingNoticeKinds(e: CalendarEvent): { kind: NoticeKind; at: Date }[] {
+  return upcomingNotices(e).map((t) => ({ kind: kindOf(e, t), at: t.at }));
+}
+
+/** 「◯◯の前に知らせる」の◯◯。鳴る物がある種類を、急ぐ順に1つ。1つも鳴らなければ null */
+export function noticeWord(events: CalendarEvent[]): NoticeKind | null {
+  const kinds = new Set(events.flatMap((e) => upcomingNoticeKinds(e).map((n) => n.kind)));
+  return (['締切', '受付開始', '発売', '開催', '誕生日', '行く日', '支払い', '当落', '届く日'] as const).find((k) => kinds.has(k)) ?? null;
+}
+
+/** ON にした時の一言。いちばん早く鳴る日の、残っている分だけを言う（「3日前と当日の朝」と言って、3日前がもう過ぎていた）。
+ *  1つも鳴らなければ null */
+export function noticeText(e: CalendarEvent): string | null {
+  const first = upcomingNotices(e)[0];
+  if (!first) return null;
+  // 受付開始・締切・発売（開催・行く日）と、回・自分で入れた日ごとにまとめる
+  const part = (k: Kind) => (k.startsWith('pstart') ? 'start' : k.startsWith('pend') ? 'end' : 'day');
+  const groupOf = (t: Notice) => `${t.key ?? ''}|${part(t.kind)}`;
+  const all = triggersFor(e, { all: true });
+  const now = Date.now();
+  const left = all.filter((t) => t.at.getTime() > now && groupOf(t) === groupOf(first)).map((t) => t.kind);
+  const today = new Date().toDateString();
+  const name = kindOf(e, first);
+
+  if (!left.some((k) => k === 'd0' || k === 'pstart0' || k === 'pend0')) {
+    // 当日の朝はもう過ぎて、1時間前だけが残っている
+    const at = first.at;
+    const day = at.toDateString() === today ? '今日' : `${at.getMonth() + 1}/${at.getDate()} `;
+    return `${day}${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')}にお知らせします`;
+  }
+  if (!first.key && first.kind === 'd0' && name !== '行く日' && e.dateLabel) return `${name}の時期になったらお知らせします`;
+
+  const lead = left.some((k) => k === 'd1' || k === 'pstart' || k === 'pend1');
+  const when = lead ? `${loadNotifyLeadDays()}日前と当日の朝` : '当日の朝';
+  // 今日がもう鳴らない日（時刻の無い締切の当日など）なら、どの日の話かを添える
+  const silent = all.some((t) => groupOf(t) !== groupOf(first) && ['d0', 'pstart0', 'pend0'].includes(t.kind)
+    && t.at.toDateString() === today && t.at.getTime() <= now && !all.some((o) => groupOf(o) === groupOf(t) && o.at.getTime() > now));
+  return `${silent ? `${name}の` : ''}${when}にお知らせします`;
 }
 
 /** 今の通知許可の状態。'prompt' は「まだ聞いていない」＝アプリから聞ける。
@@ -223,7 +312,8 @@ export async function scheduleTrialEndReminder(expiresAt: string | null, isTrial
 /** 1予定分の通知を全キャンセル。 */
 export async function cancelForEvent(eventId: string, scheduleIds: string[] = []): Promise<void> {
   if (!native()) return;
-  const keys = [eventId, ...scheduleIds.map((s) => `${eventId}:${s}`)];
+  // 自分で入れた日は、今入っていなくても消す（消した後・日を変えた後に前の通知が残らないように）
+  const keys = [eventId, ...scheduleIds.map((s) => `${eventId}:${s}`), ...OWN_KINDS.map((k) => ownKey(eventId, k))];
   await LocalNotifications.cancel({ notifications: keys.flatMap((key) => KINDS.map((k) => ({ id: notifId(key, k) }))) });
 }
 

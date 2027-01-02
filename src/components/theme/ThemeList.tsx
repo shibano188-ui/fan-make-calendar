@@ -17,16 +17,16 @@ export default function ThemeList() {
 
   const remove = useCallback(async (id: string) => {
     const ok = await confirmDialog({
-      title: 'このテーマを削除しますか？',
+      title: 'このテーマを消しますか？',
       message: '元に戻せません。',
-      confirmLabel: '削除',
+      confirmLabel: '消す',
       destructive: true,
     });
     if (!ok) return;
-    if (!await deleteUserTheme(id)) { toast('削除できませんでした', 'error'); return; }
+    if (!await deleteUserTheme(id)) { toast('消せませんでした', 'error'); return; }
     localStorage.removeItem(`fan_theme_tweaks_${id}`);
     await reloadUserThemes();
-    toast('削除しました');
+    toast('消しました');
   }, [confirmDialog, reloadUserThemes, toast]);
 
   return (
@@ -47,7 +47,7 @@ export default function ThemeList() {
               </div>
             </button>
             <div className="flex justify-center gap-3 pt-1">
-              <button onClick={() => remove(t.id)} className="text-[11px] text-label-tertiary pressable" aria-label="削除">
+              <button onClick={() => remove(t.id)} className="text-[11px] text-label-tertiary pressable" aria-label="消す">
                 <Trash2 size={12} />
               </button>
             </div>

@@ -63,9 +63,17 @@ export default function Feedback() {
   return (
     <div className="min-h-screen" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <div className="mx-auto w-full max-w-app">
-        <div className="sticky top-0 z-20 flex items-center gap-1 px-3 py-2.5 material-bar scroll-edge" style={{ paddingTop: 'calc(var(--sat) + 10px)' }}>
-          <button onPointerDown={(e) => e.preventDefault()} onClick={goBack} aria-label="閉じる" className="pressable tap-44 p-1"><X size={22} /></button>
-          <span className="font-bold">バグ・改善の報告</span>
+        <div className="sticky top-0 z-20 flex items-center justify-between px-3 py-2.5 material-bar scroll-edge" style={{ paddingTop: 'calc(var(--sat) + 10px)' }}>
+          <div className="flex items-center gap-1 min-w-0">
+            <button onPointerDown={(e) => e.preventDefault()} onClick={goBack} aria-label="閉じる" className="pressable tap-44 p-1"><X size={22} /></button>
+            <span className="font-bold truncate">バグ・改善の報告</span>
+          </div>
+          {/* キーボードが出ても隠れないように右上へ（投稿・自分の予定と同じ） */}
+          {!sent && <button onClick={send} disabled={!ready}
+            className="pressable tap-h44 flex-shrink-0 px-3 py-1.5 rounded-full text-[13px] font-bold"
+            style={ready ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-tertiary)' }}>
+            送る
+          </button>}
         </div>
 
         {sent ? (
@@ -75,12 +83,12 @@ export default function Feedback() {
               <Heart size={28} />
             </div>
             <p className="text-[17px] font-bold mt-4">ありがとうございます！</p>
-            <button onClick={() => { haptic.select(); goBack(); }}
+            <button onClick={() => goBack()}
               className="pressable w-full mt-8 py-3 rounded-full text-[15px] font-bold"
               style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
               閉じる
             </button>
-            <button onClick={() => { haptic.select(); setSent(false); }} className="pressable mt-3 text-[13px] text-label-secondary">
+            <button onClick={() => setSent(false)} className="pressable mt-3 text-[13px] text-label-secondary">
               続けて送る
             </button>
           </div>
@@ -99,11 +107,6 @@ export default function Feedback() {
             <textarea value={body} onChange={(e) => setBody(e.target.value.slice(0, 2000))} rows={7}
               className="w-full rounded-[12px] px-3 py-2.5 text-[15px] outline-none resize-none"
               style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--input-text)' }} />
-            <button onClick={send} disabled={!ready}
-              className="pressable w-full mt-5 py-3 rounded-full text-[15px] font-bold"
-              style={ready ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-tertiary)' }}>
-              送る
-            </button>
           </div>
         )}
       </div>

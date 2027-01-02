@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { X, Heart, Share2, ChevronRight, ChevronDown, Undo2, BellRing } from 'lucide-react';
+import { X, Heart, Share2, ChevronRight, ChevronDown, BellRing } from 'lucide-react';
 import type { CalendarEvent, Offer } from '../../types';
 import { WEEK_KEY, CATCHUP_KEY, type StoryGroup, type StoryPage } from '../../lib/story';
 import { deriveStatus, deriveItemType, itemDateLines, todayStr } from '../../design/tokens';
@@ -12,9 +12,13 @@ import { optimizedImage, displayImageUrls } from '../../lib/image';
 import { getOffers, priceSpan, isStockStale, stockBadge, offerUrl, isSearchPageUrl, isAffiliateUrl, isOfficialOffer } from '../../lib/affiliate';
 import { getLike, useLike, type LikeState } from '../../lib/likeStore';
 import { sendLike } from '../../lib/likeQueue';
+import { likeAgain } from '../../lib/unlike';
+import { keepLiked } from '../../lib/keepLiked';
 import { likeEffect } from '../../lib/likeEffect';
 import { passEvent, restorePassed } from '../../lib/passed';
 import { spring, project, createVelocityTracker, prefersReducedMotion, type SpringHandle } from '../../lib/fluid';
+import { logBuyClick } from '../../lib/dataLogs';
+import { useAuth } from '../../contexts/AuthContext';
 import { useShareEvent } from '../../hooks/useShareEvent';
 import { haptic } from '../../lib/haptics';
 import { setStoryAdsSuppressed } from '../../lib/adSuppress';
@@ -25,17 +29,18 @@ import PromoLine from '../ui/PromoLine';
 import StatusBadge from '../ui/StatusBadge';
 import OptImg from '../ui/OptImg';
 import PrBadge from '../PrBadge';
-import ReactionButton from '../item/ReactionButton';
 import NoImageArt from '../item/NoImageArt';
 import WorkBadge from './WorkBadge';
 import { SwipeSummary, PassedSheet } from './SwipeSummary';
+import { DeckButtons, SwipeMarks, swipeThreshold, UNDER_DROP, UNDER_SCALE } from './deckParts';
 import type { AutoAddRule } from '../../lib/autoAddMatch';
+import type { RuleSource } from '../../lib/nextOne';
 
 // ホームの新着を、1枚ずつ「いる・いらない」で決めていくカード（2026-12-16 柴野）。
 // 前は1件ずつめくるだけで、♡ は小さなボタンだった。アンケートで「情報が多すぎて追いきれない」が一番多く、
 // 満足している人ほど ♡ を押していたので、1枚ごとに決める形にした。
 //   右へ払う＝♡（カレンダーに入る）／左へ払う＝スキップ（もうカードに出さない）／押す＝詳細へ／下へ払う＝閉じる
-//   下のボタンでも同じことができる。「戻す」は1つ前のカードに戻り、この回に決めたことなら取り消す（♡ も外す）
+//   下のボタンでも同じことができる（もう ♡ している予定の ♡ は、外さず次へ。外すのは詳細かまとめで）。「戻す」は1つ前のカードに戻り、この回に決めたことなら取り消す（♡ も外す）
 //   見終えたら、♡ した予定のまとめを出す。♡ が無ければそのまま閉じる
 // カードの動きは指の位置から直に決める（lib/fluid のばね）。CSS のアニメーションに頼らないので、
 // 「動きを減らす」の端末でも払う・ボタンで最後まで使える（そのときは飛ぶ動きを省いて、すぐ次のカードにする）
@@ -46,9 +51,6 @@ export type SwipeChoice = 'like' | 'pass';
 export type DeckState = { group: StoryGroup; page: number; choices?: Map<string, SwipeChoice> };
 
 const HINT_ID = 'swipe-cards';
-/** 下に見えている次のカードの大きさと、下へずらす量 */
-const UNDER_SCALE = 0.94;
-const UNDER_DROP = 14;
 /** ばねは 0〜K で動かす（lib/fluid は 0.1 より近づいたら止めるので、0〜1 だと手前で止まって飛ぶ） */
 const K = 1000;
 
@@ -95,7 +97,7 @@ function cardShops(e: CalendarEvent): { shown: Offer[]; rest: number } {
   return { shown: sorted.slice(0, CARD_SHOPS), rest: Math.max(0, offers.length - CARD_SHOPS) };
 }
 
-export default function SwipeCards({ group, initial, initialChoices, likedIds, colors, passed, onClose, onSeen, onOpenDetail, onLike, onCalendar, onAutoAdd }: {
+export default function SwipeCards({ group, initial, initialChoices, likedIds, colors, passed, onClose, onSeen, onOpenDetail, onLike, onCalendar, onAutoAdd, ruleSource, onOmakase, onCard, onSummary }: {
   group: StoryGroup;
   /** 最初に出すカード（group.pages の何枚目か） */
   initial: number;
@@ -116,12 +118,19 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
   onCalendar: () => void;
   /** まとめですすめた条件で、おまかせ登録を開く */
   onAutoAdd: (rule: AutoAddRule) => void;
+  /** まとめの「つぎの1つ」（SwipeSummary） */
+  ruleSource: (liked: CalendarEvent[]) => RuleSource;
+  onOmakase: (rule: AutoAddRule) => void;
+  onCard: () => void;
+  /** まとめが初めて出た時 */
+  onSummary: () => void;
 }) {
   const pages = group.pages;
   const n = pages.length;
   const navigate = useNavigate();
-  const toast = useToast();
   const shareEvent = useShareEvent();
+  const toast = useToast();
+  const { user } = useAuth();
   const instantAlerts = useFeature('instantAlerts');
   const [idx, setIdx] = useState(() => Math.min(Math.max(0, initial), n));
   // ばねは画面の描き直しを待たずに動くので、今の位置は ref でも持つ
@@ -172,6 +181,16 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
     return () => clearTimeout(t);
   }, [ended, summary]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // まとめが出たら1回だけ震わせる。♥ がはずむ頂点に合わせ、最後の1枚を決めた時の振動と重ねない。
+  // 「戻す」でカードに戻って、もう一度来ても鳴らさない
+  const summarized = useRef(false);
+  useEffect(() => {
+    if (!summary || summarized.current) return;
+    summarized.current = true;
+    onSummary();
+    setTimeout(() => haptic.success(), 350);
+  }, [summary]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const closeHint = () => { if (hint) { setHint(false); markHintsSeen(HINT_ID); } };
   const choose = (id: string, c: SwipeChoice) => setChoices((m) => new Map(m).set(id, c));
   const unchoose = (id: string, only?: SwipeChoice) => setChoices((m) => {
@@ -198,7 +217,7 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
 
   const width = () => areaRef.current?.offsetWidth || 320;
   /** ここまで引いたら、離すと決まる */
-  const threshold = () => Math.min(width() * 0.32, 130);
+  const threshold = () => swipeThreshold(width());
 
   const paint = (id: string) => {
     const el = els.current.get(id), p = poses.current.get(id);
@@ -310,13 +329,11 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
       haptic.select();
     } else {
       // ♡ の手ごたえ（振動と、♡ から走る線）
-      if (heartRef.current) likeEffect(heartRef.current);
+      if (heartRef.current) likeEffect(heartRef.current, id);
       choose(id, 'like');
-      const job = sendLike(e, true, false, (want) => onLike(e, want)).then((ok) => {
+      const job = likeAgain(e, (want) => onLike(e, want), toast).then((ok) => {
         saving.current.delete(job);
-        if (ok) return;
-        unchoose(id, 'like');
-        toast('カレンダーに入れられませんでした', 'error');
+        if (!ok) unchoose(id, 'like');
       });
       saving.current.add(job);
     }
@@ -417,7 +434,7 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
   // 案内が出ているときの最初の1回は、案内を消すだけ
   const tapOnHint = useRef(false);
 
-  // スタンプの選択など、ここから開いた別の層（portal）を触ったときも React では親へ伝わってくるので、この画面の中だけを見る
+  // ここから開いた別の層（portal）を触ったときも React では親へ伝わってくるので、この画面の中だけを見る
   const inside = (ev: React.SyntheticEvent) => ev.currentTarget.contains(ev.target as Node);
 
   const onPointerDown = (ev: React.PointerEvent<HTMLDivElement>) => {
@@ -509,22 +526,14 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
     settle(d.card);
   };
 
-  // 保存が終わる前にカレンダーを開くと、入れたばかりの予定がまだ出ていない。終わるのを少しだけ待つ
-  const leavingForCalendar = useRef(false);
-  const toCalendar = async () => {
-    if (leavingForCalendar.current) return;
-    leavingForCalendar.current = true;
+  // 保存が終わる前にカレンダー・おまかせを開くと、入れたばかりの予定がまだ出ていない。終わるのを少しだけ待つ
+  const leavingAfterSaved = useRef(false);
+  const leaveAfterSaved = async (leave: () => void) => {
+    if (leavingAfterSaved.current) return;
+    leavingAfterSaved.current = true;
     await Promise.race([Promise.all([...saving.current]), new Promise((r) => setTimeout(r, 2000))]);
     // 待っている間に閉じていたら、開かない
-    if (alive.current) onCalendar();
-  };
-
-  // おまかせ登録へ。カレンダーへ行くときと同じく、♡ の保存を待ってから
-  const toAutoAdd = async (rule: AutoAddRule) => {
-    if (leavingForCalendar.current) return;
-    leavingForCalendar.current = true;
-    await Promise.race([Promise.all([...saving.current]), new Promise((r) => setTimeout(r, 2000))]);
-    if (alive.current) onAutoAdd(rule);
+    if (alive.current) leave();
   };
 
   const openDetail = (e: CalendarEvent, tab?: 'stock') => onOpenDetail(e, { page: idxRef.current, choices }, tab);
@@ -532,7 +541,6 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
     if (!inside(ev) || !top) return;
     if (tapOnHint.current) { tapOnHint.current = false; return; }
     if ((ev.target as HTMLElement).closest('button, a, [role="button"]')) return;
-    haptic.select();
     openDetail(top.event);
   };
 
@@ -572,13 +580,14 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
               </span>
             )}
             <span className="flex-shrink-0 px-2 py-0.5 rounded-full text-[15px] font-bold tabular-nums" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
-              {at + 1}<span className="text-label-tertiary font-bold"> / {n}</span>
+              {at + 1}<span className="text-label-secondary font-bold"> / {n}</span>
             </span>
           </div>
           <div className="flex items-center gap-2 pl-4 pr-3 pt-2.5 pb-2">
             <WorkBadge title={group.title} color={group.color} image={group.image} size={32} label={group.key === WEEK_KEY ? '今週' : group.key === CATCHUP_KEY ? '♡' : undefined} />
             <span className="text-[15px] font-bold truncate">{group.title}</span>
-            {group.key !== CATCHUP_KEY && <span className="text-[13px] text-label-tertiary flex-shrink-0">{timeAgo(shown.event.createdAt)}</span>}
+            {/* 締切のカードでは、投稿からの日数（13日前）を「今日締切」の隣に並べない */}
+            {group.key !== CATCHUP_KEY && !shown.badge?.includes('締切') && <span className="text-[13px] text-label-secondary flex-shrink-0">{timeAgo(shown.event.createdAt)}</span>}
             {/* 閉じ方が分からないという声（2026-12-17 柴野）で、矢印だけでなく行き先を書く */}
             <button onClick={() => onClose()} className="pressable ml-auto flex items-center gap-0.5 h-9 pl-2.5 pr-3 rounded-full text-[13px] font-bold flex-shrink-0"
               style={{ backgroundColor: 'var(--fill-tertiary)' }}>
@@ -593,8 +602,8 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
               weekly={group.key === WEEK_KEY || group.key === CATCHUP_KEY} color={colorOf(page.event)} likedInit={likedIds.has(page.event.id)}
               promo={FEATURE_PREMIUM && !instantAlerts}
               onClick={onCardClick}
-              onShare={() => { haptic.select(); void shareEvent(page.event, page.event.workName); }}
-              onShops={() => { haptic.select(); openDetail(page.event, 'stock'); }}
+              onShare={() => { void shareEvent(page.event, page.event.workName); }}
+              onShops={() => openDetail(page.event, 'stock')}
               onPromo={() => { onClose(); navigate('/premium?from=instantAlerts'); }} />
           ))}
           {/* 初めてのときだけ、右と左の意味をカードに重ねて見せる。どこかに触れたら消える */}
@@ -618,35 +627,15 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
 
         {/* 払う代わりに押せるボタン。♡ だけ目立たせる */}
         <div className="flex items-center justify-center gap-7 px-4" style={{ paddingBottom: 'calc(var(--sab) + 12px)', visibility: ended ? 'hidden' : undefined }}>
-          <div className="flex flex-col items-center gap-1.5">
-            <button onClick={() => decide(-1)} aria-label="スキップ"
-              className="pressable w-[60px] h-[60px] rounded-full flex items-center justify-center border border-subtle" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-              <span key={pulse?.dir === -1 ? pulse.n : 0} className="flex" style={pulse?.dir === -1 ? { animation: 'countPop .3s ease' } : undefined}><X size={28} /></span>
-            </button>
-            <span className="text-[11px] text-label-secondary leading-none">スキップ</span>
-          </div>
-          <div className="flex flex-col items-center gap-1.5">
-            <button onClick={undo} disabled={idx === 0} aria-label="戻す"
-              className="pressable w-11 h-11 rounded-full flex items-center justify-center border border-subtle disabled:opacity-[0.35]" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-              <Undo2 size={20} />
-            </button>
-            <span className="text-[11px] text-label-secondary leading-none" style={idx === 0 ? { opacity: 0.35 } : undefined}>戻す</span>
-          </div>
-          <div className="flex flex-col items-center gap-1.5">
-            <button ref={heartRef} onClick={() => decide(1)} aria-label="いいね" aria-pressed={topLiked}
-              className="pressable w-[60px] h-[60px] rounded-full flex items-center justify-center" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
-              <span key={pulse?.dir === 1 ? pulse.n : 0} className="flex" style={pulse?.dir === 1 ? { animation: 'countPop .3s ease' } : undefined}>
-                <Heart size={28} fill={topLiked || pulse?.dir === 1 ? 'currentColor' : 'none'} />
-              </span>
-            </button>
-            <span className="text-[11px] text-label-secondary leading-none">いいね</span>
-          </div>
+          <DeckButtons onPass={() => decide(-1)} onUndo={undo} onLike={() => decide(1)} canUndo={idx !== 0} liked={topLiked} pulse={pulse} heartRef={heartRef} />
         </div>
       </div>
 
       {summary && (
         <SwipeSummary liked={likedNow} passedCount={passed.length} colorOf={colorOf}
-          onUndo={undo} onCalendar={() => void toCalendar()} onClose={() => onClose()} onShowPassed={() => setPassedOpen(true)} onAutoAdd={(rule) => void toAutoAdd(rule)} />
+          onUndo={undo} onCalendar={() => void leaveAfterSaved(() => { if (user) keepLiked(user.id, likedNow); onCalendar(); })} onClose={() => onClose()} onShowPassed={() => setPassedOpen(true)}
+          onAutoAdd={(rule) => void leaveAfterSaved(() => onAutoAdd(rule))} ruleSource={ruleSource}
+          onOmakase={(rule) => void leaveAfterSaved(() => onOmakase(rule))} onCard={() => void leaveAfterSaved(onCard)} />
       )}
       <PassedSheet open={passedOpen} events={passed} likedIds={likedIds} colorOf={colorOf}
         onClose={() => setPassedOpen(false)} onOpen={(e) => openDetail(e)} onLike={onLike}
@@ -668,6 +657,7 @@ function Card({ page, role, cardRef, weekly, color, likedInit, promo, onClick, o
   onClick: (ev: React.MouseEvent) => void; onShare: () => void; onShops: () => void; onPromo: () => void;
 }) {
   const e = page.event;
+  const { user } = useAuth();
   const { liked } = useLike(e.id, { liked: likedInit, count: e.likes ?? 0 });
   const img = displayImageUrls(e.imageUrl, e.authorId)[0];
   // 画像は読み終えてから出す。読めなかったら画像なしの絵にする
@@ -714,30 +704,14 @@ function Card({ page, role, cardRef, weekly, color, likedInit, promo, onClick, o
             </span>
           )}
         </div>
-        {/* スタンプと共有。ここから払い始めない（スタンプは押したまま払って選ぶことがある） */}
+        {/* 共有。ここから払い始めない */}
         <div data-no-swipe className="absolute right-3 top-3 flex items-center gap-2">
-          <span className="min-w-[40px] h-10 px-1 rounded-full flex items-center justify-center border border-subtle" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-            <ReactionButton eventId={e.id} size={20} />
-          </span>
           <button onClick={onShare} aria-label="共有"
             className="pressable w-10 h-10 rounded-full flex items-center justify-center border border-subtle" style={{ backgroundColor: 'var(--bg-secondary)' }}>
             <Share2 size={19} className="text-label-secondary" />
           </button>
         </div>
-        {/* 引いている間だけ、引いた向きの印が浮かぶ（濃さは引いた量。SwipeCards の paint が --like・--pass を入れる） */}
-        <span aria-hidden className="absolute inset-0 flex items-center justify-center pointer-events-none"
-          style={{ opacity: 'var(--like, 0)', transform: 'scale(calc(0.7 + 0.3 * var(--like, 0)))' }}>
-          <span className="w-[76px] h-[76px] rounded-full flex items-center justify-center" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
-            <Heart size={38} fill="currentColor" />
-          </span>
-        </span>
-        <span aria-hidden className="absolute inset-0 flex flex-col items-center justify-center gap-2 pointer-events-none"
-          style={{ opacity: 'var(--pass, 0)', transform: 'scale(calc(0.7 + 0.3 * var(--pass, 0)))' }}>
-          <span className="w-[76px] h-[76px] rounded-full flex items-center justify-center text-white" style={{ backgroundColor: 'rgba(0,0,0,0.72)' }}>
-            <X size={38} />
-          </span>
-          <span className="px-2.5 py-1 rounded-full text-[13px] font-bold text-white" style={{ backgroundColor: 'rgba(0,0,0,0.72)' }}>スキップ</span>
-        </span>
+        <SwipeMarks />
       </div>
 
       <div className="flex-shrink-0 flex flex-col px-4 pt-3 pb-3.5">
@@ -757,7 +731,7 @@ function Card({ page, role, cardRef, weekly, color, likedInit, promo, onClick, o
               const b = !isStockStale(e, o) && stockBadge(o);
               const tone = b && (b.tone === 'ok' ? 'var(--color-success)' : b.tone === 'out' ? 'var(--color-destructive)' : 'var(--status-info)');
               return (
-                <a key={`${i}-${o.url}`} href={offerUrl(o)} target="_blank" rel="noopener nofollow" draggable={false} onClick={() => haptic.select()}
+                <a key={`${i}-${o.url}`} href={offerUrl(o)} target="_blank" rel="noopener nofollow" draggable={false} onClick={() => logBuyClick(e.id, o, 'home', user?.id)}
                   className="pressable flex items-center gap-2 rounded-[12px] px-3 py-2" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
                   <span className="flex-1 min-w-0 text-[13px] truncate" style={b && b.tone === 'out' ? { opacity: 0.55 } : undefined}>
                     {o.label && <span className="font-bold">{o.label}<span className="text-label-tertiary font-normal"> ・ </span></span>}

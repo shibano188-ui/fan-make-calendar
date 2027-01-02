@@ -57,7 +57,7 @@ const HEAD = `<!doctype html>
   .card .d .u{color:var(--up)} .card .d .w{color:var(--down)}
 
   /* グラフ */
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(400px,1fr));gap:14px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(400px,100%),1fr));gap:14px}
   .box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px 10px}
   .box h2{font-size:15px;margin:0;font-weight:700}
   .box .note{color:var(--dim);font-size:12px;margin:3px 0 4px;line-height:1.6}
@@ -71,7 +71,7 @@ const HEAD = `<!doctype html>
   th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;font-size:13px}
   th{color:var(--sub);font-weight:400;font-size:12px}
   th:first-child,td:first-child{text-align:left}
-  .tables{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:0 24px}
+  .tables{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:0 24px}
   .tables h3{font-size:13px;margin:8px 0 0;font-weight:700}
   #err{color:var(--down);padding:20px 0}
   .fb{padding:10px 0;border-bottom:1px solid var(--line)}
@@ -290,6 +290,15 @@ var BOXES = [
     kind:'bar', keys:[{k:'buy_clicks', name:'購入リンクを押した', c:'#d0a24a'},
                       {k:'searches',   name:'検索した', c:'#5b7f96'}], fmt:NUM },
 
+  { title:'購入リンクの内訳',
+    note:'表示している期間の合計。運営が押した分は除いている（上の「買う気配」は運営も入っている）。' +
+         '成果なし＝アフィリエイトの付いていないリンク。',
+    kind:'table', render:clickTables },
+
+  { title:'アフィリエイトの金額',
+    note:'ASP の管理画面の数字を月1回入れている（期間の切り替えに関係なく出す）。月＝成果が出た月。',
+    kind:'table', render:amountTable },
+
   { title:'課金の人数（RevenueCat）',
     note:'縦軸＝その日時点の人数。横軸＝日付。iPhoneとAndroidを合わせた数。' +
          '過去にさかのぼれないので、記録を始めた日から伸びる。',
@@ -434,6 +443,80 @@ function acqTables(days){
          '</div><div><h3>Webはどこから来たか</h3>' + t3 + '</div></div>';
 }
 
+// 購入リンクの内訳（api/_clicks.ts）。店の名前と押した場所は利用者の側から好きな字を入れられる列なので、
+// 必ず esc() を通し、数える入れ物は Object.create(null) にする
+var CLICK_ASP = [['rakuten','楽天'], ['vc','バリューコマース'], ['a8','A8'], ['other','その他'], ['none','成果なし']];
+var CLICK_FROM = Object.assign(Object.create(null), { item:'購入する', links:'購入リンクの一覧', home:'ホームのカード', explore:'探す', saved:'カレンダー' });
+var CLICK_SHOPS = 15;
+function clickTables(days){
+  if(!DATA.clicks) return '<div class="note">データの読み込みに失敗しました</div>';
+  var from = days[0], total = 0, asp = Object.create(null), src = Object.create(null), shop = Object.create(null), tap = Object.create(null);
+  DATA.clicks.clicks.forEach(function(r){
+    if(r.day < from) return;
+    // 商品検索から入れた店と、リンクから判定した店で名前が違う
+    var name = r.shop === 'Yahoo!' ? 'Yahoo!ショッピング' : r.shop;
+    var s = shop[name] || (shop[name] = { n:0, none:0 });
+    total += r.value; s.n += r.value;
+    if(r.asp === 'none') s.none += r.value;
+    asp[r.asp] = (asp[r.asp] || 0) + r.value;
+    src[r.source] = (src[r.source] || 0) + r.value;
+  });
+  DATA.clicks.taps.forEach(function(r){ if(r.day >= from) tap[r.path] = (tap[r.path] || 0) + r.value; });
+  var taps = [['/item/stay','宿'], ['/board/shop','お店を見る']].filter(function(t){ return tap[t[0]]; });
+  if(!total && !taps.length) return '<div class="note">この期間の記録はまだありません。</div>';
+
+  var sumRow = ['<b>合計</b>', '<b>' + NUM(total) + '</b>', ''];
+  var t1 = table(['ASP', '回数', '割合'], CLICK_ASP.filter(function(a){ return a[0] !== 'other' || asp.other; }).map(function(a){
+    return [a[1], NUM(asp[a[0]] || 0), pct(asp[a[0]] || 0, total)];
+  }).concat([sumRow]));
+  var t2 = table(['場所', '回数', '割合'], Object.keys(src).sort(function(a, b){ return src[b] - src[a]; }).map(function(k){
+    return [esc(CLICK_FROM[k] || k), NUM(src[k]), pct(src[k], total)];
+  }).concat([sumRow], taps.map(function(t){ return ['<span class="note">（合計に入れない）' + t[1] + '</span>', NUM(tap[t[0]]), '']; })));
+
+  var names = Object.keys(shop).sort(function(a, b){ return shop[b].n - shop[a].n; });
+  var rows = names.slice(0, CLICK_SHOPS).map(function(k){ return [esc(k), NUM(shop[k].n), NUM(shop[k].none)]; });
+  var rest = names.slice(CLICK_SHOPS);
+  if(rest.length){
+    var n = 0, none = 0;
+    rest.forEach(function(k){ n += shop[k].n; none += shop[k].none; });
+    rows.push(['ほか' + rest.length + '店', NUM(n), NUM(none)]);
+  }
+  return '<div class="tables"><div><h3>ASP別</h3>' + t1 + '</div><div><h3>押した場所別</h3>' + t2 + '</div>' +
+         (rows.length ? '<div><h3>店別</h3>' + table(['店', '回数', '<span style="white-space:nowrap">成果なし</span>'], rows) + '</div>' : '') + '</div>';
+}
+
+// 月ごとの金額（metrics_daily の source = 'affiliate'）。1行も無ければ空を返し、箱ごと出さない
+var AMOUNT_ASP = [['rakuten','楽天'], ['vc','バリュー<wbr>コマース'], ['a8','A8']];
+function amountTable(){
+  var byMonth = Object.create(null), cols = AMOUNT_ASP.slice();
+  (DATA.affiliate || []).forEach(function(r){
+    var m = /^(.+)_(confirmed|pending)$/.exec(r.metric);
+    if(!m) return;
+    if(!cols.some(function(c){ return c[0] === m[1]; })) cols.push([m[1], esc(m[1])]);
+    var month = r.day.slice(0, 7).replace('-', '/');
+    var row = byMonth[month] || (byMonth[month] = { confirmed:Object.create(null), pending:Object.create(null) });
+    row[m[2]][m[1]] = r.value;
+  });
+  var months = Object.keys(byMonth).sort().reverse();
+  if(!months.length) return '';
+  // 入れていない月の「—」と 0円は分けて見せる
+  var cell = function(done, wait){
+    return (done == null ? '—' : YEN(done)) + (wait ? '<br><span class="note">未確定 ' + YEN(wait) + '</span>' : '');
+  };
+  // スマホの幅では「未確定」と金額の間だけで折る。それでも入らない桁は、表の中で横に送る
+  // 合計は、その時も見えているよう左に置く
+  return '<div style="overflow-x:auto;word-break:keep-all">' + table(['月', '合計'].concat(cols.map(function(c){ return c[1]; })), months.map(function(k){
+    var row = byMonth[k], done = null, wait = 0;
+    var cells = cols.map(function(c){
+      var d = row.confirmed[c[0]], w = row.pending[c[0]];
+      if(d != null) done = (done || 0) + d;
+      if(w != null) wait += w;
+      return cell(d, w);
+    });
+    return [k, cell(done, wait)].concat(cells);
+  })) + '</div>';
+}
+
 // ストアの順位（metrics_daily の source = 'rank'。0 は圏外）
 function rankTables(days){
   var keys = Object.keys(DATA.series).filter(function(k){ return k.indexOf('rank_') === 0; });
@@ -561,8 +644,10 @@ function render(){
   BOXES.forEach(function(b){
     var el = document.createElement('div');
     if(b.kind === 'table'){
+      var inner = b.render(days);
+      if(!inner) return;
       el.className = 'box full';
-      el.innerHTML = '<h2>' + b.title + '</h2><div class="note">' + b.note + '</div>' + b.render(days);
+      el.innerHTML = '<h2>' + b.title + '</h2><div class="note">' + b.note + '</div>' + inner;
       g.appendChild(el);
       return;
     }

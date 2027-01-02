@@ -13,7 +13,6 @@ import { likeEffect } from '../../lib/likeEffect';
 import { primaryOffer, getOffers, priceSpan, isStockStale } from '../../lib/affiliate';
 import StatusBadge from '../ui/StatusBadge';
 import OptImg from '../ui/OptImg';
-import ReactionButton from './ReactionButton';
 import NotifyBell from './NotifyBell';
 import { displayImageUrls } from '../../lib/image';
 
@@ -188,7 +187,7 @@ export default function ItemCard({ event, layout = 'grid', isNew, viewed, likedI
   );
 
   // 予定パネル（探すのグッズ・イベント、カレンダーの一覧で共通）。
-  // 左＝画像とその下に「あと◯日」、右＝文字、右下にいいね・リアクション・通知を大きめにまとめる。
+  // 左＝画像とその下に「あと◯日」、右＝文字、右下にいいね・通知を大きめにまとめる。
   // 購入リンクは出さない（PR表記が要るので詳細ページに一本化したまま）。
   // compact＝ホーム用に少し低くしたもの（画像を小さく・タイトルは2行まで）
   if (layout === 'list' || layout === 'wide' || layout === 'compact') {
@@ -277,7 +276,7 @@ function CardActions({ liked, likeCount, onLike, event, onStyle, large }: { like
       <Palette size={size} />
     </button>
   );
-  // 自分用の予定（personal_events）は ♡・リアクションが無い（本人のカレンダーにしか無い）。通知のベルだけ
+  // 自分用の予定（personal_events）は ♡ が無い（本人のカレンダーにしか無い）。通知のベルだけ
   if (event.personal) {
     return (
       <div data-skin-part="card-actions" className={`flex items-center ${large ? 'gap-5' : 'gap-4'}`}>
@@ -291,7 +290,7 @@ function CardActions({ liked, likeCount, onLike, event, onStyle, large }: { like
       <button onClick={(e) => {
         e.stopPropagation();
         if (!liked) {
-          likeEffect(e.currentTarget);
+          likeEffect(e.currentTarget, event.id);
           // オンボーディングの案内は保存の通信（4往復）を待たずに進める。保存が済んだら api からも同じ知らせが来るが、案内は1回目だけ見る
           window.dispatchEvent(new CustomEvent(LIKED_EVENT, { detail: { id: event.id, event } }));
         }
@@ -300,7 +299,6 @@ function CardActions({ liked, likeCount, onLike, event, onStyle, large }: { like
         <Heart size={size} fill={liked ? 'var(--accent-color)' : 'none'} style={{ color: liked ? 'var(--accent-color)' : 'var(--label-secondary)' }} />
         {!!likeCount && likeCount > 0 && <span data-skin-part="card-likes" className={`${large ? 'text-[13px]' : 'text-[11px]'} text-label-secondary`}>{likeCount}</span>}
       </button>
-      <ReactionButton eventId={event.id} size={size} />
       <NotifyBell event={event} liked={!!liked} onSave={onLike} size={size} />
       {styleButton}
     </div>

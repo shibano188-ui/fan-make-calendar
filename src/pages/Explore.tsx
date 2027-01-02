@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { ticketFaces } from '../components/item/TicketArt';
 import { useNavigate, useSearchParams, useNavigationType, useLocation } from 'react-router-dom';
-import { ArrowDown, ArrowUp, CalendarPlus, ChevronRight, EyeOff, Heart, Plus, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, CalendarPlus, ChevronRight, EyeOff, Heart, Plus, SlidersHorizontal, X } from 'lucide-react';
 import { ruleFromFilters, saveAutoAddDraft } from '../lib/autoAdd';
 import type { CalendarEvent } from '../types';
 import ItemCard from '../components/item/ItemCard';
@@ -12,6 +12,7 @@ import WorkChipsRow from '../components/WorkChipsRow';
 import { loadSharedFilters, saveSharedFilters } from '../lib/sharedFilters';
 import { loadWorkImages } from '../lib/workImages';
 import { SkeletonList } from '../components/ui/Skeleton';
+import LoadFailed from '../components/ui/LoadFailed';
 import { deriveItemType, deriveStatus, todayStr, STATUS, type ItemStatus, type ItemType } from '../design/tokens';
 import { listExploreEvents, listPastExploreEvents, getHomePrefecture, searchWorks, listAllParticipatedWorks, upsertParticipation, leaveCalendar, toggleLike, toggleCalendarAdd, listLikedEventIds, type Work } from '../lib/api';
 import { parseCategories, loadSeenEventIds, saveSeenEventIds, isNewItem, seenKeyOf, GOODS_TAG } from '../lib/constants';
@@ -21,14 +22,14 @@ import { logSearch } from '../lib/dataLogs';
 import { addToCalendar } from '../lib/googleCalendar';
 import { useToast } from '../components/ui/Toast';
 import { REGIONS, ADJACENT } from '../lib/prefectures';
-import { useAuth } from '../contexts/AuthContext';
+import { useLoadGate } from '../hooks/useLoadGate';
 import { useHiddenContent } from '../hooks/useHiddenContent';
 import { haptic } from '../lib/haptics';
 import AutoAddNudge from '../components/autoadd/AutoAddNudge';
-import { usePremium, isPremiumCached } from '../lib/premium';
+import { usePremium, isPremiumCached, canFollowMore } from '../lib/premium';
 import { usePremiumGate } from '../hooks/usePremiumGate';
 import { useFollowGate } from '../hooks/useFollowGate';
-import { storySince, freeCutoff } from '../lib/story';
+import { storySince, freeCutoff, isStoryNew } from '../lib/story';
 import { useAdBanner } from '../lib/useAdBanner';
 import { useTourStep, finishTourNow } from '../components/OnboardingTour';
 import { useBackToClose } from '../lib/backStack';
@@ -36,11 +37,11 @@ import { useSearchSuggest, SuggestList, normalizeSearch, namesByReading, matches
 import SwipeRow from '../components/ui/SwipeRow';
 import Sheet from '../components/ui/Sheet';
 import { useDismissed, dismissEvent, restoreEvent } from '../lib/dismissed';
-import StampShelf from '../components/board/StampShelf';
 import BirthdayShelf from '../components/birthday/BirthdayShelf';
+import { isBirthdayEvent } from '../lib/birthday';
 import EmptyWorkNudge from '../components/EmptyWorkNudge';
-import { getLike, setLike } from '../lib/likeStore';
-import { syncNotifyWithLike } from '../lib/notifications';
+import { getLike } from '../lib/likeStore';
+import { sendLike } from '../lib/likeQueue';
 import { noteSearch } from '../lib/moments';
 import { likeFlyEvent } from '../lib/likeFly';
 
@@ -61,13 +62,21 @@ function loadExploreSession() {
 
 /** 探すの一覧で、おまかせ登録のはじめかたを出す位置（これからの予定の何件目のあと） */
 const NUDGE_AT = 5;
+/** 予定がまだ無い作品の案内を出す位置。一覧の上に後から入れると、予定を押し下げたうえに見出しの裏へ隠れていた */
+const EMPTY_AT = 10;
 
 export default function Explore() {
   const navigate = useNavigate();
   const navType = useNavigationType(); // POP=戻る(復元) / PUSH=新規遷移(今日へ)
   const location = useLocation();
+  // 直接開いた人は履歴が無いので、ホームへ出す（ItemDetail の goBack と同じ）
+  const goBack = () => {
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+    if (idx > 0) navigate(-1);
+    else navigate('/', { replace: true });
+  };
   const [searchParams] = useSearchParams();
-  const { user, loading: authLoading } = useAuth();
+  const { user, lost, tries, retry } = useLoadGate();
   const { isHidden } = useHiddenContent(user?.id);
   const toast = useToast();
   const premium = usePremium();
@@ -83,10 +92,15 @@ export default function Explore() {
   // 「新着」はホームの作品の丸と同じもの（数え始めたあとに投稿され、まだ見ていない予定）。探すの「未読」（見ていない予定すべて）とは別。
   // この間は絞り込みを保存しない（前は「新着を見る」で入れた未読が残り、普通に探すを開いても未読だけ・何も出ない、になっていた）
   const [onlyWork, setOnlyWork] = useState<string | null>(searchParams.get('work'));
-  const [newOnly, setNewOnly] = useState(searchParams.get('new') === '1' && !!searchParams.get('work'));
+  // おまかせの「ほかの新着」から来たときは ?new=1 だけ（フォロー中の全作品の新着）。おまかせの条件に合う予定は state.except で外す（2026-12-28）
+  const [newOnly, setNewOnly] = useState(searchParams.get('new') === '1');
+  const [except] = useState(() => new Set<string>(((location.state as { except?: string[] } | null)?.except) ?? []));
   const paramMode = searchParams.get('mode');
+  // ホームのイベントの「+◯件」から来た時は ?birthday=0。ホームの数に誕生日は入っていないので、ここでも外してそろえる（誕生日はタブで見られる）
+  const noBirthday = searchParams.get('birthday') === '0';
   const [mode, setMode] = useState<ItemType>(paramMode === 'goods' || paramMode === 'event' ? paramMode : (_ss.mode ?? 'goods'));
   const [baseItems, setItems] = useState<CalendarEvent[] | null>(null);
+  const [itemsFailed, setItemsFailed] = useState(false);
   // 終わった予定。「過去」を押したときだけ取って、これからの一覧に足す（2026-11-13 転送量を減らすため）
   const [pastItems, setPastItems] = useState<CalendarEvent[] | null>(null);
   const items = useMemo(() => {
@@ -98,7 +112,7 @@ export default function Explore() {
     const d = (e: CalendarEvent) => e.date ?? '9999';
     return [...extra, ...baseItems].sort((a, b) => d(a).localeCompare(d(b)) || a.id.localeCompare(b.id));
   }, [baseItems, pastItems]);
-  const [query, setQuery] = useState(searchParams.get('q') ?? _ss.query ?? '');
+  const [query, setQuery] = useState(searchParams.get('q') ?? (newOnly ? '' : _ss.query) ?? '');
   // 検索の回数（絞り込みのヒントのきっかけ。打ち終えて少し待ったものだけ数える）
   useEffect(() => {
     if (query.trim().length < 2) return;
@@ -118,6 +132,7 @@ export default function Explore() {
   // フォロー中の作品を読み終えたか。一覧はキャッシュから先に出るので、読み終える前に「0作品」として
   // フォローしていない人向けの案内が一瞬出ていた（2026-10-04 柴野「ヒヤヒヤする」）。読み終えるまでは読み込み中を出す
   const [followsReady, setFollowsReady] = useState(false);
+  const [followsFailed, setFollowsFailed] = useState(false);
   // 上部の作品の並びに出す、フォロー中の作品（名前つき）
   const [followedWorks, setFollowedWorks] = useState<Work[]>([]);
   const [workImages, setWorkImages] = useState<Record<string, string>>(loadWorkImages);
@@ -135,7 +150,7 @@ export default function Explore() {
 
   // フィルター状態をsessionStorageに同期（作品で絞って開いている間は保存しない）
   useEffect(() => {
-    if (onlyWork) return;
+    if (onlyWork || newOnly) return;
     sessionStorage.setItem('explore_filters', JSON.stringify({
       mode, query,
       statuses: [...selectedStatuses],
@@ -149,7 +164,7 @@ export default function Explore() {
       statuses: [...selectedStatuses], excludedWorks: [...excludedWorks], categories: [...selectedCategories],
       prefs: [...selectedPrefs], regions: [...selectedRegions], neighborActive,
     });
-  }, [mode, query, selectedStatuses, excludedWorks, selectedCategories, selectedPrefs, selectedRegions, neighborActive, filterOpen, onlyWork]);
+  }, [mode, query, selectedStatuses, excludedWorks, selectedCategories, selectedPrefs, selectedRegions, neighborActive, filterOpen, onlyWork, newOnly]);
   const todayRef = useRef<HTMLDivElement>(null);
   // 今日の線が画面の外にあるか（上か下か）。中にあるときは「今日」のボタンを出さない
   const [todayAway, setTodayAway] = useState<'up' | 'down' | null>(null);
@@ -262,8 +277,8 @@ export default function Explore() {
     setSeenSnapshot(new Set(latest));
   }, [location.key]);
   // 作品で絞って開いたときは、前に保存した「未読のみ」を持ち込まない（何も出なくなる）
-  const [showUnseenOnly, setShowUnseenOnly] = useState(() => !searchParams.get('work') && sessionStorage.getItem('explore_unseen') === '1');
-  useEffect(() => { if (!onlyWork) sessionStorage.setItem('explore_unseen', showUnseenOnly ? '1' : '0'); }, [showUnseenOnly, onlyWork]);
+  const [showUnseenOnly, setShowUnseenOnly] = useState(() => !searchParams.get('work') && searchParams.get('new') !== '1' && sessionStorage.getItem('explore_unseen') === '1');
+  useEffect(() => { if (!onlyWork && !newOnly) sessionStorage.setItem('explore_unseen', showUnseenOnly ? '1' : '0'); }, [showUnseenOnly, onlyWork, newOnly]);
   // 「新着」の範囲（ホームの作品の丸と同じ）。無料の人は毎朝9時までの投稿
   const newSince = useMemo(() => storySince(), []);
   const newCutoff = useMemo(() => (premium ? null : freeCutoff()), [premium]);
@@ -278,27 +293,29 @@ export default function Explore() {
     const from = shiftMonths(today, -12), to = shiftMonths(today, 18);
     // 期間は日付で変わるが、キーは固定（昨日の一覧でも、取り直すまでの間に出すには十分）
     const key = EXPLORE_EVENTS_KEY;
+    setItemsFailed(false);
     // キャッシュを即表示し、裏で再取得して最新化（Homeタブと共有）
     const cached = getCached<CalendarEvent[]>(key);
     if (cached) setItems(cached);
     else void loadCachedLarge<CalendarEvent[]>(key).then((v) => { if (alive && v) setItems((prev) => prev ?? v); });
     listExploreEvents(from, to)
       .then((data) => { if (!alive) return; setItems(data); setCachedLarge(key, data); })
-      .catch(() => { if (alive) setItems((prev) => prev ?? []); });
+      .catch(() => { if (alive) setItemsFailed(true); });
     return () => { alive = false; };
-  }, [today]);
+  }, [today, tries]);
 
   useEffect(() => { if (user) getHomePrefecture(user.id).then(setHomePref).catch(() => {}); }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const reloadFollows = () => {
     if (!user) return;
+    setFollowsFailed(false);
     const fkey = `follows:${user.id}`;
     const cachedF = getCached<Work[]>(fkey);
     if (cachedF) { setFollowed(new Set(cachedF.map((w) => w.id))); setFollowedWorks(cachedF); setFollowsReady(true); }
-    listAllParticipatedWorks(user.id).then((ws) => { setFollowed(new Set(ws.map((w) => w.id))); setFollowedWorks(ws); setCached(fkey, ws); })
-      .catch(() => {}).finally(() => setFollowsReady(true));
+    listAllParticipatedWorks(user.id).then((ws) => { setFollowed(new Set(ws.map((w) => w.id))); setFollowedWorks(ws); setCached(fkey, ws); setFollowsReady(true); })
+      .catch(() => setFollowsFailed(true));
   };
-  useEffect(() => { reloadFollows(); }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { reloadFollows(); }, [user?.id, tries]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!user) return;
@@ -317,15 +334,22 @@ export default function Explore() {
     return () => { alive = false; clearTimeout(t); };
   }, [query]);
 
+  // 上限の人は、作品名を打たせてから止めない（Follows.tsx の openAdd と同じ）
+  const addWork = async () => {
+    saveReturnPoint(topShown());
+    if (!(await followGate(followed.size))) setFollowSheetOpen(true);
+  };
   const toggleFollowWork = async (w: Work) => {
     if (!user) return;
     const has = followed.has(w.id);
     // 解除は常に可。追加だけ無料プランの上限で止める（今フォロー中のものは取り上げない）
-    if (!has && await followGate(followed.size)) return;
+    // 戻る位置を書くのは、止まってプレミアムの画面へ行く時だけ（止まらない時に書くと、前に詳細から戻る位置が変わる）
+    if (!has) { if (!canFollowMore(followed.size, premium)) saveReturnPoint(topShown()); if (await followGate(followed.size)) return; }
     haptic.select();
     setFollowed((prev) => { const n = new Set(prev); has ? n.delete(w.id) : n.add(w.id); return n; });
     setFollowedWorks((prev) => has ? prev.filter((x) => x.id !== w.id) : [...prev, w]);
-    try { if (has) await leaveCalendar(w.id, user.id); else await upsertParticipation(w.id, user.id); } catch { /* noop */ }
+    try { if (has) await leaveCalendar(w.id, user.id); else await upsertParticipation(w.id, user.id); }
+    catch { setFollowed(followed); setFollowedWorks(followedWorks); toast(has ? '解除できませんでした' : 'フォローできませんでした', 'error'); }
   };
 
   // オンボーディングの案内（OnboardingTour）で「気になる予定に ♡」をやってもらっているところ。
@@ -352,9 +376,9 @@ export default function Explore() {
       // 案内の間はグッズだけ（「グッズあり」のイベントは出さない）。イベントは会期・行く日の考えがあり、最初の案内には向かない
       // ので、イベントの欄が見えたときのヒント（cal-visit）で説明する（2026-11-07 柴野）
       if (mode === 'goods') return deriveItemType(e) === 'goods' || (!touring && parseCategories(e.category).includes(GOODS_TAG));
-      return deriveItemType(e) === 'event';
+      return deriveItemType(e) === 'event' && !(noBirthday && isBirthdayEvent(e));
     }),
-    [items, mode, followed, isHidden, tourFallbackWorkId, newOnly, touring],
+    [items, mode, followed, isHidden, tourFallbackWorkId, newOnly, touring, noBirthday],
   );
 
   // 案内の間、今の表示（グッズ／イベント）にこれからの予定が無くて、もう片方にはあるなら切り替える
@@ -365,8 +389,9 @@ export default function Explore() {
     if (other) setMode((m) => (m === 'goods' ? 'event' : 'goods'));
   }, [touring, items, modeItems]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 検索の候補（打っている途中から出す・2026-11-07）。かなのままでも当たる
-  const suggest = useSearchSuggest(query, modeItems);
+  // 検索の候補（打っている途中から出す・2026-11-07）。かなのままでも当たる。探す画面なので、まだ入れていない予定が先
+  const isLiked = useCallback((e: CalendarEvent) => getLike(e.id)?.liked ?? likedIds.has(e.id), [likedIds]);
+  const suggest = useSearchSuggest(query, modeItems, { liked: isLiked });
 
   const queryItems = useMemo(() => {
     // かなのまま（変換の前）でも当たるように、ひらがな・カタカナをそろえ、作品の読みも見る（2026-11-07）
@@ -446,7 +471,7 @@ export default function Explore() {
     return s;
   }, [selectedRegions, selectedPrefs, neighborActive, homePref]);
 
-  // 作品チップは「除外モデル」: 既定は全部ON(オレンジ)＝全表示、押すと除外(その作品を非表示)
+  // 出している作品。持つのは「隠す作品」の方
   const includedWorks = useMemo(
     () => new Set(workFacets.filter((f) => !excludedWorks.has(f.key)).map((f) => f.key)),
     [workFacets, excludedWorks],
@@ -476,17 +501,16 @@ export default function Explore() {
     let alive = true;
     listPastExploreEvents(shiftMonths(today, -12))
       .then((d) => { if (alive) setPastItems(d); })
-      .catch(() => { if (alive) toast('過去の予定を読み込めませんでした'); });
+      .catch(() => { if (alive) toast('過去の予定を読み込めませんでした', 'error'); });
     return () => { alive = false; };
   }, [needPast, today]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 上の「探す｜スタンプ」。スタンプ＝♡ほどではないけど、とっておいた予定（2026-11-07 柴野。探しているときに使うので探すに置く）。
-  // 前の切り替えを戻すのは、詳細から戻ってきたとき（POP）だけ
-  const [tab, setTab] = useState<'list' | 'stamp' | 'birthday'>(() => {
+  // 上の「グッズ・イベント」（list）と「誕生日」。前の切り替えを戻すのは、詳細から戻ってきたとき（POP）だけ
+  const [tab, setTab] = useState<'list' | 'birthday'>(() => {
     // お知らせの「開く」などから ?tab=birthday で直接開ける
     if (searchParams.get('tab') === 'birthday') return 'birthday';
     const saved = navType === 'POP' ? sessionStorage.getItem('explore_tab') : null;
-    return saved === 'stamp' || saved === 'birthday' ? saved : 'list';
+    return saved === 'birthday' ? saved : 'list';
   });
   useEffect(() => { try { sessionStorage.setItem('explore_tab', tab); } catch { /* noop */ } }, [tab]);
   // 左へ払って隠した予定（興味なし）。探すにだけ効く
@@ -505,8 +529,8 @@ export default function Explore() {
       // 新着だけのときは、ホームの新着の数と同じものを全部出す。状態・カテゴリ・地域の絞り込みと「過去」を隠すのは効かせない
       // （前は残った1件がこれらで隠れて、押しても何も出ず、新着1件のまま減らなかった。2026-10-04）
       if (newOnly) {
-        if (e.workId !== onlyWork) return false;
-        return !seenSnapshot.has(seenKeyOf(e)) && (e.createdAt ?? '') >= newSince && !(newCutoff && (e.createdAt ?? '') > newCutoff);
+        if (onlyWork ? e.workId !== onlyWork : except.has(e.id)) return false;
+        return isStoryNew(e, seenSnapshot, newSince, newCutoff);
       }
       if (selectedStatuses.size && !selectedStatuses.has(deriveStatus(e))) return false;
       if (!selectedStatuses.size && !showEnded && isOver(e)) return false;
@@ -517,7 +541,7 @@ export default function Explore() {
       if (allowedPrefs.size && (!e.prefecture || !allowedPrefs.has(e.prefecture))) return false;
       return true;
     });
-  }, [queryItems, dismissed, selectedStatuses, excludedWorks, onlyWork, newOnly, seenSnapshot, newSince, newCutoff, selectedCategories, allowedPrefs, showEnded, isOver]);
+  }, [queryItems, dismissed, selectedStatuses, excludedWorks, onlyWork, newOnly, except, seenSnapshot, newSince, newCutoff, selectedCategories, allowedPrefs, showEnded, isOver]);
   useEffect(() => {
     const el = todayRef.current;
     if (!el || typeof IntersectionObserver === 'undefined') { setTodayAway(el ? 'down' : null); return; }
@@ -579,7 +603,6 @@ export default function Explore() {
     setWin({ past: 20, up: WINDOW_STEP });
   }, [windowKey]);
   const shownPast = useMemo(() => past.slice(Math.max(0, past.length - win.past)), [past, win.past]);
-  const likedItems = useMemo(() => (items ?? []).filter((e) => likedIds.has(e.id)), [items, likedIds]);
   const shownUpcoming = useMemo(() => upcoming.slice(0, win.up), [upcoming, win.up]);
   // 上に足すと中身が下へずれるので、見ていた予定が動いた分だけスクロールを戻す。
   // 足した高さで戻すと、自分で位置を保つブラウザ（スクロールアンカーのある Safari）では二重に戻って大きく跳ねた（-8,090px）。
@@ -687,15 +710,19 @@ export default function Explore() {
   }, [followedWorks, excludedWorks, onlyWork, mode, selectedCategories, allowedPrefs]);
   const activeCount = selectedStatuses.size + selectedCategories.size + selectedPrefs.size + selectedRegions.size + (neighborActive ? 1 : 0);
 
-  const onLikeTile = async (e: CalendarEvent, want: boolean) => { haptic.select(); return user ? toggleLike(e.id, user.id, want) : undefined; };
+  const onLikeTile = async (e: CalendarEvent, want: boolean) => { if (!want) haptic.select(); return user ? toggleLike(e.id, user.id, want) : undefined; };
   const onCalendarTile = async (e: CalendarEvent) => {
     haptic.select();
     const r = await addToCalendar(e);
     if (r !== 'fail' && user) toggleCalendarAdd(e.id, user.id).catch(() => {});
-    toast(r === 'google' ? 'Googleカレンダーに追加しました' : r === 'ics' ? 'カレンダーに追加しました' : '日付未定のため追加できません');
+    toast(r === 'google' ? 'Googleカレンダーに追加しました' : r === 'ics' ? 'カレンダーに追加しました' : '日付未定のため追加できません', r === 'google' || r === 'ics' ? undefined : 'error');
   };
 
+  // 読めなかった時だけ（控えで中身が出ていれば、裏の取り直しの失敗は言わない）。誕生日のタブは作品だけあれば出せる
+  const followsLost = !followsReady && (lost || followsFailed);
+  const listLost = followsLost || (items === null && (lost || itemsFailed));
   const gridClass = 'flex flex-col';
+  const emptyNudge = !touring && !!items?.length && <EmptyWorkNudge works={emptyWorks} />;
   const workColorMap = useMemo(() => buildWorkColorMap([...followed].map((id) => ({ id }))), [followed]);
 
   // content-visibility: 画面外カードの描画・レイアウト計算をスキップして長いリストを軽くする。
@@ -707,58 +734,31 @@ export default function Explore() {
     const el = document.querySelector<HTMLElement>(`[data-event-id="${id}"]`);
     if (el) sessionStorage.setItem('explore_anchor', JSON.stringify({ id, top: el.getBoundingClientRect().top }));
   };
-  // 左へ払うと探すから隠す（興味なし）。トーストの「元に戻す」か、一覧の下の「非表示にした予定」から戻せる
+  /** 予定を押さずに離れる時の目印: 見出しの下で一番上に見えている予定 */
+  const topShown = () => [...document.querySelectorAll<HTMLElement>('[data-event-id]')].find((el) => el.getBoundingClientRect().top > 100)?.dataset.eventId ?? '';
+  // 左へ払うと探すから隠す（興味なし）。トーストの「戻す」か、一覧の下の「非表示にした予定」から戻せる
   const onDismiss = (e: CalendarEvent) => {
     // 隠した予定は見たことにする（新着の数に残ると、探すでは隠れているのにホームの新着が減らない）
     if (!seenIdsRef.current.has(seenKeyOf(e))) { seenIdsRef.current.add(seenKeyOf(e)); saveSeenEventIds(seenIdsRef.current); setSeenTick((t) => t + 1); }
     dismissEvent(e.id);
-    toast('探すから非表示にしました', 'success', { label: '元に戻す', onClick: () => restoreEvent(e.id) });
+    toast('探すから非表示にしました', 'success', { label: '戻す', onClick: () => restoreEvent(e.id) });
   };
-  // スタンプの一覧で ♡ を押したとき（入っていなければ追加、入っていれば外す）
-  const onStampLike = async (e: CalendarEvent) => {
-    if (!user) return;
-    const want = !isLiked(e);
-    const prev = getLike(e.id) ?? { liked: !want, count: e.likes ?? 0 };
-    setLike(e.id, { liked: want, count: prev.count + (want ? 1 : -1) });
-    setLikedIds((s) => { const n = new Set(s); if (want) n.add(e.id); else n.delete(e.id); return n; });
-    const notify = syncNotifyWithLike(e, want);
-    try {
-      const r = await toggleLike(e.id, user.id, want);
-      setLike(e.id, { liked: r.liked, count: r.count });
-      toast(want ? 'カレンダーに追加しました' : 'カレンダーから外しました');
-    } catch {
-      setLike(e.id, prev);
-      toast('うまくいきませんでした。通信を確かめてください', 'error');
-    }
-    await notify;
-  };
-  // 右へ払うと ♡（カレンダーに追加）。もう入っていれば何もしない（外すのはカレンダーの画面で）
-  const isLiked = (e: CalendarEvent) => getLike(e.id)?.liked ?? likedIds.has(e.id);
+  // 右へ払うと ♡（カレンダーに入れる）。もう入っていれば何もしない（外すのはカレンダーの画面で）
   const onSwipeLike = async (e: CalendarEvent) => {
     if (!user) return;
     if (isLiked(e)) { toast('もうカレンダーに入っています'); return; }
-    const prev = getLike(e.id) ?? { liked: false, count: e.likes ?? 0 };
-    setLike(e.id, { liked: true, count: prev.count + 1 });
     setLikedIds((s) => new Set(s).add(e.id));
     likeFlyEvent(e.id);
-    const notify = syncNotifyWithLike(e, true);
-    try {
-      const r = await toggleLike(e.id, user.id, true);
-      setLike(e.id, { liked: r.liked, count: r.count });
-      toast('カレンダーに追加しました');
-    } catch {
-      setLike(e.id, prev);
-      setLikedIds((s) => { const n = new Set(s); n.delete(e.id); return n; });
-      toast('追加できませんでした。通信を確かめてください', 'error');
-    }
-    await notify;
+    const ok = await sendLike(e, true, false, (want) => toggleLike(e.id, user.id, want));
+    if (ok) toast('カレンダーに入れました');
+    else setLikedIds((s) => { const n = new Set(s); n.delete(e.id); return n; });
   };
   const renderCard = (e: CalendarEvent) => (
     <div key={e.id} ref={observeSeen} data-event-id={e.id} data-seen-key={seenKeyOf(e)}
       style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 196px' }}>
-      {/* 左へ払うと非表示、右へ払うと ♡（カレンダーに追加） */}
+      {/* 左へ払うと非表示、右へ払うと ♡（カレンダーに入れる） */}
       <SwipeRow label="非表示" icon={<EyeOff size={16} />} color="#8e8e93" onSwipe={() => onDismiss(e)}
-        right={{ label: isLiked(e) ? '追加済み' : 'カレンダーに追加', icon: <Heart size={16} fill="currentColor" />, color: 'var(--accent-color)', onSwipe: () => { void onSwipeLike(e); } }}>
+        right={{ label: isLiked(e) ? '追加済み' : 'カレンダーに入れる', icon: <Heart size={16} fill="currentColor" />, color: 'var(--accent-color)', onSwipe: () => { void onSwipeLike(e); } }}>
         <ItemCard event={e} layout={mode === 'goods' ? 'wide' : 'list'} isNew={isNewItem(seenKeyOf(e), e.createdAt, seenSnapshot)} likedInit={likedIds.has(e.id)}
           workColor={e.workId ? (workColorMap.get(e.workId) ?? 'var(--accent-color)') : 'var(--accent-color)'}
           onOpen={() => { saveReturnPoint(e.id); navigate(`/item/${e.id}`); }} onLike={(want) => onLikeTile(e, want)} onCalendar={() => onCalendarTile(e)} />
@@ -771,16 +771,19 @@ export default function Explore() {
       <div ref={headerRef} className="px-4 pb-2 sticky top-0 z-20" data-skin-bar="main" style={{ paddingTop: adPad, backgroundColor: 'var(--bg-primary)' }}>
         {/* 上段: 見出し・検索（虫眼鏡から広がる）・絞り込み。2026-11-07 デザインの一新でボタンを2つに絞った */}
         <div className="flex items-center gap-1 h-11">
-          <ExpandingSearch value={query} onChange={setQuery} placeholder={mode === 'goods' ? 'グッズを検索' : 'イベントを検索'}
+          {/* 欄の外に置く（見出しの中だと、検索を開いた時に矢印ごと消える）。案内の間は幕の下で押せないので出さない */}
+          {!touring && <button onClick={goBack} aria-label="戻る" className="pressable tap-44 p-2 -ml-2"><ArrowLeft size={22} /></button>}
+          <ExpandingSearch value={query} onChange={setQuery} placeholder={newOnly ? 'グッズ・イベントを検索' : mode === 'goods' ? 'グッズを検索' : 'イベントを検索'}
             title={<h1 className="text-[24px] font-extrabold">探す</h1>} sideRef={sideRef}
             suggest={<SuggestList query={query} works={suggest.works} events={suggest.events}
               onWork={(w) => { setQuery(w.name); (document.activeElement as HTMLElement | null)?.blur(); }}
               onEvent={(e) => { saveReturnPoint(e.id); navigate(`/item/${e.id}`); }}
-              onAll={() => (document.activeElement as HTMLElement | null)?.blur()} />} />
+              onAll={() => (document.activeElement as HTMLElement | null)?.blur()} />}
+            startOpen={navType !== 'POP' && !!(location.state as { search?: boolean } | null)?.search} />
           <SearchSideButtons ref={sideRef} gap={2}>
-          <button onClick={async () => { haptic.select(); if (!filterOpen && activeCount === 0 && await gate('filters')) return; setFilterOpen((v) => !v); }}
+          <button onClick={async () => { if (!filterOpen && activeCount === 0) { saveReturnPoint(topShown()); if (await gate('filters')) return; } setFilterOpen((v) => !v); }}
             aria-label="絞り込み" aria-pressed={filterOpen}
-            className="pressable relative w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
+            className="pressable tap-44 w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
             style={activeCount > 0
               ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }
               : { color: 'var(--label-primary)', backgroundColor: filterOpen ? 'var(--fill-tertiary)' : undefined }}>
@@ -793,11 +796,13 @@ export default function Explore() {
           </SearchSideButtons>
         </div>
 
-        {/* グッズ｜イベント｜スタンプ（前はグッズ⇄イベントの切り替えと、探す｜スタンプが別々だった）。右に未読・過去 */}
-        {/* 狭い画面でも折り返さない（入らないときは横に流す・2026-12-03 誕生日を足して4つになったため） */}
-        <div className="flex items-end gap-3.5 mt-1 overflow-x-auto" role="tablist" style={{ borderBottom: '0.5px solid var(--separator)', scrollbarWidth: 'none' }}>
-          {([['goods', 'グッズ'], ['event', 'イベント'], ['birthday', '誕生日'], ['stamp', 'スタンプ']] as const).map(([k, label]) => {
-            const on = k === 'stamp' || k === 'birthday' ? tab === k : tab === 'list' && mode === k;
+        {/* グッズ｜イベント｜誕生日。右に未読・過去 */}
+        {/* 狭い画面でも折り返さない（入らないときは横に流す）。
+            新着だけの間は種類・未読・過去で分けずに全部出すので、押しても変わらないこの段は出さない（2026-12-28） */}
+        {/* 横に流れる段は、はみ出した押せる範囲が切れる。見た目の位置のまま上へ6px 広げて、その中で押せるようにする */}
+        {!newOnly && <div className="flex items-end gap-3.5 mt-[-2px] overflow-x-auto" role="tablist" style={{ borderBottom: '0.5px solid var(--separator)', scrollbarWidth: 'none' }}>
+          {([['goods', 'グッズ'], ['event', 'イベント'], ['birthday', '誕生日']] as const).map(([k, label]) => {
+            const on = k === 'birthday' ? tab === k : tab === 'list' && mode === k;
             // 案内の間はグッズで案内するので、ほかへは切り替えさせない
             const locked = touring && !on;
             return (
@@ -805,12 +810,12 @@ export default function Explore() {
                 onClick={() => {
                   if (on) return;
                   haptic.select();
-                  if (k === 'stamp' || k === 'birthday') { setTab(k); window.scrollTo(0, 0); return; }
+                  if (k === 'birthday') { setTab(k); window.scrollTo(0, 0); return; }
                   if (tab !== 'list') { setTab('list'); window.scrollTo(0, 0); }
                   if (mode !== k) setMode(k);
                 }}
-                className="pressable relative flex-shrink-0 whitespace-nowrap pb-2 pt-1 text-[15px] font-extrabold disabled:opacity-30"
-                style={{ color: on ? 'var(--label-primary)' : 'var(--label-tertiary)' }}>
+                className="pressable relative flex-shrink-0 whitespace-nowrap pb-2 pt-[11.5px] text-[15px] font-extrabold disabled:opacity-30"
+                style={{ color: on ? 'var(--label-primary)' : 'var(--label-secondary)' }}>
                 {label}
                 {on && <span className="absolute inset-x-0 bottom-0 h-[2.5px] rounded-full" style={{ backgroundColor: 'var(--label-primary)' }} />}
               </button>
@@ -823,23 +828,23 @@ export default function Explore() {
               <TextToggle active={showEnded} label="過去" onClick={toggleEnded} />
             </span>
           )}
-        </div>
+        </div>}
 
         {/* 下段: 作品の並び（カレンダーと同じ。押すとその作品を隠す）＋ 作品を足す */}
         <WorkChipsRow works={followedWorks} colors={workColorMap} images={workImages} excluded={excludedWorks}
           onToggle={(id) => toggleIn(setExcludedWorks, id)} onShowAll={() => setExcludedWorks(new Set())}
           trailing={
-            <button data-hint="ex-follow" onClick={() => { haptic.select(); setFollowSheetOpen(true); }}
-              className="pressable flex-shrink-0 flex items-center gap-1 h-[34px] px-3 rounded-full text-[13px] font-bold whitespace-nowrap"
+            <button data-hint="ex-follow" onClick={() => void addWork()}
+              className="pressable tap-h44 flex-shrink-0 flex items-center gap-1 h-[34px] px-3 rounded-full text-[13px] font-bold whitespace-nowrap"
               style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>
               <Plus size={14} strokeWidth={2.6} aria-hidden />作品
             </button>
           } />
-        {onlyWork && (
+        {(onlyWork || newOnly) && (
           <button onClick={() => { haptic.select(); setOnlyWork(null); setNewOnly(false); navigate('/explore', { replace: true }); }}
-            className="pressable mt-2 self-start inline-flex items-center gap-1 h-7 px-3 rounded-full text-[13px] font-bold"
+            className="pressable tap-h44 mt-2 self-start inline-flex items-center gap-1 h-7 px-3 rounded-full text-[13px] font-bold"
             style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 18%, transparent)', color: 'var(--accent-text)' }}>
-            {followedWorks.find((w) => w.id === onlyWork)?.name ?? '1作品'}{newOnly ? 'の新着だけ表示中' : 'だけ表示中'} <X size={13} />
+            {onlyWork ? `${followedWorks.find((w) => w.id === onlyWork)?.name ?? '1作品'}${newOnly ? 'の新着だけ表示中' : 'だけ表示中'}` : '新着だけ表示中'} <X size={13} />
           </button>
         )}
 
@@ -848,7 +853,7 @@ export default function Explore() {
           <div className="mt-2 flex flex-col gap-1.5">
             {workMatches.filter((w) => !followed.has(w.id)).map((w) => (
               <div key={w.id} className="flex items-center justify-between gap-2 rounded-[12px] border border-subtle px-3 py-2" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-                <span className="text-[13px] font-bold truncate">{w.name}<span className="text-[11px] text-label-tertiary"> ・未フォロー</span></span>
+                <span className="text-[13px] font-bold truncate">{w.name}<span className="text-[11px] text-label-secondary"> ・未フォロー</span></span>
                 <button onClick={() => toggleFollowWork(w)} className="pressable text-[13px] px-3 py-1 rounded-full font-normal flex-shrink-0"
                   style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>＋フォロー</button>
               </div>
@@ -869,7 +874,7 @@ export default function Explore() {
             onClear={clearFilters} resultCount={visible.length}
             action={autoAddRule && (
               // 絞り込み＝今ある予定、おまかせ登録＝これから出る予定。同じ条件のまま登録の画面を開く（2026-12-17 柴野「絞り込みと合体させた方がいいのか」）
-              <button onClick={() => { haptic.select(); saveAutoAddDraft(null); navigate('/auto-add', { state: { rule: autoAddRule } }); }}
+              <button onClick={() => { saveAutoAddDraft(null); navigate('/auto-add', { state: { rule: autoAddRule } }); }}
                 className="pressable w-full flex items-center gap-2 px-3 py-2.5 text-left border-t border-subtle">
                 <CalendarPlus size={16} className="flex-shrink-0" style={{ color: 'var(--accent-text)' }} />
                 <span className="text-[13px] font-bold flex-1">この条件の新しい予定を自動で入れる</span>
@@ -886,48 +891,42 @@ export default function Explore() {
         </p>
       )}
 
-      {tab === 'list' && items && items.length > 0 && followsReady && (
-        <div className="px-4">
-          <EmptyWorkNudge works={emptyWorks} />
-        </div>
-      )}
-
       <div
         className="px-4 pb-4"
         onClickCapture={(e) => {
           // 絞り込みパネルを開いたまま下の予定をタップしたら、まずパネルを畳む（タップは詳細に伝播させない）
-          if (filterOpen) { e.stopPropagation(); haptic.select(); setFilterOpen(false); }
+          if (filterOpen) { e.stopPropagation(); setFilterOpen(false); }
         }}
       >
-        {tab === 'stamp' ? (
-          user ? <StampShelf userId={user.id} likedIds={likedIds} excludedWorks={excludedWorks} onOpen={(e) => navigate(`/item/${e.id}`)} onLike={onStampLike} /> : null
-        ) : tab === 'birthday' ? (
+        {tab === 'birthday' ? followsLost ? <LoadFailed onRetry={retry} /> : !followsReady ? <SkeletonList count={4} /> : (
           <BirthdayShelf workIds={[...followed]} excludedWorks={excludedWorks} colors={workColorMap}
             onOpen={(e) => navigate(`/item/${e.id}`)} />
-        ) : items === null || (!followsReady && (authLoading || !!user)) ? (
+        ) : listLost ? (
+          <LoadFailed onRetry={retry} />
+        ) : items === null || !followsReady ? (
           <SkeletonList count={4} />
         ) : visible.length === 0 ? (
           followed.size === 0 ? (
             <div className="text-center py-16">
               <p className="text-label-secondary text-[13px]">フォロー中の作品はありません</p>
-              <button onClick={() => { haptic.select(); setFollowSheetOpen(true); }}
+              <button onClick={() => setFollowSheetOpen(true)}
                 className="pressable mt-4 inline-flex items-center gap-1 px-4 py-2 rounded-full text-[15px] font-bold"
                 style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
                 <Plus size={16} /> 作品をフォロー
               </button>
             </div>
           ) : (
-            <div className="text-center py-16">
-              <p className="text-label-secondary text-[13px]">該当する{mode === 'goods' ? 'グッズ' : 'イベント'}がありません</p>
+            <><div className="text-center py-16">
+              <p className="text-label-secondary text-[13px]">{newOnly && !query ? '新着はまだありません' : `該当する${newOnly ? '予定' : mode === 'goods' ? 'グッズ' : 'イベント'}がありません`}</p>
               {/* 案内の途中で、いいねできる予定がどこにも無いときの逃げ道（スキップの無い案内で閉じ込めないため） */}
               {touring && !tourFallbackWorkId && (
-                <button onClick={() => { haptic.select(); finishTourNow(); }}
+                <button onClick={() => finishTourNow()}
                   className="pressable mt-4 px-5 py-2 rounded-full text-[15px] font-bold"
                   style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
                   はじめる
                 </button>
               )}
-            </div>
+            </div>{emptyNudge}</>
           )
         ) : (
           <>
@@ -940,18 +939,20 @@ export default function Explore() {
             </div>
             {upcoming.length > 0
               ? <><div className={gridClass}>
-                  {shownUpcoming.slice(0, NUDGE_AT).map(renderCard)}
-                  {/* おまかせ登録のはじめかた（2026-12-17）。何件か見て、探すのが手間だと感じるあたりに1つだけ */}
-                  {user && !touring && shownUpcoming.length > NUDGE_AT && (
-                    <div className="pb-3"><AutoAddNudge place="explore" events={likedItems} fallback={upcoming} workIds={followed} userId={user.id} premium={premium} /></div>
-                  )}
-                  {shownUpcoming.slice(NUDGE_AT).map(renderCard)}
+                  {shownUpcoming.flatMap((e, i) => [
+                    renderCard(e),
+                    // おまかせ登録のはじめかた（2026-12-17）。何件か見て、探すのが手間だと感じるあたりに1つだけ
+                    i === NUDGE_AT - 1 && user && !touring && shownUpcoming.length > NUDGE_AT && (
+                      <div key="auto-add" className="pb-3"><AutoAddNudge place="explore" userId={user.id} premium={premium} /></div>
+                    ),
+                    i === Math.min(EMPTY_AT, upcoming.length) - 1 && <div key="empty-work">{emptyNudge}</div>,
+                  ])}
                 </div><div ref={bottomSentinel} /></>
-              : <p className="text-center text-label-tertiary text-[13px] py-6">これからの{mode === 'goods' ? 'グッズ' : 'イベント'}はありません</p>}
+              : <><p className="text-center text-label-secondary text-[13px] py-6">これからの{mode === 'goods' ? 'グッズ' : 'イベント'}はありません</p>{emptyNudge}</>}
           </>
         )}
         {tab === 'list' && dismissedHere.length > 0 && (
-          <button onClick={() => { haptic.select(); setDismissedOpen(true); }}
+          <button onClick={() => setDismissedOpen(true)}
             className="pressable block mx-auto mt-4 mb-2 px-3 py-1.5 text-[13px] text-label-secondary">
             非表示にした予定 {dismissedHere.length}件 ›
           </button>
@@ -983,7 +984,7 @@ export default function Explore() {
                 <div className="text-[15px] font-bold leading-snug line-clamp-2">{e.title}</div>
               </button>
               <button onClick={() => { haptic.select(); restoreEvent(e.id); }}
-                className="pressable flex-shrink-0 px-3 py-1.5 rounded-full text-[13px] font-bold"
+                className="pressable tap-h44 flex-shrink-0 px-3 py-1.5 rounded-full text-[13px] font-bold"
                 style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>戻す</button>
             </div>
           ))}
@@ -997,7 +998,7 @@ export default function Explore() {
 function TextToggle({ active, label, count, onClick }: { active: boolean; label: string; count?: number; onClick: () => void }) {
   return (
     <button onClick={onClick} aria-pressed={active}
-      className="pressable h-7 px-2.5 rounded-full flex items-center gap-1 text-[13px] font-bold"
+      className="pressable tap-h44 h-7 px-2.5 rounded-full flex items-center gap-1 text-[13px] font-bold"
       style={active ? { backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }}>
       {label}{!!count && <span className="num">{count}</span>}
     </button>

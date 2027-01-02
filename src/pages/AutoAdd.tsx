@@ -1,31 +1,45 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ArrowUp, Bell, CalendarDays, Check, ChevronDown, ChevronRight, Crown, Heart, Plus, Trash2, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
+import { ChevronDown, ChevronRight, Clock, Crown, Heart, Plus, Search } from 'lucide-react';
+import { canSave } from '../lib/supabase';
 import { listAllParticipatedWorks, listExploreEvents, listLikedEventIds, toggleLike, type Work } from '../lib/api';
-import { listAutoAddRules, saveAutoAddRule, setAutoAddRuleEnabled, deleteAutoAddRule, listAutoAdded, likeMany, ruleFromText, loadAutoAddDraft, saveAutoAddDraft, EMPTY_RULE, AUTO_ADD_FREE_RULES, type SavedRule, type AutoAddMode } from '../lib/autoAdd';
+import { listAutoAddRules, saveAutoAddRule, setAutoAddRuleEnabled, deleteAutoAddRule, listAutoAdded, likeMany, loadAutoAddDraft, peekAutoAdd, peekAutoAddRules, saveAutoAddDraft, AUTO_ADD_FREE_RULES, type SavedRule } from '../lib/autoAdd';
 import { sendLike } from '../lib/likeQueue';
-import { matchesRule, eventCategories, ruleSummary, cleanRule, AUTO_ADD_GOODS_CATEGORIES, AUTO_ADD_EVENT_CATEGORIES, AUTO_ADD_MAX_KEYWORDS, AUTO_ADD_MAX_KEYWORD_LENGTH, AUTO_ADD_MAX_RULES, type AutoAddRule } from '../lib/autoAddMatch';
-import { suggestRules } from '../lib/autoAddSuggest';
-import { getCached, setCached, EXPLORE_EVENTS_KEY } from '../lib/swrCache';
-import { loadHiddenWorkIds, loadMutedWorkIds, FEATURE_PREMIUM } from '../lib/constants';
-import { REGIONS } from '../lib/prefectures';
-import { displayImageUrls } from '../lib/image';
-import { deriveStatus, formatItemDate, todayStr } from '../design/tokens';
+import { keepLiked } from '../lib/keepLiked';
+import { getLike } from '../lib/likeStore';
+import { passEvent, restorePassed, usePassed } from '../lib/passed';
+import { useDismissed } from '../lib/dismissed';
+import { matchesRule, cleanRule, AUTO_ADD_MAX_RULES, type AutoAddRule } from '../lib/autoAddMatch';
+import { firstRuleFor, openEvents } from '../lib/autoAddSuggest';
+import { markHintsSeen } from '../lib/hintsSeen';
+import { markOmaSeen } from '../lib/omaFresh';
+import { freeCutoff, isStoryNew, nextDateOf, nextFreeDelivery, storySince } from '../lib/story';
+import { getCached, loadCachedLarge, setCached, EXPLORE_EVENTS_KEY } from '../lib/swrCache';
+import { peekFollows } from '../lib/mineCache';
+import { addSeenEventId, loadSeenEventIds, seenKeyOf, FEATURE_PREMIUM, LIKED_EVENT } from '../lib/constants';
+import { buildWorkColorMap } from '../lib/workColors';
+import { todayStr } from '../design/tokens';
 import { usePremium } from '../lib/premium';
-import { usePremiumGate } from '../hooks/usePremiumGate';
+import { useAdBanner } from '../lib/useAdBanner';
 import { useHiddenContent } from '../hooks/useHiddenContent';
-import { useBackToClose } from '../lib/backStack';
-import { useAuth } from '../contexts/AuthContext';
+import { logMoment } from '../lib/screenLog';
+import { useLoadGate } from '../hooks/useLoadGate';
 import { useToast } from '../components/ui/Toast';
 import { useConfirm } from '../components/ui/ConfirmDialog';
-import Chip from '../components/ui/Chip';
 import Toggle from '../components/ui/Toggle';
-import OptImg from '../components/ui/OptImg';
-import NoImageArt from '../components/item/NoImageArt';
-import { buildWorkColorMap, eventColorFrom } from '../lib/workColors';
-import LineLoader from '../components/ui/LineLoader';
+import Sheet from '../components/ui/Sheet';
+import WorkFollowSheet from '../components/WorkFollowSheet';
 import AutoAddDemo from '../components/autoadd/AutoAddDemo';
+import CandidateDeck from '../components/autoadd/CandidateDeck';
+import RuleEditor, { Sentence } from '../components/autoadd/RuleEditor';
+import { NotifyAllButton, NotifyAllText, useNotifyAll } from '../components/story/NotifyAll';
+import NextTimeAsk from '../components/autoadd/NextTimeAsk';
+import { noteDecided, dropDecided } from '../lib/autoAddLearn';
+import { blankDraft, draftFromRule, poolOf, type EditorPage, type RuleDraft } from '../components/autoadd/ruleDraft';
+import { CrownBadge, EventRow, GoldLine, RuleSentence, RuleThumb, Thumb, UndoPill, howText, kindsText, tailText } from '../components/autoadd/parts';
+import LoadFailed from '../components/ui/LoadFailed';
 import { SkeletonList } from '../components/ui/Skeleton';
+import { useTourStep, tourToExplore } from '../components/OnboardingTour';
 import { haptic } from '../lib/haptics';
 import type { CalendarEvent } from '../types';
 
@@ -43,10 +57,21 @@ import type { CalendarEvent } from '../types';
 //   ・探すの絞り込みから、その条件のままここを開ける（Explore.tsx → ruleFromFilters）。絞り込み＝今ある予定、おまかせ＝これから出る予定
 // 2026-12-17（決まった形）柴野「無料の形は、それがいいのかなと思っている」:
 //   ・無料 … 条件は1つまで。合う予定は「候補」としてここに並び、自分で1件ずつ ♡ する。自動では入らない
-//   ・プレミアム … 条件は何個でも。新しい予定が出るたびに自動で入る。まとめて入れるも使える
+//   ・プレミアム … 条件は20個まで。新しい予定が出るたびに自動で入る。まとめて入れるも使える
 //   無料の不便（開いて、1件ずつ押す・条件は1つ）が、そのままプレミアムの中身になる。
 //   2つ目の条件・「まとめて入れる」・「自動で入れる」を押したら、プレミアムの案内へ（/premium?from=autoAdd）
 // 実際に入れるのはボット（api/_autoadd.ts・10分おき）。当たるかどうかは同じ関数（lib/autoAddMatch.ts）で決める
+//
+// 2026-12-28 下のタブになった（柴野「探すのタブをおまかせに」）。画面を作り直した:
+//   ・頭の説明はやめて、開いたらすぐ触れる物を置く。無料は候補のカードを1枚ずつ（スキップ・戻す・いいね）、プレミアムは入った予定の数
+//   ・条件を選ぶ所は1ページに1つずつ（components/autoadd/RuleEditor.tsx）。条件が1つも無ければ「どの作品」から始まる（2027-01-02 に変えた。下）
+//   ・探す（/explore）へは、右上の虫めがねと「ほかの新着」から。?new=1&work=<作品> で、作品を選んだ状態から条件を追加できる
+//   無料とプレミアムの線は、上の「決まった形」のまま
+// 2027-01-02 条件が1つも無い人には、「どの作品」の一覧の代わりに、出来上がった条件を1つと「これではじめる」を出す（lib/autoAddSuggest の firstRule）。
+//   押すまで保存しない。箱を押すと、その中身のまま条件を作る画面が開く
+// 2026-12-28 柴野「無料は、新着の更新が毎朝9時のみにした方がいいのかな」: 無料の人の候補も、ホームの新着と同じ決まり
+// （lib/story の freeCutoff）で、9時より後に投稿された予定は次の9時から出す。待っている分は件数だけ見せる
+
 
 function shiftMonths(base: string, n: number): string {
   const d = new Date(base + 'T00:00:00');
@@ -54,709 +79,594 @@ function shiftMonths(base: string, n: number): string {
   return todayStr(d);
 }
 
-function Thumb({ e, size }: { e: CalendarEvent; size: number }) {
-  const [bad, setBad] = useState(false);
-  const img = displayImageUrls(e.imageUrl, e.authorId)[0];
-  const show = !!img && !bad;
-  // 画像の無い予定は、作品の色と種類のアイコンの絵にする（カレンダーの行と同じ）
-  const color = useMemo(() => (show ? '' : eventColorFrom(buildWorkColorMap(), e)), [show, e]);
-  return (
-    <div className="rounded-[8px] overflow-hidden bg-fill-3 flex items-center justify-center flex-shrink-0" style={{ width: size, height: size }}>
-      {show
-        ? <OptImg src={img} w={192} alt="" loading="lazy" onError={() => setBad(true)} className="w-full h-full object-contain" />
-        : <NoImageArt category={e.category} color={color} size="sm" />}
-    </div>
-  );
-}
-
-function EventRow({ e, liked, onOpen, onLike }: {
-  e: CalendarEvent; liked?: boolean; onOpen: () => void;
-  /** 渡すと、右に ♡ のボタンが付く（候補を1件ずつ入れる） */
-  onLike?: (want: boolean) => void;
-}) {
-  return (
-    <div className="flex items-center gap-1">
-      <button onClick={onOpen} className="pressable flex-1 min-w-0 flex items-center gap-3 text-left py-1.5">
-        <Thumb e={e} size={52} />
-        <div className="flex-1 min-w-0">
-          <div className="text-[13px] font-bold leading-snug line-clamp-2">{e.title}</div>
-          <div className="text-[11px] text-label-secondary truncate mt-0.5">{formatItemDate(e, deriveStatus(e))}{e.workName ? `・${e.workName}` : ''}</div>
-        </div>
-        {!onLike && liked && <Heart size={14} fill="currentColor" className="flex-shrink-0" style={{ color: 'var(--accent-color)' }} />}
-      </button>
-      {onLike && (
-        <button onClick={() => onLike(!liked)} aria-label={liked ? 'カレンダーから外す' : 'カレンダーに入れる'} aria-pressed={!!liked}
-          className="pressable tap-44 flex-shrink-0 w-11 h-11 flex items-center justify-center"
-          style={{ color: liked ? 'var(--accent-color)' : 'var(--label-tertiary)' }}>
-          <Heart key={liked ? 'on' : 'off'} size={22} fill={liked ? 'currentColor' : 'none'} style={{ animation: liked ? 'swipePop 0.25s ease-out' : undefined }} />
-        </button>
-      )}
-    </div>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="mt-4">
-      <div className="text-[13px] font-bold text-label-secondary mb-1.5 px-1">{title}</div>
-      <div className="flex flex-wrap gap-1.5">{children}</div>
-    </div>
-  );
-}
-
-type Editing = { id?: string; rule: AutoAddRule; mode: AutoAddMode };
-
 const DAY_MS = 86400000;
-/** 「今ある◯件を入れる」を出す上限（広い条件で何百件も入らないように） */
+/** 候補をまとめて入れられる上限（広い条件で何百件も入らないように） */
 const ADD_NOW_MAX = 50;
+/** 条件がこれより多いときは、はじめの3つだけ出して畳む */
+const RULES_SHOWN = 4;
 
-/** 頭の一言。プレミアムの人には王冠と「自動で」、無料の人には「候補に並ぶ」（できることをそのまま言う） */
-function Hero({ premium, compact }: { premium: boolean; compact?: boolean }) {
-  if (!premium) {
-    return (
-      <div className={compact ? 'px-1 pt-1 pb-3' : 'px-1 pt-2 pb-4'}>
-        <h1 className={`${compact ? 'text-[20px]' : 'text-[24px]'} font-extrabold leading-snug`}>条件に合う予定を、<br />候補にまとめる</h1>
-      </div>
-    );
-  }
-  return (
-    <div className={compact ? 'px-1 pt-1 pb-3' : 'px-1 pt-2 pb-4'}>
-      {FEATURE_PREMIUM && (
-        <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-1 rounded-full"
-          style={{ color: 'var(--accent-on)', backgroundColor: 'var(--accent-color)' }}>
-          <Crown size={12} strokeWidth={2.5} />プレミアム
-        </span>
-      )}
-      <h1 className={`${compact ? 'text-[20px]' : 'text-[24px]'} font-extrabold leading-snug mt-2`}>条件に合う予定を、<br />自動でカレンダーに</h1>
-    </div>
-  );
-}
-
-/** 無料の人に、プレミアムなら自動で入ることを1行で（押すと案内へ） */
-function AutoLine({ text, onClick, className = '' }: { text: string; onClick: () => void; className?: string }) {
-  if (!FEATURE_PREMIUM) return null;
-  return (
-    <button onClick={onClick} className={`pressable w-full flex items-center gap-2 px-3.5 py-2.5 rounded-[12px] text-left ${className}`}
-      style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 12%, transparent)' }}>
-      <Crown size={15} strokeWidth={2.5} className="flex-shrink-0" style={{ color: 'var(--accent-text)' }} />
-      <span className="text-[13px] font-bold flex-1 leading-snug">{text}</span>
-      <ChevronRight size={16} className="text-label-tertiary flex-shrink-0" />
-    </button>
-  );
-}
-
-/** 候補を一度に見せる数（「もっと見る」で足す） */
-const CAND_PAGE = 20;
+type Decided = { e: CalendarEvent; dir: 1 | -1 };
+/** 詳細を見て戻ったときに、決めた続き（戻す・◯件をカレンダーに入れました）から出す */
+let keptHistory: Decided[] = [];
+/** この起動で、条件が1つも無いと読めた人。その人には、タブを押すたびに待たせずに箱を出す
+ *  （控えだけの0件は信じない。ほかの端末で作った条件があるかもしれない） */
+let knownNone = '';
+const rulesOf = (uid: string) => peekAutoAdd(uid).rules ?? (knownNone === uid && peekAutoAddRules(uid)?.length === 0 ? [] : null);
+/** おまかせで入った予定の控え（30件まで）。これが届くまで会員の画面を待たせないように */
+const addedKey = (uid: string) => `autoadded:${uid}`;
+const addedOf = (uid?: string) => (uid && getCached<CalendarEvent[]>(addedKey(uid))) || null;
 
 export default function AutoAdd() {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const navType = useNavigationType();
+  const location = useLocation();
+  const [params] = useSearchParams();
+  const { user, lost, tries, retry } = useLoadGate();
   const toast = useToast();
   const confirm = useConfirm();
   const premium = usePremium();
-  const gate = usePremiumGate();
+  const free = !premium;
+  const adPad = useAdBanner();
   const { isHidden } = useHiddenContent(user?.id);
+  const passed = usePassed();
+  const dismissed = useDismissed();
   const today = todayStr();
 
-  const [rules, setRules] = useState<SavedRule[] | null>(null);
-  const [works, setWorks] = useState<Work[]>(() => (user ? getCached<Work[]>(`follows:${user.id}`) ?? [] : []));
+  // 端末の控えから始めて、裏で取り直す（2027-01-02。前はタブを押すたびに骨組みだった）。null・Ready が偽の間は「まだ分からない」で、「無い」ではない
+  const [rules, setRules] = useState<SavedRule[] | null>(() => (user ? rulesOf(user.id) : null));
+  const [likedIds, setLikedIds] = useState<Set<string> | null>(() => (user ? peekAutoAdd(user.id).likedIds : null));
+  const [works, setWorks] = useState<Work[]>(() => (user && peekFollows(user.id)) || []);
+  const [worksReady, setWorksReady] = useState(works.length > 0);
   const [events, setEvents] = useState<CalendarEvent[]>(() => getCached<CalendarEvent[]>(EXPLORE_EVENTS_KEY) ?? []);
-  const [likedIds, setLikedIds] = useState<Set<string>>(new Set());
-  // 開いた時点でもう ♡ していた予定（候補には出さない。ここで ♡ した分は、押し直せるように候補に残す）
-  const [likedAtOpen, setLikedAtOpen] = useState<Set<string> | null>(null);
-  const [candShown, setCandShown] = useState(CAND_PAGE);
-  const [recent, setRecent] = useState<CalendarEvent[]>([]);
-  const [editing, setEditing] = useState<Editing | null>(null);
-  // 条件が1つも無い人に見せる、はじめの画面（2026-12-16。前はいきなり条件を組み立てる画面が開いて、何をする所か伝わらなかった）
+  const [eventsReady, setEventsReady] = useState(events.length > 0);
+  /** 条件と作品を、この画面で読み直した（読めなかった時も、試し終えたら true） */
+  const [fresh, setFresh] = useState(false);
+  const [failed, setFailed] = useState(false);
+  // おまかせで入った予定。外した分も、その場で戻せるように残しておく
+  const [recent, setRecent] = useState<CalendarEvent[]>(() => addedOf(user?.id) ?? []);
+  const [recentReady, setRecentReady] = useState(() => !!addedOf(user?.id));
+  /** この画面で読めたか（読めなかった時の空を、控えに書かない） */
+  const recentKnown = useRef(false);
+  const [removed, setRemoved] = useState<Set<string>>(new Set());
+  const [seen, setSeen] = useState<Set<string>>(loadSeenEventIds);
+  const [history, setHistory] = useState<Decided[]>(() => (navType === 'POP' ? keptHistory : []));
+  const [editing, setEditing] = useState<{ draft: RuleDraft; page: EditorPage; fromFilters?: boolean } | null>(null);
+  const [listOpen, setListOpen] = useState(false);
+  const [followOpen, setFollowOpen] = useState(false);
+  const [openRules, setOpenRules] = useState(false);
   const [starting, setStarting] = useState(false);
-  // 探すの絞り込みから来たとき（Explore.tsx）。その条件で作る所を開き、閉じたら探すへ戻る
-  const location = useLocation();
-  const [passed, setPassed] = useState<AutoAddRule | null>(() => {
-    const r = (location.state as { rule?: unknown } | null)?.rule;
-    return r && typeof r === 'object' ? cleanRule(r) : null;
-  });
+  const startingNow = useRef(false);
+  const demoPlayed = useRef(false);
 
+  useEffect(() => { keptHistory = history; }, [history]);
+
+  /** 条件を変えた回数。読んでいる途中に変えたら、その返事で上書きせずに読み直す */
+  const edits = useRef(0);
+  const readRules = async (uid: string, alive: () => boolean): Promise<void> => {
+    const n = edits.current;
+    const rs = await listAutoAddRules(uid);
+    if (!alive()) return;
+    if (n !== edits.current) return readRules(uid, alive);
+    if (!rs.length) knownNone = uid;
+    setRules(rs);
+  };
+  /** 条件と作品の読み直し（読めても読めなくても終わる） */
+  const head = useRef<Promise<unknown>>(Promise.resolve());
+  const readWorks = (uid: string) => listAllParticipatedWorks(uid).then((ws) => { setWorks(ws); setWorksReady(true); });
+  const reloadWorks = () => { if (user) readWorks(user.id).catch(() => {}); };
+  /** いま画面に入っている中身の持ち主 */
+  const owner = useRef(user?.id);
   useEffect(() => {
-    if (!user) { setRules([]); return; }
-    let alive = true;
-    listAutoAddRules(user.id).then((rs) => {
-      if (!alive) return;
-      setRules(rs);
-      // 作りかけ（プレミアムの案内へ行く前に覚えたもの）があれば続きから。無ければ、最初の1つをすぐ作れるように開く
-      const draft = loadAutoAddDraft();
-      if (draft) setEditing({ rule: draft.rule, mode: draft.mode });
-      else if (passed) setEditing({ rule: passed, mode: 'add' });
-      else if (!rs.length) setStarting(true);
-    });
-    listAllParticipatedWorks(user.id).then((ws) => { if (alive) { setWorks(ws); setCached(`follows:${user.id}`, ws); } }).catch(() => {});
-    listLikedEventIds(user.id).then((ids) => { if (alive) { setLikedIds(ids); setLikedAtOpen(new Set(ids)); } }).catch(() => { if (alive) setLikedAtOpen(new Set()); });
-    listAutoAdded(user.id).then((es) => { if (alive) setRecent(es); }).catch(() => {});
+    if (!user) return;
+    const uid = user.id;
+    let on = true;
+    const alive = () => on;
+    // 利用者が後から決まった起動・別の人に替わった時も、控えから始める
+    if (owner.current !== uid) {
+      owner.current = uid;
+      recentKnown.current = false;
+      const ws = peekFollows(uid) ?? [], added = addedOf(uid);
+      setRules(rulesOf(uid)); setLikedIds(peekAutoAdd(uid).likedIds); setWorks(ws); setWorksReady(ws.length > 0); setRecent(added ?? []); setRecentReady(!!added);
+    }
+    const bad = () => { if (on) setFailed(true); };
+    setFailed(false);
+    const reads = [readRules(uid, alive), readWorks(uid)];
+    reads.forEach((p) => p.catch(bad));
+    head.current = Promise.allSettled(reads);
+    void head.current.then(() => { if (on) setFresh(true); });
+    const likes = listLikedEventIds(uid);
+    likes.then((ids) => { if (on) setLikedIds(ids); }).catch(bad);
+    // 読めなくても、ほかの中身は出す
+    listAutoAdded(uid, likes).then((es) => { if (on) { recentKnown.current = true; setRecent(es); } }).catch(() => {}).finally(() => { if (on) setRecentReady(true); });
+    const putEvents = (es?: CalendarEvent[]) => { if (on && es?.length) { setEvents(es); setEventsReady(true); } };
+    if (!eventsReady) void loadCachedLarge<CalendarEvent[]>(EXPLORE_EVENTS_KEY).then(putEvents);
     // 探すと同じ期間・同じ覚え書き（すでに探すを開いていれば取り直さない）
-    listExploreEvents(shiftMonths(today, -12), shiftMonths(today, 18)).then((es) => { if (alive) setEvents(es); }).catch(() => {});
-    return () => { alive = false; };
-  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    listExploreEvents(shiftMonths(today, -12), shiftMonths(today, 18)).then((es) => { putEvents(es); if (on) setEventsReady(true); }).catch(bad);
+    return () => { on = false; };
+  }, [user?.id, tries]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (user && recentKnown.current) setCached(addedKey(user.id), recent.filter((e) => !removed.has(e.id))); }, [user?.id, recent, removed]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // 開いたらすぐ「条件を追加」になる入口: 作りかけ（プレミアムの案内へ行く前・ホームのまとめ・作品ごとのスイッチ）／
+  // 探すの絞り込み（state.rule）／ほかの画面から（?new=1、作品も決まっているなら &work=<id>）
+  const opened = useRef(false);
+  const wantNew = params.get('new') === '1', wantWork = params.get('work');
+  // これから勝手に開く時は、控えで先に描かない（開くまでの間に、カードを押し間違える）
+  const [hasDraft] = useState(() => !!loadAutoAddDraft());
+  const opening = !fresh && (wantNew || hasDraft || !!(location.state as { rule?: unknown } | null)?.rule);
+  useEffect(() => {
+    if (!rules || !worksReady || !fresh) return;
+    if (wantNew) {
+      opened.current = true;
+      const w = works.find((x) => x.id === wantWork);
+      setEditing({ draft: blankDraft(w ? { works: [w.id] } : {}), page: w ? 'what' : 'work' });
+      navigate('/auto-add', { replace: true });
+      return;
+    }
+    if (opened.current) return;
+    opened.current = true;
+    let draft = loadAutoAddDraft();
+    // 2つ目の条件を作りかけてプレミアムを断った人に、次に開いた時また見せない（買った人は会員なので続きから・見終えた所の行から来た時は idea が付く）
+    if (draft && free && rules.length >= AUTO_ADD_FREE_RULES && !(location.state as { idea?: unknown } | null)?.idea) { saveAutoAddDraft(null); draft = null; }
+    const raw = (location.state as { rule?: unknown } | null)?.rule;
+    const fromFilters = !!raw && typeof raw === 'object';
+    if (draft) setEditing({ draft: draftFromRule(draft.rule, draft.mode), page: 'how', fromFilters });
+    else if (fromFilters) setEditing({ draft: draftFromRule(cleanRule(raw as Record<string, unknown>), 'add'), page: 'how', fromFilters });
+  }, [rules, worksReady, fresh, wantNew, wantWork]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const colors = useMemo(() => buildWorkColorMap(works), [works]);
   const workName = (id: string | null) => (id ? works.find((w) => w.id === id)?.name ?? '作品' : null);
 
-  // 今ある予定のうち、おまかせの対象になりうるもの（ボットと同じ: フォロー中・非表示やミュートでない・自分の投稿でない）
-  const pool = useMemo(() => {
-    const followed = new Set(works.map((w) => w.id));
-    const hidden = loadHiddenWorkIds(), muted = loadMutedWorkIds();
-    return events.filter((e) => e.workId && followed.has(e.workId) && !hidden.has(e.workId) && !muted.has(e.workId)
-      && !e.pending && !e.personal && e.authorId !== user?.id && !isHidden(e));
-  }, [events, works, user?.id, isHidden]);
+  const pool = useMemo(() => poolOf(events, works, user?.id, isHidden), [events, works, user?.id, isHidden]);
 
-  // 無料の人: 使えるのは1つ目の条件だけ。合う予定を、新しく出た順に候補として並べる
-  const free = !premium;
-  const freeRule = free ? rules?.[0] ?? null : null;
-  const candidates = useMemo(() => {
-    if (!freeRule || !likedAtOpen) return null;
-    return pool.filter((e) => matchesRule(freeRule.rule, e, today) && !likedAtOpen.has(e.id))
-      .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
-  }, [freeRule, pool, likedAtOpen, today]);
-  const toPremium = () => { haptic.select(); navigate('/premium?from=autoAdd'); };
+  // 効いている条件。無料の人は1つ目だけ
+  const active = useMemo(() => (free ? (rules ?? []).slice(0, AUTO_ADD_FREE_RULES) : rules ?? []).filter((r) => r.enabled), [rules, free]);
+  const matched = useMemo(() => pool.filter((e) => active.some((r) => matchesRule(r.rule, e, today))), [pool, active, today]);
+  // 無料の人の締めの時刻。最初の案内の途中は待たせない。描くたびに見て、開いたまま9時をまたいでも出てくるように
+  const touring = useTourStep() === 'oma';
+  const cutoff = premium || touring ? null : freeCutoff();
+  /** まだ ♡ もスキップもしていない */
+  const undecided = (e: CalendarEvent, liked: Set<string>) => !(getLike(e.id)?.liked ?? liked.has(e.id)) && !passed.has(e.id) && !removed.has(e.id);
+  // 候補: 合う予定のうち、まだ決めていない物を近い日の順に。late は、次の9時を待っている数
+  const { candidates, late } = useMemo(() => {
+    if (!likedIds) return { candidates: null, late: 0 };
+    const near = new Map(matched.map((e) => [e.id, nextDateOf(e, today)?.date ?? '9999']));
+    const open = matched.filter((e) => undecided(e, likedIds));
+    const shown = cutoff ? open.filter((e) => (e.createdAt ?? '') <= cutoff) : open;
+    return {
+      late: open.length - shown.length,
+      candidates: shown.sort((a, b) => near.get(a.id)!.localeCompare(near.get(b.id)!) || (b.createdAt ?? '').localeCompare(a.createdAt ?? '') || a.id.localeCompare(b.id)),
+    };
+  }, [matched, likedIds, passed, removed, today, cutoff]); // eslint-disable-line react-hooks/exhaustive-deps
+  // この30日に出た予定のうち合うもの（古い順）。30日に1件も無い狭い条件は90日で見せる
+  const demo = useMemo(() => {
+    const within = (days: number) => {
+      const from = Date.now() - days * DAY_MS;
+      return matched.filter((e) => e.createdAt && Date.parse(e.createdAt) >= from).sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''));
+    };
+    const short = within(30);
+    return short.length ? { days: 30, events: short } : { days: 90, events: within(90) };
+  }, [matched]);
+  // 条件に合わない新着。探すの「新着だけ」と同じ数え方（lib/story.ts）
+  const { others, except } = useMemo(() => {
+    const since = storySince(), cutoff = premium ? null : freeCutoff();
+    const followed = new Set(works.map((w) => w.id)), mine = new Set(matched.map((e) => e.id));
+    const fresh = events.filter((e) => e.workId && followed.has(e.workId) && !isHidden(e) && !dismissed.has(e.id) && isStoryNew(e, seen, since, cutoff));
+    return { others: fresh.filter((e) => !mine.has(e.id)).length, except: fresh.filter((e) => mine.has(e.id)).map((e) => e.id) };
+  }, [events, works, matched, isHidden, dismissed, seen, premium]);
 
-  // 候補を1件 ♡ する（＝カレンダーに入る）。押し直せば外れる
-  const onLikeOne = (e: CalendarEvent, want: boolean) => {
+  const toPremium = () => { logMoment('/gate/autoAdd'); navigate('/premium?from=autoAdd'); };
+  const demoToPremium = () => { toPremium(); logMoment('/gate/autoAdd/demo'); };
+  const openItem = (e: CalendarEvent) => navigate(`/item/${e.id}`);
+
+  /** 保存している途中の ♡ */
+  const saving = useRef(new Set<Promise<unknown>>());
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  /** ♡ を付ける・外す（＝カレンダーに入れる・外す）。保存できなければ元に戻す（知らせは LikeFailToast） */
+  const like = (e: CalendarEvent, want: boolean, onFail?: () => void) => {
     if (!user) return;
-    haptic.light();
-    setLikedIds((s) => { const n = new Set(s); if (want) n.add(e.id); else n.delete(e.id); return n; });
-    void sendLike(e, want, !want, (w) => toggleLike(e.id, user.id, w)).then((ok) => {
+    const mark = (on: boolean) => setLikedIds((s) => { const n = new Set(s ?? []); if (on) n.add(e.id); else n.delete(e.id); return n; });
+    mark(want);
+    const job = sendLike(e, want, !want, (w) => toggleLike(e.id, user.id, w)).then((ok) => {
+      saving.current.delete(job);
       if (ok) return;
-      setLikedIds((s) => { const n = new Set(s); if (want) n.delete(e.id); else n.add(e.id); return n; });
-      toast('変更できませんでした。時間をおいてお試しください', 'error');
+      mark(!want);
+      onFail?.();
     });
+    saving.current.add(job);
+  };
+  // 保存が終わる前にカレンダーを開くと、入れたばかりの予定がまだ出ていない。終わるのを少しだけ待つ（story/SwipeCards と同じ）
+  const leaving = useRef(false);
+  const goCalendar = async () => {
+    if (leaving.current) return;
+    leaving.current = true;
+    await Promise.race([Promise.all([...saving.current]), new Promise((ok) => setTimeout(ok, 2000))]);
+    if (!here.current) return;
+    if (user) keepLiked(user.id, likedNow);
+    navigate('/saved');
   };
 
-  // 条件を足す。無料の人の2つ目からは、プレミアムの案内へ
-  const onAddRule = async () => {
-    haptic.select();
-    if (free && (rules?.length ?? 0) >= AUTO_ADD_FREE_RULES && await gate('autoAdd')) return;
-    setEditing({ rule: EMPTY_RULE, mode: 'add' });
+  // ─── 候補のカード（無料） ───
+  const onDecide = (e: CalendarEvent, dir: 1 | -1) => {
+    // 最初の案内は、保存の通信を待たずに進める（予定のカード ItemCard と同じ）
+    if (dir > 0) window.dispatchEvent(new CustomEvent(LIKED_EVENT, { detail: { id: e.id, event: e } }));
+    if (dir > 0) like(e, true, () => setHistory((h) => h.filter((x) => x.e.id !== e.id))); else passEvent(e.id);
+    noteDecided(e, dir > 0);
+    // 決めた予定は見たことにする（ホームの新着に残さない）
+    addSeenEventId(seenKeyOf(e));
+    setSeen(loadSeenEventIds());
+    setHistory((h) => [...h.filter((x) => x.e.id !== e.id), { e, dir }]);
   };
-
-  const closeEditor = () => {
-    saveAutoAddDraft(null);
-    // 探すの絞り込みから来たときは探すへ戻る
-    if (!passed) setEditing(null); else navigate(-1);
+  const onUndo = () => {
+    const last = history[history.length - 1];
+    if (!last) return;
+    // 図は1回だけ流す。戻して、もう一度見終えた時は動かさない
+    if (!deck) demoPlayed.current = true;
+    if (last.dir > 0) like(last.e, false); else restorePassed(last.e.id);
+    dropDecided(last.e.id);
+    setHistory((h) => h.slice(0, -1));
   };
-  useBackToClose(!!editing, closeEditor);
+  // 最後のカードが飛んでいくのを待ってから、払い終えたあとの形にする
+  const left = candidates?.length ?? 0;
+  const [finished, setFinished] = useState(true);
+  useEffect(() => {
+    if (left > 0) { setFinished(false); return; }
+    const t = setTimeout(() => setFinished(true), 320);
+    return () => clearTimeout(t);
+  }, [left]);
+  const likedNow = history.filter((h) => h.dir > 0).map((h) => h.e);
+  const notices = useNotifyAll(left > 0 ? [] : likedNow);
 
+  // ─── 条件 ───
   const onToggle = async (r: SavedRule, next: boolean) => {
     haptic.select();
-    setRules((rs) => (rs ?? []).map((x) => (x.id === r.id ? { ...x, enabled: next } : x)));
-    if (!(await setAutoAddRuleEnabled(r.id, next))) {
-      setRules((rs) => (rs ?? []).map((x) => (x.id === r.id ? { ...x, enabled: !next } : x)));
-      toast('変更できませんでした。時間をおいてお試しください', 'error');
-    }
+    edits.current++;
+    const put = (on: boolean) => setRules((rs) => (rs ?? []).map((x) => (x.id === r.id ? { ...x, enabled: on } : x)));
+    put(next);
+    setHistory([]);
+    const ok = await setAutoAddRuleEnabled(r.id, next);
+    edits.current++;
+    if (!ok) { put(!next); toast('変更できませんでした。時間をおいてお試しください', 'error'); }
   };
-
-  // 「今ある◯件をまとめて入れる」で入れた分を、一覧と「入った予定」に映す
-  const onLiked = (addedNow: CalendarEvent[]) => {
-    if (!addedNow.length) return;
-    setLikedIds((s) => new Set([...s, ...addedNow.map((e) => e.id)]));
-    setRecent((es) => [...addedNow.map((e) => ({ ...e, likedByMe: true })), ...es.filter((e) => !addedNow.some((a) => a.id === e.id))]);
+  const putRules = (saved: SavedRule[]) => {
+    edits.current++;
+    setHistory([]);
+    setRules((rs) => {
+      const list = [...(rs ?? [])];
+      for (const s of saved) { const i = list.findIndex((x) => x.id === s.id); if (i >= 0) list[i] = s; else list.push(s); }
+      return list;
+    });
   };
-  const onSaved = (saved: SavedRule) => {
-    setRules((rs) => { const list = rs ?? []; return list.some((x) => x.id === saved.id) ? list.map((x) => (x.id === saved.id ? saved : x)) : [...list, saved]; });
-    saveAutoAddDraft(null);
-    setPassed(null);
-    setEditing(null);
-    haptic.success();
-    toast('登録しました');
-  };
-
   const onDelete = async (id: string) => {
     haptic.select();
     if (!(await confirm({ title: 'この条件を消しますか？', confirmLabel: '消す', destructive: true }))) return;
     if (!(await deleteAutoAddRule(id))) { toast('消せませんでした。時間をおいてお試しください', 'error'); return; }
-    const left = (rules ?? []).filter((x) => x.id !== id);
-    setRules(left);
+    edits.current++;
+    setRules((rs) => (rs ?? []).filter((x) => x.id !== id));
+    setHistory([]);
     setEditing(null);
-    if (!left.length) setStarting(true);
+  };
+  const closeEditor = (started: boolean) => {
+    saveAutoAddDraft(null);
+    // 探すの絞り込みから来て、はじめずに閉じたときは探すへ戻る
+    if (editing?.fromFilters) {
+      if (!started) { navigate(-1); return; }
+      navigate('/auto-add', { replace: true });
+    }
+    setEditing(null);
+    window.scrollTo(0, 0);
+  };
+  const openNew = (patch: Partial<RuleDraft> = {}, page: EditorPage = 'work') => setEditing({ draft: blankDraft(patch), page });
+  /** 今ある分をまとめて入れたあと。「おまかせで入った予定」にも出す */
+  const onLikedMany = (added: CalendarEvent[]) => {
+    setLikedIds((s) => new Set([...(s ?? []), ...added.map((e) => e.id)]));
+    setRecent((es) => [...added.map((e) => ({ ...e, likedByMe: true })), ...es.filter((e) => !added.some((a) => a.id === e.id))]);
   };
 
-  if (editing) {
-    return (
-      <Editor key={editing.id ?? 'new'} editing={editing} works={works} pool={pool} likedIds={likedIds} today={today} premium={premium}
-        overFree={free && !editing.id && (rules?.length ?? 0) >= AUTO_ADD_FREE_RULES}
-        onClose={closeEditor} onSaved={onSaved} onLiked={onLiked} onDelete={editing.id ? () => void onDelete(editing.id!) : undefined} gate={() => gate('autoAdd')} />
-    );
-  }
+  // 条件が1つも無い人に見せる、出来上がった条件。「これではじめる」を押した時に初めて保存する。ほかの画面は state.idea で名指しできる
+  const given = useMemo(() => {
+    const raw = (location.state as { idea?: unknown } | null)?.idea;
+    return raw && typeof raw === 'object' ? cleanRule(raw as Record<string, unknown>) : null;
+  }, [location.state]);
+  const idea = useMemo(() => {
+    if (rules?.length !== 0 || !likedIds) return null;
+    const src = { events, pool, works, likedIds, decided: (e: CalendarEvent) => !undecided(e, likedIds), cutoff, premium, today, given };
+    const rule = firstRuleFor(src);
+    // 箱の数は、はじめた先の「候補 ◯件」と同じ数え方（前は ♡ 済みも数えていて、15件が9件に減って見えた）
+    return rule && { rule, open: openEvents(src).filter((e) => matchesRule(rule, e, today)) };
+  }, [rules, events, likedIds, works, pool, today, given, premium, cutoff, passed, removed]); // eslint-disable-line react-hooks/exhaustive-deps
+  const startIdea = async (rule: AutoAddRule) => {
+    // 描き直しの前に続けて押されても、2つ作らない
+    if (!user || startingNow.current) return;
+    startingNow.current = true;
+    setStarting(true);
+    // 控えで出している間に押されたら、読み直しが終わるのを待つ（ほかの端末で作った条件があれば、そちらが画面に出る）
+    if (await canSave()) {
+      await head.current;
+      if (peekAutoAddRules(user.id)?.length) { startingNow.current = false; setStarting(false); return; }
+    }
+    const s = await saveAutoAddRule(user.id, rule, 'add').catch(() => null);
+    startingNow.current = false;
+    setStarting(false);
+    if (!s) { toast('登録できませんでした。時間をおいてお試しください', 'error'); return; }
+    haptic.success();
+    putRules([s]);
+    window.scrollTo(0, 0);
+    toast('はじめました');
+  };
 
-  if (starting && rules && !rules.length) {
-    return <Start works={works} events={events} likedIds={likedIds} premium={premium}
-      onBack={() => { haptic.select(); navigate(-1); }}
-      onCustom={() => { haptic.select(); setEditing({ rule: EMPTY_RULE, mode: 'add' }); }}
-      onStart={async (picked) => {
-        if (!user) return false;
-        const saved: SavedRule[] = [];
-        for (const r of picked) { const x = await saveAutoAddRule(user.id, r, 'add').catch(() => null); if (x) saved.push(x); }
-        if (!saved.length) { toast('登録できませんでした。時間をおいてお試しください', 'error'); return false; }
-        haptic.success();
-        setRules(saved);
-        setStarting(false);
-        window.scrollTo(0, 0);
-        return true;
-      }} />;
-  }
+  // 会員は、入った予定の数も分かるまで待つ（分かる前に「次の…から自動で入ります」と出ると、入っているのに入っていないように見える）
+  const ready = rules !== null && worksReady && eventsReady && likedIds !== null && (free || recentReady) && !opening;
+  // ここまで見た（下のバーの受け皿の ♡ を消す）。案内の途中に見せた9時より後の物は、次の9時にまた候補になるので数えない
+  const seenUntil = premium ? null : freeCutoff();
+  useEffect(() => { if (ready && user) markOmaSeen(user.id, events, seenUntil); }, [ready, user?.id, events, seenUntil]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 最初の案内（OnboardingTour）で、候補のカードに ♡ をやってもらっているところ。カードだけを出す
+  // （条件・新着・プレミアムの案内へ飛ぶ物は出さない）。♡ できるカードが無くなったら、今までの「探すで ♡」へ回す
+  const deck = free && active.length > 0 && (left > 0 || !finished);
+  const stuck = touring && (ready || failed) && !deck && !likedNow.length;
+  useEffect(() => { if (stuck) tourToExplore(); }, [stuck]);
+  const atLimit = free && (rules?.length ?? 0) >= AUTO_ADD_FREE_RULES;
+  const kept = recent.filter((e) => !removed.has(e.id));
+  const shownRules = openRules || (rules?.length ?? 0) <= RULES_SHOWN ? rules ?? [] : (rules ?? []).slice(0, RULES_SHOWN - 1);
+
+  /** 9時の締めより後に入った候補の数。ホームの新着の下と同じ言い方・同じ見た目（pages/Home.tsx） */
+  const lateLine = FEATURE_PREMIUM && late > 0 ? (
+    <button onClick={() => { logMoment('/late-new/go-oma'); navigate('/premium?from=newEventDigest', { state: { late } }); }}
+      className="pressable tap-44 flex items-center gap-1.5 text-[13px] text-label-secondary text-left">
+      <Clock size={13} aria-hidden className="flex-shrink-0" />
+      <span>あと<span className="num font-bold text-label-primary">{late}</span>件は、{todayStr(nextFreeDelivery()) === today ? '今日' : '明日'}9時に表示されます</span>
+      <span className="inline-flex items-center gap-0.5 font-bold flex-shrink-0" style={{ color: 'var(--accent-text)' }}>
+        <Crown size={12} aria-hidden />すぐ見る
+      </span>
+    </button>
+  ) : null;
+
+  /** おまかせで入った予定。押すと一覧（外せる） */
+  const added = kept.length > 0 || (premium && active.length > 0) ? (
+    <AddedBox kept={kept} next={kindsText(active.filter((r) => r.mode === 'add').map((r) => r.rule))} auto={premium && active.some((r) => r.mode === 'add')}
+      candidates={premium ? left : 0} canOpen={recent.length > 0 || (premium && left > 0)} onOpen={() => setListOpen(true)} />
+  ) : null;
 
   return (
-    <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
-      <div className="mx-auto w-full max-w-app flex-1 flex flex-col">
-        <div className="sticky top-0 z-20 flex items-center gap-1 px-2 py-2 material-bar scroll-edge" style={{ paddingTop: 'calc(var(--sat) + 8px)' }}>
-          <button onClick={() => { haptic.select(); navigate(-1); }} aria-label="戻る" className="pressable tap-44 p-2"><ArrowLeft size={22} /></button>
-          <span className="text-[17px] font-bold flex-1">おまかせ登録</span>
-        </div>
-
-        <div className="px-3 pt-2 pb-10">
-          {rules === null ? <SkeletonList count={3} /> : (
-            <>
-              <Hero premium={premium} compact />
-              <div className="flex flex-col gap-2">
-                {rules.map((r, i) => {
-                  // 無料の人が使えるのは1つ目だけ。2つ目から（プレミアムだった頃の条件）は薄く見せて、押すと案内へ
-                  const locked = free && i >= AUTO_ADD_FREE_RULES;
-                  return (
-                    <div key={r.id} className="flex items-center gap-2 rounded-[16px] pl-3.5 pr-3 py-3" style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)', animation: 'slideUpIn 0.25s ease-out', opacity: locked ? 0.55 : 1 }}>
-                      <button onClick={() => { haptic.select(); if (locked) void gate('autoAdd'); else setEditing({ id: r.id, rule: r.rule, mode: r.mode }); }}
-                        className="pressable flex-1 min-w-0 text-left" style={{ opacity: free || r.enabled ? 1 : 0.5 }}>
-                        <span className="text-[15px] font-bold leading-snug line-clamp-2">{ruleSummary(r.rule, workName(r.rule.workId))}</span>
-                        <span className="flex items-center gap-1 text-[11px] text-label-secondary mt-0.5">
-                          {locked ? <><Crown size={11} />プレミアムで再開</>
-                            : free ? <><Heart size={11} />候補に出す</>
-                            : r.mode === 'suggest' ? <><Bell size={11} />候補を知らせる</> : <><CalendarDays size={11} />自動で入れる</>}
-                        </span>
-                      </button>
-                      {free ? <ChevronRight size={16} className="text-label-tertiary flex-shrink-0" /> : <Toggle checked={r.enabled} onChange={(v) => void onToggle(r, v)} />}
-                    </div>
-                  );
-                })}
-              </div>
-              {rules.length < AUTO_ADD_MAX_RULES && (free && rules.length >= AUTO_ADD_FREE_RULES ? (
-                // 無料の人の2つ目から。押すとプレミアムの案内へ
-                <button onClick={() => void onAddRule()}
-                  className="pressable w-full flex items-center justify-center gap-1.5 mt-3 py-3 rounded-full text-[15px] font-bold"
-                  style={{ border: '1.5px solid var(--accent-color)', color: 'var(--accent-text)' }}>
-                  {FEATURE_PREMIUM && <Crown size={15} strokeWidth={2.5} />} 条件を追加
-                </button>
-              ) : (
-                <button onClick={() => void onAddRule()}
-                  className="pressable w-full flex items-center justify-center gap-1.5 mt-3 py-3 rounded-full text-[15px] font-bold"
-                  style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
-                  <Plus size={17} /> 条件を追加
-                </button>
-              ))}
-
-              {/* 無料の人: 条件に合う予定を候補として並べる。入れるのは自分で1件ずつ（まとめて・自動はプレミアム） */}
-              {freeRule && (
-                <div className="mt-7">
-                  <AutoLine text="プレミアムなら、出るたびに自動で入ります" onClick={toPremium} />
-                  <div className="flex items-center gap-2 px-1 mt-4 mb-1">
-                    <span className="text-[13px] font-bold flex-1">候補{candidates ? <span className="ml-1" style={{ color: 'var(--accent-text)' }}>{candidates.length}件</span> : null}</span>
-                    {!!candidates?.some((e) => !likedIds.has(e.id)) && FEATURE_PREMIUM && (
-                      <button onClick={() => { haptic.select(); void gate('autoAdd'); }}
-                        className="pressable flex items-center gap-1 px-3 py-1.5 rounded-full text-[13px] font-bold"
-                        style={{ border: '1.5px solid var(--accent-color)', color: 'var(--accent-text)' }}>
-                        <Crown size={13} strokeWidth={2.5} />まとめて入れる
-                      </button>
-                    )}
-                  </div>
-                  {candidates === null ? <SkeletonList count={3} /> : candidates.length === 0 ? (
-                    <p className="text-[13px] text-label-secondary px-1 py-4">候補はまだありません</p>
-                  ) : (
-                    <div className="flex flex-col">
-                      {candidates.slice(0, candShown).map((e) => (
-                        <EventRow key={e.id} e={e} liked={likedIds.has(e.id)} onOpen={() => { haptic.select(); navigate(`/item/${e.id}`); }} onLike={(want) => onLikeOne(e, want)} />
-                      ))}
-                      {candidates.length > candShown && (
-                        <button onClick={() => { haptic.select(); setCandShown((n) => n + CAND_PAGE); }}
-                          className="pressable self-center mt-2 px-4 py-2 rounded-full text-[13px] font-bold" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
-                          もっと見る（残り{candidates.length - candShown}件）
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {recent.length > 0 && (
-                <>
-                  <p className="text-[13px] font-bold text-label-secondary px-1 mt-7 mb-1">おまかせで入った予定</p>
-                  <div className="flex flex-col">
-                    {recent.map((e) => <EventRow key={e.id} e={e} onOpen={() => { haptic.select(); navigate(`/item/${e.id}`); }} />)}
-                  </div>
-                </>
-              )}
-            </>
-          )}
+    <div>
+      <div className="px-4 pb-2 sticky top-0 z-20" data-skin-bar="main" style={{ paddingTop: adPad, backgroundColor: 'var(--bg-primary)' }}>
+        <div className="flex items-center h-11">
+          <h1 className="flex-1 text-[24px] font-extrabold">おまかせ</h1>
+          <button data-hint="oma-search" onClick={() => navigate('/explore')} aria-label="探す" className="pressable tap-44 w-10 h-10 -mr-2 rounded-full flex items-center justify-center"><Search size={22} /></button>
         </div>
       </div>
-    </div>
-  );
-}
 
-/** はじめの画面。♡ から作った条件とフォロー中の作品を並べ、押して選んで始めるだけにする。
- *  無料の人は1つだけ選べる（選び直すと入れ替わる） */
-function Start({ works, events, likedIds, premium, onBack, onCustom, onStart }: {
-  works: Work[]; events: CalendarEvent[]; likedIds: Set<string>; premium: boolean;
-  onBack: () => void; onCustom: () => void; onStart: (rules: AutoAddRule[]) => Promise<boolean>;
-}) {
-  const ideas = useMemo(() => suggestRules(events.filter((e) => likedIds.has(e.id)), { works: new Set(works.map((w) => w.id)) }).slice(0, 6), [events, likedIds, works]);
-  const [on, setOn] = useState<Map<string, AutoAddRule>>(new Map());
-  const [busy, setBusy] = useState(false);
-  const flip = (key: string, rule: AutoAddRule) => {
-    haptic.select();
-    setOn((m) => {
-      const n = new Map(premium ? m : []);
-      if (m.has(key)) n.delete(key); else n.set(key, rule);
-      return n;
-    });
-  };
-  const row = (key: string, rule: AutoAddRule, name: string, sub: string) => {
-    const sel = on.has(key);
-    return (
-      <button key={key} onClick={() => flip(key, rule)} aria-pressed={sel} className="pressable w-full flex items-center gap-3 px-1 min-h-[56px] text-left border-b border-subtle">
-        <span className="flex-1 min-w-0">
-          <span className="block text-[15px] font-bold truncate">{name}</span>
-          <span className="block text-[13px] text-label-secondary truncate">{sub}</span>
-        </span>
-        <span className="w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0"
-          style={sel ? { backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)' } : { boxShadow: 'inset 0 0 0 1.5px var(--border-default)' }}>
-          {sel && <Check size={14} strokeWidth={3} />}
-        </span>
-      </button>
-    );
-  };
-  return (
-    <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
-      <div className="mx-auto w-full max-w-app flex-1 flex flex-col">
-        <div className="sticky top-0 z-20 flex items-center gap-1 px-2 py-2 material-bar scroll-edge" style={{ paddingTop: 'calc(var(--sat) + 8px)' }}>
-          <button onClick={onBack} aria-label="戻る" className="pressable tap-44 p-2"><ArrowLeft size={22} /></button>
-          <span className="text-[17px] font-bold flex-1">おまかせ登録</span>
-        </div>
-        <div className="flex-1 px-4 pt-2 pb-40">
-          <h1 className="px-1 text-[24px] font-extrabold leading-snug">{premium ? <>選んだ予定が、<br />出たらカレンダーに入る</> : <>選んだ予定が、<br />出たらここに並ぶ</>}</h1>
-          {ideas.length > 0 && (
-            <div className="mt-6">
-              <p className="px-1 text-[13px] font-bold text-label-secondary">よく♡する組み合わせ{premium ? '（複数選択可）' : ''}</p>
-              {ideas.map((s) => row(`${s.workId}|${s.category}`, s.rule, s.category, s.workName))}
+      <div className="px-4 pt-1 pb-8">
+        {!ready || (touring && !deck) ? (
+          (failed || lost) && !touring ? <LoadFailed onRetry={retry} /> : <SkeletonList count={3} />
+        ) : !rules.length ? (
+          idea
+            ? <FirstRule rule={idea.rule} workName={workName(idea.rule.workId)} color={idea.rule.workId ? colors.get(idea.rule.workId) : undefined} matches={idea.open}
+                premium={premium} busy={starting} onStart={() => void startIdea(idea.rule)} onEdit={() => setEditing({ draft: draftFromRule(idea.rule, 'add'), page: 'what' })} onNew={() => openNew()} />
+            : <NoFollow onFollow={() => setFollowOpen(true)} />
+        ) : (
+          <>
+            {free && active.length > 0 && (deck ? (
+              <>
+                <p className={`${lateLine ? 'mb-0.5' : 'mb-2'} text-[15px] font-bold`}>候補 <span className="num">{left}</span>件</p>
+                {lateLine && <div className="mb-2.5">{lateLine}</div>}
+                <CandidateDeck events={candidates!} colors={colors} canUndo={history.length > 0} onDecide={onDecide} onUndo={onUndo} onOpen={(e) => { if (!touring) openItem(e); }} />
+              </>
+            ) : (
+              <>
+                {/* 字と絵は、まとめて1つのボタン（カレンダーへ）。「戻す」はその上に重ねる */}
+                <div className="relative">
+                  {likedNow.length > 0 ? (
+                    <button onClick={() => void goCalendar()} className="pressable block w-full text-left">
+                      <span className="flex items-center min-h-[36px] pr-[88px] text-[15px] font-bold"><span><span className="num">{likedNow.length}</span>件をカレンダーに入れました</span></span>
+                      <span className="flex items-center gap-2">
+                        <span className="flex-1 min-w-0"><Thumbs events={likedNow} max={5} /></span>
+                        <ChevronRight size={18} aria-hidden className="text-label-tertiary flex-shrink-0 mt-2" />
+                      </span>
+                    </button>
+                  ) : <p className="flex items-center min-h-[36px] text-[15px] font-bold">{history.length ? '候補はぜんぶ見ました' : '候補はまだありません'}</p>}
+                  {history.length > 0 && <div className="absolute right-0 top-0 h-[36px] flex items-center"><UndoPill onClick={() => { haptic.select(); onUndo(); }} /></div>}
+                </div>
+                {lateLine && <div className={likedNow.length ? 'mt-2' : ''}>{lateLine}</div>}
+                {notices && !touring && (notices.on ? <NotifyAllText notices={notices} className="mt-3" /> : <NotifyAllButton notices={notices} className="mt-3" />)}
+              </>
+            ))}
+            {!touring && <>
+            {premium && added}
+            {/* 無料の人へのプレミアムの案内は、ここに1つだけ。王冠の行（続けてスキップした物）が出ている間は、中の箱を出さない */}
+            {user && (
+              <NextTimeAsk userId={user.id} premium={premium} rules={active} events={events} likedIds={likedIds} decided={history.length} workName={workName} onSaved={putRules} onPremium={toPremium}>
+                {/* カードがある間は出さない（2027-01-02。カードを主役にする） */}
+                {free && active.length > 0 && FEATURE_PREMIUM && !deck && (demo.events.length > 0 ? (
+                  <div role="button" tabIndex={0} onClick={demoToPremium} onKeyDown={(e) => { if (e.key === 'Enter') demoToPremium(); }} className="pressable mt-5">
+                    <AutoAddDemo events={demo.events} days={demo.days} mode="add" free still={demoPlayed.current} renderThumb={(e, size) => <Thumb e={e} size={size} />} />
+                  </div>
+                ) : history.length > 0 ? (
+                  <GoldLine className="mt-3" text={[`新しい${kindsText(active.map((r) => r.rule))}を`, '自動で入れる']} onClick={toPremium} />
+                ) : <GoldLine className="mt-4" text={['プレミアムなら、', '出るたびに自動で入ります']} onClick={toPremium} />)}
+              </NextTimeAsk>
+            )}
+
+            <p className={`${active.length || (premium && added) ? 'mt-6' : 'mt-1'} mb-2 text-[13px] font-bold text-label-secondary`}>条件</p>
+            <div className="flex flex-col gap-2">
+              {shownRules.map((r, i) => {
+                // 無料の人が使えるのは1つ目だけ。2つ目から（プレミアムだった頃の条件）は薄く見せて、押すと案内へ
+                const locked = free && i >= AUTO_ADD_FREE_RULES;
+                return (
+                  <div key={r.id} className="flex items-center gap-2 rounded-[20px] p-3" style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>
+                    <button onClick={() => { if (locked) toPremium(); else { setEditing({ draft: draftFromRule(r.rule, r.mode, r.id), page: 'what' }); } }}
+                      className="pressable flex-1 min-w-0 flex items-center gap-3 text-left" style={{ opacity: locked || !r.enabled ? 0.5 : 1 }}>
+                      <RuleThumb rule={r.rule} color={r.rule.workId ? colors.get(r.rule.workId) : undefined} />
+                      <span className="flex-1 min-w-0">
+                        <RuleSentence rule={r.rule} workName={workName(r.rule.workId)} className="text-[15px] font-bold" />
+                        <span className="block mt-0.5 text-[13px] text-label-secondary">{locked ? 'プレミアムで再開' : [tailText(r.rule), howText(r, premium)].filter(Boolean).join('・')}</span>
+                      </span>
+                    </button>
+                    {locked ? <CrownBadge /> : <Toggle checked={r.enabled} onChange={(v) => void onToggle(r, v)} />}
+                  </div>
+                );
+              })}
+              {shownRules.length < rules.length && (
+                <button onClick={() => setOpenRules(true)} aria-label="ほかの条件" className="pressable tap-44 h-10 flex items-center justify-center gap-1 text-[13px] font-bold text-label-secondary">
+                  +{rules.length - shownRules.length}<ChevronDown size={15} />
+                </button>
+              )}
+              {rules.length < AUTO_ADD_MAX_RULES && (
+                <button data-hint="oma-add" onClick={() => openNew()} className="pressable h-[52px] rounded-full flex items-center justify-center gap-1.5 text-[15px] font-bold" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
+                  <Plus size={18} />条件を追加{atLimit && FEATURE_PREMIUM && <CrownBadge />}
+                </button>
+              )}
             </div>
-          )}
-          {works.length > 0 && (
-            <div className="mt-6">
-              <p className="px-1 text-[13px] font-bold text-label-secondary">作品ごとに全部</p>
-              {works.map((w) => row(w.id, { ...EMPTY_RULE, workId: w.id }, w.name, 'グッズもイベントも'))}
-            </div>
-          )}
-          <button onClick={onCustom} className="pressable w-full flex items-center px-1 min-h-[56px] mt-4 text-left">
-            <span className="text-[15px] font-bold flex-1">自分で条件を作る</span>
+            {/* 前にプレミアムだった人の、おまかせで入った予定 */}
+            {free && added && <div className="mt-6">{added}</div>}
+            </>}
+          </>
+        )}
+        {/* 新着が無い日も、条件の外の予定を見に行ける道を残す */}
+        {ready && !touring && (
+          <button onClick={() => { if (others > 0) navigate('/explore?new=1', { state: { except } }); else navigate('/explore'); }}
+            className="pressable w-full mt-5 min-h-[52px] flex items-center text-left border-t border-subtle">
+            <span className="flex-1 text-[15px] font-bold">{others > 0 ? <>{active.length ? 'ほかの新着' : '新着'} <span className="num">{others}</span></> : '予定を探す'}</span>
             <ChevronRight size={18} className="text-label-tertiary" />
           </button>
-        </div>
+        )}
       </div>
-      <div className="fixed inset-x-0 bottom-0 mx-auto w-full max-w-app px-4 pt-2.5"
-        style={{ backgroundColor: 'var(--bg-primary)', borderTop: '0.5px solid var(--separator)', paddingBottom: 'calc(var(--sab) + 10px)' }}>
-        <button disabled={!on.size || busy} onClick={() => { haptic.select(); setBusy(true); void onStart([...on.values()]).then((ok) => { if (!ok) setBusy(false); }); }}
-          className="pressable w-full h-12 rounded-full text-[15px] font-bold disabled:opacity-40" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
-          {on.size > 1 ? `${on.size}つではじめる` : 'はじめる'}
-        </button>
-      </div>
+
+      {editing && user && (
+        <RuleEditor start={editing.draft} page={editing.page} works={works} colors={colors} events={events} pool={pool} likedIds={likedIds ?? new Set()} today={today} userId={user.id} premium={premium}
+          atLimit={() => atLimit} onClose={closeEditor} onSaved={putRules} onLiked={onLikedMany}
+          onDelete={editing.draft.id ? () => void onDelete(editing.draft.id!) : undefined} onPremium={() => navigate('/premium?from=autoAdd')} />
+      )}
+      {listOpen && (
+        <AddedSheet recent={recent} removed={removed} candidates={premium ? candidates ?? [] : []} onClose={() => setListOpen(false)} onOpenItem={openItem}
+          onRemove={(e, off) => {
+            haptic.select();
+            const mark = (x: boolean) => setRemoved((s) => { const n = new Set(s); if (x) n.add(e.id); else n.delete(e.id); return n; });
+            mark(off);
+            // 外した予定は、次に開いたときも候補に並べない
+            if (off) passEvent(e.id); else restorePassed(e.id);
+            like(e, !off, () => { mark(!off); if (off) restorePassed(e.id); else passEvent(e.id); });
+          }}
+          onLike={(e, want) => { haptic.light(); like(e, want); }}
+          onAddAll={async (es) => {
+            if (!user) return false;
+            haptic.select();
+            let n = 0;
+            const done: CalendarEvent[] = [];
+            for (const r of active) {
+              const mine = es.filter((e) => !done.includes(e) && matchesRule(r.rule, e, today));
+              if (!mine.length) continue;
+              const k = await likeMany(user.id, mine.map((e) => e.id), r.id).catch(() => 0);
+              if (k) { n += k; done.push(...mine); }
+            }
+            if (!done.length) { toast('入れられませんでした。時間をおいてお試しください', 'error'); return false; }
+            haptic.success();
+            onLikedMany(done);
+            toast(`${n}件をカレンダーに入れました`);
+            return true;
+          }} />
+      )}
+      <WorkFollowSheet open={followOpen} onClose={() => setFollowOpen(false)} onChanged={reloadWorks} />
     </div>
   );
 }
 
-/** 条件を作る・直す所。押して選ぶと、下の「この30日なら」の絵と今ある予定がその場で変わる */
-function Editor({ editing, works, pool, likedIds, today, premium, overFree, onClose, onSaved, onLiked, onDelete, gate }: {
-  editing: Editing; works: Work[]; pool: CalendarEvent[]; likedIds: Set<string>; today: string; premium: boolean;
-  /** 無料の人が、2つ目の条件を作ろうとしている（登録はプレミアムの案内へ） */
-  overFree: boolean;
-  onClose: () => void; onSaved: (saved: SavedRule) => void; onLiked: (addedNow: CalendarEvent[]) => void; onDelete?: () => void; gate: () => Promise<boolean>;
-}) {
-  const navigate = useNavigate();
-  const { user } = useAuth();
-  const toast = useToast();
-  const [rule, setRule] = useState<AutoAddRule>(editing.rule);
-  const [text, setText] = useState('');
-  const [thinking, setThinking] = useState(false);
-  const [word, setWord] = useState('');
-  const [prefOpen, setPrefOpen] = useState(false);
-  const [mode, setMode] = useState<AutoAddMode>(editing.mode);
-  const [saving, setSaving] = useState(false);
-  // 「今ある◯件をまとめて入れる」を押した。入れた数（続けて「これからの分も自動で」をすすめる）
-  const [liking, setLiking] = useState(false);
-  const [likedNow, setLikedNow] = useState(0);
-  const set = (patch: Partial<AutoAddRule>) => setRule((r) => ({ ...r, ...patch }));
-  const toggleIn = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
-
-  useEffect(() => { window.scrollTo(0, 0); }, []);
-
-  // 種類で選べるカテゴリが変わる。グッズ／イベントを切り替えたら、もう選べないカテゴリは外す
-  const categoryOptions = useMemo(
-    () => (rule.kind === 'goods' ? AUTO_ADD_GOODS_CATEGORIES : rule.kind === 'event' ? AUTO_ADD_EVENT_CATEGORIES : [...new Set([...AUTO_ADD_GOODS_CATEGORIES, ...AUTO_ADD_EVENT_CATEGORIES])]),
-    [rule.kind],
-  );
-  const setKind = (k: AutoAddRule['kind']) => {
-    haptic.select();
-    const kind = rule.kind === k ? null : k;
-    const allowed = kind === 'goods' ? AUTO_ADD_GOODS_CATEGORIES : kind === 'event' ? AUTO_ADD_EVENT_CATEGORIES : null;
-    set({ kind, categories: allowed ? rule.categories.filter((c) => allowed.includes(c)) : rule.categories, prefectures: kind === 'goods' ? [] : rule.prefectures });
-  };
-
-  const matches = useMemo(() => pool.filter((e) => matchesRule(rule, e, today)), [pool, rule, today]);
-  // カテゴリの横の数: ほかの項目はそのままで、そのカテゴリを選んだら当たる数
-  const categoryCounts = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const e of pool) {
-      if (!matchesRule({ ...rule, categories: [] }, e, today)) continue;
-      for (const c of eventCategories(e.category)) m.set(c, (m.get(c) ?? 0) + 1);
-    }
-    return m;
-  }, [pool, rule, today]);
-  const toAdd = useMemo(() => matches.filter((e) => !likedIds.has(e.id)), [matches, likedIds]);
-  // この30日に出た予定のうち当たるもの（体験の絵。古い順）。30日に1件も無い狭い条件は90日で見せる
-  const recent = useMemo(() => {
-    const within = (days: number) => {
-      const from = Date.now() - days * DAY_MS;
-      return matches.filter((e) => e.createdAt && Date.parse(e.createdAt) >= from)
-        .sort((a, b) => (a.createdAt ?? '').localeCompare(b.createdAt ?? ''));
-    };
-    const short = within(30);
-    return short.length ? { days: 30, events: short } : { days: 90, events: within(90) };
-  }, [matches]);
-
-  const addWord = () => {
-    const w = word.normalize('NFKC').trim().slice(0, AUTO_ADD_MAX_KEYWORD_LENGTH);
-    setWord('');
-    if (!w || rule.keywords.includes(w) || rule.keywords.length >= AUTO_ADD_MAX_KEYWORDS) return;
-    haptic.select();
-    set({ keywords: [...rule.keywords, w] });
-  };
-
-  const onTell = async () => {
-    const t = text.trim();
-    if (!t || thinking) return;
-    haptic.select();
-    setThinking(true);
-    try {
-      const r = await ruleFromText(t, works);
-      if (r === 'busy') toast('少し時間をおいてお試しください');
-      else if (!r) toast('読み取れませんでした', 'error');
-      else { setRule(r); setText(''); haptic.success(); }
-    } catch {
-      toast('読み取れませんでした。通信を確かめてください', 'error');
-    } finally {
-      setThinking(false);
-    }
-  };
-
-  const onSave = async () => {
-    if (!user || saving) return;
-    haptic.select();
-    // 無料の人の2つ目からはここで止める。作った条件は覚えておき、入ったあとに続きから登録できるようにする
-    if (overFree && await toPremium()) return;
-    setSaving(true);
-    try {
-      // 無料の人の新しい条件は「自動で入れる」で保存する（今は候補に並ぶだけ。プレミアムに入った時点から自動で入り始める）。
-      // 前からある条件を直すときは、入れ方はそのまま（プレミアムだった頃に「候補だけ知らせる」にしていた人の選びを変えない）
-      const saved = await saveAutoAddRule(user.id, rule, premium ? mode : editing.id ? editing.mode : 'add', editing.id);
-      if (!saved) { toast('登録できませんでした。時間をおいてお試しください', 'error'); return; }
-      onSaved(saved);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  // 無料の人が「まとめて入れる」「自動で入れる」・2つ目の「登録」を押したとき。作った条件を覚えて、プレミアムの案内へ
-  const toPremium = async () => {
-    if (!editing.id) saveAutoAddDraft(rule, mode);
-    return gate();
-  };
-
-  // 今ある分をまとめて入れる（プレミアム。無料で使えると、絞り込みの代わり・手動の繰り返しになる）
-  const onAddNow = async () => {
-    if (!user || liking || !toAdd.length || toAdd.length > ADD_NOW_MAX) return;
-    haptic.select();
-    if (!premium) { await toPremium(); return; }
-    setLiking(true);
-    try {
-      const picked = toAdd;
-      const n = await likeMany(user.id, picked.map((e) => e.id), editing.id ?? null);
-      if (!n) { toast('入れられませんでした。時間をおいてお試しください', 'error'); return; }
-      haptic.success();
-      onLiked(picked);
-      setLikedNow(n);
-    } finally {
-      setLiking(false);
-    }
-  };
-
-  const regionOn = (r: { prefectures: readonly string[] }) => r.prefectures.every((p) => rule.prefectures.includes(p));
-  const toggleRegion = (r: { prefectures: readonly string[] }) => {
-    haptic.select();
-    set({ prefectures: regionOn(r) ? rule.prefectures.filter((p) => !r.prefectures.includes(p)) : [...new Set([...rule.prefectures, ...r.prefectures])] });
-  };
-
+function Thumbs({ events, max = 6 }: { events: CalendarEvent[]; max?: number }) {
   return (
-    <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
-      <div className="mx-auto w-full max-w-app flex-1 flex flex-col">
-        <div className="sticky top-0 z-20 flex items-center gap-1 px-2 py-2 material-bar scroll-edge" style={{ paddingTop: 'calc(var(--sat) + 8px)' }}>
-          <button onClick={() => { haptic.select(); onClose(); }} aria-label="戻る" className="pressable tap-44 p-2"><ArrowLeft size={22} /></button>
-          <span className="text-[17px] font-bold flex-1">{editing.id ? '条件' : 'おまかせ登録'}</span>
-          {onDelete && <button onClick={onDelete} aria-label="この条件を消す" className="pressable tap-44 p-2 text-label-secondary"><Trash2 size={19} /></button>}
-        </div>
+    <span className="flex items-center gap-2 mt-2">
+      {events.slice(0, max).map((e) => <Thumb key={e.id} e={e} size={42} radius={13} />)}
+      {events.length > max && <span className="num text-[13px] font-bold text-label-secondary">+{events.length - max}</span>}
+    </span>
+  );
+}
 
-        <div className="px-3 pt-1 pb-6 flex-1">
-          {!editing.id && <Hero premium={premium} />}
-          {/* この30日（少なければ90日）に出た予定が、カレンダーへ吸い込まれていく（絞り込みではなく、出るたびに入ることを見せる）。
-              いちばん先に目に入るよう、条件を選ぶ所より上に置く */}
-          <AutoAddDemo events={recent.events} days={recent.days} mode={premium ? mode : 'add'} free={!premium} renderThumb={(e, size) => <Thumb e={e} size={size} />} />
+/** おまかせで入った予定の数と小さな絵。まだ1件も無ければ、何から入るか */
+function AddedBox({ kept, next, auto, candidates, canOpen, onOpen }: { kept: CalendarEvent[]; next: string; auto: boolean; candidates: number; canOpen: boolean; onOpen: () => void }) {
+  return (
+    <button onClick={onOpen} disabled={!canOpen} className="pressable w-full flex items-center gap-2 rounded-[22px] px-4 py-3.5 text-left" style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>
+      <span className="flex-1 min-w-0">
+        {kept.length > 0 ? (
+          <>
+            <span className="flex items-baseline gap-1 text-[15px] font-bold"><span>おまかせで入った予定</span><b className="num ml-1 text-[28px] leading-none font-extrabold">{kept.length}</b><span>件</span></span>
+            <Thumbs events={kept} />
+          </>
+        ) : <span className="block text-[17px] font-bold leading-snug">{auto ? <><span className="inline-block">次の{next}から</span><span className="inline-block">自動で入ります</span></> : candidates ? '候補があります' : '候補はまだありません'}</span>}
+        {candidates > 0 && <span className="block mt-2 text-[13px] font-bold text-label-secondary">候補 <span className="num">{candidates}</span>件</span>}
+      </span>
+      {canOpen && <ChevronRight size={18} className="text-label-tertiary flex-shrink-0" />}
+    </button>
+  );
+}
 
-          {/* 入れ方。無料の人は候補に並ぶだけなので、選ぶ所の代わりに「自動で入れる」の入口を1行 */}
-          {!premium && <AutoLine className="mt-3 mb-5" text="出るたびに自動で入れる" onClick={() => { haptic.select(); void toPremium(); }} />}
-          {premium && <div className="mt-3 mb-5 grid grid-cols-2 gap-2">
-            {([['add', CalendarDays, '自動で入れる'], ['suggest', Bell, '候補だけ知らせる']] as const).map(([m, Icon, label]) => (
-              <button key={m} onClick={() => { haptic.select(); setMode(m); }} aria-pressed={mode === m}
-                className="pressable flex items-center justify-center gap-1.5 py-2.5 rounded-[12px] text-[13px] font-bold"
-                style={mode === m
-                  ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }
-                  : { backgroundColor: 'var(--bg-secondary)', color: 'var(--label-secondary)' }}>
-                <Icon size={15} />{label}
+/** おまかせで入った予定の一覧（外せる）と、まだ入れていない候補 */
+function AddedSheet({ recent, removed, candidates, onClose, onOpenItem, onRemove, onLike, onAddAll }: {
+  recent: CalendarEvent[]; removed: Set<string>; candidates: CalendarEvent[];
+  onClose: () => void; onOpenItem: (e: CalendarEvent) => void;
+  onRemove: (e: CalendarEvent, off: boolean) => void; onLike: (e: CalendarEvent, want: boolean) => void;
+  onAddAll: (es: CalendarEvent[]) => Promise<boolean>;
+}) {
+  // 開いたときの候補を覚えておく（♡ した行が消えずに、押し直せるように）
+  const [cands, setCands] = useState(candidates);
+  const [busy, setBusy] = useState(false);
+  const open = new Set(candidates.map((e) => e.id));
+  const n = recent.length - [...removed].filter((id) => recent.some((e) => e.id === id)).length;
+  return (
+    <Sheet onClose={onClose} title={<span className="text-[17px] font-bold">{recent.length ? <>おまかせで入った予定 <span className="num">{n}</span>件</> : '候補'}</span>} contentClassName="px-4 pb-6">
+      {recent.map((e) => <EventRow key={e.id} e={e} action="remove" done={removed.has(e.id)} onOpen={() => onOpenItem(e)} onAction={() => onRemove(e, !removed.has(e.id))} />)}
+      {cands.length > 0 && (
+        <div className={recent.length ? 'mt-4 pt-3 border-t border-subtle' : ''}>
+          <div className="flex items-center gap-2 min-h-[36px]">
+            <span className="flex-1 text-[15px] font-bold">{recent.length ? '候補 ' : ''}<span className="num">{candidates.length}</span>件</span>
+            {candidates.length > 1 && candidates.length <= ADD_NOW_MAX && (
+              <button disabled={busy} onClick={() => { setBusy(true); void onAddAll(candidates).then((ok) => { setBusy(false); if (ok) setCands([]); }); }}
+                className="pressable tap-44 h-9 px-3.5 rounded-full inline-flex items-center gap-1.5 text-[13px] font-bold disabled:opacity-50" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
+                <Heart size={14} />{candidates.length}件を入れる
               </button>
-            ))}
-          </div>}
-
-          {/* 言葉で伝える。読み取った条件は下の選ぶ所に入るだけで、保存は人が確かめてから */}
-          <div className="flex items-center gap-2 rounded-[16px] pl-3.5 pr-1.5 py-1.5" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-            <input value={text} onChange={(e) => setText(e.target.value)} maxLength={100} enterKeyHint="send" aria-label="言葉で伝える"
-              onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) void onTell(); }}
-              placeholder="アクスタだけ" disabled={thinking}
-              className="flex-1 min-w-0 bg-transparent text-[15px] py-2 outline-none text-input-text placeholder:text-input-placeholder" />
-            <button onClick={() => void onTell()} disabled={!text.trim() || thinking} aria-label="条件にする"
-              className="pressable w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 disabled:opacity-30"
-              style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
-              <ArrowUp size={18} strokeWidth={2.5} />
-            </button>
-          </div>
-          {thinking && <div className="pt-4"><LineLoader /></div>}
-
-          <Section title="作品">
-            <Chip active={!rule.workId} onClick={() => { haptic.select(); set({ workId: null }); }}>フォロー中すべて</Chip>
-            {works.map((w) => (
-              <Chip key={w.id} active={rule.workId === w.id} onClick={() => { haptic.select(); set({ workId: rule.workId === w.id ? null : w.id }); }}>{w.name}</Chip>
-            ))}
-          </Section>
-
-          <Section title="種類">
-            <Chip active={rule.kind === 'goods'} onClick={() => setKind('goods')}>グッズ</Chip>
-            <Chip active={rule.kind === 'event'} onClick={() => setKind('event')}>イベント</Chip>
-          </Section>
-
-          <Section title="カテゴリ">
-            {categoryOptions.map((c) => (
-              <Chip key={c} active={rule.categories.includes(c)} onClick={() => { haptic.select(); set({ categories: toggleIn(rule.categories, c) }); }}>
-                {c}{categoryCounts.get(c) ? <span className="opacity-60">{categoryCounts.get(c)}</span> : null}
-              </Chip>
-            ))}
-          </Section>
-
-          <Section title="言葉">
-            {rule.keywords.map((k) => (
-              <button key={k} onClick={() => { haptic.select(); set({ keywords: rule.keywords.filter((x) => x !== k) }); }} aria-label={`${k} を外す`}
-                className="pressable inline-flex items-center gap-1 rounded-full text-[13px] leading-none pl-3 pr-2 py-2"
-                style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)', animation: 'swipePop 0.2s ease-out' }}>
-                {k}<X size={13} />
-              </button>
-            ))}
-            {rule.keywords.length < AUTO_ADD_MAX_KEYWORDS && (
-              <span className="inline-flex items-center rounded-full pl-3 pr-1 py-0.5" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
-                <input value={word} onChange={(e) => setWord(e.target.value)} maxLength={AUTO_ADD_MAX_KEYWORD_LENGTH} enterKeyHint="done" aria-label="言葉を足す"
-                  onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) addWord(); }} onBlur={addWord}
-                  placeholder="キャラの名前など" className="w-[8.5em] bg-transparent text-[13px] py-1.5 outline-none text-input-text placeholder:text-input-placeholder" />
-                <button onClick={addWord} disabled={!word.trim()} aria-label="足す" className="pressable p-1.5 disabled:opacity-30"><Plus size={15} /></button>
-              </span>
             )}
-          </Section>
-
-          <div className="mt-4 flex items-center gap-2 rounded-[12px] px-3.5 py-2.5" style={{ backgroundColor: 'var(--bg-secondary)' }}>
-            <span className="text-[15px] flex-1">受注・予約のあるものだけ</span>
-            <Toggle checked={rule.preorderOnly} onChange={(v) => { haptic.select(); set({ preorderOnly: v }); }} />
           </div>
-
-          {/* 地域はイベントにだけ効く。グッズだけの条件では出さない */}
-          {rule.kind !== 'goods' && (
-            <Section title="イベントの地域">
-              {REGIONS.map((r) => <Chip key={r.name} active={regionOn(r)} onClick={() => toggleRegion(r)}>{r.name}</Chip>)}
-              <div className="w-full mt-1">
-                <button onClick={() => { haptic.select(); setPrefOpen((o) => !o); }} aria-expanded={prefOpen}
-                  className="pressable flex items-center gap-1 text-[13px] font-normal px-2.5 py-1.5 rounded-full"
-                  style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
-                  都道府県
-                  {rule.prefectures.length > 0 && <span style={{ color: 'var(--accent-text)' }}>{rule.prefectures.length}</span>}
-                  <ChevronDown size={14} className={`transition-transform ${prefOpen ? 'rotate-180' : ''}`} />
-                </button>
-                {prefOpen && (
-                  <div className="mt-2 flex flex-col gap-2">
-                    {REGIONS.filter((r) => r.prefectures.length > 1).map((r) => (
-                      <div key={r.name}>
-                        <div className="text-[11px] text-label-tertiary mb-1">{r.name}</div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {r.prefectures.map((p) => (
-                            <Chip key={p} active={rule.prefectures.includes(p)} onClick={() => { haptic.select(); set({ prefectures: toggleIn(rule.prefectures, p) }); }}>{p}</Chip>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </Section>
-          )}
-
-          {/* 今ある予定のうち、この条件に当たるもの。まとめて入れるのはプレミアム（無料の人は、登録したあとの候補から1件ずつ） */}
-          {matches.length > 0 && (
-            <div className="mt-6">
-              <div className="flex items-center gap-2 px-1 mb-1">
-                <span className="text-[13px] font-bold flex-1">今ある予定 <span style={{ color: 'var(--accent-text)' }}>{matches.length}件</span></span>
-                {toAdd.length > ADD_NOW_MAX ? (
-                  // 広い条件で何百件もカレンダーに入らないように、まとめて入れるのは少ないときだけ
-                  premium ? <span className="text-[13px] text-label-tertiary">{ADD_NOW_MAX}件までまとめて入れられます</span> : null
-                ) : toAdd.length > 0 ? (
-                  <button onClick={() => void onAddNow()} disabled={liking}
-                    className="pressable flex items-center gap-1 px-3 py-1.5 rounded-full text-[13px] font-bold disabled:opacity-50"
-                    style={{ border: '1.5px solid var(--accent-color)', color: 'var(--accent-text)' }}>
-                    {premium ? <Heart size={13} /> : <Crown size={13} strokeWidth={2.5} />}
-                    {toAdd.length === matches.length ? `${toAdd.length}件を入れる` : `残り${toAdd.length}件を入れる`}
-                  </button>
-                ) : (
-                  <span className="flex items-center gap-1 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}><Check size={14} />入っています</span>
-                )}
-              </div>
-              {matches.slice(0, 5).map((e) => (
-                <EventRow key={e.id} e={e} liked={likedIds.has(e.id)} onOpen={() => { haptic.select(); navigate(`/item/${e.id}`); }} />
-              ))}
-              {matches.length > 5 && <div className="text-[13px] text-label-tertiary pt-1.5 pl-[64px]">ほか{matches.length - 5}件</div>}
-            </div>
-          )}
+          {cands.map((e) => <EventRow key={e.id} e={e} action="like" done={!open.has(e.id)} onOpen={() => onOpenItem(e)} onAction={() => onLike(e, open.has(e.id))} />)}
         </div>
+      )}
+    </Sheet>
+  );
+}
 
-        {/* 下に貼りつく帯: 条件の登録。プレミアムの人は、今ある分を入れたあとに続けてここをすすめる。無料の人は「候補を見る」 */}
-        <div className="sticky bottom-0 z-20 px-3 pt-2.5 material-bar" style={{ paddingBottom: 'max(12px, var(--sab))', borderTop: '0.5px solid var(--separator)' }}>
-          {likedNow > 0 && (
-            <div className="flex items-center gap-1.5 text-[13px] font-bold mb-2" style={{ animation: 'slideUpIn 0.3s ease-out both' }}>
-              <Check size={15} style={{ color: 'var(--accent-text)' }} />{likedNow}件をカレンダーに入れました
-            </div>
-          )}
-          <button onClick={() => void onSave()} disabled={saving}
-            className="pressable w-full flex items-center justify-center gap-1.5 py-3.5 rounded-full text-[15px] font-bold disabled:opacity-50"
-            style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)', animation: likedNow > 0 && !editing.id ? 'countPop 0.4s 0.2s ease-out both' : undefined }}>
-            {overFree && FEATURE_PREMIUM && <Crown size={16} strokeWidth={2.5} />}
-            {editing.id ? '保存' : !premium ? (overFree ? 'この条件を追加' : 'この条件で候補を見る') : likedNow > 0
-              ? (mode === 'suggest' ? 'これから出る予定も知らせる' : 'これから出る予定も自動で入れる')
-              : (mode === 'suggest' ? 'これから出る予定を知らせる' : 'これから出る予定を自動で入れる')}
-          </button>
+/** 条件が1つも無い人に見せる、出来上がった条件。箱を押すと、その中身のまま条件を作る画面へ */
+function FirstRule({ rule, workName, color, matches, premium, busy, onStart, onEdit, onNew }: {
+  rule: AutoAddRule; workName: string | null; color?: string; matches: CalendarEvent[]; premium: boolean; busy: boolean;
+  onStart: () => void; onEdit: () => void; onNew: () => void;
+}) {
+  // ヒント「作品と種類を選ぶだけ」と同じ事をこの箱が言うので、少し見えていたらヒントは見たことにする（components/Hints.tsx）
+  useEffect(() => {
+    const t = setTimeout(() => markHintsSeen('oma-add', 'oma-go', 'm-autoadd'), 2500);
+    return () => clearTimeout(t);
+  }, []);
+  const edit = () => { if (!busy) onEdit(); };
+  return (
+    <>
+      <div role="button" tabIndex={0} onClick={edit} onKeyDown={(e) => { if (e.key === 'Enter') edit(); }} className="pressable">
+        {/* 中の字は押せないボタンなので、押した事が外の箱へ届くようにする（iOS）。会員は、押すと自動で入り始めることを先に見せる */}
+        <div className="pointer-events-none">
+          <Sentence d={draftFromRule(rule, 'add')} page="what" color={color} works={workName ? [workName] : []} matches={matches} ready label="候補"
+            note={premium ? howText({ mode: 'add' }, true) : undefined} />
         </div>
       </div>
+      <button onClick={onStart} disabled={busy} className="pressable w-full mt-3 h-[52px] rounded-full flex items-center justify-center text-[15px] font-bold disabled:opacity-40"
+        style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
+        これではじめる
+      </button>
+      <button onClick={onNew} disabled={busy} className="pressable w-full mt-2 h-[52px] rounded-full flex items-center justify-center gap-1.5 text-[15px] font-bold" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
+        <Plus size={18} />条件を追加
+      </button>
+    </>
+  );
+}
+
+function NoFollow({ onFollow }: { onFollow: () => void }) {
+  return (
+    <div className="text-center py-16">
+      <p className="text-label-secondary text-[13px]">フォロー中の作品はありません</p>
+      <button onClick={onFollow} className="pressable mt-4 inline-flex items-center gap-1 px-4 py-2 rounded-full text-[15px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}><Plus size={16} /> 作品をフォロー</button>
     </div>
   );
 }

@@ -67,8 +67,15 @@ export default defineConfig({
           // 規約などのページはネットから読む作り（navigateFallbackDenylist）なので、先読みは要らない
           'privacy.html', 'terms.html', 'get.html', 'tokushoho.html', 'press.html',
           // 画面の書体は全部で約11MB。先読みせず、使った範囲だけ下の runtimeCaching で残す
-          'assets/line-seed-jp-*'],
+          'assets/line-seed-jp-*',
+          // 推しカード・日めくりの絵を作る部品と書体（合わせて約1MB）。使う人だけが読み、下の runtimeCaching で残す
+          'assets/cardEngine-*', 'assets/card-*.woff2'],
         runtimeCaching: [
+          {
+            urlPattern: /\/assets\/(cardEngine-.*\.js|card-.*\.woff2)$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'card', expiration: { maxEntries: 12, maxAgeSeconds: 90 * 86400 } },
+          },
           {
             urlPattern: /\/assets\/line-seed-jp-.*\.woff2$/,
             handler: 'CacheFirst',

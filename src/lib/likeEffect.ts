@@ -5,6 +5,7 @@
 
 import { haptic } from './haptics';
 import { likeFly } from './likeFly';
+import { onLikeFail } from './likeQueue';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -12,22 +13,23 @@ function accentColor(): string {
   return getComputedStyle(document.documentElement).getPropertyValue('--accent-color').trim() || '#FBBF00';
 }
 
-/** いいねON時に呼ぶ。el はハートボタン要素。 */
-export function likeEffect(el: HTMLElement): void {
+/** いいねON時に呼ぶ。el はハートボタン要素、eventId は sendLike に渡す予定の id（保存できなかった時に止める）。 */
+export function likeEffect(el: HTMLElement, eventId: string): void {
   try {
     haptic.light(); // 各ページの haptic.select(selectionStart) は無振動なので、実振動はここで鳴らす
     // シート・新着のカードの中では、下のタブが隠れているので今までどおり線で（カードは自分で右へ飛ぶ）。
     // それ以外では、線の代わりに予定の絵がカレンダーへ飛び込む（lib/likeFly.ts）
     const inDialog = !!el.closest('[role="dialog"]');
-    if (!inDialog) likeFly(el);
+    if (!inDialog) likeFly(el, eventId);
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const r = el.getBoundingClientRect();
     if (!r.width && !r.height) return;
-    run(r.left + r.width / 2, r.top + r.height / 2, inDialog);
+    run(r.left + r.width / 2, r.top + r.height / 2, inDialog ? eventId : null);
   } catch { /* 演出はベストエフォート。失敗してもいいね自体は成立する */ }
 }
 
-function run(cx: number, cy: number, line: boolean): void {
+/** lineFor: カレンダーへ線を走らせる予定の id（絵を飛ばす時は null） */
+function run(cx: number, cy: number, lineFor: string | null): void {
   // viewBox を viewport サイズで明示し、パス座標(px)と画面座標を確実に1:1にする
   const vw = window.innerWidth;
   const vh = window.innerHeight;
@@ -92,7 +94,9 @@ function run(cx: number, cy: number, line: boolean): void {
   // （「いいね＝カレンダーに追加」の教育を全画面で一貫させる）。
   const tab = document.querySelector<HTMLElement>('[data-nav-cal]');
   const tr = tab?.getBoundingClientRect();
-  if (line) {
+  if (lineFor !== null) {
+    let arrive: ReturnType<typeof setTimeout> | undefined;
+    onLikeFail(lineFor, 1100, () => { clearTimeout(arrive); svg.remove(); });
     let tx: number, ty: number;
     if (tab && tr && tr.width > 0) {
       tx = tr.left + tr.width / 2;
@@ -151,7 +155,7 @@ function run(cx: number, cy: number, line: boolean): void {
 
     if (tab && tr && tr.width > 0) {
       // 到着でタブが弾む
-      setTimeout(() => {
+      arrive = setTimeout(() => {
         tab.animate(
           [{ transform: 'scale(1)' }, { transform: 'scale(1.22)' }, { transform: 'scale(1)' }],
           { duration: 300, easing: 'cubic-bezier(0.34,1.56,0.64,1)' },

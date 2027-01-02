@@ -11,7 +11,7 @@ import { freeFollowLimit, isPreorderSoon } from './premium';
 // 通信はしない。ホーム・探すが端末に置いている一覧（swrCache）と、きっかけの数（moments）から数える。
 // 数えられない・0 のときは何も出さない（無い数字を作らない・大げさに言わない）。
 
-type Data = { items: CalendarEvent[]; follows: Work[]; liked: Set<string>; eventId?: string | null };
+type Data = { items: CalendarEvent[]; follows: Work[]; liked: Set<string>; eventId?: string | null; late?: number };
 
 function factFor(from: string | null, d: Data): string | null {
   const today = todayStr();
@@ -19,12 +19,14 @@ function factFor(from: string | null, d: Data): string | null {
   const followIds = new Set(d.follows.map((w) => w.id));
   const upcoming = (e: CalendarEvent) => (e.endDate || e.date || e.preorderEnd || '') >= today;
   const likedUpcoming = d.items.filter((e) => d.liked.has(e.id) && upcoming(e));
-  const late = m.lateNew && m.lateNew.day === today && m.lateNew.n > 0 ? `新着${m.lateNew.n}件を、いますぐ見られます` : null;
+  const lateLine = (n: number) => `新着${n}件を、いますぐ見られます`;
+  const late = m.lateNew && m.lateNew.day === today && m.lateNew.n > 0 ? lateLine(m.lateNew.n) : null;
   const followLine = d.follows.length >= 1 ? `フォロー中 ${d.follows.length}／${freeFollowLimit()}作品` : null;
 
   switch (from) {
     case 'newEventDigest':
-      return late;
+      // moments の数はホームを開いた時だけ書かれる。押した行に数があれば、その数のまま
+      return d.late ? lateLine(d.late) : late;
     case 'follow':
     case 'unlimitedFollow':
       // 上限より多くフォローしている前からの人には、分数にしない
@@ -58,8 +60,8 @@ function factFor(from: string | null, d: Data): string | null {
   }
 }
 
-/** 案内に出す1行。出すものが無ければ null */
-export function usePaywallFact(from: string | null, userId: string | undefined, eventId?: string | null): string | null {
+/** 案内に出す1行。出すものが無ければ null。late は、押した行に出ていた新着の数 */
+export function usePaywallFact(from: string | null, userId: string | undefined, eventId?: string | null, late?: number): string | null {
   const [fact, setFact] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
@@ -69,10 +71,10 @@ export function usePaywallFact(from: string | null, userId: string | undefined, 
         const follows = getCached<Work[]>(`follows:${userId}`) ?? [];
         const liked = new Set(getCached<string[]>(`liked:${userId}`) ?? []);
         const items = getCached<CalendarEvent[]>(EXPLORE_EVENTS_KEY) ?? (await loadCachedLarge<CalendarEvent[]>(EXPLORE_EVENTS_KEY)) ?? [];
-        if (alive) setFact(factFor(from, { items, follows, liked, eventId }));
+        if (alive) setFact(factFor(from, { items, follows, liked, eventId, late }));
       } catch { /* 行が出ないだけ */ }
     })();
     return () => { alive = false; };
-  }, [from, userId, eventId]);
+  }, [from, userId, eventId, late]);
   return fact;
 }

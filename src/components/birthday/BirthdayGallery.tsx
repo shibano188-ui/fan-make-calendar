@@ -71,12 +71,11 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
 
   const pick = () => {
     if (!userId) { toast('画像を追加するにはログインが必要です'); return; }
-    haptic.select();
     // iOS ではファイル入力を押すと「写真を撮る」が出て、カメラの利用目的が無いので落ちる（lib/pickPhoto.ts）。ネイティブは写真ライブラリだけを開く
     if (!hasNativePhotoPicker()) { fileRef.current?.click(); return; }
     void pickPhotoFile().then((res) => {
       if (res.status === 'picked') void onFile(res.file);
-      else if (res.status === 'denied') toast('写真へのアクセスが必要です。設定アプリ ＞ FanHive ＞ 写真 で許可してください');
+      else if (res.status === 'denied') toast('写真へのアクセスが必要です。設定アプリ ＞ FanHive ＞ 写真 で許可してください', 'error');
     });
   };
   const onFile = async (file: File | undefined) => {
@@ -89,7 +88,7 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
       toast(mine ? '画像を差し替えました' : '画像を追加しました');
     } catch (e) {
       const m = (e as Error).message;
-      toast(m === 'not_ready' ? '画像を追加する準備中です。もうしばらくお待ちください' : m === 'too_large' ? '画像が大きすぎて追加できませんでした' : '画像を追加できませんでした');
+      toast(m === 'not_ready' ? '画像を追加する準備中です。もうしばらくお待ちください' : m === 'too_large' ? '画像が大きすぎて追加できませんでした' : '画像を追加できませんでした', 'error');
     } finally {
       setBusy(false);
       if (fileRef.current) fileRef.current.value = '';
@@ -113,23 +112,22 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
     } else haptic.select();
     if (sl.kind === 'user') {
       setImages((l) => l?.map((x) => (x.id === sl.img.id ? { ...x, mine: next, counts } : x)) ?? l);
-      await setBirthdayStamp(sl.img.id, userId, next).catch(() => { toast('スタンプを押せませんでした'); load(); });
+      await setBirthdayStamp(sl.img.id, userId, next).catch(() => { toast('スタンプを押せませんでした', 'error'); load(); });
     } else {
       setOfficial((m) => new Map(m).set(sl.url, { counts, mine: next }));
-      await setOfficialStamp(eventId, sl.url, userId, next).catch(() => { toast('スタンプを押せませんでした'); load(); });
+      await setOfficialStamp(eventId, sl.url, userId, next).catch(() => { toast('スタンプを押せませんでした', 'error'); load(); });
     }
   };
 
   const more = async (img: BirthdayImage) => {
-    haptic.select();
     if (img.userId === userId) {
       if (!(await confirm({ title: 'この画像を消しますか？', confirmLabel: '消す', destructive: true }))) return;
-      await deleteBirthdayImage(img.id).then(load, () => toast('消せませんでした'));
+      await deleteBirthdayImage(img.id).then(load, () => toast('消せませんでした', 'error'));
       return;
     }
     if (!userId) return;
     if (!(await confirm({ title: 'この画像を通報しますか？', message: '人の絵の無断転載・不適切な画像として運営に報告します。この画像はあなたの画面から消えます', confirmLabel: '通報する', destructive: true }))) return;
-    await reportBirthdayImage(img.id, userId).catch(() => {});
+    try { await reportBirthdayImage(img.id, userId); } catch { toast('送れませんでした', 'error'); return; }
     setImages((l) => l?.filter((x) => x.id !== img.id) ?? l);
     toast('通報しました');
   };
@@ -201,7 +199,7 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
           style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
           <ImagePlus size={16} /> {busy ? '追加しています…' : mine ? '画像を差し替え' : '画像を追加'}
         </button>
-        <p className="text-[11px] leading-snug text-label-tertiary">自分で描いた絵やグッズの写真を。追加すると<SiteLink path="/terms.html">利用規約</SiteLink>に同意したものとみなされます。</p>
+        <p className="text-[11px] leading-snug text-label-secondary">自分で描いた絵やグッズの写真を。追加すると<SiteLink path="/terms.html">利用規約</SiteLink>に同意したものとみなされます。</p>
       </div>
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => onFile(e.target.files?.[0])} />
     </div>

@@ -115,7 +115,6 @@ export const SURVEY_QUESTIONS: SurveyQuestion[] = [
       { code: 'calendar', label: 'カレンダー' },
       { code: 'notify', label: '受付開始・締切の通知' },
       { code: 'birthday', label: '誕生日' },
-      { code: 'stamp', label: 'スタンプ' },
       { code: 'theme', label: 'テーマ・着せかえ' },
       { code: 'export', label: 'スマホのカレンダーに入れる' },
       { code: 'post', label: '投稿・＋α' },

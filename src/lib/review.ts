@@ -13,9 +13,8 @@ import type { CalendarEvent } from '../types';
 //
 // 良い場面 = うまくいった直後（2026-12-16 見直し。前は「♡が5件たまった」「通知から予定を開いた」で、
 // 操作の途中・開いた直後に重なっていた。評価は4件で平均3.0）:
-//   ① 「買った」「行った」を付けた（lib/stampStore.ts）
-//   ② 月のまとめ画像を保存・共有した（pages/Matome.tsx）
-//   ③ 通知から開いた予定の買うところを押して、アプリに戻ってきた（締切がまだ過ぎていない予定だけ。締切に間に合った場面）
+//   ① 月のまとめ画像を保存・共有した（pages/Matome.tsx）
+//   ② 通知から開いた予定の買うところを押して、アプリに戻ってきた（締切がまだ過ぎていない予定だけ。締切に間に合った場面）
 // 使い始めた次の日からの人だけ、120日に1回まで。
 
 const KEY = 'fan_review_v1';
@@ -78,7 +77,7 @@ export function askReviewLater(): void {
   run();
 }
 
-// ③ 通知から開いた予定 → 買うところを押した → 戻ってきた
+// ② 通知から開いた予定 → 買うところを押した → 戻ってきた
 let noticeEvent: { id: string; at: number } | null = null;
 let away: { at: number } | null = null;
 let returnBound = false;

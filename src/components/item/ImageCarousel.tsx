@@ -3,7 +3,6 @@ import { ExternalLink } from 'lucide-react';
 import type { CalendarEvent } from '../../types';
 import type { ImagePage } from '../../lib/imageCredit';
 import { openExternal } from '../../lib/openExternal';
-import { haptic } from '../../lib/haptics';
 import { logMoment } from '../../lib/screenLog';
 import PrBadge from '../PrBadge';
 import NoImageArt from './NoImageArt';
@@ -20,7 +19,7 @@ export default function ImageCarousel({ images, alt, event, color, page, count }
       <div className="relative w-full aspect-[5/3]">
         <NoImageArt category={event.category} color={color} size="lg" event={event} action={!!page} count={count} />
         {page && (
-          <button onClick={() => { haptic.select(); logMoment('/item/image-page'); void openExternal(page.url); }}
+          <button onClick={() => { logMoment('/item/image-page'); void openExternal(page.url); }}
             className="pressable absolute inset-0 flex items-end justify-center pb-2.5">
             <span className="h-8 px-3.5 max-w-[92%] rounded-full flex items-center gap-1.5 text-[13px] font-bold" style={{ backgroundColor: 'var(--bg-primary)', color: 'var(--label-primary)' }}>
               <span className="truncate">{page.label}で画像を見る</span>{page.ad && <PrBadge />}<ExternalLink size={14} aria-hidden className="flex-shrink-0" />

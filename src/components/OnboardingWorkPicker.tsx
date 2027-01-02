@@ -29,13 +29,13 @@ import { FOLLOWS_EVENT } from '../lib/constants';
 // 検索からフォローしたら検索を閉じて候補の並びに戻し、選んだ作品を先頭に選択中で出す。
 
 interface Props {
-  /** フォロー中の作品の数が変わったとき。「次へ」を押せるかと演出に使う */
-  onCountChange: (n: number) => void;
+  /** フォロー中の作品が変わったとき。「次へ」を押せるかと演出、次のページ（おまかせの条件）に使う */
+  onChange: (works: Work[]) => void;
   /** 作品の追加を依頼したとき。1つも選んでいなくても「次へ」を押せるようにする */
   onRequested: () => void;
 }
 
-export default function OnboardingWorkPicker({ onCountChange, onRequested }: Props) {
+export default function OnboardingWorkPicker({ onChange, onRequested }: Props) {
   const { user } = useAuth();
   const toast = useToast();
   const premium = usePremium();
@@ -68,7 +68,7 @@ export default function OnboardingWorkPicker({ onCountChange, onRequested }: Pro
     return () => { alive = false; };
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { onCountChange(follows.length); }, [follows.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { onChange(follows); }, [follows]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 検索（デバウンス）。WorkFollowSheet と同じ
   useEffect(() => {
@@ -149,7 +149,7 @@ export default function OnboardingWorkPicker({ onCountChange, onRequested }: Pro
       commit(next);
     } catch {
       setFollows(prev);
-      toast(on ? '解除できませんでした' : 'フォローに失敗しました');
+      toast(on ? '解除できませんでした' : 'フォローできませんでした', 'error');
     }
     setBusyId(null);
   };
@@ -162,7 +162,7 @@ export default function OnboardingWorkPicker({ onCountChange, onRequested }: Pro
     onRequested();
     // 送れなくても先へは進ませる（閉じ込めない）
     await sendFeedback(['feature'], `作品の追加依頼: ${name}`, { platform: Capacitor.getPlatform(), build: __BUILD_TIME__, page: '/onboarding/works' })
-      .catch(() => toast('依頼を送れませんでした'));
+      .catch(() => toast('依頼を送れませんでした', 'error'));
   };
 
   return (
@@ -178,7 +178,7 @@ export default function OnboardingWorkPicker({ onCountChange, onRequested }: Pro
       </div>
 
       {!canAdd && (
-        <p className="mt-2 text-[13px] text-label-tertiary text-center">無料プランは{freeFollowLimit()}作品まで（プレミアムは無制限）</p>
+        <p className="mt-2 text-[13px] text-label-secondary text-center">無料プランは{freeFollowLimit()}作品まで（プレミアムは無制限）</p>
       )}
 
       {searching ? (
@@ -200,7 +200,7 @@ export default function OnboardingWorkPicker({ onCountChange, onRequested }: Pro
           })}
           {results !== null && results.length === 0 && (
             <div className="px-1 pt-3">
-              <p className="text-[13px] text-label-tertiary leading-relaxed">見つかりません。略称・正式名でも検索してみてください。</p>
+              <p className="text-[13px] text-label-secondary leading-relaxed">見つかりません。略称・正式名でも検索してみてください。</p>
               {requested.has(query.trim()) ? (
                 <p className="mt-3 flex items-center gap-1.5 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>
                   <Check size={15} className="flex-shrink-0" /> 追加を依頼しました

@@ -1,4 +1,4 @@
-import { supabase } from './supabase';
+import { ensureCanSave, supabase } from './supabase';
 import { authHeaders } from './apiAuth';
 import { parseCategories } from './constants';
 import type { CalendarEvent } from '../types';
@@ -16,6 +16,25 @@ export function isBirthdayEvent(e: Pick<CalendarEvent, 'category'>): boolean {
 /** 題名からキャラの名前（「影山飛雄の誕生日」「影山飛雄 誕生日」→「影山飛雄」） */
 export function birthdayName(title: string): string {
   return title.replace(/\s*の?誕生日$/, '').trim() || title;
+}
+
+/** これからの誕生日（今日を含む）を近い順に。日付が決まっていないものは外す */
+export function upcomingBirthdays(events: CalendarEvent[], today: string): CalendarEvent[] {
+  return events
+    .filter((e) => !!e.date && !e.dateLabel && e.date >= today && !!e.category?.includes('誕生日') && isBirthdayEvent(e))
+    .sort((a, b) => a.date!.localeCompare(b.date!));
+}
+
+/** フォローしていない作品の人を、1日に出す人数の上限（全作品ぶん出すと、多い日は何十人にもなる） */
+export const BIRTHDAY_OTHERS_MAX = 5;
+
+/** いま出す誕生日の人（people は近い順）。フォロー中の今日の人 → フォロー中の次の人 → 全作品の今日の人 → 全作品の次の人。
+ *  ホームのパネルとロード画面で同じ人が出るように、ここだけで決める（2026-12-28 柴野。前はフォロー中にいないと出なかった） */
+export function pickBirthday<T extends { date?: string | null }>(people: T[], isMine: (p: T) => boolean, today: string): { people: T[]; mine: boolean } {
+  const own = people.filter(isMine);
+  const from = own.length ? own : people;
+  const now = from.filter((p) => p.date === today);
+  return { people: now.length ? (own.length ? now : now.slice(0, BIRTHDAY_OTHERS_MAX)) : from.slice(0, 1), mine: own.length > 0 };
 }
 
 /** 「開催まであと9日」「本日開催」を誕生日の言い方にする */
@@ -65,6 +84,7 @@ export async function listBirthdayImages(eventId: string, userId?: string): Prom
 
 /** スタンプを押す（同じものをもう一度押すと外す） */
 export async function setBirthdayStamp(imageId: string, userId: string, stamp: BirthdayStamp | null): Promise<void> {
+  await ensureCanSave();
   if (stamp === null) {
     const { error } = await supabase.from('birthday_image_stamps').delete().eq('image_id', imageId).eq('user_id', userId);
     if (error) throw error;
@@ -91,6 +111,7 @@ export async function listOfficialStamps(eventId: string, userId?: string): Prom
 }
 
 export async function setOfficialStamp(eventId: string, url: string, userId: string, stamp: BirthdayStamp | null): Promise<void> {
+  await ensureCanSave();
   const q = supabase.from('birthday_official_stamps');
   const { error } = stamp === null
     ? await q.delete().eq('event_id', eventId).eq('url', url).eq('user_id', userId)
@@ -99,11 +120,13 @@ export async function setOfficialStamp(eventId: string, url: string, userId: str
 }
 
 export async function deleteBirthdayImage(imageId: string): Promise<void> {
+  await ensureCanSave();
   const { error } = await supabase.from('birthday_images').delete().eq('id', imageId);
   if (error) throw error;
 }
 
 export async function reportBirthdayImage(imageId: string, userId: string): Promise<void> {
+  await ensureCanSave();
   const { error } = await supabase.from('birthday_image_reports').upsert({ image_id: imageId, reporter_id: userId }, { onConflict: 'image_id,reporter_id' });
   if (error) throw error;
 }
@@ -141,6 +164,7 @@ const apiBase = () => (import.meta.env.VITE_API_BASE as string | undefined) ?? '
 
 /** 画像を上げて、その予定の自分の1枚にする（前の1枚があれば差し替わる） */
 export async function uploadBirthdayImage(eventId: string, file: File): Promise<void> {
+  await ensureCanSave();
   const blob = await shrink(file);
   const headers = { 'Content-Type': 'application/json', ...(await authHeaders()) };
   const call = async (action: string, body: object) => {

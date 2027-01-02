@@ -2,7 +2,6 @@ export type AchievementStats = {
   posted: number;
   received: number;
   likesGiven: number;
-  reactionsGiven: number;
   works: number;
   birthdayPosts: number;
 };
@@ -29,7 +28,6 @@ export function calcRadarData(s: AchievementStats) {
     { axis: '投稿力', value: sc(s.posted, 200) },
     { axis: '影響力', value: sc(s.received, 1000) },
     { axis: '応援力', value: sc(s.likesGiven, 500) },
-    { axis: '収集力', value: sc(s.reactionsGiven, 200) },
     { axis: '開拓力', value: sc(s.works, 30) },
   ];
 }

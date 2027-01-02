@@ -44,13 +44,15 @@ export function ScrollMemory() {
   // 画面が切り替わった時点で（次のスクロールの知らせより前に）今の履歴に切り替える。
   // 前の画面の高さが縮んで出るスクロールを、前の履歴の位置として覚えないように
   useLayoutEffect(() => {
+    const moved = !keyRef.current.endsWith(`:${location.pathname}`);
     keyRef.current = entry;
     if (OWN_RESTORE.includes(location.pathname)) return;
     // 新しく開いた画面は上から（前の画面の位置を引き継がない）。同じ画面の中の書きかえ（REPLACE）はそのまま
-    if (navType === 'PUSH') { window.scrollTo(0, 0); return; }
+    if (navType === 'PUSH' || (navType === 'REPLACE' && moved)) { window.scrollTo(0, 0); return; }
     if (navType !== 'POP') return;
     const y = store[entry];
-    if (!y) return;
+    // 上で見ていた画面は上へ（前の画面を下まで送っていると、その位置のまま出ていた）
+    if (!y) { window.scrollTo(0, 0); return; }
     let stop = false;
     const quit = () => { stop = true; };
     window.addEventListener('touchstart', quit, { passive: true, once: true });

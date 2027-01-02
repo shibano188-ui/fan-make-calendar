@@ -89,6 +89,21 @@
     height: 44px;
     transform: translate(-50%, -50%);
   }
+  /* 幅のあるボタン（札・つまみ）用。.tap-44 は真ん中の44しか広がらないので、横はそのまま高さだけ44にする */
+  .tap-h44 {
+    position: relative;
+  }
+  .tap-h44::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 100%;
+    min-width: 44px;
+    height: 100%;
+    min-height: 44px;
+    transform: translate(-50%, -50%);
+  }
 }
 
 :root {
@@ -160,6 +175,8 @@
   --cal-saturday-color:   rgba(96,165,250,0.8);
   --cal-sunday-color:     rgba(239,68,68,0.8);
   --cal-other-month-color: rgba(128,128,128,0.35);
+  --cal-visit-text:       #f5b800; /* 行く日の字（「行」の印と同じ黄） */
+  --cal-visit-num:        #f5b800; /* 「これから7日」の行く日の数字 */
 }
 
 /* ライトテーマ時の上書き（data-theme は ThemeContext が設定する） */
@@ -167,6 +184,8 @@
   --accent-text:        var(--accent-text-light);
   --cal-saturday-color: rgba(37,99,235,0.9);
   --cal-sunday-color:   rgba(220,38,38,0.9);
+  --cal-visit-text:     #a07800;
+  --cal-visit-num:      #c89400; /* 大きいので、字より明るくても読める */
 }
 
 * {
@@ -179,7 +198,7 @@
   100% { transform: translateY(-48px) scale(0.3); opacity: 0; }
 }
 
-/* リアクションのスタンプ。絵の文字に色が付いているので、選んだときの地の色（アクセント）と
+/* 誕生日のスタンプ（birthday/BirthdayGallery.tsx）。絵の文字に色が付いているので、選んだときの地の色（アクセント）と
    同じ系統の色だと読めなくなる。LINE のスタンプのように白いふちを付けて、どの地の上でも浮かせる */
 .stamp {
   filter: drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff)
@@ -230,11 +249,16 @@
   80%  { opacity: 1; }
   100% { left: calc(100% - 52px); opacity: 0; }
 }
+/* 作品選びの「予定 N件」。増えたときに一瞬ふくらむ */
+@keyframes countGrow {
+  50% { transform: scale(1.14); }
+}
 @keyframes tourPulse {
   0%   { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent-color) 70%, transparent); }
   70%  { box-shadow: 0 0 0 10px transparent; }
   100% { box-shadow: 0 0 0 0 transparent; }
 }
+body[data-tour-step="oma"] [data-tour="oma-like"],
 body[data-tour-step="like"] [data-tour="like"] {
   border-radius: 9999px;
   animation: tourPulse 1.4s ease-out infinite;
@@ -267,6 +291,11 @@ body[data-tour-step] [data-bottom-nav] * {
 @keyframes introHiveOut {
   from { opacity: 1; transform: scale(1); }
   to   { opacity: 0; transform: scale(0.82); }
+}
+/* 誕生日のパネル（BirthdayHint・HomeBirthday）。出るとき・次の人に替わるとき */
+@keyframes birthdayIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: none; }
 }
 /* FanHive のマークが組み上がる（FanHiveMark の animate） */
 @keyframes markBase {
@@ -322,6 +351,9 @@ body[data-tour-step] [data-bottom-nav] * {
   from { opacity: 0; transform: translateY(45%); filter: blur(2px); }
   to   { opacity: 1; transform: none; filter: none; }
 }
+/* おまかせ「条件を追加」のページの切り替え（進む・戻る） */
+@keyframes omaFwd { from { opacity: 0; transform: translateX(24px); } }
+@keyframes omaBwd { from { opacity: 0; transform: translateX(-24px); } }
 @keyframes slideUpIn {
   from { transform: translateY(18px) scale(0.97); opacity: 0; }
   to   { transform: translateY(0)    scale(1);    opacity: 1; }
@@ -380,13 +412,6 @@ body[data-tour-step] [data-bottom-nav] * {
 /* 記録（2026-11-19）: 1枚の小さな札は等幅の大文字（Nothing のラベルと同じ考え） */
 .print-mono { font-family: 'DM Mono', ui-monospace, Menlo, monospace; text-transform: uppercase; }
 @keyframes printLed { 50% { opacity: .25; } }
-/* スタンプを払って押したとき、真ん中にぽんと押される */
-@keyframes stampPress {
-  0%   { transform: scale(2.2) rotate(-8deg); opacity: 0; }
-  35%  { transform: scale(.92) rotate(-8deg); opacity: 1; }
-  60%  { transform: scale(1) rotate(-8deg); opacity: 1; }
-  100% { transform: scale(1) rotate(-8deg); opacity: 0; }
-}
 /* カレンダーのマスに1枚ずつ貼られる（月を開くたび）。少しだけ跳ねる＝物を貼ったときだけ */
 @keyframes recPaste { from { opacity: 0; transform: scale(1.3) translateY(-6px); } }
 /* シール・銀の紙に光が1回走る */

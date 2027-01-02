@@ -1,4 +1,4 @@
-import { supabase } from './supabase';
+import { ensureCanSave, supabase } from './supabase';
 
 // 端末ローカルにしか無かったユーザーデータを、アカウント（uid）に紐づけてサーバーに置く。
 //
@@ -105,19 +105,69 @@ export function setAppStateSync(enabled: boolean): void {
  * 未同期（SQL未適用・オフライン等）で消すと、サーバーに写しが無いまま失われるため。
  */
 export function clearSyncedAppState(): void {
+  keepUnsent(null);
   if (!synced) return;
   for (const key of Object.values(KEYS)) {
     try { localStorage.removeItem(key); } catch { /* noop */ }
   }
 }
 
+// 送れなかった項目。圏外でベルを押してそのまま閉じると、次の起動でサーバーの値に上書きされ、通知が黙って消えていた（2027-01-03）。
+// 人が押した時だけ変わる物に限る（色や連続記録は開いただけでも送るので、入れると、ほかの端末で選んだ物を上書きする）
+const KEEP_UNSENT: AppStateColumn[] = ['notify_event_ids', 'bell_event_ids', 'muted_event_ids', 'dismissed_event_ids'];
+const UNSENT_KEY = 'fan_app_state_unsent';
+type Unsent = { user: string; cols: AppStateColumn[] };
+function readUnsent(userId: string): AppStateColumn[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(UNSENT_KEY) ?? 'null') as Unsent | null;
+    // 手元の値が無い項目は数えない（空で上書きしてしまう）
+    return v?.user === userId ? v.cols.filter((c) => c in KEYS && localStorage.getItem(KEYS[c]) !== null) : [];
+  } catch { return []; }
+}
+function keepUnsent(v: Unsent | null): void {
+  try { if (v?.cols.length) localStorage.setItem(UNSENT_KEY, JSON.stringify(v)); else localStorage.removeItem(UNSENT_KEY); } catch { /* noop */ }
+}
+/** 項目ごとの、変えた回数。送っている間にまた変えた分を「送れた」にしないため */
+const turns = new Map<AppStateColumn, number>();
+function sentAppState(userId: string, cols: AppStateColumn[], at: Map<AppStateColumn, number>): void {
+  keepUnsent({ user: userId, cols: readUnsent(userId).filter((c) => !cols.includes(c) || turns.get(c) !== at.get(c)) });
+}
+
 /** 1項目をサーバーへ反映（fire-and-forget）。ローカル保存の直後に呼ぶ。 */
 export function pushAppState(col: AppStateColumn, value: unknown): void {
-  if (!currentUserId || !syncEnabled) return;
+  const userId = currentUserId;
+  if (!userId || !syncEnabled) return;
+  turns.set(col, (turns.get(col) ?? 0) + 1);
+  const at = new Map(turns);
+  if (KEEP_UNSENT.includes(col)) keepUnsent({ user: userId, cols: [...new Set([...readUnsent(userId), col])] });
   void supabase
     .from(TABLE)
-    .upsert({ user_id: currentUserId, [col]: value, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
-    .then(() => {}, () => {});
+    .upsert({ user_id: userId, [col]: value, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
+    .then(({ error }) => { if (!error && currentUserId === userId) sentAppState(userId, [col], at); }, () => {});
+}
+
+/** 今の人（未ログインなら null） */
+export const appStateUser = (): string | null => currentUserId;
+
+/** pushAppState と同じ。届いたかを知りたいときに使う */
+export async function pushAppStateDone(col: AppStateColumn, value: unknown): Promise<boolean> {
+  if (!currentUserId || !syncEnabled) return false;
+  try {
+    await ensureCanSave();
+    const { error } = await supabase
+      .from(TABLE)
+      .upsert({ user_id: currentUserId, [col]: value, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+    return !error;
+  } catch { return false; }
+}
+
+/** 1項目の今のサーバーの値。読めなければ null（値が無いのは { value: null }） */
+export async function readAppState(col: AppStateColumn): Promise<{ value: unknown } | null> {
+  if (!currentUserId || !syncEnabled) return null;
+  try {
+    const { data, error } = await supabase.from(TABLE).select(col).eq('user_id', currentUserId).maybeSingle();
+    return error ? null : { value: (data as Record<string, unknown> | null)?.[col] ?? null };
+  } catch { return null; }
 }
 
 /**
@@ -141,6 +191,8 @@ export async function syncAppState(userId: string): Promise<void> {
 
     const row = (data ?? null) as Record<string, unknown> | null;
     const upload: Record<string, unknown> = {};
+    const unsent = readUnsent(userId), at = new Map(turns);
+    keepUnsent({ user: userId, cols: unsent });   // 前の人の分は捨てる
     // 2026-09-20 まで、無料の人は起動後の変更がサーバーに届いていなかった（AuthContext 参照）。
     // その端末で前に同期したことがあるなら手元が最新なので、一度だけ手元を正としてサーバーへ上げ直す。
     const localWins = localStorage.getItem(LOCAL_WINS_KEY) !== userId && localStorage.getItem(SYNCED_ONCE_KEY) === userId;
@@ -156,8 +208,12 @@ export async function syncAppState(userId: string): Promise<void> {
         if (merged.length > (server as string[]).length) upload[col] = merged;
         continue;
       }
-      const local = localWins ? readLocal(col) : null;
-      if (localWins && !isEmpty(local)) {
+      if (unsent.includes(col)) { upload[col] = readLocal(col); continue; }
+      // 仮置き・当落などの日は、送れなかった分を tentative.ts が覚えていて後で重ねるので、手元を正にしない
+      // （正にすると、その間にほかの端末で入れた日が消える）
+      const keepLocal = localWins && col !== 'tentative_dates';
+      const local = keepLocal ? readLocal(col) : null;
+      if (keepLocal && !isEmpty(local)) {
         upload[col] = local;
       } else if (server == null) {
         // 未同期の項目。手元の値をサーバーへ上げる（空なら上げる必要もない）
@@ -181,6 +237,7 @@ export async function syncAppState(userId: string): Promise<void> {
         if (upErr) return;
       }
     }
+    sentAppState(userId, unsent, at);
     if (localWins) { try { localStorage.setItem(LOCAL_WINS_KEY, userId); } catch { /* noop */ } }
     synced = true;
     // サーバーの値で手元を書き換えたので、覚えている値を読み直してもらう（dismissed.ts）

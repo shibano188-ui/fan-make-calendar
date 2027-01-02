@@ -41,8 +41,9 @@ export function matchesSearch(e: CalendarEvent, q: string, byReading: Set<string
   return normalizeSearch(`${e.title} ${e.workName ?? ''} ${e.category ?? ''}`).includes(q) || (!!e.workName && byReading.has(e.workName));
 }
 
-/** 候補を作る。予定は手元の一覧から、作品は手元の一覧とサーバー（名前・別名）の両方から。どちらも読みでも当てる */
-export function useSearchSuggest(query: string, items: CalendarEvent[] | null | undefined, max = 6) {
+/** 候補を作る。予定は手元の一覧から、作品は手元の一覧とサーバー（名前・別名）の両方から。どちらも読みでも当てる。
+ *  liked（カレンダーに入れたか。作り直さない関数で）を渡すと、まだ入れていないものを先に出す */
+export function useSearchSuggest(query: string, items: CalendarEvent[] | null | undefined, { max = 6, liked }: { max?: number; liked?: (e: CalendarEvent) => boolean } = {}) {
   const q = normalizeSearch(query);
   // サーバーの作品検索（名前の部分一致・別名・読み）。打つたびに投げないよう少し待つ
   const byReading = useMemo(() => namesByReading(q), [q]);
@@ -77,11 +78,14 @@ export function useSearchSuggest(query: string, items: CalendarEvent[] | null | 
       .filter((e) => (e.workId && workIds.has(e.workId)) || normalizeSearch(`${e.title} ${e.workName ?? ''}`).includes(q))
       .sort((a, b) => {
         const ka = key(a), kb = key(b), fa = ka >= today, fb = kb >= today;
-        return fa !== fb ? (fa ? -1 : 1) : fa ? ka.localeCompare(kb) : kb.localeCompare(ka);
+        if (fa !== fb) return fa ? -1 : 1;
+        if (!fa) return kb.localeCompare(ka);
+        const la = !!liked?.(a), lb = !!liked?.(b);
+        return la !== lb ? (la ? 1 : -1) : ka.localeCompare(kb);
       })
       .slice(0, max);
     return { works: works.slice(0, 3), events };
-  }, [q, items, remote, max, byReading]);
+  }, [q, items, remote, max, liked, byReading]);
 }
 
 /** 検索欄の下に出す候補の一覧。押したものごとに onWork（作品）・onEvent（予定）・onAll（すべて見る） */
@@ -103,7 +107,7 @@ export function SuggestList({ query, works, events, onWork, onEvent, onAll, allL
       {events.map((e) => {
         const img = displayImageUrls(e.imageUrl, e.authorId)[0];
         return (
-          <button key={e.id} type="button" onClick={() => { haptic.select(); onEvent(e); }}
+          <button key={e.id} type="button" onClick={() => onEvent(e)}
             className="pressable flex items-center gap-3 min-h-[56px] px-4 py-1.5 text-left" style={{ borderBottom: line }}>
             <span className="w-9 h-9 rounded-[8px] overflow-hidden flex-shrink-0" style={{ backgroundColor: 'var(--fill-quaternary)' }}>
               {img && <OptImg src={img} w={192} alt="" loading="lazy" className="w-full h-full object-contain" />}
@@ -115,7 +119,7 @@ export function SuggestList({ query, works, events, onWork, onEvent, onAll, allL
           </button>
         );
       })}
-      <button type="button" onClick={() => { haptic.select(); onAll(); }}
+      <button type="button" onClick={() => onAll()}
         className="pressable flex items-center gap-3 min-h-[48px] px-4 text-left">
         <span className="w-9 h-9 flex items-center justify-center flex-shrink-0"><Search size={18} className="text-label-secondary" aria-hidden /></span>
         <span className="flex-1 min-w-0 truncate text-[15px] font-bold" style={{ color: 'var(--accent-text)' }}>

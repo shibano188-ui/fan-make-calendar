@@ -5,6 +5,8 @@ import { onBannerSize, onBannerReserveTop, onBannerFailed } from './admob';
 import { useFeature } from './premium';
 import { BANNER_ADS } from './ads';
 import { useAdsSuppressed } from './adSuppress';
+import { LAB } from './lab';
+import { useOffer } from './onetime';
 
 // アダプティブ・アンカーバナーの最大高さ(dp)= 90。ネイティブ実測(reserveTop)が届くまでの
 // 暫定フォールバック用。SizeChanged が未発火/小さい値でも、最低これだけ確保しておく。
@@ -40,6 +42,13 @@ function loadCachedReserve(): number | null {
   }
 }
 
+/** ブラウザには広告が出ないので、お試しの時だけ見本を置く（「広告を消す」と、買って消えた後を見せるため） */
+export function useSampleAd(): boolean {
+  const offer = useOffer('noAds'), off = useFeature('noAds'), suppressed = useAdsSuppressed();
+  return LAB && !Capacitor.isNativePlatform() && offer !== null && !off && !suppressed;
+}
+export const SAMPLE_AD_H = 50;
+
 /**
  * ホーム/探すで AdMob バナーをステータスバー直下に表示し、
  * ヘッダーの paddingTop に指定すべき CSS 値を返す再利用フック。
@@ -72,6 +81,7 @@ export function useAdBannerState(): { pad: string; shown: boolean } {
   // ⚠️ `||` の右に置くと短絡でフックが呼ばれない回があり、フックの順序が崩れる
   const suppressed = useAdsSuppressed();
   const noAds = !BANNER_ADS || premiumNoAds || suppressed;
+  const sample = useSampleAd();
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform() || noAds) return;
@@ -111,6 +121,7 @@ export function useAdBannerState(): { pad: string; shown: boolean } {
     };
   }, [noAds]);
 
+  if (sample) return { pad: `calc(var(--sat) + ${SAMPLE_AD_H + BANNER_GAP}px)`, shown: true };
   // 非ネイティブ（Web）・有料会員・広告が出せなかったときは、ステータスバー分の余白だけ返す
   if (!Capacitor.isNativePlatform() || noAds || failed) {
     return { pad: `calc(var(--sat) + ${BANNER_GAP}px)`, shown: false };

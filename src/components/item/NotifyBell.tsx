@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bell, BellRing } from 'lucide-react';
 import type { CalendarEvent } from '../../types';
-import { BELL_EVENT, NOTIFY_CHANGE_EVENT, isNotifyOn, setNotifyOn, loadNotifyLeadDays, loadMutedEventIds, setMutedEventId, loadBellPrefs, takePriceHint, takeInstantHint } from '../../lib/constants';
-import { ensurePermission, scheduleForEvent, cancelForEvent, notificationsSupported } from '../../lib/notifications';
+import { BELL_EVENT, NOTIFY_CHANGE_EVENT, isNotifyOn, setNotifyOn, loadMutedEventIds, setMutedEventId, loadBellPrefs } from '../../lib/constants';
+import { ensurePermission, scheduleForEvent, cancelForEvent, noticeText, notificationsSupported } from '../../lib/notifications';
 import { useToast } from '../ui/Toast';
 import { haptic } from '../../lib/haptics';
-import { useFeature, isPreorderSoon } from '../../lib/premium';
-import { todayStr } from '../../design/tokens';
+import { useFeature } from '../../lib/premium';
 import { noteBellOn } from '../../lib/moments';
 
 /** 予定ごとの通知ベル。押すたびに ON／OFF が切り替わる（前はシートを開いてトグルを押す2段階だった）。
@@ -17,7 +16,7 @@ import { noteBellOn } from '../../lib/moments';
  *  保存していない予定でも押せて、押したら保存（いいね）も同時にする。
  *  ♡を外すと OFF（♡で ON は設定で選んだ人だけ）は syncNotifyWithLike。ここで liked を見て消すと、♡の状態が届く前の一瞬で設定が消える。 */
 export default function NotifyBell({ event, liked, onSave, size = 18, variant = 'icon' }: {
-  event: CalendarEvent; liked: boolean; onSave?: () => unknown; size?: number; variant?: 'icon' | 'labeled';
+  event: CalendarEvent; liked: boolean; /** ♡ を付ける。保存できなければ false */ onSave?: () => unknown; size?: number; variant?: 'icon' | 'labeled';
 }) {
   const { on, toggle } = useEventNotify(event, liked, onSave);
   // このベルを押して ON になった瞬間だけ、ベルが1回振れる（2026-12-17）。♡ で勝手に ON になったとき・OFF では動かさない。
@@ -46,7 +45,7 @@ export default function NotifyBell({ event, liked, onSave, size = 18, variant = 
   return variant === 'labeled' ? (
     <button onClick={onTap} aria-label="通知" aria-pressed={on} data-tour="bell" className="pressable tap-44 flex flex-col items-center gap-0.5">
       {Icon}
-      <span className="text-[11px] text-label-tertiary leading-none">{on ? '通知ON' : '通知'}</span>
+      <span className="text-[11px] text-label-secondary leading-none">{on ? '通知ON' : '通知'}</span>
     </button>
   ) : (
     <button onClick={onTap} aria-label="通知" aria-pressed={on} data-tour="bell" className="pressable tap-44 flex items-center">
@@ -77,8 +76,8 @@ export function useEventNotify(event: CalendarEvent, liked: boolean, onSave?: ()
 
   const turnOn = async () => {
     const prefs = loadBellPrefs();
-    if (!liked) await onSave?.();
-    let msg = '';
+    // ♡ を保存できなかったら、通知も入れない（知らせは lib/likeQueue.ts から出ている）
+    if (!liked && (await onSave?.()) === false) return;
     const supported = notificationsSupported();
     // 許可が無いと、端末の通知もプッシュも出ない
     if ((prefs.reminder || instantAlerts) && supported && !(await ensurePermission())) {
@@ -87,24 +86,18 @@ export function useEventNotify(event: CalendarEvent, liked: boolean, onSave?: ()
       return;
     }
     if (instantAlerts) { setMutedEventId(event.id, false); setMuted(false); }
+    let msg: string | null = null;
     if (prefs.reminder) {
       setNotifyOn(event.id, true);
       setBell(true);
       noteBellOn();
-      if (supported) { await scheduleForEvent(event); const lead = loadNotifyLeadDays(); msg = lead > 0 ? `${lead}日前と当日の朝にお知らせします` : '当日の朝にお知らせします'; }
+      if (supported) { await scheduleForEvent(event); msg = noticeText(event) ?? (isGoods && priceAlerts ? '値下げ・再入荷をすぐお知らせします' : null); }
       else msg = '通知はアプリで届きます';
-    }
-    if (instantAlerts) {
-      const what = isGoods && priceAlerts ? '受付開始・締切・値下げ・再入荷' : '受付開始・締切';
-      msg = msg ? `${msg}。${what}もすぐお知らせします` : `${what}をすぐお知らせします`;
-    }
-    if (!msg) { toast('通知の設定で、ベルでONにするものを選んでください'); return; }
+    } else if (instantAlerts) {
+      msg = `${isGoods && priceAlerts ? '受付開始・締切・値下げ・再入荷' : '受付開始・締切'}をすぐお知らせします`;
+    } else msg = '通知の設定で、ベルでONにするものを選んでください';
     // オンボーディングの案内中は出さない（すぐ後に「これで通知が届きます！」で同じことを説明する）
-    if (document.body.dataset.tourStep) return;
-    // 受付前のグッズなら「受付開始の瞬間」を優先して添える（その場で一番ほしくなるもの）。どちらも週1回まで
-    if (!instantAlerts && isPreorderSoon({ type: event.type, preorderStart: event.preorderStart }, todayStr()) && takeInstantHint()) msg += '（受付開始の瞬間の通知はプレミアム）';
-    else if (isGoods && !priceAlerts && takePriceHint()) msg += '（値下げ・再入荷の通知はプレミアム）';
-    toast(msg);
+    if (msg && !document.body.dataset.tourStep) toast(msg);
   };
 
   const turnOff = async () => {

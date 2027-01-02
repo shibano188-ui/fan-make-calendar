@@ -39,7 +39,7 @@ export default function PrintSheet({ eventId, event: given, kind, onClose }: { e
   const [closing, setClosing] = useState(false);
 
   useEffect(() => {
-    if (!given) void getEventById(eventId).then((e) => { if (e) setEvent(e); });
+    if (!given) void getEventById(eventId).then((e) => { if (e) setEvent(e); }).catch(() => {});
   }, [eventId, given]);
   useEffect(() => {
     if (!event?.workId) return;

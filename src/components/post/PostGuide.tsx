@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  X, ArrowLeft, Heart, SmilePlus, Bell, BellRing, Share2, Share, MessageCircle, Repeat2, BarChart2, Bookmark,
+  X, ArrowLeft, Heart, Bell, BellRing, Share2, Share, MessageCircle, Repeat2, BarChart2, Bookmark,
   MessageSquare, Mail, StickyNote, MoreHorizontal, Copy, CalendarCheck, Hand, ChevronRight,
 } from 'lucide-react';
 import FanHiveMark from '../FanHiveMark';
 import Burst from './Burst';
+import { markPostGuideSeen } from '../../lib/postNudge';
 import StageStepper from '../item/StageStepper';
 import { MARKS } from '../board/boardModel';
 import type { CalendarEvent } from '../../types';
@@ -21,14 +22,6 @@ import { setStoryAdsSuppressed } from '../../lib/adSuppress';
 // 押す所は2か所（共有・FanHive）。押さなくても数秒で指が出てきて先へ進む。
 // 詳細ページは本物（pages/ItemDetail.tsx）と同じ並び・同じ見た目の絵。通信はしない。画像は FanHive 自前の絵（権利の心配が無い）。
 // 見たかどうかは端末に覚える。閉じても「見た」にする（もう一度は出さない）。
-
-const SEEN_KEY = 'fan_post_guide_seen';
-export function postGuideSeen(): boolean {
-  try { return localStorage.getItem(SEEN_KEY) === '1'; } catch { return true; }
-}
-function markSeen(): void {
-  try { localStorage.setItem(SEEN_KEY, '1'); } catch { /* 覚えられなければ次も出る */ }
-}
 
 // 例の予定（架空の作品・架空のグッズ）。日付はいつ見ても先になるように、今日から数える
 const WORK = 'ハニカムスターズ';
@@ -70,7 +63,7 @@ export default function PostGuide({ onStart, onClose }: { onStart: () => void; o
   const later = (ms: number, fn: () => void) => { timers.current.push(setTimeout(fn, ms)); };
   const clearTimers = () => { timers.current.forEach(clearTimeout); timers.current = []; };
   useEffect(() => () => clearTimers(), []);
-  useEffect(() => { markSeen(); }, []);
+  useEffect(() => { markPostGuideSeen(); }, []);
   // 開いている間はバナーを伏せる（バナーは WebView の外に出るので、見出しと × がその下に隠れる。iOS は戻るが無く閉じられなくなる）
   useEffect(() => { setStoryAdsSuppressed(true); return () => setStoryAdsSuppressed(false); }, []);
   useBackToClose(true, onClose);
@@ -91,7 +84,7 @@ export default function PostGuide({ onStart, onClose }: { onStart: () => void; o
     return () => { clearTimeout(t1); clearTimeout(t2); };
   }, [stage]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const openSheet = () => { if (stage !== 'post') return; haptic.select(); setStage('sheet'); };
+  const openSheet = () => { if (stage !== 'post') return; setStage('sheet'); };
   const pickFanHive = () => {
     if (stage !== 'sheet') return;
     haptic.light();
@@ -145,14 +138,14 @@ export default function PostGuide({ onStart, onClose }: { onStart: () => void; o
               {stage === 'done' ? '予定になりました' : 'Xで見つけたら、共有するだけ'}
             </h2>
           </div>
-          <button onClick={() => { haptic.select(); onClose(); }} aria-label="閉じる" className="pressable tap-44 p-1 -mr-1 text-label-secondary"><X size={22} /></button>
+          <button onClick={() => onClose()} aria-label="閉じる" className="pressable tap-44 p-1 -mr-1 text-label-secondary"><X size={22} /></button>
         </div>
         <ol className="flex items-center gap-1.5 px-5 mt-2.5" aria-label="手順">
           {STEPS.map((label, i) => (
             <li key={label} className="flex items-center gap-1.5 min-w-0">
               {i > 0 && <ChevronRight size={12} aria-hidden className="text-label-tertiary flex-shrink-0" />}
               <span className="flex items-center gap-1 text-[13px] font-bold whitespace-nowrap"
-                style={{ color: i === stepAt ? 'var(--label-primary)' : 'var(--label-tertiary)', transition: 'color 0.25s' }}>
+                style={{ color: i === stepAt ? 'var(--label-primary)' : 'var(--label-secondary)', transition: 'color 0.25s' }}>
                 <span className="w-[18px] h-[18px] rounded-full flex items-center justify-center text-[11px] flex-shrink-0"
                   style={{
                     backgroundColor: i <= stepAt ? 'var(--accent-color)' : 'var(--fill-tertiary)',
@@ -178,7 +171,7 @@ export default function PostGuide({ onStart, onClose }: { onStart: () => void; o
 
         <div className="flex gap-2.5 px-5 mt-4">
           {stage === 'done' ? (
-            <button onClick={() => { haptic.select(); onStart(); }}
+            <button onClick={() => onStart()}
               className="pressable flex-1 h-[52px] rounded-full text-[17px] font-bold"
               style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)', animation: 'slideUpIn 0.3s both' }}>
               投稿してみる
@@ -187,7 +180,7 @@ export default function PostGuide({ onStart, onClose }: { onStart: () => void; o
             // 組み上がる間は、下の段の高さだけ取っておく（ボタンが出たときに上が動かないように）
             <div className="h-[52px] w-full flex items-center justify-center">
               {stage === 'build' ? (
-                <button onClick={() => { haptic.select(); finishNow(); }} className="pressable text-[13px] font-bold text-label-tertiary px-3 py-2">すぐに見る</button>
+                <button onClick={() => finishNow()} className="pressable text-[13px] font-bold text-label-secondary px-3 py-2">すぐに見る</button>
               ) : (
                 // 自分で押せることを伝える（押さなくても進む）
                 <p key={stage} className="text-[15px] font-bold text-label-secondary" style={{ animation: 'fadeIn 0.3s both' }}>
@@ -455,7 +448,6 @@ function DetailBuild({ step, typed, price, event, end, sale, done }: {
           <div className="mt-5 flex items-center justify-around py-2.5" data-step={S.actions} style={{ borderTop: line, borderBottom: line }}>
             {[
               { icon: <Heart size={22} fill={on(S.like) ? 'var(--accent-color)' : 'none'} style={{ color: on(S.like) ? 'var(--accent-color)' : 'var(--label-secondary)' }} />, label: on(S.like) ? '1' : 'いいね', heart: true },
-              { icon: <SmilePlus size={22} className="text-label-secondary" />, label: 'スタンプ' },
               { icon: on(S.like) ? <BellRing size={22} style={{ color: 'var(--accent-color)' }} /> : <Bell size={22} className="text-label-secondary" />, label: on(S.like) ? '通知ON' : '通知' },
               { icon: <Share2 size={22} className="text-label-secondary" />, label: '共有' },
             ].map((a, i) => (
@@ -464,7 +456,7 @@ function DetailBuild({ step, typed, price, event, end, sale, done }: {
                   {a.icon}
                   {a.heart && on(S.like) && <Burst />}
                 </span>
-                <span className="text-[11px] text-label-tertiary leading-none">{a.label}</span>
+                <span className="text-[11px] text-label-secondary leading-none">{a.label}</span>
               </span>
             ))}
           </div>
@@ -472,7 +464,7 @@ function DetailBuild({ step, typed, price, event, end, sale, done }: {
           <div className="mt-7 flex items-end gap-5" data-step={S.tabs} style={{ borderBottom: line }}>
             {tabs.map((t, i) => (
               <span key={t} className="relative pb-2 pt-1 text-[15px] font-extrabold whitespace-nowrap"
-                style={{ color: i === 0 ? 'var(--label-primary)' : 'var(--label-tertiary)', ...rise(S.tabs, i * 70) }}>
+                style={{ color: i === 0 ? 'var(--label-primary)' : 'var(--label-secondary)', ...rise(S.tabs, i * 70) }}>
                 {t}
                 {i === 0 && on(S.tabs) && (
                   <span className="absolute inset-x-0 -bottom-px h-[2.5px] rounded-full"

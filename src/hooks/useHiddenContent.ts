@@ -18,7 +18,16 @@ function notify() {
   listeners.forEach(fn => fn());
 }
 
-async function load(userId: string) {
+let loading: { userId: string; done: Promise<void> } | null = null;
+function load(userId: string): Promise<void> {
+  // 同時に何か所から呼ばれても、読むのは1回
+  if (loading?.userId === userId) return loading.done;
+  const done = fetchHidden(userId).finally(() => { if (loading?.done === done) loading = null; });
+  loading = { userId, done };
+  return done;
+}
+
+async function fetchHidden(userId: string) {
   const [reported, blocked] = await Promise.all([
     getReportedEventIds(userId).catch(() => [] as string[]),
     getBlockedUserIds(userId).catch(() => [] as string[]),
@@ -27,6 +36,13 @@ async function load(userId: string) {
   blockedIds = new Set(blocked);
   loadedFor = userId;
   notify();
+}
+
+const hidden = (e: Pick<CalendarEvent, 'id' | 'authorId'>) => reportedIds.has(e.id) || (!!e.authorId && blockedIds.has(e.authorId));
+/** 画面の外（ロード画面の誕生日の控え）で使う述語。まだ読んでいなければ読む */
+export async function loadHiddenContent(userId: string): Promise<typeof hidden> {
+  if (loadedFor !== userId) await load(userId);
+  return hidden;
 }
 
 // アカウントの切り替え・削除はどちらもページ全体を読み込み直す（location.href / reload）ので、
@@ -45,11 +61,7 @@ export function useHiddenContent(userId: string | undefined) {
   }, [userId]);
 
   // 一覧の filter にそのまま渡せる述語。投稿者が分からない予定は隠さない
-  const isHidden = useCallback(
-    (e: Pick<CalendarEvent, 'id' | 'authorId'>) =>
-      reportedIds.has(e.id) || (!!e.authorId && blockedIds.has(e.authorId)),
-    [version],
-  );
+  const isHidden = useCallback((e: Pick<CalendarEvent, 'id' | 'authorId'>) => hidden(e), [version]);
 
   const hideReportedEvent = useCallback((eventId: string) => {
     reportedIds = new Set(reportedIds).add(eventId);
