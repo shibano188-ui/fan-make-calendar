@@ -6,6 +6,7 @@ import { MARKS } from '../board/boardModel';
 import { todayStr } from '../../design/tokens';
 import { prefersReducedMotion } from '../../lib/fluid';
 import { logMoment } from '../../lib/screenLog';
+import { SHOP_RETURN_EVENT, takeShopReturn } from '../../lib/shopReturn';
 import { OWN_KINDS, OWN_LABEL, setOwnDate, useOwnDates, type OwnDate, type OwnKind } from '../../lib/ownDates';
 
 // 詳細の「当落・支払い・お届けの日」。種類を1つ選んで日を押す（♡した人だけ・自分にだけ見える。2027-01-02）。
@@ -30,9 +31,28 @@ export default function OwnDatesRow({ eventId, goods, onChange }: { eventId: str
 
   // 画面の外に開くことがあるので、見える所まで送る
   const rootRef = useRef<HTMLDivElement>(null);
+  const scroll = useRef<ScrollBehavior | null>('smooth');
   useEffect(() => {
-    if (open) rootRef.current?.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    if (open && scroll.current) rootRef.current?.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : scroll.current });
+    scroll.current = 'smooth';
   }, [open]);
+
+  // 店から戻ったら、1回だけ開いておく（shopReturn.ts）。画面を開いた時にもう戻っている分は、上から見せたまま送らない
+  const latest = useRef({ open, dates });
+  latest.current = { open, dates };
+  useEffect(() => {
+    const show = (how: ScrollBehavior | null) => {
+      if (!takeShopReturn(eventId) || latest.current.open || latest.current.dates.length) return;
+      logMoment('/own/back');
+      scroll.current = how;
+      setKind(firstKind([], goods, todayStr()));
+      setOpen(true);
+    };
+    show(null);
+    const back = () => show('auto');
+    window.addEventListener(SHOP_RETURN_EVENT, back);
+    return () => window.removeEventListener(SHOP_RETURN_EVENT, back);
+  }, [eventId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const dots: Record<string, string[]> = {};
   for (const d of dates) if (d.kind !== kind) (dots[d.day] ??= []).push(d.kind === 'pay' ? MARKS['〆'].color : 'var(--label-primary)');
