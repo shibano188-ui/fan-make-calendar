@@ -13,7 +13,7 @@ export type OwnDate = { kind: OwnKind; day: string };
 
 type Map = Record<string, string>;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-/** 過ぎた日を控えに残す日数 */
+/** 過ぎた当落・支払いを控えに残す日数 */
 const KEEP_DAYS = 30;
 
 export const ownKey = (id: string, kind: OwnKind): string => `${id}:${kind}`;
@@ -26,12 +26,13 @@ export function ownDatesOf(map: Map, id: string): OwnDate[] {
   });
 }
 
-/** もう要らない鍵（30日より前の日）。控えは書くたびに丸ごと送るので、増え続けないように落とす。仮置きの鍵は入れない */
+/** もう要らない鍵（30日より前の当落・支払い）。控えは書くたびに丸ごと送るので、増え続けないように落とす。
+ *  お届けは、後から見返す物なので残す（消すと戻せない）。仮置きの鍵は入れない */
 export function staleOwnKeys(map: Map, today = todayStr()): string[] {
   const d = new Date(today + 'T00:00:00');
   d.setDate(d.getDate() - KEEP_DAYS);
   const from = todayStr(d);
-  return Object.keys(map).filter((k) => OWN_KINDS.some((kind) => k.endsWith(`:${kind}`)) && !(map[k] >= from));
+  return Object.keys(map).filter((k) => (['lot', 'pay'] as const).some((kind) => k.endsWith(`:${kind}`)) && !(map[k] >= from));
 }
 
 /** 日を入れる（day=null で消す） */
