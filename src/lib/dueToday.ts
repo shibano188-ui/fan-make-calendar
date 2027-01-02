@@ -1,6 +1,6 @@
 import type { CalendarEvent } from '../types';
 import { todayStr } from '../design/tokens';
-import { leftFirstScreen } from './firstScreen';
+import { CALENDAR, leftFirstScreen, onFirstScreen } from './firstScreen';
 import { peekSaved } from './savedStore';
 
 /** 今日が締切か受付開始の予定があるか。見方はカレンダーの行（board/boardModel の momentsOf の 〆・受）と同じ
@@ -14,7 +14,10 @@ function dueToday(events: CalendarEvent[], today: string): boolean {
   });
 }
 
-/** 起動して最初のカレンダーで、今日に締切か受付開始がある日か。下に浮く帯（ヒント・投稿の声かけ）は、その行に重なるので出さない。
- *  ほかの画面、または一度移って戻ったカレンダーでは、その日のうちに出る */
+/** 下に浮く帯（ヒント・投稿の声かけ）を出さない画面か。締切を確かめに来た人の、その行に重なるため。
+ *  ・起動してまだほかのタブへ移っていないカレンダーで、今日に締切か受付開始がある日
+ *  ・起動（通知・共有のリンク）で最初に開いた予定の詳細
+ *  ほかのタブへ移れば、その日のうちに出る */
 export const coversDueToday = (pathname: string, userId: string): boolean =>
-  !leftFirstScreen() && pathname === '/saved' && dueToday(peekSaved(userId) ?? [], todayStr());
+  (pathname.startsWith('/item/') && onFirstScreen(pathname))
+  || (!leftFirstScreen() && pathname === CALENDAR && dueToday(peekSaved(userId) ?? [], todayStr()));

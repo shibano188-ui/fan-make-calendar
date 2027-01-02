@@ -8,7 +8,7 @@ import ItemCard from '../components/item/ItemCard';
 import FilterPanel, { type Facet } from '../components/item/FilterPanel';
 import WorkFollowSheet from '../components/WorkFollowSheet';
 import ExpandingSearch, { SearchSideButtons } from '../components/ui/ExpandingSearch';
-import WorkChipsRow, { nextExcluded } from '../components/WorkChipsRow';
+import WorkChipsRow from '../components/WorkChipsRow';
 import { loadSharedFilters, saveSharedFilters } from '../lib/sharedFilters';
 import { loadWorkImages } from '../lib/workImages';
 import { SkeletonList } from '../components/ui/Skeleton';
@@ -471,7 +471,7 @@ export default function Explore() {
     return s;
   }, [selectedRegions, selectedPrefs, neighborActive, homePref]);
 
-  // 出している作品。持つのは「隠す作品」の方（押した後の決まりは WorkChipsRow の nextExcluded）
+  // 出している作品。持つのは「隠す作品」の方
   const includedWorks = useMemo(
     () => new Set(workFacets.filter((f) => !excludedWorks.has(f.key)).map((f) => f.key)),
     [workFacets, excludedWorks],
@@ -778,7 +778,8 @@ export default function Explore() {
             suggest={<SuggestList query={query} works={suggest.works} events={suggest.events}
               onWork={(w) => { setQuery(w.name); (document.activeElement as HTMLElement | null)?.blur(); }}
               onEvent={(e) => { saveReturnPoint(e.id); navigate(`/item/${e.id}`); }}
-              onAll={() => (document.activeElement as HTMLElement | null)?.blur()} />} />
+              onAll={() => (document.activeElement as HTMLElement | null)?.blur()} />}
+            startOpen={navType !== 'POP' && !!(location.state as { search?: boolean } | null)?.search} />
           <SearchSideButtons ref={sideRef} gap={2}>
           <button onClick={async () => { if (!filterOpen && activeCount === 0) { saveReturnPoint(topShown()); if (await gate('filters')) return; } setFilterOpen((v) => !v); }}
             aria-label="絞り込み" aria-pressed={filterOpen}
@@ -829,9 +830,9 @@ export default function Explore() {
           )}
         </div>}
 
-        {/* 下段: 作品の並び（カレンダーと同じ。押すとその作品だけにする）＋ 作品を足す */}
+        {/* 下段: 作品の並び（カレンダーと同じ。押すとその作品を隠す）＋ 作品を足す */}
         <WorkChipsRow works={followedWorks} colors={workColorMap} images={workImages} excluded={excludedWorks}
-          onToggle={(id) => { haptic.select(); setExcludedWorks((s) => nextExcluded(s, id, followedWorks.map((w) => w.id))); }} onShowAll={() => setExcludedWorks(new Set())}
+          onToggle={(id) => toggleIn(setExcludedWorks, id)} onShowAll={() => setExcludedWorks(new Set())}
           trailing={
             <button data-hint="ex-follow" onClick={() => void addWork()}
               className="pressable tap-h44 flex-shrink-0 flex items-center gap-1 h-[34px] px-3 rounded-full text-[13px] font-bold whitespace-nowrap"

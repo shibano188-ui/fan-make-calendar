@@ -21,8 +21,12 @@ export default function WorkAutoAdd({ workId, rules, add, setEnabled }: {
   const narrow = active.length && active.every((r) => r.rule.categories.length || r.rule.keywords.length || r.rule.kind)
     ? [...new Set(active.flatMap((r) => [...r.rule.keywords, ...(r.rule.categories.length ? r.rule.categories : [r.rule.kind === 'goods' ? 'グッズ' : r.rule.kind === 'event' ? 'イベント' : ''])]))].filter(Boolean).join('・')
     : '';
+  // フォロー中の作品の予定ぜんぶの条件があれば、この作品も自動で入っている。1作品だけを外す形は条件に無いので、
+  // ここで切る時は条件のあるおまかせへ（ほかの作品まで黙って止めない）
+  const all = (rules ?? []).some(({ enabled, mode, rule: r }) => enabled && mode === 'add' && !r.workId && !r.kind && !r.categories.length && !r.keywords.length && !r.preorderOnly && !r.prefectures.length);
   const flip = async (on: boolean) => {
     haptic.select();
+    if (all) { navigate('/auto-add'); return; }
     if (on) {
       const ok = mine.length ? await setEnabled(mine.map((r) => r.id), true) : !!(await add({ ...EMPTY_RULE, workId }));
       if (!ok) toast('変更できませんでした。時間をおいてお試しください', 'error');
@@ -32,9 +36,9 @@ export default function WorkAutoAdd({ workId, rules, add, setEnabled }: {
     <div className="flex items-center gap-3 min-h-[40px]">
       <div className="flex-1 min-w-0 text-[13px] text-label-secondary">
         新しい予定を自動で入れる
-        {narrow && <button onClick={() => navigate('/auto-add')} className="pressable block max-w-full truncate text-[13px] font-bold text-label-primary">{narrow}だけ</button>}
+        {(all || narrow) && <button onClick={() => navigate('/auto-add')} className="pressable block max-w-full truncate text-[13px] font-bold text-label-primary">{all ? 'フォロー中の作品の予定ぜんぶ' : `${narrow}だけ`}</button>}
       </div>
-      <Toggle checked={active.length > 0} disabled={!rules} onChange={(v) => void flip(v)} />
+      <Toggle checked={all || active.length > 0} disabled={!rules} onChange={(v) => void flip(v)} />
     </div>
   );
 }

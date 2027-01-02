@@ -4,7 +4,7 @@ import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { SlidersHorizontal, CalendarPlus, Crown, Palette, MoreHorizontal, Images } from 'lucide-react';
 import type { CalendarEvent, EventVisit } from '../types';
 import Chip from '../components/ui/Chip';
-import WorkChipsRow, { nextExcluded } from '../components/WorkChipsRow';
+import WorkChipsRow from '../components/WorkChipsRow';
 import { loadSharedFilters, saveSharedFilters } from '../lib/sharedFilters';
 import ExpandingSearch, { SearchSideButtons } from '../components/ui/ExpandingSearch';
 import { useTyping } from '../hooks/useTyping';
@@ -22,6 +22,7 @@ import { parseCategories, isNotifyActive, FEATURE_PREMIUM, isBootAtStart, clearB
 
 import { buildWorkColorMap } from '../lib/workColors';
 import { logSearch } from '../lib/dataLogs';
+import { calendarFromNotice, clearCalendarFromNotice } from '../lib/firstScreen';
 import { getLike } from '../lib/likeStore';
 import { dropArrival } from '../lib/calArrivals';
 import { LIKE_BACK_EVENT, justUnliked, unlikeWithUndo } from '../lib/unlike';
@@ -89,8 +90,9 @@ export default function Saved() {
   // 起動して最初に出たときだけ、週の帯から始める（2027-01）。起動も POP になるので分けて、前の控えは読まない。
   // key も見るのは、起動してすぐ通知などで別の画面へ移り、後で下のバーから来たときを入れないため
   const { key: locationKey } = useLocation();
-  const boot = useRef(isBootAtStart() && locationKey === 'default').current;
-  useEffect(() => { clearBootAtStart(); }, []);
+  // 通知で開いてから初めて出た時も同じ（戻るで来ても、月に戻さず今日から）
+  const boot = useRef((isBootAtStart() && locationKey === 'default') || calendarFromNotice()).current;
+  useEffect(() => { clearBootAtStart(); clearCalendarFromNotice(); }, []);
   const restoreBoard = useRef(navType === 'POP' && !boot).current;
 
   // 探すと同じ絞り込み。検索の言葉が残るのは詳細などから戻ったときだけ（タブで離れても残っていて、今日が空に見えた）
@@ -101,7 +103,7 @@ export default function Saved() {
   // Android の戻るで閉じる（前は、ホーム・探す・カレンダー・マイページの上で開いているとアプリごと終わっていた）
   useBackToClose(filterOpen, () => setFilterOpen(false));
   useBackToClose(!!menuAt, () => setMenuAt(null));
-  // 上部の作品の並び（TimeTree 風）。フォロー中の作品だけを出し、押すとその作品だけにする（もう一度で全部に戻る）
+  // 上部の作品の並び（TimeTree 風）。フォロー中の作品だけを出し、押すとその作品を隠す（もう一度で戻す）
   // 前回の並びを覚えておき、最初の描画から出す（後から出ると、カレンダーが1段下にずれて見える）
   const [followedWorks, setFollowedWorks] = useState<Work[]>(() => {
     try { return JSON.parse(localStorage.getItem(FOLLOWED_KEY) ?? '[]') as Work[]; } catch { return []; }
@@ -239,7 +241,6 @@ export default function Saved() {
 
 
   // 作品の並びの四角の色。カレンダーの帯と同じ保存先なので、同じ作品は同じ色になる
-  const followedIds = useMemo(() => new Set(followedWorks.map((w) => w.id)), [followedWorks]);
   const followedColor = useMemo(() => buildWorkColorMap(followedWorks), [followedWorks, styleTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // スコープ（すべて / いいね / 自分の投稿）→ 検索語 で絞った集合
@@ -325,19 +326,16 @@ export default function Saved() {
     [workFacets, excludedWorks],
   );
 
-  // 薄い札がある間は、札の無い作品（フォローしていない作品の♡した予定）も出さない。
-  // 残すと、札は1つだけ濃いのに、今日にほかの作品が並ぶ。濃い札が1つも無い時（1作品の人）は、空にならないよう残す
-  const picking = followedWorks.some((w) => excludedWorks.has(w.id)) && followedWorks.some((w) => !excludedWorks.has(w.id));
   // 絞り込み適用後の最終集合（カレンダー/リスト共通）
   const filtered = useMemo(() => {
     return scopeItems.filter((e) => {
       if (selectedStatuses.size && !selectedStatuses.has(deriveStatus(e))) return false;
-      if (e.workId && (excludedWorks.has(e.workId) || (picking && !followedIds.has(e.workId)))) return false;
+      if (e.workId && excludedWorks.has(e.workId)) return false;
       if (selectedCategories.size && !parseCategories(e.category).some((c) => selectedCategories.has(c))) return false;
       if (allowedPrefs.size && (!e.prefecture || !allowedPrefs.has(e.prefecture))) return false;
       return true;
     });
-  }, [scopeItems, selectedStatuses, excludedWorks, picking, followedIds, selectedCategories, allowedPrefs]);
+  }, [scopeItems, selectedStatuses, excludedWorks, selectedCategories, allowedPrefs]);
 
   // 自分用の予定は詳細ページが無いので、押したら編集を開く
   const openItem = (e: CalendarEvent, query = '') => navigate(e.personal ? `/personal/${e.id}` : `/item/${e.id}${query}`);
@@ -512,7 +510,7 @@ export default function Saved() {
         {/* 作品の並び。入りきらない分は右端の︾で広げて選ぶ */}
         {followedWorks.length > 0 && chipsRef.current && (
           <WorkChipsRow works={followedWorks} colors={followedColor} images={workImages} excluded={excludedWorks}
-            onToggle={(id) => { haptic.select(); setExcludedWorks((s) => nextExcluded(s, id, followedWorks.map((w) => w.id))); }} onShowAll={() => setExcludedWorks(new Set())} />
+            onToggle={(id) => toggleIn(setExcludedWorks, id)} onShowAll={() => setExcludedWorks(new Set())} />
         )}
       </div>
 

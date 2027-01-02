@@ -26,7 +26,7 @@ export const SearchSideButtons = forwardRef<HTMLDivElement, { gap: number; child
   <div ref={ref} data-gap={gap} className="flex items-center flex-shrink-0" style={{ gap }}>{children}</div>
 ));
 
-export default function ExpandingSearch({ value, onChange, placeholder, title, onSubmit, sideRef, suggest, hint }: {
+export default function ExpandingSearch({ value, onChange, placeholder, title, onSubmit, sideRef, suggest, hint, startOpen = false }: {
   value: string; onChange: (v: string) => void; placeholder: string; title: ReactNode;
   /** Enter を押したとき（ホームは探すへ移る）。無ければキーボードを閉じるだけ */
   onSubmit?: (v: string) => void;
@@ -36,6 +36,8 @@ export default function ExpandingSearch({ value, onChange, placeholder, title, o
   suggest?: ReactNode;
   /** ヒント（Hints.tsx）が虫眼鏡を指すための印。欄は見えない所まで横いっぱいにあるので、虫眼鏡そのものに付ける */
   hint?: string;
+  /** 欄を開いて、字を打てる形で始める（ホームの虫めがねから来た時） */
+  startOpen?: boolean;
 }) {
   const areaRef = useRef<HTMLDivElement>(null);
   const pillRef = useRef<HTMLDivElement>(null);
@@ -125,6 +127,9 @@ export default function ExpandingSearch({ value, onChange, placeholder, title, o
   }, [open]);
 
   useEffect(() => () => anims.current.forEach((a) => a.cancel()), []);
+
+  // 描いてから開く（最初から開いた形で描くと、横のボタンがまだ無く、畳めない）
+  useEffect(() => { if (startOpen) { setOpen(true); inputRef.current?.focus({ preventScroll: true }); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const expand = () => {
     if (open) return;

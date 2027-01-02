@@ -15,9 +15,9 @@ import { useAuth } from '../contexts/AuthContext';
 // 2026-12-16 柴野「変な文言とか説明文を入れない」→ 説明は一言に
 // 2027-01-02: リンクを貼る欄をシートの中に置いた（貼るだけの画面を1枚通らない）。読み取りは X の共有から来た時と同じ道
 
-const CHOICES: { path: string; icon: LucideIcon; title: string; body: string }[] = [
+const CHOICES: { path: string; icon: LucideIcon; title: string; body?: string }[] = [
   { path: '/birthday', icon: Cake, title: '誕生日を投稿', body: 'ファンアートやグッズの写真も' },
-  { path: '/personal/new', icon: CalendarPlus, title: '自分の予定を追加', body: '自分だけに表示されます' },
+  { path: '/personal/new', icon: CalendarPlus, title: '自分の予定を追加' },
 ];
 const CARD = { backgroundColor: 'var(--bg-secondary)' };
 
