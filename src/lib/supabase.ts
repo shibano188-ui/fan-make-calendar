@@ -15,7 +15,17 @@ function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit): Promise
     if (callerSignal.aborted) controller.abort();
     else callerSignal.addEventListener('abort', () => controller.abort());
   }
-  return fetch(input, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
+  const call = fetch(input, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
+  return urlOf(input).includes('grant_type=refresh_token') ? call.then(keepSession) : call;
+}
+
+const urlOf = (input: RequestInfo | URL): string => (input instanceof Request ? input.url : String(input));
+
+// supabase-js は、ログインの更新が 500・429・402 や JSON でない返事で断られても「無効」と見て、端末の控えを消す。
+// 匿名の人は元に戻れないので、本当に無効という返事（JSON の 400・401・403）だけを通し、ほかは通信の失敗と同じに扱わせる（2027-01-02）
+function keepSession(r: Response): Response {
+  if (r.ok || ([400, 401, 403].includes(r.status) && /json/.test(r.headers.get('content-type') ?? ''))) return r;
+  throw new TypeError('Failed to fetch');
 }
 
 // ログインの控えの置き場所。supabase-js の既定と同じ名前（上げた時に名前が変わると、下の関数が静かに効かなくなる）
