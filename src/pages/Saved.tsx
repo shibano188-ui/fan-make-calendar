@@ -18,13 +18,13 @@ import { loadWorkImages } from '../lib/workImages';
 import { useTheme } from '../contexts/ThemeContext';
 import { EventStyleSheet } from '../components/item/EventStylePicker';
 import { peekSaved, loadSaved, updateSaved } from '../lib/savedStore';
-import { parseCategories, isNotifyOn, setNotifyOn, isNotifyActive, loadMutedEventIds, setMutedEventId, FEATURE_PREMIUM, isBootAtStart, clearBootAtStart } from '../lib/constants';
+import { parseCategories, isNotifyActive, FEATURE_PREMIUM, isBootAtStart, clearBootAtStart } from '../lib/constants';
 
 import { buildWorkColorMap } from '../lib/workColors';
 import { logSearch } from '../lib/dataLogs';
-import { syncNotifyWithLike, scheduleForEvent } from '../lib/notifications';
-import { setLike } from '../lib/likeStore';
-import { passEvent, restorePassed } from '../lib/passed';
+import { getLike } from '../lib/likeStore';
+import { dropArrival } from '../lib/calArrivals';
+import { LIKE_BACK_EVENT, justUnliked, unlikeWithUndo } from '../lib/unlike';
 import { useLoadGate } from '../hooks/useLoadGate';
 import LoadFailed from '../components/ui/LoadFailed';
 import { useHiddenContent } from '../hooks/useHiddenContent';
@@ -174,6 +174,8 @@ export default function Saved() {
     return () => setLookActive(false);
   }, [setLookActive]);
 
+  /** 読んでいる途中に戻した予定。外した後・戻す前の一覧が後から届いても、行を残す */
+  const backs = useRef<CalendarEvent[]>([]);
   // 表示するのは保存した予定だけ（自分の投稿でも、保存していなければ出ない）
   useEffect(() => {
     if (!user) return;
@@ -182,53 +184,40 @@ export default function Saved() {
     // 覚えている分を先に出し、裏で取り直して差し替える。地元の県は予定の表示を待たせない
     const cached = peekSaved(user.id);
     if (cached) setItems(cached);
+    backs.current = [];
     loadSaved(user.id)
-      .then((d) => { if (alive) setItems(d); })
+      .then((d) => {
+        if (!alive) return;
+        const late = backs.current.filter((e) => getLike(e.id)?.liked && !d.some((x) => x.id === e.id));
+        const rows = d.filter((e) => !justUnliked(e.id)).concat(late);
+        setItems(rows);
+        if (rows.length !== d.length || late.length) updateSaved(user.id, () => rows);
+      })
       .catch(() => { if (alive && !cached) setFailed(true); });
     getHomePrefecture(user.id).then((hp) => { if (alive) setHomePref(hp); }).catch(() => {});
     return () => { alive = false; };
   }, [user?.id, tries]); // eslint-disable-line react-hooks/exhaustive-deps
 
 
-  // 左へスワイプして外したとき（ボード）。いいねを外し、トーストの「元に戻す」で付け直してカレンダーに戻す。
-  // 外した瞬間にトーストを出す（前は通信を待ってから出していて、行が消えてから1秒ほど何も出なかった）。通信は裏で行い、
-  // 失敗したら行を戻す
+  // 左へスワイプして外したとき（ボード）。行をすぐ消して、保存は裏で（lib/unlike.ts。失敗した時と「元に戻す」は、下の合図で行が戻る）
   const onRemove = (e: CalendarEvent) => {
     if (!user) return;
-    // 元に戻したとき、通知も外す前の状態に戻す（♡で通知ONは既定OFFなので、付け直すだけでは戻らない）
-    const notifyWas = isNotifyOn(e.id);
-    const mutedWas = loadMutedEventIds().has(e.id);
-    const putBack = (likes?: number) => {
-      const restored = { ...e, likedByMe: true, ...(likes != null ? { likes } : {}) };
-      const add = (list: CalendarEvent[]) => (list.some((it) => it.id === e.id) ? list : [...list, restored]);
+    setItems((prev) => (prev ? prev.filter((it) => it.id !== e.id) : prev));
+    void unlikeWithUndo(e, (want) => toggleLike(e.id, user.id, want), toast, { userId: user.id, pass: true });
+  };
+  useEffect(() => {
+    if (!user) return;
+    const onBack = (ev: Event) => {
+      const e = (ev as CustomEvent<CalendarEvent>).detail;
+      backs.current.push(e);
+      dropArrival(e.id);   // 目の前で戻ったので、次に開いた時の「入った」動きは要らない
+      const add = (list: CalendarEvent[]) => (list.some((it) => it.id === e.id) ? list : [...list, e]);
       setItems((prev) => (prev ? add(prev) : prev));
       updateSaved(user.id, add);
-      restorePassed(e.id);
-      if (mutedWas) setMutedEventId(e.id, true);
-      if (notifyWas || (isPremiumCached() && !mutedWas)) { if (notifyWas) setNotifyOn(e.id, true); void scheduleForEvent(e).catch(() => {}); }
     };
-    setItems((prev) => (prev ? prev.filter((it) => it.id !== e.id) : prev));
-    updateSaved(user.id, (list) => list.filter((it) => it.id !== e.id));
-    // 外した予定を、おまかせの候補やホームのカードでもう一度聞かない（探す・詳細には出る）
-    if (!e.personal) passEvent(e.id);
-    void syncNotifyWithLike(e, false);
-    // 「外す」と決めて送る（切り替えにすると、ほかの端末で外してあった予定に ♡ が付き直す）。
-    // 探す・詳細の ♡ にも映す（共有のいいねの状態を書き換えないと、探すに戻ったとき ♡ が付いたまま見える）
-    const removing = toggleLike(e.id, user.id, false)
-      .then((r) => { setLike(e.id, { liked: false, count: r.count }); return true; })
-      .catch(() => { putBack(); toast('外せませんでした。通信を確かめてください', 'error'); return false; });
-    toast('カレンダーから外しました', 'success', {
-      label: '元に戻す',
-      onClick: async () => {
-        if (!(await removing)) return;
-        const back = await toggleLike(e.id, user.id, true).catch(() => null);
-        if (!back?.liked) { toast('戻せませんでした。通信を確かめてください', 'error'); return; }
-        setLike(e.id, { liked: true, count: back.count });
-        putBack(back.count);
-        toast('カレンダーに戻しました');
-      },
-    });
-  };
+    window.addEventListener(LIKE_BACK_EVENT, onBack);
+    return () => window.removeEventListener(LIKE_BACK_EVENT, onBack);
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ボードで行く日を選び直したとき。選んだ日がカレンダーにすぐ出るよう、覚えている予定にも映す
   const onVisits = (e: CalendarEvent, visits: EventVisit[]) => {

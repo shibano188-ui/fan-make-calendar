@@ -1,4 +1,4 @@
-import { supabase } from './supabase';
+import { ensureCanSave, supabase } from './supabase';
 import { authHeaders } from './apiAuth';
 import { parseCategories } from './constants';
 import type { CalendarEvent } from '../types';
@@ -84,6 +84,7 @@ export async function listBirthdayImages(eventId: string, userId?: string): Prom
 
 /** スタンプを押す（同じものをもう一度押すと外す） */
 export async function setBirthdayStamp(imageId: string, userId: string, stamp: BirthdayStamp | null): Promise<void> {
+  await ensureCanSave();
   if (stamp === null) {
     const { error } = await supabase.from('birthday_image_stamps').delete().eq('image_id', imageId).eq('user_id', userId);
     if (error) throw error;
@@ -110,6 +111,7 @@ export async function listOfficialStamps(eventId: string, userId?: string): Prom
 }
 
 export async function setOfficialStamp(eventId: string, url: string, userId: string, stamp: BirthdayStamp | null): Promise<void> {
+  await ensureCanSave();
   const q = supabase.from('birthday_official_stamps');
   const { error } = stamp === null
     ? await q.delete().eq('event_id', eventId).eq('url', url).eq('user_id', userId)
@@ -118,11 +120,13 @@ export async function setOfficialStamp(eventId: string, url: string, userId: str
 }
 
 export async function deleteBirthdayImage(imageId: string): Promise<void> {
+  await ensureCanSave();
   const { error } = await supabase.from('birthday_images').delete().eq('id', imageId);
   if (error) throw error;
 }
 
 export async function reportBirthdayImage(imageId: string, userId: string): Promise<void> {
+  await ensureCanSave();
   const { error } = await supabase.from('birthday_image_reports').upsert({ image_id: imageId, reporter_id: userId }, { onConflict: 'image_id,reporter_id' });
   if (error) throw error;
 }
@@ -160,6 +164,7 @@ const apiBase = () => (import.meta.env.VITE_API_BASE as string | undefined) ?? '
 
 /** 画像を上げて、その予定の自分の1枚にする（前の1枚があれば差し替わる） */
 export async function uploadBirthdayImage(eventId: string, file: File): Promise<void> {
+  await ensureCanSave();
   const blob = await shrink(file);
   const headers = { 'Content-Type': 'application/json', ...(await authHeaders()) };
   const call = async (action: string, body: object) => {

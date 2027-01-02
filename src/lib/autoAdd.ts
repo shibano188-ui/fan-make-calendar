@@ -1,8 +1,9 @@
-import { supabase } from './supabase';
+import { canSave, supabase } from './supabase';
 import { authHeaders } from './apiAuth';
 import { eventFromRow } from './api';
 import { setLike } from './likeStore';
 import { noteLikes, peekLikedIds } from './mineCache';
+import { restorePassed } from './passed';
 import { requestDeviceCalendarSync } from './deviceCalendar';
 import { requestGoogleSync } from './googleLink';
 import { cleanRule, ruleFromRow, AUTO_ADD_GOODS_CATEGORIES, AUTO_ADD_EVENT_CATEGORIES, type AutoAddRule } from './autoAddMatch';
@@ -108,6 +109,7 @@ export async function listAutoAddRules(userId: string): Promise<SavedRule[]> {
 // updated_at は送っているが、DB のトリガー（auto_add_rules_guard）がサーバーの時刻で上書きする（端末の時計がずれていても効くように）。
 // 1人20件を超える行も、そこで弾かれる
 export async function saveAutoAddRule(userId: string, rule: AutoAddRule, mode: AutoAddMode, id?: string): Promise<SavedRule | null> {
+  if (!(await canSave())) return null;
   const r = cleanRule(rule);
   const row = {
     user_id: userId, work_id: r.workId, kind: r.kind, categories: r.categories, keywords: r.keywords,
@@ -129,6 +131,7 @@ export async function saveAutoAddRule(userId: string, rule: AutoAddRule, mode: A
 /** 「入れない」。その向きを条件から外す。書くのは変わる列だけ。
  *  並べている中の最後の1つなら、抜くと「ぜんぶ」になってしまうので、条件をオフにする */
 export async function excludeFromRule(saved: SavedRule, dir: AskDir): Promise<SavedRule | null> {
+  if (!(await canSave())) return null;
   const next = ruleWithout(saved.rule, dir);
   if (!next) return (await setAutoAddRuleEnabled(saved.id, false)) ? { ...saved, enabled: false } : null;
   const write = (row: Record<string, unknown>) => supabase.from('auto_add_rules').update(row).eq('id', saved.id).select('id, updated_at').maybeSingle();
@@ -169,28 +172,39 @@ export async function listAutoAddHistory(userId: string): Promise<LearnEntry[]> 
 }
 
 export async function setAutoAddRuleEnabled(id: string, enabled: boolean): Promise<boolean> {
+  if (!(await canSave())) return false;
   const { error } = await supabase.from('auto_add_rules').update({ enabled, updated_at: new Date().toISOString() }).eq('id', id);
   if (!error) patchRules((rs) => rs.map((x) => (x.id === id ? { ...x, enabled } : x)));
   return !error;
 }
 
 export async function deleteAutoAddRule(id: string): Promise<boolean> {
+  if (!(await canSave())) return false;
   const { error } = await supabase.from('auto_add_rules').delete().eq('id', id);
   if (!error) patchRules((rs) => rs.filter((x) => x.id !== id));
   return !error;
 }
 
-/** おまかせで入った予定（新しい順）。本人があとで ♡ を外したもの・候補として知らせただけのものは出さない */
-export async function listAutoAdded(userId: string, limit = 30): Promise<CalendarEvent[]> {
-  const { data, error } = await supabase.from('auto_add_log')
-    .select('event_id, added_at, mode, events(*, works(name))')
-    .eq('user_id', userId).order('added_at', { ascending: false }).limit(limit);
+/** 1回の読みで返る上限（Supabase の既定）。ちょうど届いた時は、続きが切れているかもしれない */
+const MAX_ROWS = 1000;
+
+/** おまかせで入った予定（新しい順）。本人があとで ♡ を外したもの・候補として知らせただけのものは出さない。
+ *  likes … 同時に読んでいる ♡ の一覧。渡すと1往復で済む（会員が初めて開いた時、この2往復目を待っていた） */
+export async function listAutoAdded(userId: string, likes?: Promise<Set<string>>, limit = 30): Promise<CalendarEvent[]> {
+  const [{ data, error }, known] = await Promise.all([
+    supabase.from('auto_add_log')
+      .select('event_id, added_at, mode, events(*, works(name))')
+      .eq('user_id', userId).order('added_at', { ascending: false }).limit(limit),
+    likes?.catch(() => null),
+  ]);
   if (error && error.code !== '42P01' && error.code !== 'PGRST205') throw error;
   if (!data?.length) return [];
-  const ids = data.map((r) => r.event_id as string);
-  const { data: likes, error: likeError } = await supabase.from('likes').select('event_id').eq('user_id', userId).in('event_id', ids);
-  if (likeError) throw likeError;
-  const liked = new Set((likes ?? []).map((l) => l.event_id as string));
+  let liked = known;
+  if (!liked || liked.size >= MAX_ROWS) {
+    const { data: rows, error: likeError } = await supabase.from('likes').select('event_id').eq('user_id', userId).in('event_id', data.map((r) => r.event_id as string));
+    if (likeError) throw likeError;
+    liked = new Set((rows ?? []).map((l) => l.event_id as string));
+  }
   const out: CalendarEvent[] = [];
   for (const r of data) {
     const e = (r as Record<string, unknown>).events as Record<string, unknown> | null;
@@ -204,7 +218,7 @@ export async function listAutoAdded(userId: string, limit = 30): Promise<Calenda
  *  1件ずつ toggleLike を呼ぶと予定の数だけ往復が増えるので、まとめて書く */
 export async function likeMany(userId: string, eventIds: string[], ruleId: string | null): Promise<number> {
   const ids = [...new Set(eventIds)].slice(0, 100);
-  if (!ids.length) return 0;
+  if (!ids.length || !(await canSave())) return 0;
   const { data: had, error: hadError } = await supabase.from('likes').select('event_id').eq('user_id', userId).in('event_id', ids);
   if (hadError) return 0;
   const liked = new Set((had ?? []).map((l) => l.event_id as string));
@@ -213,6 +227,7 @@ export async function likeMany(userId: string, eventIds: string[], ruleId: strin
   const { error } = await supabase.from('likes').insert(fresh.map((event_id) => ({ event_id, user_id: userId })));
   if (error) return 0;
   noteLikes(userId, fresh, true);
+  fresh.forEach(restorePassed);   // 見送った予定も入る。印を残さない（likeQueue.ts と同じ）
   // おまかせで入った予定の一覧に出す。自分で入れた分なので通知は要らない（notified_at を入れておく）
   const now = new Date().toISOString();
   await supabase.from('auto_add_log')

@@ -104,7 +104,7 @@ export default function OshiCardEdit() {
       // この2つは新しい札に写さないので、札に書いてあった物を消した時だけ、空で書く
       if (!known.current.read && !p.points?.length && !saved?.points.length) delete p.points;
       if (!known.current.read && !p.since && !saved?.since) delete p.since;
-      writing.current = saveProfileExtras(user.id, p).catch(() => {});
+      writing.current = saveProfileExtras(user.id, p, { late: true }).catch(() => {});
     }
     base.current = JSON.stringify(card);
     setCards(loadCards());
@@ -142,7 +142,7 @@ export default function OshiCardEdit() {
     const rest = removeCard(saved.id);
     for (const p of new Set([saved.photo, card?.photo])) if (p) removePhoto(p);
     // 1枚目を消したら、窓には次の1枚目を出す。もう無ければ、推しカードで足した分だけを消す
-    if (first && user) void saveProfileExtras(user.id, rest[0] ? profileOf(rest[0]) : { points: [], since: null }).catch(() => {});
+    if (first && user) void saveProfileExtras(user.id, rest[0] ? profileOf(rest[0]) : { points: [], since: null }, { late: true }).catch(() => {});
     back();
   };
 

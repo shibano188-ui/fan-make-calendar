@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import { ChevronDown, ChevronRight, Clock, Crown, Heart, Plus, Search } from 'lucide-react';
+import { canSave } from '../lib/supabase';
 import { listAllParticipatedWorks, listExploreEvents, listLikedEventIds, toggleLike, type Work } from '../lib/api';
 import { listAutoAddRules, saveAutoAddRule, setAutoAddRuleEnabled, deleteAutoAddRule, listAutoAdded, likeMany, loadAutoAddDraft, peekAutoAdd, peekAutoAddRules, saveAutoAddDraft, AUTO_ADD_FREE_RULES, type SavedRule } from '../lib/autoAdd';
 import { sendLike } from '../lib/likeQueue';
@@ -173,9 +174,10 @@ export default function AutoAdd() {
     reads.forEach((p) => p.catch(bad));
     head.current = Promise.allSettled(reads);
     void head.current.then(() => { if (on) setFresh(true); });
-    listLikedEventIds(uid).then((ids) => { if (on) setLikedIds(ids); }).catch(bad);
+    const likes = listLikedEventIds(uid);
+    likes.then((ids) => { if (on) setLikedIds(ids); }).catch(bad);
     // 読めなくても、ほかの中身は出す
-    listAutoAdded(uid).then((es) => { if (on) { recentKnown.current = true; setRecent(es); } }).catch(() => {}).finally(() => { if (on) setRecentReady(true); });
+    listAutoAdded(uid, likes).then((es) => { if (on) { recentKnown.current = true; setRecent(es); } }).catch(() => {}).finally(() => { if (on) setRecentReady(true); });
     const putEvents = (es?: CalendarEvent[]) => { if (on && es?.length) { setEvents(es); setEventsReady(true); } };
     if (!eventsReady) void loadCachedLarge<CalendarEvent[]>(EXPLORE_EVENTS_KEY).then(putEvents);
     // 探すと同じ期間・同じ覚え書き（すでに探すを開いていれば取り直さない）
@@ -380,8 +382,10 @@ export default function AutoAdd() {
     startingNow.current = true;
     setStarting(true);
     // 控えで出している間に押されたら、読み直しが終わるのを待つ（ほかの端末で作った条件があれば、そちらが画面に出る）
-    await head.current;
-    if (peekAutoAddRules(user.id)?.length) { startingNow.current = false; setStarting(false); return; }
+    if (await canSave()) {
+      await head.current;
+      if (peekAutoAddRules(user.id)?.length) { startingNow.current = false; setStarting(false); return; }
+    }
     const s = await saveAutoAddRule(user.id, rule, 'add').catch(() => null);
     startingNow.current = false;
     setStarting(false);

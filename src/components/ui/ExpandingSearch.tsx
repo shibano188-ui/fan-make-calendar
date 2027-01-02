@@ -48,6 +48,14 @@ export default function ExpandingSearch({ value, onChange, placeholder, title, o
   const [open, setOpen] = useState(!!value);
   const [focused, setFocused] = useState(false);
   const [shield, setShield] = useState(false);
+  /** 板の上で指を下ろしている間。離すまで板を残す（下の onShieldDown） */
+  const pressing = useRef(false);
+  // 候補・X・戻るで閉じた時は、板の上で指を離さないので、ここで外す（残っていて、次の最初の1回の押しを吸っていた）
+  useEffect(() => {
+    if (focused || !shield) return;
+    const t = setTimeout(() => { if (!pressing.current) setShield(false); }, 350);
+    return () => clearTimeout(t);
+  }, [focused, shield]);
   // 候補の一覧。キーボードを閉じたら少し待ってから消す（候補を押した瞬間に入力欄が外れて、押す前に消えないように）
   const [suggestOn, setSuggestOn] = useState(false);
   useEffect(() => {
@@ -140,8 +148,13 @@ export default function ExpandingSearch({ value, onChange, placeholder, title, o
   // 外を押したとき: キーボードを閉じ、空なら縮める。板は指を離すまで残して、下の予定が押されないようにする
   const onShieldDown = (e: React.PointerEvent) => {
     e.preventDefault();
+    pressing.current = true;
     inputRef.current?.blur();
     if (!value.trim()) collapse();
+  };
+  const onShieldUp = () => {
+    pressing.current = false;
+    window.setTimeout(() => { if (document.activeElement !== inputRef.current) setShield(false); }, 350);
   };
 
   // iOS は入力欄に focus した瞬間、カーソルを見せようと中身を横にずらすことがある。ずれたら戻す
@@ -196,7 +209,7 @@ export default function ExpandingSearch({ value, onChange, placeholder, title, o
         <div className="fixed inset-0" style={{ zIndex: 15, touchAction: 'none' }}
           onPointerDown={onShieldDown}
           onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (!focused) setShield(false); }}
-          onPointerUp={() => { window.setTimeout(() => { if (document.activeElement !== inputRef.current) setShield(false); }, 350); }} />,
+          onPointerUp={onShieldUp} onPointerCancel={onShieldUp} />,
         document.body,
       )}
     </div>

@@ -17,6 +17,7 @@ import { unseenChanges } from '../lib/priceAlerts';
 import { getCached, setCached, loadCachedLarge, setCachedLarge, EXPLORE_EVENTS_KEY } from '../lib/swrCache';
 import { buildWorkColorMap, workColorOf } from '../lib/workColors';
 import { useAuth } from '../contexts/AuthContext';
+import { useLoadGate } from '../hooks/useLoadGate';
 import { noteLateNew } from '../lib/moments';
 import { nextFreeDelivery } from '../lib/story';
 import { logMoment } from '../lib/screenLog';
@@ -97,6 +98,7 @@ export default function Home() {
   // 通知から ?story=<作品> で開いた。ホームを開いたまま通知を押したときもここで開く（前は開いた直後の1回しか見ていなかった）
   const storyParam = searchParams.get('story');
   const { user, loading: authLoading } = useAuth();
+  const { tries } = useLoadGate();
   const { isHidden } = useHiddenContent(user?.id);
   const toast = useToast();
   const premium = usePremium();
@@ -172,7 +174,7 @@ export default function Home() {
       .then((d) => { if (!alive) return; setItems(d); setCachedLarge(key, d); })
       .catch(() => { if (alive) setItems((prev) => prev ?? []); });
     return () => { alive = false; };
-  }, [today]);
+  }, [today, tries]);
 
   // 通知から開いた時は、いまの一覧が届くまで束を作るのを待つ（控えの一覧には、通知が知らせた新着がまだ入っていない）。
   // 通信が遅い・つながらない時（stale）は、控えの一覧で開く。通知の分がもう無いと決めてよいのは、取り直せた時（fresh）だけ
@@ -217,7 +219,7 @@ export default function Home() {
     const cachedL = getCached<string[]>(lkey);
     if (cachedL) setLikedIds(new Set(cachedL));
     listLikedEventIds(user.id).then((ids) => { setLikedIds(ids); setCached(lkey, [...ids]); }).catch(() => {});
-  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [user?.id, tries]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // オンボーディングはこの画面の上に重なって作品を選ばせるので、閉じてもこの画面は開き直さない。
   // 知らせを受けて作品の並びを読み直す（読み直さないと、選んだ作品が上の並びに出ない）
@@ -246,7 +248,7 @@ export default function Home() {
       })
       .catch(() => {});
     return () => { alive = false; };
-  }, [user?.id, priceAlerts]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [user?.id, priceAlerts, tries]); // eslint-disable-line react-hooks/exhaustive-deps
   const alertTotal = alertCount.drop + alertCount.restock;
   const alertLabel = alertCount.drop && alertCount.restock ? '値下がり・再入荷したものがあります'
     : alertCount.restock ? '再入荷したものがあります' : '値下がりしたものがあります';

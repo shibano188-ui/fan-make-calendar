@@ -5,6 +5,7 @@ import { canShareToApp } from '../lib/appShare';
 import { X } from 'lucide-react';
 import { sendFeedback } from '../lib/api';
 import { haptic } from '../lib/haptics';
+import { useToast } from './ui/Toast';
 
 // フォローした作品に予定が1件も無いときの案内（探すの並びの中に1つだけ）。
 // ボットはフォロワーのいる作品しか巡回しないので、新しくフォローされた作品はしばらく空のことがある（2026-11-21 柴野）。
@@ -22,6 +23,7 @@ function save(id: string, v: 'closed' | 'requested') {
 
 export default function EmptyWorkNudge({ works }: { works: { id: string; name: string }[] }) {
   const navigate = useNavigate();
+  const toast = useToast();
   const [state, setState] = useState(load);
   const [sent, setSent] = useState<string | null>(null);
   const w = works.find((x) => !state[x.id] || x.id === sent);
@@ -31,8 +33,10 @@ export default function EmptyWorkNudge({ works }: { works: { id: string; name: s
   const request = async () => {
     haptic.select();
     setSent(w.id);
-    save(w.id, 'requested');
-    await sendFeedback(['feature'], `投稿のリクエスト: ${w.name}`, { platform: Capacitor.getPlatform(), build: __BUILD_TIME__, page: '/explore' }).catch(() => {});
+    try {
+      await sendFeedback(['feature'], `投稿のリクエスト: ${w.name}`, { platform: Capacitor.getPlatform(), build: __BUILD_TIME__, page: '/explore' });
+      save(w.id, 'requested');
+    } catch { setSent(null); toast('送れませんでした', 'error'); }
   };
 
   return (

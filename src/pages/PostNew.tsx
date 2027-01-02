@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams, useLocation, useParams } from 'react-rout
 import { X, Plus, Check, Link2, Loader2, Search, CalendarPlus, Trash2, ChevronLeft, Lock } from 'lucide-react';
 import Chip from '../components/ui/Chip';
 import { resolveWorkName, sameWorkName } from '../lib/workName';
+import { canSave as canSend, ensureCanSave } from '../lib/supabase';
 import { getMyStaffRole, getPersonalEvent, createPersonalEvent, updatePersonalEvent, deletePersonalEvent, searchWorks, getOrCreateWork, createEvents, addEventSchedules, toggleLike, upsertParticipation, findDuplicateEvents, findDuplicatesByTitleGlobal, distinguishSameNameByPlace, isOtherPlaceMatch, listAllParticipatedWorks, type Work } from '../lib/api';
 import { serializeCategories, parseCategories, parseImageUrls, serializeImageUrls, GOODS_SUBCATEGORIES, GOODS_TAG, ONBOARDING_DEMO_KEY, isNotifyActive } from '../lib/constants';
 import { sendLike } from '../lib/likeQueue';
@@ -769,6 +770,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     if (!(await confirm({ title: `${parsedList.length}件をまとめて投稿しますか？`, message: '1件ずつの確認はしません。あとから詳細ページで直せます', confirmLabel: '投稿する' }))) return;
     haptic.select();
     setBulkSaving(true);
+    if (!(await canSend())) { setBulkSaving(false); toast('投稿に失敗しました。時間をおいて再度お試しください。', 'error'); return; }
     const works = new Map<string, string>();
     let posted = 0;
     const failed: ParsedEvent[] = [];
@@ -890,6 +892,10 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     for (const k of Object.keys(p) as (keyof PersonalDateValue)[]) set[k](p[k] ?? '');
   };
 
+  // 保存のボタンは上にあるので、下に出る失敗の字が見えない事がある
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (error) errorRef.current?.scrollIntoView({ block: 'nearest' }); }, [error]);
+
   const savePersonal = async () => {
     if (!user || !canSave || !workId) return;
     haptic.select();
@@ -977,6 +983,8 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     }
     setSaving(true); setError('');
     try {
+      // 下の読みが返るのを待つ前に止める（列に並ぶと、失敗を言えるまで何分もかかる）
+      await ensureCanSave();
       // Xのポストから読んだ日付・タイトルを書き換えていたら、書き換えた値がポストと合うかをAIに照らし合わせる（2026-09-29）。
       // 運営の確認には回さない。ポストに別の値がはっきり書いてあるときだけ止める（書いていないだけなら通す）
       const read = appliedRef.current;
@@ -1310,7 +1318,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
             // 小さい画面でも「投稿する」が必ず見えるように、下に貼り付ける
             <div className="sticky bottom-0 z-10 -mx-4 px-4 pb-3" style={{ backgroundColor: 'var(--bg-primary)', paddingBottom: 'max(12px, var(--sab))' }}>
               {dupBanner}
-              {error && <div className="text-[13px] mt-3" style={{ color: 'var(--color-destructive)' }}>{error}</div>}
+              {error && <div ref={errorRef} className="text-[13px] mt-3" style={{ color: 'var(--color-destructive)' }}>{error}</div>}
               <button onClick={onSubmit} disabled={!canSave}
                 className="pressable w-full mt-4 py-3.5 rounded-full text-[17px] font-bold flex items-center justify-center gap-2"
                 style={canSave ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-tertiary)' }}>
@@ -1745,7 +1753,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
             </>
           )}
 
-          {error && <div className="text-[13px] mt-4" style={{ color: 'var(--color-destructive)' }}>{error}</div>}
+          {error && <div ref={errorRef} className="text-[13px] mt-4" style={{ color: 'var(--color-destructive)' }}>{error}</div>}
 
           {/* 投稿ボタン（下部にも） */}
           <button onClick={onSubmit} disabled={!canSave}

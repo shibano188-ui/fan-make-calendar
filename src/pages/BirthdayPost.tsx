@@ -5,7 +5,7 @@ import { useToast } from '../components/ui/Toast';
 import { useAuth } from '../contexts/AuthContext';
 import { haptic } from '../lib/haptics';
 import { isComposing } from '../lib/ime';
-import { supabase } from '../lib/supabase';
+import { ensureCanSave, supabase } from '../lib/supabase';
 import { searchWorks, getOrCreateWork, createEvents, upsertParticipation, listAllParticipatedWorks, type Work } from '../lib/api';
 import { peekFollows } from '../lib/mineCache';
 import { serializeCategories } from '../lib/constants';
@@ -91,6 +91,7 @@ export default function BirthdayPost() {
     haptic.select();
     setBusy(true);
     try {
+      await ensureCanSave();
       const w = work?.name === workName.trim() ? work : await getOrCreateWork(workName.trim());
       const date = nextDate(month, day);
       const charName = name.trim();
