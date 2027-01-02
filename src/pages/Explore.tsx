@@ -8,7 +8,7 @@ import ItemCard from '../components/item/ItemCard';
 import FilterPanel, { type Facet } from '../components/item/FilterPanel';
 import WorkFollowSheet from '../components/WorkFollowSheet';
 import ExpandingSearch, { SearchSideButtons } from '../components/ui/ExpandingSearch';
-import WorkChipsRow from '../components/WorkChipsRow';
+import WorkChipsRow, { nextExcluded } from '../components/WorkChipsRow';
 import { loadSharedFilters, saveSharedFilters } from '../lib/sharedFilters';
 import { loadWorkImages } from '../lib/workImages';
 import { SkeletonList } from '../components/ui/Skeleton';
@@ -824,9 +824,9 @@ export default function Explore() {
           )}
         </div>}
 
-        {/* 下段: 作品の並び（カレンダーと同じ。押すとその作品を隠す）＋ 作品を足す */}
+        {/* 下段: 作品の並び（カレンダーと同じ。押すとその作品だけにする）＋ 作品を足す */}
         <WorkChipsRow works={followedWorks} colors={workColorMap} images={workImages} excluded={excludedWorks}
-          onToggle={(id) => toggleIn(setExcludedWorks, id)} onShowAll={() => setExcludedWorks(new Set())}
+          onToggle={(id) => { haptic.select(); setExcludedWorks((s) => nextExcluded(s, id, followedWorks.map((w) => w.id))); }} onShowAll={() => setExcludedWorks(new Set())}
           trailing={
             <button data-hint="ex-follow" onClick={() => { haptic.select(); setFollowSheetOpen(true); }}
               className="pressable tap-h44 flex-shrink-0 flex items-center gap-1 h-[34px] px-3 rounded-full text-[13px] font-bold whitespace-nowrap"

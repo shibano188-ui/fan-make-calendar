@@ -4,7 +4,7 @@ import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { SlidersHorizontal, CalendarPlus, Crown, Palette, MoreHorizontal, Images } from 'lucide-react';
 import type { CalendarEvent, EventVisit } from '../types';
 import Chip from '../components/ui/Chip';
-import WorkChipsRow from '../components/WorkChipsRow';
+import WorkChipsRow, { nextExcluded } from '../components/WorkChipsRow';
 import { loadSharedFilters, saveSharedFilters } from '../lib/sharedFilters';
 import ExpandingSearch, { SearchSideButtons } from '../components/ui/ExpandingSearch';
 import { useTyping } from '../hooks/useTyping';
@@ -101,7 +101,7 @@ export default function Saved() {
   // Android の戻るで閉じる（前は、ホーム・探す・カレンダー・マイページの上で開いているとアプリごと終わっていた）
   useBackToClose(filterOpen, () => setFilterOpen(false));
   useBackToClose(!!menuAt, () => setMenuAt(null));
-  // 上部の作品の並び（TimeTree 風）。フォロー中の作品だけを出し、押すとその作品を隠す（もう一度で戻す）
+  // 上部の作品の並び（TimeTree 風）。フォロー中の作品だけを出し、押すとその作品だけにする（もう一度で全部に戻る）
   // 前回の並びを覚えておき、最初の描画から出す（後から出ると、カレンダーが1段下にずれて見える）
   const [followedWorks, setFollowedWorks] = useState<Work[]>(() => {
     try { return JSON.parse(localStorage.getItem(FOLLOWED_KEY) ?? '[]') as Work[]; } catch { return []; }
@@ -520,7 +520,7 @@ export default function Saved() {
         {/* 作品の並び。入りきらない分は右端の︾で広げて選ぶ */}
         {followedWorks.length > 0 && chipsRef.current && (
           <WorkChipsRow works={followedWorks} colors={followedColor} images={workImages} excluded={excludedWorks}
-            onToggle={(id) => toggleIn(setExcludedWorks, id)} onShowAll={() => setExcludedWorks(new Set())} />
+            onToggle={(id) => { haptic.select(); setExcludedWorks((s) => nextExcluded(s, id, followedWorks.map((w) => w.id))); }} onShowAll={() => setExcludedWorks(new Set())} />
         )}
       </div>
 

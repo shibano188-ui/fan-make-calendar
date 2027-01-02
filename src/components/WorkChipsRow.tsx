@@ -6,8 +6,20 @@ import { haptic } from '../lib/haptics';
 import { useBackToClose } from '../lib/backStack';
 
 // 上部の作品の並び（TimeTree 風）。カレンダーと探すで共通。
-// 押すとその作品を隠す（もう一度で戻す）。入りきらない分は横にスクロールするか、右端の︾で広げて選ぶ。
+// 全部見えている時に押すと、その作品だけにする（もう一度で全部に戻る）。入りきらない分は横にスクロールするか、右端の︾で広げて選ぶ。
 // 広げたときは下の中身を縮めず、上に重ねる。ここだけスクロールできる。
+
+/** 札を押した後の、隠す作品の集まり。1作品だけ見るのにほかを1つずつ隠していたので、最初の1回で「その作品だけ」にする（2027-01）。
+ *  そこから先は1つずつ: 薄い札は出す・出ている札は隠す・最後の1つなら全部に戻す */
+export function nextExcluded(excluded: Set<string>, id: string, ids: string[]): Set<string> {
+  const shown = ids.filter((x) => !excluded.has(x));
+  const next = new Set(excluded);
+  if (excluded.has(id)) next.delete(id);
+  else if (ids.length > 1 && shown.length === ids.length) { for (const x of ids) if (x !== id) next.add(x); }
+  else if (ids.length > 1 && shown.length === 1) return new Set();
+  else next.add(id);
+  return next;
+}
 
 export default function WorkChipsRow({ works, colors, images, excluded, onToggle, onShowAll, trailing }: {
   works: Work[];
