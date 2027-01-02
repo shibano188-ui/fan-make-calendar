@@ -712,7 +712,7 @@ export default function Explore() {
   }, [followedWorks, excludedWorks, onlyWork, mode, selectedCategories, allowedPrefs]);
   const activeCount = selectedStatuses.size + selectedCategories.size + selectedPrefs.size + selectedRegions.size + (neighborActive ? 1 : 0);
 
-  const onLikeTile = async (e: CalendarEvent, want: boolean) => { haptic.select(); return user ? toggleLike(e.id, user.id, want) : undefined; };
+  const onLikeTile = async (e: CalendarEvent, want: boolean) => { if (!want) haptic.select(); return user ? toggleLike(e.id, user.id, want) : undefined; };
   const onCalendarTile = async (e: CalendarEvent) => {
     haptic.select();
     const r = await addToCalendar(e);

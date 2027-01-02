@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useRef, useCallback, type ReactNode } from 'react';
+import { createContext, useContext, useState, useRef, useCallback, useLayoutEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, AlertCircle } from 'lucide-react';
 
@@ -8,7 +8,11 @@ import { Check, AlertCircle } from 'lucide-react';
 type ToastType = 'success' | 'error';
 /** トーストに添えるボタン（「元に戻す」など）。付けたときは少し長く出す */
 type ToastAction = { label: string; onClick: () => void };
+/** message が空なら、出ている知らせを消す */
 type ShowToastFn = (message: string, type?: ToastType, action?: ToastAction) => void;
+
+/** ふだんの高さ（下のタブ・購入のバーの上） */
+const REST = 'calc(var(--sab) + 92px)';
 
 const ToastContext = createContext<ShowToastFn>(() => {});
 
@@ -18,15 +22,32 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const show = useCallback<ShowToastFn>((message, type = 'success', action) => {
     if (timerRef.current) clearTimeout(timerRef.current);
+    if (!message) { setToast(null); return; }
     setToast({ message, type, action });
     timerRef.current = setTimeout(() => setToast(null), action ? 4500 : 2500);
   }, []);
+
+  // 押したばかりの列（data-toast-avoid。予定の詳細の ♡・通知・共有）に重なる時だけ、その上に出す
+  const boxRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    el.style.bottom = REST;
+    if (document.querySelector('[role="dialog"]')) return;
+    const box = el.getBoundingClientRect();
+    for (const row of document.querySelectorAll('[data-toast-avoid]')) {
+      const r = row.getBoundingClientRect();
+      const top = r.top - 8 - box.height;
+      // 上の見出しに掛かるなら、ふだんの高さのまま
+      if (r.height && r.top < box.bottom + 4 && r.bottom > box.top - 4 && top > 110) el.style.bottom = `${window.innerHeight - r.top + 8}px`;
+    }
+  }, [toast]);
 
   return (
     <ToastContext.Provider value={show}>
       {children}
       {toast && createPortal(
-        <div data-toast role={toast.type === 'error' ? 'alert' : 'status'} className="fixed inset-x-0 z-[400] px-3 flex justify-center pointer-events-none" style={{ bottom: 'calc(var(--sab) + 92px)' }}>
+        <div ref={boxRef} data-toast role={toast.type === 'error' ? 'alert' : 'status'} className="fixed inset-x-0 z-[400] px-3 flex justify-center pointer-events-none" style={{ bottom: REST }}>
           <div
             className="material-thick flex items-center gap-2 px-4 py-2.5 rounded-full shadow-card"
             style={{ animation: 'toastIn 0.35s cubic-bezier(0.32,0.72,0,1) both' }}

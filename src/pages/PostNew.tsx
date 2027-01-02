@@ -1,23 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams, useLocation, useParams } from 'react-router-dom';
-import { X, Plus, Check, Sparkles, Link2, Loader2, Search, Share2, CalendarPlus, Trash2, ChevronLeft, Lock } from 'lucide-react';
+import { X, Plus, Check, Link2, Loader2, Search, CalendarPlus, Trash2, ChevronLeft, Lock } from 'lucide-react';
 import Chip from '../components/ui/Chip';
 import { resolveWorkName, sameWorkName } from '../lib/workName';
 import { getMyStaffRole, getPersonalEvent, createPersonalEvent, updatePersonalEvent, deletePersonalEvent, searchWorks, getOrCreateWork, createEvents, addEventSchedules, toggleLike, upsertParticipation, findDuplicateEvents, findDuplicatesByTitleGlobal, distinguishSameNameByPlace, isOtherPlaceMatch, listAllParticipatedWorks, type Work } from '../lib/api';
-import { serializeCategories, parseCategories, parseImageUrls, serializeImageUrls, GOODS_SUBCATEGORIES, GOODS_TAG, ONBOARDING_DEMO_KEY } from '../lib/constants';
+import { serializeCategories, parseCategories, parseImageUrls, serializeImageUrls, GOODS_SUBCATEGORIES, GOODS_TAG, ONBOARDING_DEMO_KEY, isNotifyActive } from '../lib/constants';
+import { sendLike } from '../lib/likeQueue';
+import { notificationPermission, upcomingNotices } from '../lib/notifications';
 import { DEMO_POST_TEXT } from '../lib/demoPost';
 import { isPremiumCached, canFollowMore, freeFollowLimit } from '../lib/premium';
 import { affiliatize, buildOffer, primaryOffer, isAffiliateUrl, offerUrl, isNoiseLink } from '../lib/affiliate';
 import { parseEventsApiWithMeta, verifyAgainstPost, type ParsedEvent, type ListMeta, type ParseProgress } from '../lib/parseEvents';
+import PersonalDates, { type PersonalDateValue } from '../components/post/PersonalDates';
+import { vagueLabel } from '../components/board/boardModel';
 import PostBuildDetail from '../components/post/PostBuildDetail';
-import { canShareToApp } from '../lib/appShare';
+import { DRAFT_KEY, SHARE_DONE_KEY, SHARE_HANDLED_KEY, forgetShare, readDraft } from '../lib/postDraft';
 import { holdReload } from '../lib/appUpdate';
 import { logAiExtraction, logSearch } from '../lib/dataLogs';
 import { maybeAddWorkAlias } from '../lib/workAliases';
 import { searchProductCandidates, searchProductCandidatesWithMeta, titleMatchScore, retailerSearchUrls, highConfidenceCandidates, labelVariants, offerFromCandidate, buildPinnedOffer, variantMismatch, searchKeyword, type ProductCandidate } from '../lib/searchProduct';
 import { openExternal } from '../lib/openExternal';
-import type { Offer } from '../types';
-import { useAuth } from '../contexts/AuthContext';
+import type { CalendarEvent, EventSchedule, Offer } from '../types';
+import { useLoadGate } from '../hooks/useLoadGate';
+import { peekFollows } from '../lib/mineCache';
+import LoadFailed from '../components/ui/LoadFailed';
 import { useToast } from '../components/ui/Toast';
 import LineLoader from '../components/ui/LineLoader';
 import { useConfirm } from '../components/ui/ConfirmDialog';
@@ -38,13 +44,6 @@ const timeCls = 'rounded-[12px] px-3 py-2.5 text-[15px] outline-none';
 const inputStyle = { backgroundColor: 'var(--fill-tertiary)', color: 'var(--input-text)' };
 const labelCls = 'text-[13px] text-label-secondary mb-1 mt-4';
 
-const DRAFT_KEY = 'fanhive_post_draft';
-// 解析済みの共有内容。別の予定を確認しに行って戻ると画面が作り直され、同じ共有をまた解析していた
-// （入力し直した内容も上書きされる）。下書きと同じく sessionStorage に持つ。
-const SHARE_HANDLED_KEY = 'fanhive_post_share_handled';
-// 解析が終わりまで進んだ共有内容。始めた印（上）だけだと、解析の途中で画面が読み込み直されたとき
-// （新しい版への切り替え lib/appUpdate.ts）に「もう済んだ」扱いになり、何も始まらなかった（2026-12-17 柴野）
-const SHARE_DONE_KEY = 'fanhive_post_share_done';
 // 画面が閉じられる・読み込み直される所か（途中で切れた解析を「済んだ」と数えない）
 let pageLeaving = false;
 if (typeof window !== 'undefined') {
@@ -66,10 +65,6 @@ function withoutDismissed(list: ParsedEvent[]): ParsedEvent[] {
   const d = loadDismissed();
   if (!d.size) return list;
   return list.filter((p) => !(p.offers?.length && p.offers.every((o) => d.has(o.url))));
-}
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function readDraft(): Record<string, any> | null {
-  try { return JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null'); } catch { return null; }
 }
 // 販路をURL重複なしで追加
 function addOffer(list: Offer[], o: Offer): Offer[] {
@@ -108,14 +103,16 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     try { return localStorage.getItem('fan_post_add_calendar') !== '0'; } catch { return true; }
   });
   const [searchParams] = useSearchParams();
-  const { user } = useAuth();
+  const { user, lost, tries, retry } = useLoadGate();
   const toast = useToast();
   // 店の一覧ページの解析は運営だけ（api/parse-event.ts）。説明文もそれに合わせる
   const [isStaff, setIsStaff] = useState(false);
+  // 読み取りは、運営かどうかが届く前に始まることがある。読み終えた時の値を見る
+  const staffNow = useRef(false);
   useEffect(() => {
     if (!user) return;
     let alive = true;
-    getMyStaffRole(user.id).then((r) => { if (alive) setIsStaff(r === 'admin'); }).catch(() => {});
+    getMyStaffRole(user.id).then((r) => { if (alive) { staffNow.current = r === 'admin'; setIsStaff(staffNow.current); } }).catch(() => {});
     return () => { alive = false; };
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -126,9 +123,13 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
   const shareParsed = useRef(!!share.url && readShareDone() === `${share.url} | ${share.text}`).current;
   const draft0 = useRef((share.url && !shareParsed) || personal ? null : readDraft()).current;
   const today = todayStr();
-  // カレンダーの「この日に追加」から来たときは、その日付を入れて開く（下書きの日付より優先）
+  // カレンダーの「この日に追加」から来たときは、その日付を入れて開く（下書きの日付より優先）。
+  // 自分の予定の ?date= は、カレンダーで見ていた月（人が選んだ日ではない）なので、欄には入れない
   const dateParam = searchParams.get('date');
-  const presetDate = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : null;
+  const monthParam = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateParam : null;
+  const presetDate = personal ? null : monthParam;
+  // 自分の予定は空から始める（触っていない発売日に、今日が入ったまま保存されていた）
+  const firstDate = personal ? '' : today;
   const [type, setType] = useState<ItemType>(draft0?.type ?? 'goods');  // 自分用の予定も最初はグッズ（柴野 2026-09-30）
   const [workId, setWorkId] = useState<string | null>(draft0?.workId ?? null);
   const [workName, setWorkName] = useState<string>(draft0?.workName ?? '');
@@ -142,14 +143,14 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
   const [allDay, setAllDay] = useState<boolean>(draft0?.allDay ?? true);
   const [dateTBD, setDateTBD] = useState<boolean>(presetDate ? false : (draft0?.dateTBD ?? false));
   const [dateLabel, setDateLabel] = useState<string>(presetDate ? '' : (draft0?.dateLabel ?? '')); // 上旬/中旬/下旬/中/春頃…
-  const [date, setDate] = useState<string>(presetDate ?? draft0?.date ?? today);
-  const [endDate, setEndDate] = useState<string>(presetDate ?? draft0?.endDate ?? today);
+  const [date, setDate] = useState<string>(presetDate ?? draft0?.date ?? firstDate);
+  const [endDate, setEndDate] = useState<string>(presetDate ?? draft0?.endDate ?? firstDate);
   const [time, setTime] = useState<string>(draft0?.time ?? '');
   const [endTime, setEndTime] = useState<string>(draft0?.endTime ?? '');
   const [isOrder, setIsOrder] = useState<boolean>(draft0?.isOrder ?? false);
   const [preAllDay, setPreAllDay] = useState<boolean>(draft0?.preAllDay ?? true);
-  const [preStart, setPreStart] = useState<string>(draft0?.preStart ?? today);
-  const [preEnd, setPreEnd] = useState<string>(draft0?.preEnd ?? today);
+  const [preStart, setPreStart] = useState<string>(draft0?.preStart ?? firstDate);
+  const [preEnd, setPreEnd] = useState<string>(draft0?.preEnd ?? firstDate);
   // 受付終了日を手動で触るまでは発売日に自動追従させる（下書き復元時は触った扱い）
   const [preEndTouched, setPreEndTouched] = useState<boolean>(!!draft0);
   const [preStartTime, setPreStartTime] = useState<string>(draft0?.preStartTime ?? '');
@@ -169,7 +170,12 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
   // Xから直接共有したとき・下書きを戻したとき・自分用の予定は最初から開く
   const [formOpen, setFormOpen] = useState<boolean>(personal || !!share.url || searchParams.get('demo') === '1' || !!draft0?.formOpen);
   // 自分用の予定: フォロー中の作品（ここからだけ選べる）と、自分で足したカテゴリ
-  const [myWorks, setMyWorks] = useState<Work[]>([]);
+  // null は、まだ読めていない
+  const [myWorks, setMyWorks] = useState<Work[] | null>(() => (personal && user ? peekFollows(user.id) : null));
+  // 直す画面: 中身が入ったか・読めなかったか・もう触ったか
+  const [loaded, setLoaded] = useState(!editingPersonal);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const touched = useRef(false);
   const [newCat, setNewCat] = useState('');
   // AI入力
   const [aiText, setAiText] = useState('');
@@ -181,7 +187,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     // 共有から来たときは、最初の1コマから組み上がる画面にする（入力欄が一瞬見えていた）
     share.url && !shareParsed ? { image: null, events: [], stage: 'post' } : null);
   // 投稿できた後の締めくくり（♡ が付いて「カレンダーに入りました」）を出している間
-  const [posted, setPosted] = useState<{ calendar: boolean } | null>(null);
+  const [posted, setPosted] = useState<{ calendar: boolean; notify: boolean } | null>(null);
   // 同じポストの2件目以降を確かめているところ（なぜ別の予定が出たのかを、上に1行で言う）
   const [followUp, setFollowUp] = useState(false);
   const alive = useRef(true);
@@ -249,18 +255,17 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     if (idx > 0) navigate(-1);
     else navigate('/', { replace: true });
   };
-  // 閉じた・投稿した後に同じポストをまた共有したら、もう一度解析する
-  const forgetShare = () => { try { sessionStorage.removeItem(SHARE_HANDLED_KEY); sessionStorage.removeItem(SHARE_DONE_KEY); } catch { /* ignore */ } };
   // 一覧から候補を選んだ状態で閉じたら、画面を閉じずに一覧へ戻る（下の「戻る」と同じ）
   const onClose = () => {
     // 戻る先が無いとき（投稿の締めくくりの間に「戻る」を押して履歴の先頭にいる）は、押しても何も起きなくなるので閉じる
     if (fromList && ((window.history.state as { idx?: number } | null)?.idx ?? 0) > 0) { navigate(-1); return; }
+    // 同じポストをまた共有したら、もう一度解析する
     clearDraft(); forgetShare(); goBack();
   };
 
   // 受付終了日の既定値は発売日（日付未定なら空＝未定のまま）。手動で編集したら追従をやめる
   useEffect(() => {
-    if (isOrder && !preEndTouched) setPreEnd(dateTBD ? '' : (date || ''));
+    if (!personal && isOrder && !preEndTouched) setPreEnd(dateTBD ? '' : (date || ''));
   }, [isOrder, date, dateTBD, preEndTouched]);
 
   // 保存の間も、新しい版への切り替えで画面を読み込み直さない（投稿が途中で切れる・二重になるのを防ぐ）
@@ -544,7 +549,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     // 読めなかったときは、フォームを開いて自分で入れてもらう（リンクは購入・公式ページの欄に入れておく）
     const openManual = (msg: string) => {
       setAiError(msg);
-      if (isStaff) return;
+      if (staffNow.current) return;
       setFormOpen(true);
       const u = input.match(/https?:\/\/\S+/)?.[0];
       if (u && !/\/\/(www\.|mobile\.)?(x|twitter)\.com\//.test(u)) setLink((cur) => cur || u);
@@ -556,7 +561,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
         // 全部登録済みなら空の一覧に「すべて登録済み」を出す
         setListMeta({ ...list, url: body.url });
         setParsedList(withoutDismissed(events));
-      } else if (events.length === 0) { openManual(isStaff ? '情報を読み取れませんでした' : '予定を読み取れませんでした。下に入力してください'); }
+      } else if (events.length === 0) { openManual(staffNow.current ? '情報を読み取れませんでした' : '予定を読み取れませんでした。下に入力してください'); }
       else if (events.length === 1) {
         applyParsed(events[0]);
         // 作品・名前・日付が読めていれば、カードで確かめるだけ。足りなければフォームで入れてもらう
@@ -573,10 +578,10 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     } catch (e) {
       const code = e instanceof Error ? e.message : '';
       if (code === 'rate_limited') setAiError('混雑しています。少し待って再試行');
-      else if (code === 'unsupported_url') openManual(isStaff
+      else if (code === 'unsupported_url') openManual(staffNow.current
         ? '読み取れるのはXのポストと、公式通販の商品一覧ページ（ちいかわマーケットなど）です。販売先のURLは下の「購入・予約ページのURL」へ、告知は本文を貼り付けてください'
         : '読み取れないリンクです。下に入力してください');
-      else openManual(isStaff ? '解析に失敗しました' : '読み取れませんでした。もう一度試すか、下に入力してください');
+      else openManual(staffNow.current ? '解析に失敗しました' : '読み取れませんでした。もう一度試すか、下に入力してください');
     } finally {
       releaseReload();
       setAiLoading(false);
@@ -827,7 +832,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
 
   const linkInfo = link.trim() ? affiliatize(link.trim()) : null;
   const canSave = personal
-    ? !!title.trim() && !!workId && !saving
+    ? !!title.trim() && !!workId && !saving && loaded
     : !!title.trim() && (!!workId || !!workQuery.trim()) && !saving;
 
   // ── 自分用の予定 ──────────────────────────────────────────
@@ -839,27 +844,37 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     }).catch(() => {});
   }, [personal, user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 直すときは今の中身をフォームに入れる
+  // 直すときは今の中身をフォームに入れる。端末の控えを先に入れ、取り直した物は、まだ触っていない時だけ入れ替える
+  const fillPersonal = (e: CalendarEvent) => {
+    setLoaded(true);
+    setType(e.type ?? 'event'); setWorkId(e.workId ?? null); setWorkName(e.workName ?? '');
+    setTitle(e.title); setCats(new Set(parseCategories(e.category)));
+    setDateTBD(!!e.dateLabel); setDateLabel(e.dateLabel ?? '');
+    setDate(e.date ?? '');
+    setEndDate(e.endDate || e.date || '');
+    setAllDay(!e.time); setTime(e.time ?? ''); setEndTime(e.time ? e.endTime ?? '' : '');
+    setPrice(e.price != null ? String(e.price) : '');
+    setPrefecture(e.prefecture ?? ''); setLocationDetail(e.locationDetail ?? '');
+    // 日付があれば受付の有無は日付で決まる。残すのは、前の画面で「予約・受注」だけ ON にした物（日付なし）
+    setIsOrder(!!e.isOrderMade && !e.preorderStart && !e.preorderEnd); setPreEndTouched(true);
+    setPreStart(e.preorderStart ?? ''); setPreEnd(e.preorderEnd ?? '');
+    setPreAllDay(!(e.preorderStartTime || e.preorderEndTime)); setPreStartTime(e.preorderStartTime ?? ''); setPreEndTime(e.preorderEndTime ?? '');
+    setLink(e.link ?? ''); setImageUrl(e.imageUrl ?? '');
+    setShowExtra(!!e.memo); setMemo(e.memo ?? '');
+  };
   useEffect(() => {
-    if (!editingPersonal) return;
-    getPersonalEvent(personalId!).catch(() => (user && peekSaved(user.id)?.find((x) => x.id === personalId)) || null).then((e) => {
+    if (!editingPersonal || !user) return;
+    let on = true;
+    setLoadFailed(false);
+    const kept = loaded ? null : peekSaved(user.id)?.find((x) => x.id === personalId);
+    if (kept) fillPersonal(kept);
+    getPersonalEvent(personalId!).then((e) => {
+      if (!on) return;
       if (!e) { toast('予定が見つかりませんでした', 'error'); goBack(); return; }
-      setType(e.type ?? 'event'); setWorkId(e.workId ?? null); setWorkName(e.workName ?? '');
-      setTitle(e.title); setCats(new Set(parseCategories(e.category)));
-      if (e.dateLabel) { setDateTBD(true); setDateLabel(e.dateLabel); }
-      if (e.date) setDate(e.date); else setDateTBD(true);
-      setEndDate(e.endDate || e.date || '');
-      if (e.time) { setAllDay(false); setTime(e.time); setEndTime(e.endTime ?? ''); }
-      setPrice(e.price != null ? String(e.price) : '');
-      setPrefecture(e.prefecture ?? ''); setLocationDetail(e.locationDetail ?? '');
-      setIsOrder(!!e.isOrderMade); setPreEndTouched(true);
-      if (e.preorderStart) setPreStart(e.preorderStart);
-      if (e.preorderEnd) setPreEnd(e.preorderEnd);
-      if (e.preorderStartTime || e.preorderEndTime) { setPreAllDay(false); setPreStartTime(e.preorderStartTime ?? ''); setPreEndTime(e.preorderEndTime ?? ''); }
-      setLink(e.link ?? ''); setImageUrl(e.imageUrl ?? '');
-      if (e.memo) { setShowExtra(true); setMemo(e.memo); }
-    }).catch(() => {});
-  }, [personalId]); // eslint-disable-line react-hooks/exhaustive-deps
+      if (!touched.current) fillPersonal(e);
+    }).catch(() => { if (on) setLoadFailed(true); });
+    return () => { on = false; };
+  }, [personalId, user?.id, tries]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** 自分でカテゴリを足す（決まった一覧に無いもの） */
   const addCustomCat = () => {
@@ -868,6 +883,11 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     haptic.select();
     setCats((prev) => new Set(prev).add(c));
     setNewCat('');
+  };
+
+  const changeDates = (p: Partial<PersonalDateValue>) => {
+    const set = { date: setDate, endDate: setEndDate, time: setTime, endTime: setEndTime, preStart: setPreStart, preStartTime: setPreStartTime, preEnd: setPreEnd, preEndTime: setPreEndTime };
+    for (const k of Object.keys(p) as (keyof PersonalDateValue)[]) set[k](p[k] ?? '');
   };
 
   const savePersonal = async () => {
@@ -879,17 +899,17 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
       date: date || null,
       dateLabel: dateTBD ? (dateLabel || null) : null,
       endDate: dateTBD ? null : (endDate || date || null),
-      time: allDay || dateTBD ? null : (time || null),
-      endTime: allDay || dateTBD ? null : (endTime || null),
+      time: dateTBD || !date ? null : (time || null),
+      endTime: dateTBD || !date || !time ? null : (endTime || null),
       category: cats.size ? serializeCategories([...cats]) ?? null : null,
       price: type === 'goods' && price ? Number(price) : null,
       prefecture: type === 'event' ? prefecture : null,
       locationDetail: type === 'event' ? locationDetail : null,
-      isOrderMade: isOrder,
-      preorderStart: isOrder ? (preStart || null) : null,
-      preorderEnd: isOrder ? (preEnd || null) : null,
-      preorderStartTime: isOrder && !preAllDay ? (preStartTime || null) : null,
-      preorderEndTime: isOrder && !preAllDay ? (preEndTime || null) : null,
+      isOrderMade: isOrder || !!preStart || !!preEnd,
+      preorderStart: preStart || null,
+      preorderEnd: preEnd || null,
+      preorderStartTime: preStart ? (preStartTime || null) : null,
+      preorderEndTime: preEnd ? (preEndTime || null) : null,
       memo, imageUrl: imageUrl || null, link,
     };
     try {
@@ -1055,13 +1075,16 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
       // 運営以外の投稿は「確認中」で作る。本人のカレンダーにはすぐ入り、ボットが確かめてからみんなに公開する（2026-12-16）
       const createdIds = await createEvents(wid, [eventPayload], user.id, { pending: !isStaff });
       // AI が読み取った複数の回も一緒に入れる。入らなくても投稿は成立している
+      let schedules: EventSchedule[] = [];
       if (createdIds[0] && parsedSchedules.length) {
-        await addEventSchedules(createdIds[0], parsedSchedules.map((s) => ({ ...s, end: s.end ?? undefined, time: s.time ?? undefined, endTime: s.endTime ?? undefined }))).catch(() => {});
+        schedules = await addEventSchedules(createdIds[0], parsedSchedules.map((s) => ({ ...s, end: s.end ?? undefined, time: s.time ?? undefined, endTime: s.endTime ?? undefined }))).catch(() => []);
       }
       // カレンダーに登録＝保存（いいね）。外してあれば登録しない。
       // 下のフォローと互いに待たないので、並べて走らせる（前は1つずつ待っていた）
+      // 入れられなくても投稿は成立している。♡ で通知も ON になる人は、sendLike が通知も入れる
+      const created: CalendarEvent = { ...eventPayload, id: createdIds[0] ?? '', workId: wid, workName: workName || workQuery.trim(), schedules, likes: 0, likedByMe: false, createdAt: new Date().toISOString() };
       const liked = addToCalendar && createdIds[0]
-        ? toggleLike(createdIds[0], user.id, true).then(() => true).catch(() => false)   // 入れられなくても投稿は成立している
+        ? sendLike(created, true, false, (want) => toggleLike(created.id, user.id, want))
         : Promise.resolve(false);
 
       // AI入力を使った投稿なら教師データを記録（fire-and-forget）
@@ -1095,7 +1118,10 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
       const [inCalendar] = await Promise.all([liked, followed]);
       // 確かめるカードから投稿したときは、案内と同じ締めくくりを見せてから次へ進む（本当に保存できた後）
       if (review) {
-        setPosted({ calendar: inCalendar });
+        // 「通知ON」は、本当に通知が入った時だけ
+        const notify = inCalendar && isNotifyActive(created.id, isPremiumCached()) && upcomingNotices(created).length > 0
+          && (await notificationPermission()) === 'granted';
+        setPosted({ calendar: inCalendar, notify });
         await new Promise((r) => setTimeout(r, 2000));
         if (!alive.current) { clearDraft(); forgetShare(); return; }
         setPosted(null);
@@ -1179,6 +1205,45 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     memo: memo || undefined,
   };
 
+  // 曖昧日付UI（年 / 月 / 区分）。上旬・中旬・下旬・月のみ・春頃…
+  const vagueFields = (
+    <div className="flex flex-col gap-2">
+      <div className="flex gap-2">
+        <select value={date ? date.slice(0, 4) : String(new Date().getFullYear())}
+          onChange={(e) => setDate(ambiguousDate(e.target.value, date.slice(5, 7) || '01', dateLabel))}
+          className={dateCls} style={inputStyle}>
+          {[0, 1, 2].map((o) => { const y = new Date().getFullYear() + o; return <option key={y} value={y}>{y}年</option>; })}
+        </select>
+        {!SEASON_LABELS.includes(dateLabel) && (
+          <select value={date ? date.slice(5, 7) : '01'}
+            onChange={(e) => setDate(ambiguousDate(date.slice(0, 4) || String(new Date().getFullYear()), e.target.value, dateLabel))}
+            className={dateCls} style={inputStyle}>
+            {Array.from({ length: 12 }, (_, i) => { const m = String(i + 1).padStart(2, '0'); return <option key={m} value={m}>{i + 1}月</option>; })}
+          </select>
+        )}
+      </div>
+      <select value={dateLabel}
+        onChange={(e) => {
+          const val = e.target.value;
+          const year = date ? date.slice(0, 4) : String(new Date().getFullYear());
+          const month = date ? date.slice(5, 7) : String(new Date().getMonth() + 1).padStart(2, '0');
+          setDateLabel(val); setDate(ambiguousDate(year, month, val));
+        }}
+        className={inputCls} style={inputStyle}>
+        {DATE_LABEL_OPTIONS.map(([label, val]) => <option key={val} value={val}>{label}</option>)}
+      </select>
+    </div>
+  );
+  const toggleVague = () => {
+    haptic.select();
+    if (dateTBD) { setDateTBD(false); setDateLabel(''); if (personal) { setDate(''); setEndDate(''); } }
+    else {
+      // 日付未定ON: 既定で「中旬」。代表日も当月15日にしておく
+      const ym = (date || monthParam || today).slice(0, 7);
+      setDateTBD(true); setDateLabel('中旬'); setDate(`${ym}-15`);
+    }
+  };
+
   return (
     <div ref={rootRef} className="min-h-screen" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <div className="mx-auto w-full max-w-app">
@@ -1215,7 +1280,8 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           </div>
         </div>
 
-        <div className="px-4 pb-24">
+        <div className="px-4 pb-24" onInputCapture={() => { if (loaded) touched.current = true; }} onClickCapture={() => { if (loaded) touched.current = true; }}>
+          {!loaded && (loadFailed || lost ? <LoadFailed onRetry={retry} /> : <div className="py-16 flex justify-center"><LineLoader /></div>)}
           {/* オンボーディングの体験中であることを常に見せる（本当に投稿されると思わせない） */}
           {demo && (
             <div className="mt-3 rounded-[12px] px-3 py-2.5" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
@@ -1224,7 +1290,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
               </p>
             </div>
           )}
-          {personal && (
+          {personal && loaded && (
             <p className="text-[13px] text-label-tertiary mt-3 flex items-center gap-1">
               <Lock size={12} /> 自分だけに表示されます
             </p>
@@ -1277,36 +1343,9 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
             )}
             {!parsedList ? (
               <>
-                {/* 一番速い経路（Xアプリから共有）を先に、大きく出す。リンクを貼る欄を上に置くと
-                    「毎回コピーしてくるもの」と読まれて、共有ひとつで済むことが伝わらない（2026-09-30 柴野: こちらをおすすめに） */}
-                {/* 共有先に FanHive が出るのはアプリだけ。ブラウザの人には、リンクを貼る欄だけを見せる */}
-                {canShareToApp() ? (<>
-                <div className="rounded-[12px] px-3 py-3" style={{ backgroundColor: 'color-mix(in srgb, var(--accent-color) 12%, transparent)' }}>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] font-bold px-1.5 py-[1px] rounded-full" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>おすすめ</span>
-                    <span className="text-[15px] font-bold">Xのアプリから共有するだけ</span>
-                  </div>
-                  {/* 手順は縦に番号で（横に並べると小さい画面で細切れに折り返す） */}
-                  <ol className="mt-2 flex flex-col gap-1.5 text-[13px]">
-                    {[
-                      <><Share2 size={14} style={{ color: 'var(--accent-text)' }} />ポストの共有ボタンを押す</>,
-                      <><img src="/icon-512.png" alt="" className="w-4 h-4 rounded-[4px]" />共有先から FanHive を選ぶ</>,
-                      <><Sparkles size={14} style={{ color: 'var(--accent-text)' }} />予定になります</>,
-                    ].map((step, i) => (
-                      <li key={i} className="flex items-center gap-2">
-                        <span className="w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold flex-shrink-0"
-                          style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>{i + 1}</span>
-                        <span className="flex items-center gap-1.5">{step}</span>
-                      </li>
-                    ))}
-                  </ol>
-                  {isStaff && <p className="text-[13px] text-label-secondary mt-2">公式通販の商品一覧のリンクを貼ると、シリーズごとの予定にまとめます。</p>}
-                </div>
-                <p className="text-[13px] text-label-secondary mt-3">またはリンクを貼る</p>
-                </>) : (<>
+                {/* Xのアプリから共有するやり方は、＋ のシートの「やり方」だけに書く */}
                 <p className="text-[17px] font-extrabold">Xのリンクを貼るだけ</p>
                 {isStaff && <p className="text-[13px] text-label-secondary mt-1">公式通販の商品一覧のリンクを貼ると、シリーズごとの予定にまとめます。</p>}
-                </>)}
                 <div className="flex gap-2 mt-1.5">
                   <div className="flex-1 relative">
                     <Link2 size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-label-tertiary pointer-events-none" />
@@ -1377,7 +1416,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           </div>}
 
           {/* フォームは解析してから開く（Xのポストから追加）。自分用の予定・共有から来たときは最初から */}
-          {(personal || formOpen) && !review && !build && !(parsedList && share.url) && (<>
+          {(personal ? loaded : formOpen) && !review && !build && !(parsedList && share.url) && (<>
 
           {/* 画像プレビュー（AIが自動取得・全枚数） */}
           {imageUrl && (
@@ -1414,11 +1453,11 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           {personal ? (
             <>
               <div className={labelCls}>作品 <span style={{ color: 'var(--color-destructive)' }}>*</span></div>
-              {myWorks.length === 0 ? (
+              {myWorks?.length === 0 ? (
                 <p className="text-[13px] text-label-secondary">フォロー中の作品がありません。先に作品をフォローしてください。</p>
               ) : (
                 <div className="flex flex-wrap gap-1.5">
-                  {myWorks.map((w) => <Chip key={w.id} active={workId === w.id} onClick={() => { haptic.select(); setWorkId(w.id); setWorkName(w.name); }}>{w.name}</Chip>)}
+                  {(myWorks ?? (workId ? [{ id: workId, name: workName }] : [])).map((w) => <Chip key={w.id} active={workId === w.id} onClick={() => { haptic.select(); setWorkId(w.id); setWorkName(w.name); }}>{w.name}</Chip>)}
                 </div>
               )}
             </>
@@ -1470,6 +1509,14 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           <div className={labelCls}>タイトル <span style={{ color: 'var(--color-destructive)' }}>*</span></div>
           <input value={title} onChange={(e) => setTitle(e.target.value)} onBlur={personal ? undefined : onTitleBlur} className={inputCls} style={inputStyle} />
 
+          {/* 自分用の予定の日付（受付開始・締切・発売を1つの並びで） */}
+          {personal && (<>
+            <div className={labelCls}>日付</div>
+            <PersonalDates goods={type === 'goods'} month={monthParam}
+              value={{ date, endDate, time, endTime, preStart, preStartTime, preEnd, preEndTime }}
+              onChange={changeDates} vagueLabel={dateTBD ? vagueLabel(date, dateLabel) : null} vague={vagueFields} onVague={toggleVague} />
+          </>)}
+
           {/* カテゴリ */}
           <div className={labelCls}>カテゴリ</div>
           <div className="flex flex-wrap gap-1.5">
@@ -1494,19 +1541,12 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
             </>
           )}
 
+          {!personal && (<>
           {/* 日程 */}
           <div className={labelCls}>{type === 'goods' ? '発売日' : '開催日'}</div>
           <div className="flex gap-2 mb-2">
             {!dateTBD && <Chip active={allDay} onClick={() => { haptic.select(); setAllDay((v) => !v); }}>終日</Chip>}
-            <Chip active={dateTBD} onClick={() => {
-              haptic.select();
-              if (dateTBD) { setDateTBD(false); setDateLabel(''); }
-              else {
-                // 日付未定ON: 既定で「中旬」。代表日も当月15日にしておく
-                const ym = (date || today).slice(0, 7);
-                setDateTBD(true); setDateLabel('中旬'); setDate(`${ym}-15`);
-              }
-            }}>日付未定</Chip>
+            <Chip active={dateTBD} onClick={toggleVague}>日付未定</Chip>
           </div>
           {!dateTBD ? (
             <div className="flex flex-col gap-2">
@@ -1520,35 +1560,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                 {!allDay && <input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} className={timeCls} style={inputStyle} />}
               </div>
             </div>
-          ) : (
-            /* 曖昧日付UI（年 / 月 / 区分）。上旬・中旬・下旬・月のみ・春頃… */
-            <div className="flex flex-col gap-2">
-              <div className="flex gap-2">
-                <select value={date ? date.slice(0, 4) : String(new Date().getFullYear())}
-                  onChange={(e) => setDate(ambiguousDate(e.target.value, date.slice(5, 7) || '01', dateLabel))}
-                  className={dateCls} style={inputStyle}>
-                  {[0, 1, 2].map((o) => { const y = new Date().getFullYear() + o; return <option key={y} value={y}>{y}年</option>; })}
-                </select>
-                {!SEASON_LABELS.includes(dateLabel) && (
-                  <select value={date ? date.slice(5, 7) : '01'}
-                    onChange={(e) => setDate(ambiguousDate(date.slice(0, 4) || String(new Date().getFullYear()), e.target.value, dateLabel))}
-                    className={dateCls} style={inputStyle}>
-                    {Array.from({ length: 12 }, (_, i) => { const m = String(i + 1).padStart(2, '0'); return <option key={m} value={m}>{i + 1}月</option>; })}
-                  </select>
-                )}
-              </div>
-              <select value={dateLabel}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  const year = date ? date.slice(0, 4) : String(new Date().getFullYear());
-                  const month = date ? date.slice(5, 7) : String(new Date().getMonth() + 1).padStart(2, '0');
-                  setDateLabel(val); setDate(ambiguousDate(year, month, val));
-                }}
-                className={inputCls} style={inputStyle}>
-                {DATE_LABEL_OPTIONS.map(([label, val]) => <option key={val} value={val}>{label}</option>)}
-              </select>
-            </div>
-          )}
+          ) : vagueFields}
 
           {/* 受注・予約 */}
           <div className="flex items-center justify-between mt-4">
@@ -1577,6 +1589,8 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
               </div>
             </div>
           )}
+
+          </>)}
 
           {/* 会場・地域（イベント） */}
           {type === 'event' && (

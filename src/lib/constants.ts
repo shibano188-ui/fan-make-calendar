@@ -460,28 +460,6 @@ export function saveBellPrefs(p: BellPrefs, choseOnLike = false): void {
   try { localStorage.setItem(BELL_PREFS_KEY, JSON.stringify({ ...p, ...(chosen ? { onLikeChosen: true } : {}) })); } catch { /* noop */ }
 }
 
-// 無料の人が受付前のグッズのベルを押したときの「受付開始の瞬間の通知はプレミアムで」も週1回まで（2026-10-05）
-const INSTANT_HINT_KEY = 'fan_instant_hint_at';
-export function takeInstantHint(now = Date.now()): boolean {
-  try {
-    const last = Number(localStorage.getItem(INSTANT_HINT_KEY) ?? 0);
-    if (now - last < 7 * 86400000) return false;
-    localStorage.setItem(INSTANT_HINT_KEY, String(now));
-    return true;
-  } catch { return false; }
-}
-
-// 無料の人がグッズのベルを押したときの「値下げ通知はプレミアムで」は週1回まで
-const PRICE_HINT_KEY = 'fan_price_hint_at';
-export function takePriceHint(now = Date.now()): boolean {
-  try {
-    const last = Number(localStorage.getItem(PRICE_HINT_KEY) ?? 0);
-    if (now - last < 7 * 86400000) return false;
-    localStorage.setItem(PRICE_HINT_KEY, String(now));
-    return true;
-  } catch { return false; }
-}
-
 // ─── 作品表示ON/OFF（hiddenWorkIds）永続化 ─────────────────────────────
 const HIDDEN_WORK_IDS_KEY = 'fan_hidden_work_ids';
 export function loadHiddenWorkIds(): Set<string> {

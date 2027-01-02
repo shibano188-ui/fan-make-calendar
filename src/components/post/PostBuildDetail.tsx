@@ -64,8 +64,9 @@ const Ghost = ({ w, h = 14, className = '' }: { w: string; h?: number; className
 type Row = { mark: Mark; label: string; value: string; time?: string; num: boolean; main?: boolean };
 
 /** 投稿できた後の締めくくり。案内（PostGuide）と同じ: 下のボタンが並び、♡ が付いて「カレンダーに入りました」（2026-12-17 柴野
- *  「実際共有するとこのアニメーションにならない」）。本当に保存できてから出す。calendar = カレンダーに入れたか */
-function Posted({ calendar }: { calendar: boolean }) {
+ *  「実際共有するとこのアニメーションにならない」）。本当に保存できてから出す。
+ *  calendar = カレンダーに入れたか／notify = 通知が入ったか（♡ だけでは入らない設定が既定） */
+function Posted({ calendar, notify }: { calendar: boolean; notify: boolean }) {
   const [on, setOn] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -74,13 +75,14 @@ function Posted({ calendar }: { calendar: boolean }) {
     return () => window.clearTimeout(id);
   }, []);
   const like = on && calendar;
+  const bell = like && notify;
   const c = { color: 'var(--accent-color)' };
   return (
     <>
       <div ref={ref} aria-hidden className="mt-4 flex items-center justify-around py-2.5 scroll-mb-28" style={{ borderTop: '0.5px solid var(--separator)' }}>
         {[
           { icon: <Heart size={22} className="text-label-secondary" fill={like ? 'var(--accent-color)' : 'none'} style={like ? c : undefined} />, label: like ? '1' : 'いいね', heart: true },
-          { icon: like ? <BellRing size={22} style={c} /> : <Bell size={22} className="text-label-secondary" />, label: like ? '通知ON' : '通知' },
+          { icon: bell ? <BellRing size={22} style={c} /> : <Bell size={22} className="text-label-secondary" />, label: bell ? '通知ON' : '通知' },
           { icon: <Share2 size={22} className="text-label-secondary" />, label: '共有' },
         ].map((a, i) => (
           <span key={i} className="relative flex flex-col items-center gap-0.5" style={{ animation: pop(i * 60) }}>
@@ -106,7 +108,7 @@ export default function PostBuildDetail({ image, event, phase, goods, posted }: 
   /** グッズか。読んでいる途中は渡さなくてよい（カテゴリから決める） */
   goods?: boolean;
   /** 投稿できた（締めくくりを出す） */
-  posted?: { calendar: boolean } | null;
+  posted?: { calendar: boolean; notify: boolean } | null;
 }) {
   const working = phase !== 'done';
   // できあがりから開いたとき（読み込み直し・「内容を直す」から戻った）と「動きを減らす」は、動かさない
@@ -287,7 +289,7 @@ export default function PostBuildDetail({ image, event, phase, goods, posted }: 
         )}
         {event.memo && !working && <p className="text-[13px] text-label-secondary leading-relaxed mt-3 line-clamp-3 whitespace-pre-line" style={{ animation: 'fadeIn 0.4s both' }}>{event.memo}</p>}
 
-        {posted && <Posted calendar={posted.calendar} />}
+        {posted && <Posted {...posted} />}
 
         {/* 今していること（読み終えたら何も出さない。2026-12-16 柴野） */}
         {working && (
