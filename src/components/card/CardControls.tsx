@@ -132,7 +132,7 @@ export function Row({ children }: { children: React.ReactNode }) {
 /** 書く欄。形はほかの画面の入力欄と同じ。改行（完了）を押したらキーボードを閉じる */
 export function Field({ onChange, onEnter, onDone, ...p }: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange'> & {
   onChange: (v: string) => void; onEnter?: () => void;
-  /** 書き終えた時。直していない時・ほかの所を押して閉じた時は呼ばない */
+  /** 書き終えた時。直していない時・ほかの所を押して閉じた時・次の欄へ移った時は呼ばない */
   onDone?: () => void;
 }) {
   const ref = useRef<HTMLInputElement>(null), was = useRef(''), away = useRef(false);
@@ -144,7 +144,9 @@ export function Field({ onChange, onEnter, onDone, ...p }: Omit<React.InputHTMLA
     onBlur: () => {
       unwatch();
       // ほかのアプリへ移っただけの時は、まだこの欄にいる
-      if (!away.current && ref.current!.value !== was.current && document.activeElement !== ref.current) requestAnimationFrame(onDone);
+      if (away.current || ref.current!.value === was.current || document.activeElement === ref.current) return;
+      // キーボードの「次へ」・Tab で移った先は、閉じた後に決まる
+      requestAnimationFrame(() => { if (document.activeElement === document.body) onDone(); });
     },
   };
   return (
