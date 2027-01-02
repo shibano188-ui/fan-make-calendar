@@ -208,6 +208,9 @@ export function saveCategoryFilters(filters: Record<string, string[]>): void {
   localStorage.setItem(CATEGORY_FILTERS_KEY, JSON.stringify(filters));
 }
 
+/** この端末で最後に使った人の id（lib/lastUser.ts） */
+export const LAST_USER_KEY = 'fan_last_user';
+
 /**
  * アカウントが変わるとき（ログアウト・別アカウントでログイン）に消すキャッシュ。
  *
@@ -220,6 +223,7 @@ export function saveCategoryFilters(filters: Record<string, string[]>): void {
  * localStorage.clear() は後者まで巻き込むため、ログアウトでは使わないこと。
  */
 const ACCOUNT_SCOPED_KEYS = [
+  LAST_USER_KEY,
   'fan_liked_event_ids',    // likes テーブル
   'fan_calendar_event_ids', // calendar_adds テーブル
   'fan_reactions',          // reactions テーブル

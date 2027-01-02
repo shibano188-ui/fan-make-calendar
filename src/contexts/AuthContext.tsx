@@ -7,6 +7,7 @@ import { setImageViewer } from '../lib/image';
 import { refreshPremium, clearPremium, setFollowLimitAccount } from '../lib/premium';
 import { configureBilling } from '../lib/billing';
 import { IS_AUTOMATED, setScreenLogUser } from '../lib/screenLog';
+import { noteLastUser } from '../lib/lastUser';
 import { setAcquisitionUser } from '../lib/acquisition';
 
 type AuthContextValue = {
@@ -68,6 +69,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setAppStateUser(u.id);
       setImageViewer(u.id);
       setScreenLogUser(u.id);
+      noteLastUser(u);
       setAcquisitionUser(u.id);
       // 端末設定（通知ベル・ミュート・作品の色など）の同期は**全員**に開放している。
       // 元は有料機能だったが、投稿・いいね・フォローはそもそもアカウントに紐付いていて
