@@ -5,7 +5,6 @@ import { ONBOARDING_KEY } from './constants';
 import { surveyShownThisLaunch } from './survey';
 import { openInApp } from './openExternal';
 import { todayStr } from '../design/tokens';
-import { AWAY_MIN_MS, noteShopOpened, noteShopReturned } from './shopReturn';
 import type { CalendarEvent } from '../types';
 
 // ストアの評価をお願いする（2026-10-31 柴野）。星のカードは OS のもので、出すかどうかも OS が決める。
@@ -25,8 +24,9 @@ const MIN_ACCOUNT_DAYS = 1;
 const RETRY_DAYS = 120;
 // 操作の直後や画面の切り替えの途中に重ならないよう、少し待つ
 const DELAY_MS = 2000;
-// 通知から開いた予定を覚えておく長さ
+// 通知から開いた予定を覚えておく長さ・買うところへ行っていた時間の下限（すぐ戻ったのは見ただけ）
 const NOTICE_KEEP_MS = 30 * 60_000;
+const AWAY_MIN_MS = 15_000;
 
 // likes は前の決まり（♡ 5件）の名残。前に覚えた値を壊さないよう形は残す
 type State = { likes: number; askedAt: number };
@@ -79,8 +79,7 @@ export function askReviewLater(): void {
 
 // ② 通知から開いた予定 → 買うところを押した → 戻ってきた
 let noticeEvent: { id: string; at: number } | null = null;
-/** ask … 評価をお願いしてよい場面 */
-let away: { id: string; at: number; ask: boolean; later: boolean } | null = null;
+let away: { at: number } | null = null;
 let returnBound = false;
 
 /** 通知を押して予定を開いたときに呼ぶ（path は /item/<id>） */
@@ -91,20 +90,18 @@ export function noteOpenedFromNotice(path: string): void {
 
 function onReturn(): void {
   if (!away) return;
-  const { id, at, ask, later } = away;
-  const gone = Date.now() - at;
+  const gone = Date.now() - away.at;
   away = null;
-  // 日を入れる行が開いた回は、お願いを重ねない
-  if (!noteShopReturned(id, gone, later) && ask && gone >= AWAY_MIN_MS) askReviewLater();
+  if (gone >= AWAY_MIN_MS) askReviewLater();
 }
 
-/** 買うところ（購入先・公式サイト）を開いたときに呼ぶ。later は shopReturn.ts の noteShopReturned と同じ */
-export function noteBuyTap(e: CalendarEvent, later = false): void {
+/** 買うところ（購入先・公式サイト）を開いたときに呼ぶ */
+export function noteBuyTap(e: Pick<CalendarEvent, 'id' | 'preorderEnd'>): void {
   try {
-    noteShopOpened(e);
-    const ask = Capacitor.isNativePlatform() && noticeEvent?.id === e.id && Date.now() - noticeEvent.at <= NOTICE_KEEP_MS
-      && !(e.preorderEnd && e.preorderEnd < todayStr());
-    away = { id: e.id, at: Date.now(), ask, later };
+    if (!Capacitor.isNativePlatform()) return;
+    if (!noticeEvent || noticeEvent.id !== e.id || Date.now() - noticeEvent.at > NOTICE_KEEP_MS) return;
+    if (e.preorderEnd && e.preorderEnd < todayStr()) return;
+    away = { at: Date.now() };
     if (returnBound) return;
     returnBound = true;
     // アプリの中のブラウザを閉じたとき（iOS は画面が隠れた扱いにならない）と、別のアプリから戻ったとき
@@ -112,7 +109,7 @@ export function noteBuyTap(e: CalendarEvent, later = false): void {
     if (Capacitor.isPluginAvailable('Browser')) {
       void import('@capacitor/browser').then(({ Browser }) => Browser.addListener('browserFinished', onReturn)).catch(() => { /* 戻りは上で拾う */ });
     }
-  } catch { /* 戻りを拾わないだけ。リンクは開く */ }
+  } catch { /* 頼まないだけ。リンクは開く */ }
 }
 
 /** マイページの「レビューを書く」の行き先。アプリの中だけ（ブラウザの人には出さない） */

@@ -6,7 +6,6 @@ import { MARKS } from '../board/boardModel';
 import { todayStr } from '../../design/tokens';
 import { prefersReducedMotion } from '../../lib/fluid';
 import { logMoment } from '../../lib/screenLog';
-import { SHOP_RETURN_EVENT, takeShopReturn } from '../../lib/shopReturn';
 import { OWN_KINDS, OWN_LABEL, setOwnDate, useOwnDates, type OwnDate, type OwnKind } from '../../lib/ownDates';
 
 // 詳細の「当落・支払い・お届けの日」。種類を1つ選んで日を押す（♡した人だけ・自分にだけ見える。2027-01-02）。
@@ -28,8 +27,6 @@ export default function OwnDatesRow({ eventId, goods, release, yen, onChange }: 
   const today = todayStr();
   const dates = useOwnDates(eventId);
   const [open, setOpen] = useState(false);
-  /** 店から戻って開いた回か。たたんでも、この詳細を離れるまでヒントを重ねない（Hints.tsx が見る） */
-  const [came, setCame] = useState(false);
   const [kind, setKind] = useState<OwnKind>('pay');
   /** 見せる月。日を消した時に動かさないよう、種類を選んだ時だけ決める */
   const [focus, setFocus] = useState<string | null>(null);
@@ -44,30 +41,9 @@ export default function OwnDatesRow({ eventId, goods, release, yen, onChange }: 
 
   // 画面の外に開くことがあるので、見える所まで送る
   const rootRef = useRef<HTMLDivElement>(null);
-  const scroll = useRef<ScrollBehavior | null>('smooth');
   useEffect(() => {
-    if (open && scroll.current) rootRef.current?.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : scroll.current });
-    scroll.current = 'smooth';
+    if (open) rootRef.current?.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   }, [open]);
-
-  // 店から戻ったら、1回だけ開いておく（shopReturn.ts）。画面を開いた時にもう戻っている分は、上から見せたまま送らない
-  const latest = useRef({ open, dates });
-  latest.current = { open, dates };
-  useEffect(() => {
-    const show = (how: ScrollBehavior | null) => {
-      if (!takeShopReturn(eventId) || latest.current.open || latest.current.dates.length) return;
-      logMoment('/own/back');
-      scroll.current = how;
-      setKind(firstKind([], goods, todayStr()));
-      setFocus(null);
-      setOpen(true);
-      setCame(true);
-    };
-    show(null);
-    const back = () => show('auto');
-    window.addEventListener(SHOP_RETURN_EVENT, back);
-    return () => window.removeEventListener(SHOP_RETURN_EVENT, back);
-  }, [eventId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const dots: Record<string, string[]> = {};
   for (const d of dates) if (d.kind !== kind) (dots[d.day] ??= []).push(d.kind === 'pay' ? MARKS['〆'].color : 'var(--label-primary)');
@@ -75,7 +51,7 @@ export default function OwnDatesRow({ eventId, goods, release, yen, onChange }: 
   if (kind === 'dlv' && release && !release.rough && release.day !== day) (dots[release.day] ??= []).push(MARKS['発'].color);
 
   return (
-    <div ref={rootRef} data-own-back={came || undefined} className="flex flex-col scroll-mt-28 scroll-mb-28">
+    <div ref={rootRef} className="flex flex-col scroll-mt-28 scroll-mb-28">
       <button className="pressable w-full flex items-center gap-2 min-h-[46px] text-left" aria-expanded={open}
         onClick={() => { if (open) logMoment('/own/fold'); else pick(firstKind(dates, goods, today)); setOpen((v) => !v); }}>
         <span className="flex-1 min-w-0 text-[13px] font-bold">当落・支払い・お届けの日</span>
