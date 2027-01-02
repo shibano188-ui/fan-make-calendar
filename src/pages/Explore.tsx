@@ -778,7 +778,8 @@ export default function Explore() {
             suggest={<SuggestList query={query} works={suggest.works} events={suggest.events}
               onWork={(w) => { setQuery(w.name); (document.activeElement as HTMLElement | null)?.blur(); }}
               onEvent={(e) => { saveReturnPoint(e.id); navigate(`/item/${e.id}`); }}
-              onAll={() => (document.activeElement as HTMLElement | null)?.blur()} />} />
+              onAll={() => (document.activeElement as HTMLElement | null)?.blur()} />}
+            startOpen={navType !== 'POP' && !!(location.state as { search?: boolean } | null)?.search} />
           <SearchSideButtons ref={sideRef} gap={2}>
           <button onClick={async () => { if (!filterOpen && activeCount === 0) { saveReturnPoint(topShown()); if (await gate('filters')) return; } setFilterOpen((v) => !v); }}
             aria-label="絞り込み" aria-pressed={filterOpen}

@@ -503,8 +503,8 @@ export default function Home() {
         )}
         <div className="flex items-center h-11">
           <h1 className="flex-1 text-[24px] font-extrabold">ホーム</h1>
-          {/* おまかせと同じく、探すの画面を開く（字を打つ欄は探すに1つ。2027-01-02） */}
-          <button data-hint="home-search" onClick={() => navigate('/explore')} aria-label="探す" className="pressable tap-44 w-10 h-10 -mr-2 rounded-full flex items-center justify-center"><Search size={22} /></button>
+          {/* 探すの画面を、字を打てる形で開く（字を打つ欄は探すに1つ。2027-01-02） */}
+          <button data-hint="home-search" onClick={() => navigate('/explore', { state: { search: true } })} aria-label="探す" className="pressable tap-44 w-10 h-10 -mr-2 rounded-full flex items-center justify-center"><Search size={22} /></button>
         </div>
       </div>
       <WorkFollowSheet open={followSheetOpen} onClose={() => setFollowSheetOpen(false)} onChanged={reloadFollows} />
