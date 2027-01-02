@@ -8,13 +8,11 @@ import type { AutoAddRule } from '../../lib/autoAddMatch';
 // 作品ごとの「新しい予定を自動で入れる」（会員のフォロー中の画面・2026-12-16）。自動で入るのは会員だけなので、無料の人には出さない。
 // 押すだけなら作品の予定ぜんぶ。アクスタだけ、のように絞っているときは、その中身を出す
 
-export default function WorkAutoAdd({ workId, rules, add, setEnabled, label }: {
+export default function WorkAutoAdd({ workId, rules, add, setEnabled }: {
   workId: string;
   rules: SavedRule[] | null;
   add: (rule: AutoAddRule) => Promise<SavedRule | null>;
   setEnabled: (ids: string[], enabled: boolean) => Promise<boolean>;
-  /** 左の文。省くと「新しい予定を自動で入れる」 */
-  label?: React.ReactNode;
 }) {
   const navigate = useNavigate();
   const toast = useToast();
@@ -33,7 +31,7 @@ export default function WorkAutoAdd({ workId, rules, add, setEnabled, label }: {
   return (
     <div className="flex items-center gap-3 min-h-[40px]">
       <div className="flex-1 min-w-0 text-[13px] text-label-secondary">
-        {label ?? '新しい予定を自動で入れる'}
+        新しい予定を自動で入れる
         {narrow && <button onClick={() => navigate('/auto-add')} className="pressable block max-w-full truncate text-[13px] font-bold text-label-primary">{narrow}だけ</button>}
       </div>
       <Toggle checked={active.length > 0} disabled={!rules} onChange={(v) => void flip(v)} />

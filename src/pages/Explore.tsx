@@ -471,7 +471,7 @@ export default function Explore() {
     return s;
   }, [selectedRegions, selectedPrefs, neighborActive, homePref]);
 
-  // 作品チップは「除外モデル」: 既定は全部ON(オレンジ)＝全表示、押すと除外(その作品を非表示)
+  // 出している作品。持つのは「隠す作品」の方（押した後の決まりは WorkChipsRow の nextExcluded）
   const includedWorks = useMemo(
     () => new Set(workFacets.filter((f) => !excludedWorks.has(f.key)).map((f) => f.key)),
     [workFacets, excludedWorks],
