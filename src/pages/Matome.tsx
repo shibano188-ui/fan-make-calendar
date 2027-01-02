@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import SubPageHeader from '../components/SubPageHeader';
 import LoadFailed from '../components/ui/LoadFailed';
@@ -7,7 +7,8 @@ import { shareImage, saveImage, canShareImage } from '../lib/shareImage';
 import { askReviewLater } from '../lib/review';
 import { loadSaved, peekSaved } from '../lib/savedStore';
 import { buildWorkColorMap, eventColorFrom } from '../lib/workColors';
-import { monthRows, drawTimetable, type Row } from '../lib/timetableImage';
+import { monthRows, drawTimetable } from '../lib/timetableImage';
+import { todayStr } from '../design/tokens';
 import type { CalendarEvent } from '../types';
 
 // 今月のまとめ画像。♡した予定の、その月の締切・発売・開催を時刻表のように並べる（lib/timetableImage.ts・2026-12-16）。
@@ -25,8 +26,7 @@ export default function Matome() {
   const [params] = useSearchParams();
   const m = /^(\d{4})-(\d{1,2})$/.exec(params.get('m') ?? '');
   const now = m ? new Date(+m[1], +m[2] - 1, 1) : new Date(), month = now.getMonth() + 1;
-  const toRows = (evs: CalendarEvent[] | null) => { const colors = buildWorkColorMap(); return evs && monthRows(evs, now.getFullYear(), now.getMonth(), (e) => eventColorFrom(colors, e)); };
-  const [rows, setRows] = useState<Row[] | null>(() => toRows(user && peekSaved(user.id)));
+  const [evs, setEvs] = useState<CalendarEvent[] | null>(() => user && peekSaved(user.id));
   // 控えだけの間は、0件でも「まだありません」と言わない
   const [fresh, setFresh] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -39,11 +39,20 @@ export default function Matome() {
     if (!user) return;
     let alive = true;
     setFailed(false);
-    setRows((cur) => cur ?? toRows(peekSaved(user.id)));
-    void loadSaved(user.id).then((evs) => { if (alive) { setRows(toRows(evs)); setFresh(true); } }).catch(() => { if (alive) setFailed(true); });
+    setEvs((cur) => cur ?? peekSaved(user.id));
+    void loadSaved(user.id).then((e) => { if (alive) { setEvs(e); setFresh(true); } }).catch(() => { if (alive) setFailed(true); });
     return () => { alive = false; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, tries]);
+
+  // 今月は、今日からの物だけ。ほかの月を開いた時は全部
+  const [rows, past] = useMemo(() => {
+    if (!evs) return [null, false];
+    const colors = buildWorkColorMap(), today = todayStr(), all = (from?: string) => monthRows(evs, now.getFullYear(), month - 1, (e) => eventColorFrom(colors, e), from);
+    const list = all(today.startsWith(`${now.getFullYear()}-${String(month).padStart(2, '0')}-`) ? today : undefined);
+    return [list, !list.length && !!all().length];
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [evs, month]);
 
   useEffect(() => {
     if (!rows?.length || !cvRef.current) return;
@@ -68,7 +77,7 @@ export default function Matome() {
       <SubPageHeader title={`${month}月のまとめ`} />
       {!rows?.length && !fresh && (failed || lost) && <LoadFailed onRetry={retry} />}
       {!rows?.length && !fresh && !failed && !lost && <p className="px-4 pt-10 text-center text-[15px] text-label-tertiary">作っています…</p>}
-      {fresh && !rows?.length && <p className="px-4 pt-10 text-center text-[15px] text-label-secondary">{month}月の♡した予定はまだありません</p>}
+      {fresh && !rows?.length && <p className="px-4 pt-10 text-center text-[15px] text-label-secondary">{past ? 'これからの ♡ した予定はまだありません' : `${month}月の♡した予定はまだありません`}</p>}
       {!!rows?.length && (
         <>
           <div className="px-4"><canvas ref={cvRef} className="w-full rounded-xl" style={{ aspectRatio: '4 / 5', boxShadow: '0 8px 24px rgba(0,0,0,.12)' }} /></div>

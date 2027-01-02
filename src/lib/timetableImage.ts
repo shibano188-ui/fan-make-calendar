@@ -21,25 +21,31 @@ export type Row = {
   color: string;
   /** 会期の終わり（開催だけ）。'1.10' の形 */
   until?: string;
+  /** もう始まっている会期（今日の行に載せる） */
+  on?: boolean;
 };
 
 const ORDER: Record<Row['kind'], number> = { 締切: 0, 受付開始: 1, 発売: 2, 開催: 3, 誕生日: 4 };
 const md = (ymd: string) => `${Number(ymd.slice(5, 7))}.${ymd.slice(8, 10)}`;
 
-/** その月に当たる日付を、予定から拾って日付順に並べる。month0 は 0 始まり */
-export function monthRows(events: CalendarEvent[], year: number, month0: number, colorOf: (e: CalendarEvent) => string): Row[] {
+/** その月に当たる日付を、予定から拾って日付順に並べる。month0 は 0 始まり。today を渡すと、もう終わった物を載せない */
+export function monthRows(events: CalendarEvent[], year: number, month0: number, colorOf: (e: CalendarEvent) => string, today = ''): Row[] {
   const head = `${year}-${String(month0 + 1).padStart(2, '0')}-`;
   const rows: Row[] = [];
+  const add = (r: Row, end?: string) => {
+    if (r.ymd >= today) rows.push(r);
+    else if (r.kind === '開催' && end && end >= today) rows.push({ ...r, ymd: today, on: true });
+  };
   for (const e of events) {
     if (e.personal || e.pending) continue;
     const base = { title: stripWorkName(e.title, e.workName) || e.title, work: e.workName ?? '', color: colorOf(e) };
     const goods = e.type === 'goods';
-    if (e.preorderEnd?.startsWith(head)) rows.push({ ...base, ymd: e.preorderEnd, kind: '締切' });
-    if (e.preorderStart?.startsWith(head) && e.preorderStart !== e.preorderEnd) rows.push({ ...base, ymd: e.preorderStart, kind: '受付開始' });
+    if (e.preorderEnd?.startsWith(head)) add({ ...base, ymd: e.preorderEnd, kind: '締切' });
+    if (e.preorderStart?.startsWith(head) && e.preorderStart !== e.preorderEnd) add({ ...base, ymd: e.preorderStart, kind: '受付開始' });
     // 「上旬」などの日付（dateLabel）は、何日か決まっていないので載せない
     if (e.date?.startsWith(head) && !e.dateLabel) {
       // キャラの誕生日は「開催」ではなく「誕生日」の札
-      rows.push({ ...base, ymd: e.date, kind: goods ? '発売' : isBirthdayEvent(e) ? '誕生日' : '開催', until: !goods && e.endDate && e.endDate !== e.date ? md(e.endDate) : undefined });
+      add({ ...base, ymd: e.date, kind: goods ? '発売' : isBirthdayEvent(e) ? '誕生日' : '開催', until: !goods && e.endDate && e.endDate !== e.date ? md(e.endDate) : undefined }, e.endDate);
     }
   }
   return rows.sort((a, b) => a.ymd.localeCompare(b.ymd) || ORDER[a.kind] - ORDER[b.kind] || a.title.localeCompare(b.title, 'ja'));
@@ -47,6 +53,15 @@ export function monthRows(events: CalendarEvent[], year: number, month0: number,
 
 const W = 1080, H = 1350;
 const MAX_ROWS = 11;
+
+/** 1枚に載せる行。入りきらない月は、締切とこれから始まる開催 → 会期中の開催 → ほか の順に、日の近い物から選ぶ */
+export function fitRows(rows: Row[], max = MAX_ROWS): Row[] {
+  if (rows.length <= max) return rows;
+  const rank = (r: Row) => (r.kind === '締切' || (r.kind === '開催' && !r.on) ? 0 : r.kind === '開催' ? 1 : 2);
+  const picked = new Set([...rows].sort((a, b) => rank(a) - rank(b)).slice(0, max - 1)); // 同じ順位の中は、もとの日付順のまま
+  return rows.filter((r) => picked.has(r));
+}
+
 const WEEK = ['日', '月', '火', '水', '木', '金', '土'];
 const INK = '#1c1c1e', SUB = '#6e6e73', LINE = '#cfc7b8', PAPER = '#f4efe6';
 const JP = '-apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif';
@@ -76,7 +91,7 @@ export function drawTimetable(cv: HTMLCanvasElement, rows: Row[], year: number, 
   g.fillStyle = SUB; g.font = '500 26px "DM Mono", ui-monospace, monospace'; g.textAlign = 'right'; g.fillText(String(year), W - 56, 96); g.textAlign = 'left';
 
   // 表。行が少ない月は1行を高くして、紙の上の方だけに寄らないようにする
-  const shown = rows.length > MAX_ROWS ? rows.slice(0, MAX_ROWS - 1) : rows;
+  const shown = fitRows(rows);
   const more = rows.length - shown.length;
   const n = shown.length + (more ? 1 : 0);
   const top = 348, bottom = H - 112;
