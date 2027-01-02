@@ -853,7 +853,8 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     setAllDay(!e.time); setTime(e.time ?? ''); setEndTime(e.time ? e.endTime ?? '' : '');
     setPrice(e.price != null ? String(e.price) : '');
     setPrefecture(e.prefecture ?? ''); setLocationDetail(e.locationDetail ?? '');
-    setIsOrder(!!e.isOrderMade); setPreEndTouched(true);
+    // 日付があれば受付の有無は日付で決まる。残すのは、前の画面で「予約・受注」だけ ON にした物（日付なし）
+    setIsOrder(!!e.isOrderMade && !e.preorderStart && !e.preorderEnd); setPreEndTouched(true);
     setPreStart(e.preorderStart ?? ''); setPreEnd(e.preorderEnd ?? '');
     setPreAllDay(!(e.preorderStartTime || e.preorderEndTime)); setPreStartTime(e.preorderStartTime ?? ''); setPreEndTime(e.preorderEndTime ?? '');
     setLink(e.link ?? ''); setImageUrl(e.imageUrl ?? '');
@@ -902,7 +903,6 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
       price: type === 'goods' && price ? Number(price) : null,
       prefecture: type === 'event' ? prefecture : null,
       locationDetail: type === 'event' ? locationDetail : null,
-      // 前の画面で「予約・受注」だけ ON にした予定（日付なし）は、そのまま残す
       isOrderMade: isOrder || !!preStart || !!preEnd,
       preorderStart: preStart || null,
       preorderEnd: preEnd || null,
