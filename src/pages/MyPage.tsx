@@ -35,6 +35,7 @@ import { openExternal } from '../lib/openExternal';
 import { storeReviewUrl, openStoreReview } from '../lib/review';
 import { prefersReducedMotion } from '../lib/fluid';
 import { haptic, hapticsDebug } from '../lib/haptics';
+import { isComposing } from '../lib/ime';
 import { notificationPermission } from '../lib/notifications';
 import { widgetSupported } from '../lib/widget';
 
@@ -256,6 +257,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
             else setFavWorks(v);
           }}
           maxLength={FIELD_META[editingField].max} placeholder={FIELD_META[editingField].placeholder} autoFocus
+          enterKeyHint="done" onKeyDown={(e) => { if (e.key === 'Enter' && !isComposing(e)) void onSaveField(); }}
           className="w-full rounded-[12px] px-3 py-2.5 text-[15px] outline-none"
           style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--input-text)' }} />
       )}

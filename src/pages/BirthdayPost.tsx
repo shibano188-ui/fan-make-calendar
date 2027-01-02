@@ -4,6 +4,7 @@ import { X, ImagePlus } from 'lucide-react';
 import { useToast } from '../components/ui/Toast';
 import { useAuth } from '../contexts/AuthContext';
 import { haptic } from '../lib/haptics';
+import { isComposing } from '../lib/ime';
 import { supabase } from '../lib/supabase';
 import { searchWorks, getOrCreateWork, createEvents, upsertParticipation, listAllParticipatedWorks, type Work } from '../lib/api';
 import { serializeCategories } from '../lib/constants';
@@ -20,6 +21,8 @@ const inputCls = 'w-full rounded-[12px] px-3 py-2.5 text-[15px] outline-none';
 const inputStyle = { backgroundColor: 'var(--fill-tertiary)', color: 'var(--input-text)' };
 const labelCls = 'text-[13px] text-label-secondary mb-1 mt-4';
 const norm = (s: string) => s.replace(/[\s・･.]/g, '');
+/** 改行（完了）でキーボードを閉じる */
+const closeOnEnter = (e: React.KeyboardEvent<HTMLInputElement>) => { if (e.key === 'Enter' && !isComposing(e)) e.currentTarget.blur(); };
 const DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 /** 今日以降で一番近い m月d日（2/29 は、うるう年でない年は 2/28 にずらさず次のうるう年まで待たない＝3/1 は使わず 2/28） */
@@ -115,12 +118,16 @@ export default function BirthdayPost() {
       <div className="mx-auto w-full max-w-app">
         <div className="sticky top-0 z-20 flex items-center gap-1 px-3 py-2.5 material-bar scroll-edge" style={{ paddingTop: 'calc(var(--sat) + 10px)' }}>
           <button onPointerDown={(e) => e.preventDefault()} onClick={goBack} aria-label="閉じる" className="pressable tap-44 p-1"><X size={22} /></button>
-          <span className="font-bold">誕生日を投稿</span>
+          <span className="flex-1 font-bold">誕生日を投稿</span>
+          <button onClick={send} disabled={!ready} className="pressable tap-h44 px-3 py-1.5 rounded-full text-[13px] font-bold"
+            style={ready ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-tertiary)' }}>
+            {busy ? '投稿中…' : '投稿'}
+          </button>
         </div>
 
         <div className="px-4 pb-10">
           <div className={labelCls}>作品名 <span style={{ color: 'var(--color-destructive)' }}>*</span></div>
-          <input value={workName} onChange={(e) => { setWorkName(e.target.value); setWork(null); }} placeholder="作品名" className={inputCls} style={inputStyle} />
+          <input value={workName} onChange={(e) => { setWorkName(e.target.value); setWork(null); }} placeholder="作品名" enterKeyHint="done" onKeyDown={closeOnEnter} className={inputCls} style={inputStyle} />
           {!workName.trim() && follows.length > 0 && (
             <div className="flex flex-wrap gap-1.5 mt-2">
               {follows.slice(0, 12).map((w) => (
@@ -143,7 +150,7 @@ export default function BirthdayPost() {
           )}
 
           <div className={labelCls}>キャラの名前 <span style={{ color: 'var(--color-destructive)' }}>*</span></div>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="キャラの名前" className={inputCls} style={inputStyle} />
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="キャラの名前" enterKeyHint="done" onKeyDown={closeOnEnter} className={inputCls} style={inputStyle} />
 
           <div className={labelCls}>誕生日 <span style={{ color: 'var(--color-destructive)' }}>*</span></div>
           <div className="flex items-center gap-2">
@@ -169,12 +176,6 @@ export default function BirthdayPost() {
           </button>
           {file && <button onClick={() => { haptic.select(); setFile(null); }} className="pressable mt-1.5 text-[13px] text-label-secondary">画像を外す</button>}
           <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { setFile(e.target.files?.[0] ?? null); e.target.value = ''; }} />
-
-          <button onClick={send} disabled={!ready}
-            className="pressable w-full mt-8 py-3 rounded-full text-[15px] font-bold disabled:opacity-40"
-            style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
-            {busy ? '投稿しています…' : '投稿する'}
-          </button>
         </div>
       </div>
     </div>
