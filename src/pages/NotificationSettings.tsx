@@ -6,9 +6,9 @@ import { listSavedEvents, listAllParticipatedWorks, type Work } from '../lib/api
 import { getCached, setCached } from '../lib/swrCache';
 import { buildWorkColorMap } from '../lib/workColors';
 import { loadWorkImages } from '../lib/workImages';
-import { loadNotifyLeadDays, saveNotifyLeadDays, loadBellPrefs, saveBellPrefs, type BellPrefs, loadMutedWorkIds, toggleMutedWorkId } from '../lib/constants';
+import { loadNotifyLeadDays, saveNotifyLeadDays, loadBellPrefs, saveBellPrefs, type BellPrefs, loadMutedWorkIds } from '../lib/constants';
 import { ensurePermission, notificationPermission, rescheduleAll } from '../lib/notifications';
-import { pushSupported, isDigestOn, setDigestOn, getNotifyMode, setNotifyMode, getWorkNotifyModes, setWorkNotifyMode, registerPush, type NotifyMode } from '../lib/push';
+import { pushSupported, isDigestOn, setDigestOn, getNotifyMode, setNotifyMode, getWorkNotifyModes, setWorkNotifyMode, setWorkMuted, registerPush, type NotifyMode } from '../lib/push';
 import { authHeaders } from '../lib/apiAuth';
 import { useFeature, usePremium, type PremiumFeature } from '../lib/premium';
 import { FEATURE_PREMIUM } from '../lib/constants';
@@ -61,31 +61,33 @@ export default function NotificationSettings() {
   const [workModes, setWorkModes] = useState<Record<string, NotifyMode>>(() => getWorkNotifyModes());
   const workChoice = (w: Work): NotifyMode | 'off' | 'default' => (mutedWorks.has(w.id) ? 'off' : workModes[w.id] ?? 'default');
   const showWorkMode = (id: string, mode: NotifyMode | null) => setWorkModes((m) => { const n = { ...m }; if (mode) n[id] = mode; else delete n[id]; return n; });
+  const showMuted = (id: string, muted: boolean) => setMutedWorks((m) => { const n = new Set(m); if (muted) n.add(id); else n.delete(id); return n; });
   const onChangeWorkMode = async (w: Work, next: NotifyMode | 'off' | 'default') => {
     haptic.select();
     const prev = workChoice(w);
     if (next === prev) return;
+    const mode = next === 'off' || next === 'default' ? null : next;
     // 通知しない ⇔ それ以外 は、今までのミュートを切り替える（値下げ・再入荷も一緒に止まる・戻る）
-    if ((next === 'off') !== (prev === 'off')) setMutedWorks(toggleMutedWorkId(w.id));
-    if (next !== 'off') {
-      const mode = next === 'default' ? null : next;
-      showWorkMode(w.id, mode);
-      const ok = user ? await setWorkNotifyMode(user.id, w.id, mode) : false;
-      // 控えは保存できた時だけ変わるので、どちらでも控えのとおりに見せる
-      showWorkMode(w.id, getWorkNotifyModes()[w.id] ?? null);
-      if (!ok) {
-        if (prev === 'off') setMutedWorks(toggleMutedWorkId(w.id));
-        toast('変更できませんでした。時間をおいてお試しください', 'error');
-        return;
-      }
-    }
+    const mute = (next === 'off') !== (prev === 'off');
+    if (mute) showMuted(w.id, next === 'off');
+    if (next !== 'off') showWorkMode(w.id, mode);
+    let ok = !!user;
+    if (ok && user && next !== 'off') ok = await setWorkNotifyMode(user.id, w.id, mode);
+    if (ok && mute) ok = await setWorkMuted(w.id, next === 'off');
+    // 控えは保存できた時だけ変わるので、どちらでも控えのとおりに見せる
+    showWorkMode(w.id, getWorkNotifyModes()[w.id] ?? null);
+    showMuted(w.id, loadMutedWorkIds().has(w.id));
+    if (!ok) { toast('変更できませんでした。時間をおいてお試しください', 'error'); return; }
     toast(next === 'off' ? `「${w.name}」の通知を止めました` : next === 'default' ? `「${w.name}」を全体と同じ設定にしました` : `「${w.name}」の新着を「${MODE_LABEL[next]}」にしました`);
   };
-  const onToggleWork = (w: Work) => {
+  const onToggleWork = async (w: Work) => {
     haptic.select();
-    const next = toggleMutedWorkId(w.id);
-    setMutedWorks(next);
-    toast(next.has(w.id) ? `「${w.name}」の通知を止めました` : `「${w.name}」の通知を受け取ります`);
+    const mute = !mutedWorks.has(w.id);
+    showMuted(w.id, mute);
+    const ok = await setWorkMuted(w.id, mute);
+    showMuted(w.id, loadMutedWorkIds().has(w.id));
+    if (!ok) { toast('変更できませんでした。時間をおいてお試しください', 'error'); return; }
+    toast(mute ? `「${w.name}」の通知を止めました` : `「${w.name}」の通知を受け取ります`);
   };
   const priceAlerts = useFeature('priceAlerts');
   const instantAlerts = useFeature('instantAlerts');
@@ -303,7 +305,7 @@ export default function NotificationSettings() {
                         <option value="off">通知しない</option>
                       </select>
                     ) : (
-                      <Toggle checked={!mutedWorks.has(w.id)} onChange={() => onToggleWork(w)} />
+                      <Toggle checked={!mutedWorks.has(w.id)} onChange={() => void onToggleWork(w)} />
                     )}
                   </div>
                 ))}

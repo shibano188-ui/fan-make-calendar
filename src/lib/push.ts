@@ -12,6 +12,8 @@ import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { supabase } from './supabase';
+import { pushAppStateDone } from './appState';
+import { loadMutedWorkIds, saveMutedWorkIds } from './constants';
 
 // iOS だけ別のプラグインを使う理由:
 // @capacitor/push-notifications の iOS 実装が返すのは **APNsのデバイストークン**で、
@@ -286,6 +288,18 @@ export function setWorkNotifyMode(userId: string, workId: string, mode: NotifyMo
     );
     if (error) return false;
     try { localStorage.setItem(WORK_MODES_KEY, JSON.stringify(all)); } catch { /* noop */ }
+    return true;
+  });
+}
+
+/** 作品ごとの「通知しない」（値下げ・再入荷も一緒に止まる）。届かないまま手元だけ変えると、次の起動でサーバーの値に
+ *  戻り、止めたはずの通知が届く。保存できた時だけ端末の控えを変え、できなければ false */
+export function setWorkMuted(workId: string, muted: boolean): Promise<boolean> {
+  return inOrder(async () => {
+    const ids = [...loadMutedWorkIds()].filter((id) => id !== workId);
+    if (muted) ids.push(workId);
+    if (!(await pushAppStateDone('muted_work_ids', ids))) return false;
+    saveMutedWorkIds(ids);
     return true;
   });
 }
