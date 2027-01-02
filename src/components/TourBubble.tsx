@@ -29,12 +29,19 @@ export function useRect(find: () => Element | null): Rect | null {
   return rect;
 }
 
+const roundRect = ({ top, left, width, height }: Rect, r: number): string =>
+  `M${left + r} ${top}h${width - r * 2}a${r} ${r} 0 0 1 ${r} ${r}v${height - r * 2}a${r} ${r} 0 0 1 ${-r} ${r}h${r * 2 - width}a${r} ${r} 0 0 1 ${-r} ${-r}v${r * 2 - height}a${r} ${r} 0 0 1 ${r} ${-r}z`;
+
 /** 暗い幕。hole だけ明るく抜く（抜いた穴のまわりを大きな影で塗る。影は指を通すので、4枚で止める）。
- *  block なら、抜いた所も押させない */
-export function Spotlight({ hole, radius = 12, block }: { hole: Rect; radius?: number; block?: boolean }) {
+ *  block なら、抜いた所も押させない。also … もう1か所明るく抜く（抜くだけで押せない。影では2つ抜けないので、幕を絵で描く） */
+export function Spotlight({ hole, radius = 12, block, also }: { hole: Rect; radius?: number; block?: boolean; also?: Rect | null }) {
   return (
     <>
-      <div className="absolute" style={{ ...hole, borderRadius: radius, boxShadow: `0 0 0 200vmax ${DIM}`, transition: 'all 0.25s ease' }} />
+      {also ? (
+        <svg className="absolute inset-0 w-full h-full" aria-hidden>
+          <path fillRule="evenodd" fill={DIM} d={`M0 0H${window.innerWidth}V${window.innerHeight}H0Z${roundRect(hole, radius)}${roundRect(also, radius)}`} />
+        </svg>
+      ) : <div className="absolute" style={{ ...hole, borderRadius: radius, boxShadow: `0 0 0 200vmax ${DIM}`, transition: 'all 0.25s ease' }} />}
       <div className="absolute inset-x-0 top-0 pointer-events-auto" style={{ height: Math.max(hole.top, 0) }} />
       <div className="absolute inset-x-0 bottom-0 pointer-events-auto" style={{ top: hole.top + hole.height }} />
       <div className="absolute left-0 pointer-events-auto" style={{ top: hole.top, height: hole.height, width: Math.max(hole.left, 0) }} />

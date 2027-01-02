@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Heart, Bell, BellOff, CalendarCheck, CalendarDays, Megaphone, Search, type LucideIcon } from 'lucide-react';
 import { recordAcquisition } from '../lib/acquisition';
@@ -20,7 +20,7 @@ import { ONBOARDING_KEY, TOUR_STEP_KEY, TOUR_EVENT_KEY, TOUR_CARDS_KEY, TOUR_EVE
 // オンボーディングの続き: **本物の画面**で、これから使う操作を1回ずつやってもらう（2026-09-29 柴野）。
 //   rule     … おまかせの条件を1つ決める（聞くのは「何を」だけ。OnboardingRule.tsx）
 //   cards    … 条件に合う今ある予定を、画面いっぱいのカードで ♡・スキップ（OnboardingCards.tsx）
-//   home     … ホームの作品カードの「この作品を探す」を1回だけ指す（種類を絞った人が「選ばなかった物はもう見られない」と
+//   home     … ホームの作品カードの「この作品を探す」と虫めがねを1回だけ見せる（種類を絞った人が「選ばなかった物はもう見られない」と
 //              思わないように。2027-01-02 柴野）。カードが無ければ飛ばす
 //   tray     … 新しい予定が届く所（下の「おまかせ」）を1回だけ指す。プレミアムの人は自動で入るので「カレンダー」
 //              （2026-12-29 柴野「唐突だから、これから何するのか・何が便利なのかを、くどくなりすぎない程度にガイドしつつ」。
@@ -191,10 +191,10 @@ const OMA_WAIT_MS = 10000;
 // 段階ごとの吹き出し。本文は短く（長いと読まれない）
 // 2026-11-07 柴野「文章が長くてAIくさい」→ 見出しだけで分かるように短く。本文は無くてよいものは無し
 type BubbleStep = Exclude<TourStep, 'rule' | 'cards' | 'calview'>;
-const COPY: Record<BubbleStep, { icon: LucideIcon; title: string; body?: string }> = {
+const COPY: Record<BubbleStep, { icon: LucideIcon; title: string; body?: ReactNode }> = {
   oma: { icon: Heart, title: '気になる予定に ♡', body: 'カレンダーに入ります' },
   like: { icon: Heart, title: '気になる予定に ♡', body: 'カレンダーに入ります' },
-  home: { icon: Search, title: 'ほかの種類は、ここから', body: 'イベントと誕生日も、ホームに並びます' },
+  home: { icon: Search, title: '探すのは、ここから', body: <>選ばなかった種類も、ほかの作品も<span className="block">誕生日とイベントも、ここから</span></> },
   tray: { icon: TrayIcon, title: '新しく出たら、ここに届きます' },
   calendar: { icon: CalendarCheck, title: '♡した予定が入りました' },
   bell: { icon: Bell, title: '右へ払って、通知をON' },
@@ -355,7 +355,7 @@ export default function OnboardingTour() {
 //
 //   like     … 上の見出しと下のタブを幕で覆い、予定の一覧だけ明るく残す（スクロールして選んでもらう）
 //   oma      … 候補のカードとボタンを抜く（ここだけ触れる）。吹き出しは下に置いて ♡ のボタンを指す
-//   home     … 作品カードの「この作品を探す」を抜く（押させない）。「次へ」で進む
+//   home     … 作品カードの「この作品を探す」と、右上の虫めがねを抜く（押させない）。「次へ」で進む
 //   tray     … 下のタブの1つを抜く（押させない）。「次へ」で進む
 //   calendar … 同じく見出しとタブを覆い、カレンダー（その日に色が付いている）と日のパネルを見せる。「次へ」で進む
 //   bell     … その予定の行を抜く（ここだけ触れる）。右へ払うと通知がONになって次へ
@@ -364,6 +364,7 @@ const findHeader = () => document.querySelector('[data-skin-bar="main"]');
 const findNav = () => document.querySelector('[data-bottom-nav] > *');
 const findDayHeading = () => document.querySelector('[data-tour="day-heading"]');
 const findWorkSearch = () => document.querySelector('[data-tour="work-search"]');
+const findHomeSearch = () => document.querySelector('[data-hint="home-search"]');
 const findTray = () => document.querySelector('[data-bottom-nav] [aria-label="おまかせ"]');
 const findCalendarTab = () => document.querySelector('[data-bottom-nav] [data-nav-cal]');
 const findDeck = () => document.querySelector('[data-tour="oma-deck"]');
@@ -384,6 +385,7 @@ function TourLayer({ step, leaving, onNext }: { step: Exclude<BubbleStep, 'done'
   // 右へ払う段階は、払っても動かない外側の箱（SwipeRow）を抜く（行と一緒に枠が動くと、下から出る「通知ON」が暗いままになる）
   const findSwipeBox = useCallback(() => { const el = findTourCard(); return el?.closest('[data-swipe-row]') ?? el; }, [findTourCard]);
   const target = useRect(step === 'bell' ? findSwipeBox : step === 'home' ? findWorkSearch : step === 'tray' ? (premium ? findCalendarTab : findTray) : step === 'oma' ? findDeck : nothing);
+  const homeSearch = useRect(step === 'home' ? findHomeSearch : nothing);
   const deckLike = useRect(step === 'oma' ? findDeckLike : nothing);
 
   // 作品カードが無い・読めていない時は、指す物が無いので次の段へ
@@ -469,6 +471,9 @@ function TourLayer({ step, leaving, onNext }: { step: Exclude<BubbleStep, 'done'
     // 候補のカードは、下のボタンの名前が縁にくっつかないように少し広く
     width: target.width + pad * 2, height: target.height + pad * 2 + (step === 'oma' ? 8 : 0),
   };
+  const also = homeSearch && {
+    top: homeSearch.top - pad, left: homeSearch.left - pad, width: homeSearch.width + pad * 2, height: homeSearch.height + pad * 2,
+  };
   const radius = 12;
   // 吹き出しは、抜いたところの上に余裕があれば上、無ければ下
   const above = hole ? hole.top > 190 : true;
@@ -481,7 +486,7 @@ function TourLayer({ step, leaving, onNext }: { step: Exclude<BubbleStep, 'done'
       {hole ? (
         <>
           {/* 見せるだけの段階は押させない。「次へ」で進む */}
-          <Spotlight hole={hole} radius={radius} block={step === 'home' || step === 'tray'} />
+          <Spotlight hole={hole} radius={radius} block={step === 'home' || step === 'tray'} also={also} />
           {/* 右へ払う段階: 行の上に「→」を流して、払う向きを見せる */}
           {step === 'bell' && (
             <div className="absolute overflow-hidden pointer-events-none" style={{ ...hole, borderRadius: radius }}>
