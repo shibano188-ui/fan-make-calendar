@@ -37,7 +37,7 @@ export type Moment = {
   end?: string;
   /** 日付未定の予定を、自分で仮に置いた日（tentative.ts）。label に「発売 11月下旬」などが入る */
   tentative?: boolean;
-  /** 自分で入れた当落・支払い・お届けの日（ownDates.ts）。mark は「自」 */
+  /** 自分で入れた当落・支払い・届く日（ownDates.ts）。mark は「自」 */
   own?: OwnKind;
 };
 

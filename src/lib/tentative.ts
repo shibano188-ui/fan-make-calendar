@@ -3,7 +3,7 @@ import { appStateUser, pushAppStateDone, readAppState } from './appState';
 
 // 日付未定の予定を「だいたいこの日」と自分で仮に置いた日（2026-11-07 柴野）。
 // ボードで、日付未定の欄から好きな日へ長押しで運んで置く。日付が決まった予定は、仮置きを無視して本当の日に出る。
-// 当落・支払い・お届けの日（ownDates.ts）も、鍵を変えてここに入れる。
+// 当落・支払い・届く日（ownDates.ts）も、鍵を変えてここに入れる。
 // 端末に覚え、ログイン中はアカウントにも上げる（user_app_state.tentative_dates・sql/2026-11-07-dismissed-events.sql）
 
 const KEY = 'fan_tentative_dates';

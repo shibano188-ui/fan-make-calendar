@@ -8,7 +8,7 @@ import { prefersReducedMotion } from '../../lib/fluid';
 import { logMoment } from '../../lib/screenLog';
 import { OWN_KINDS, OWN_LABEL, setOwnDate, useOwnDates, type OwnDate, type OwnKind } from '../../lib/ownDates';
 
-// 詳細の「当落・支払い・お届けの日」。種類を1つ選んで日を押す（♡した人だけ・自分にだけ見える。2027-01-02）。
+// 詳細の「当落・支払い・届く日」。種類を1つ選んで日を押す（♡した人だけ・自分にだけ見える。2027-01-02）。
 // 行とたたみ方は、すぐ下の「行く日」（VisitPicker）にそろえる
 
 /** 「2/20」。今年でなければ年を頭に付ける */
@@ -32,7 +32,7 @@ export default function OwnDatesRow({ eventId, goods, release, yen, onChange }: 
   const [focus, setFocus] = useState<string | null>(null);
   const pick = (k: OwnKind) => {
     setKind(k);
-    // お届けは発売の月から選ぶ。もう過ぎた月なら今のまま。ほかの種類へ戻ったら、今月に戻す
+    // 届く日は発売の月から選ぶ。もう過ぎた月なら今のまま。ほかの種類へ戻ったら、今月に戻す
     const near = k === 'dlv' && release && release.day.slice(0, 7) >= today.slice(0, 7) ? release.day : null;
     setFocus(dayOf(k) ?? near ?? (kind === 'dlv' && k !== 'dlv' ? today : null));
   };
@@ -54,7 +54,7 @@ export default function OwnDatesRow({ eventId, goods, release, yen, onChange }: 
     <div ref={rootRef} className="flex flex-col scroll-mt-28 scroll-mb-28">
       <button className="pressable w-full flex items-center gap-2 min-h-[46px] text-left" aria-expanded={open}
         onClick={() => { if (open) logMoment('/own/fold'); else pick(firstKind(dates, goods, today)); setOpen((v) => !v); }}>
-        <span className="flex-1 min-w-0 text-[13px] font-bold">当落・支払い・お届けの日</span>
+        <span className="flex-1 min-w-0 text-[13px] font-bold">当落・支払い・届く日</span>
         {!open && !dates.length ? <Plus data-alpha-clear size={16} className="text-label-secondary" /> : (
           <span data-alpha-clear className="flex items-center gap-0.5 text-[13px] font-bold">
             {open ? 'たたむ' : '変える'}

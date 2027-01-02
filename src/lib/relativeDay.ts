@@ -23,7 +23,7 @@ type CountdownFields = {
   dateLabel?: string | null; time?: string | null; preorderStartTime?: string | null; preorderEndTime?: string | null;
   offers?: Offer[];
   visits?: { start: string; end: string }[];
-  /** 自分で入れた当落・支払い・お届けの日 */
+  /** 自分で入れた当落・支払い・届く日 */
   own?: OwnDate[];
 };
 
@@ -43,11 +43,11 @@ export function countdownLabel(e: CountdownFields, isGoods: boolean, today: stri
     const n = daysBetween(today, day);
     return n === 0 ? todayText : `${what}まであと${n}日`;
   };
-  // ピンした日と、自分で入れた日（当落・支払い・お届け）のうち、これからでいちばん近いもの
+  // ピンした日と、自分で入れた日（当落・支払い・届く日）のうち、これからでいちばん近いもの
   const mine = () => {
     const next = [
       ...(e.visits ?? []).map((v) => ({ day: v.start, what: '行く日', now: '本日が行く日' })),
-      ...(e.own ?? []).map((o) => ({ day: o.day, what: OWN_LABEL[o.kind], now: o.kind === 'lot' ? '本日は当落の日' : `本日${OWN_LABEL[o.kind]}` })),
+      ...(e.own ?? []).map((o) => (o.kind === 'dlv' ? { day: o.day, what: '届く', now: '本日が届く日' } : { day: o.day, what: OWN_LABEL[o.kind], now: o.kind === 'lot' ? '本日は当落の日' : `本日${OWN_LABEL[o.kind]}` })),
     ].filter((x) => x.day >= today).sort((a, b) => a.day.localeCompare(b.day))[0];
     return next ? until(next.day, next.what, next.now) : null;
   };

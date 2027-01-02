@@ -7,7 +7,7 @@ import { todayStr } from '../../design/tokens';
 import { haptic } from '../../lib/haptics';
 
 // 自分の予定の日付（2027-01-02）。「発売日」と「予約・受注」に分かれていた欄を1つの並びにした。
-// 札で「受付開始・締切・発売（開催）」を選び、下のカレンダーで日を押す。形は詳細の「当落・支払い・お届けの日」（OwnDatesRow）と同じ
+// 札で「受付開始・締切・発売（開催）」を選び、下のカレンダーで日を押す。形は詳細の「当落・支払い・届く日」（OwnDatesRow）と同じ
 
 export type PersonalDateValue = {
   date: string; endDate: string; time: string; endTime: string;

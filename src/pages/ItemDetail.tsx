@@ -563,7 +563,7 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
   // ─ 2026-11-07 デザインの一新（時刻表の考え）: 白地・細い線・余白。あと○日と値段は数字の書体で大きく、
   //   日付は〆受発の印を付けた行で並べる（カレンダーのボードと同じ印）。箱で囲むのは、行く日を選ぶなど操作のまとまりだけ ─
   const birthday = isBirthdayEvent(eff);
-  // 自分で入れた当落・支払い・お届けの日（♡ を外すと隠れる）
+  // 自分で入れた当落・支払い・届く日（♡ を外すと隠れる）
   const own = liked && user && !birthday ? ownDates : [];
   const countdownText = countdownLabel({ ...eff, visits, own }, type === 'goods', todayStr());
   const countdown = splitCountdown(birthday ? birthdayWording(countdownText) : countdownText);
@@ -848,7 +848,7 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
               </div>
             )}
 
-            {/* お届けは発売の後に来るので、過ぎた予定にも出す */}
+            {/* 届く日は発売の後に来るので、過ぎた予定にも出す */}
             {!shared && user && liked && !birthday && (
               <div style={{ borderBottom: line }}><OwnDatesRow key={event.id} eventId={event.id} goods={type === 'goods'}
                 release={type === 'goods' && eff.date ? { day: eff.date, rough: !!eff.dateLabel } : null}
