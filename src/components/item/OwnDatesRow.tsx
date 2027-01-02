@@ -28,6 +28,8 @@ export default function OwnDatesRow({ eventId, goods, release, yen, onChange }: 
   const today = todayStr();
   const dates = useOwnDates(eventId);
   const [open, setOpen] = useState(false);
+  /** 店から戻って開いた回か。たたんでも、この詳細を離れるまでヒントを重ねない（Hints.tsx が見る） */
+  const [came, setCame] = useState(false);
   const [kind, setKind] = useState<OwnKind>('pay');
   /** 見せる月。日を消した時に動かさないよう、種類を選んだ時だけ決める */
   const [focus, setFocus] = useState<string | null>(null);
@@ -59,6 +61,7 @@ export default function OwnDatesRow({ eventId, goods, release, yen, onChange }: 
       setKind(firstKind([], goods, todayStr()));
       setFocus(null);
       setOpen(true);
+      setCame(true);
     };
     show(null);
     const back = () => show('auto');
@@ -72,7 +75,7 @@ export default function OwnDatesRow({ eventId, goods, release, yen, onChange }: 
   if (kind === 'dlv' && release && !release.rough && release.day !== day) (dots[release.day] ??= []).push(MARKS['発'].color);
 
   return (
-    <div ref={rootRef} className="flex flex-col scroll-mt-28 scroll-mb-28">
+    <div ref={rootRef} data-own-back={came || undefined} className="flex flex-col scroll-mt-28 scroll-mb-28">
       <button className="pressable w-full flex items-center gap-2 min-h-[46px] text-left" aria-expanded={open}
         onClick={() => { if (open) logMoment('/own/fold'); else pick(firstKind(dates, goods, today)); setOpen((v) => !v); }}>
         <span className="flex-1 min-w-0 text-[13px] font-bold">当落・支払い・お届けの日</span>
