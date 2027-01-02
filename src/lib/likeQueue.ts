@@ -2,6 +2,7 @@ import type { CalendarEvent } from '../types';
 import { getLike, setLike, type LikeState } from './likeStore';
 import { syncNotifyWithLike } from './notifications';
 import { noteArrival, dropArrival } from './calArrivals';
+import { restorePassed } from './passed';
 
 // ♡ を付ける・外す。画面はすぐ変えて、保存は裏で（2026-12-16 柴野）。
 // ホームのカードは「♡ してすぐ戻す」ができるので、同じ予定への保存は前のものが終わってから送る
@@ -53,6 +54,8 @@ export function sendLike(
       const r = await save(want);
       sure.set(id, want);
       if (r && latest()) setLike(id, r);
+      // ♡ した予定に見送りの印を残さない（「スキップした予定」に並び、次に外した時も候補に戻らない）
+      if (want && latest()) restorePassed(id);
       if (want) await notify;
       else if (latest()) await stopNotify();
       return true;
