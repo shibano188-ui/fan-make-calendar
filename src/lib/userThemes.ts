@@ -4,7 +4,7 @@
 // 「作った」という資産が飛ぶ＝課金の理由が壊れるため。
 // 選んでいるテーマ（どれを使っているか）だけは端末に置く。
 
-import { supabase } from './supabase';
+import { canSave, supabase } from './supabase';
 import { authHeaders } from './apiAuth';
 import type { ThemeSpec, UserTheme } from '../design/themeSpec';
 import { applyPatch, type ContrastReport } from '../design/themeCheck';
@@ -95,6 +95,7 @@ export async function updateUserTheme(id: string, spec: ThemeSpec): Promise<bool
 }
 
 export async function deleteUserTheme(id: string): Promise<boolean> {
+  if (!(await canSave())) return false;
   const { error } = await supabase.from('user_themes').delete().eq('id', id);
   return !error;
 }

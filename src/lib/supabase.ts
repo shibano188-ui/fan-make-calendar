@@ -69,6 +69,9 @@ export async function ensureCanSave(): Promise<void> {
   if (navigator.onLine === false || !(renewing ? await renewing : !renewFailed)) throw new TypeError('Failed to fetch');
 }
 
+/** 上と同じ。失敗を null や false で返す保存で使う */
+export const canSave = (): Promise<boolean> => ensureCanSave().then(() => true, () => false);
+
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   global: { fetch: fetchWithTimeout },
 });

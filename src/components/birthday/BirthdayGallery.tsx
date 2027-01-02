@@ -129,7 +129,7 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
     }
     if (!userId) return;
     if (!(await confirm({ title: 'この画像を通報しますか？', message: '人の絵の無断転載・不適切な画像として運営に報告します。この画像はあなたの画面から消えます', confirmLabel: '通報する', destructive: true }))) return;
-    await reportBirthdayImage(img.id, userId).catch(() => {});
+    try { await reportBirthdayImage(img.id, userId); } catch { toast('送れませんでした', 'error'); return; }
     setImages((l) => l?.filter((x) => x.id !== img.id) ?? l);
     toast('通報しました');
   };

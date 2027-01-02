@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import { ChevronDown, ChevronRight, Clock, Crown, Heart, Plus, Search } from 'lucide-react';
+import { canSave } from '../lib/supabase';
 import { listAllParticipatedWorks, listExploreEvents, listLikedEventIds, toggleLike, type Work } from '../lib/api';
 import { listAutoAddRules, saveAutoAddRule, setAutoAddRuleEnabled, deleteAutoAddRule, listAutoAdded, likeMany, loadAutoAddDraft, peekAutoAdd, peekAutoAddRules, saveAutoAddDraft, AUTO_ADD_FREE_RULES, type SavedRule } from '../lib/autoAdd';
 import { sendLike } from '../lib/likeQueue';
@@ -380,8 +381,10 @@ export default function AutoAdd() {
     startingNow.current = true;
     setStarting(true);
     // 控えで出している間に押されたら、読み直しが終わるのを待つ（ほかの端末で作った条件があれば、そちらが画面に出る）
-    await head.current;
-    if (peekAutoAddRules(user.id)?.length) { startingNow.current = false; setStarting(false); return; }
+    if (await canSave()) {
+      await head.current;
+      if (peekAutoAddRules(user.id)?.length) { startingNow.current = false; setStarting(false); return; }
+    }
     const s = await saveAutoAddRule(user.id, rule, 'add').catch(() => null);
     startingNow.current = false;
     setStarting(false);

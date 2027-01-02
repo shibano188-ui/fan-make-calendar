@@ -1,4 +1,4 @@
-import { ensureCanSave, supabase } from './supabase';
+import { canSave, ensureCanSave, supabase } from './supabase';
 import { sortByWorkOrder } from './workOrder';
 import type { CalendarEvent, EventSchedule, EventVisit, Offer } from '../types';
 import { parseCategories, loadMutedEventIds, loadMutedWorkIds, ANON_NAME, isOfficialUser, isReservedDisplayName, LIKED_EVENT } from './constants';
@@ -88,6 +88,7 @@ export async function getWorkById(id: string): Promise<Work | null> {
 }
 
 export async function getOrCreateWork(name: string): Promise<Work> {
+  await ensureCanSave();
   const { data: existing } = await supabase
     .from('works')
     .select('id, name, participant_count')
@@ -372,6 +373,7 @@ export async function createEvents(
    *  （api/_submissions.ts の checkPending。同じ予定が公開済みならそちらへまとめる）。2026-12-16 */
   opts?: { pending?: boolean },
 ): Promise<string[]> {
+  await ensureCanSave();
   const rows = await Promise.all(events.map(async e => {
     let pool = opts?.pending ? -1 : 0;
     if (e.date && !opts?.pending) {
@@ -993,6 +995,7 @@ export async function getDisplayName(userId: string): Promise<string | null> {
 export async function saveDisplayName(userId: string, name: string): Promise<void> {
   // 「FanHive」「公式」「運営」は公式アカウントと見分けがつかなくなるので使えない（constants.ts）
   if (!isOfficialUser(userId) && isReservedDisplayName(name)) throw new Error('reserved_name');
+  await ensureCanSave();
   await ensureSettingsRow(userId);
   const { error } = await supabase
     .from('user_settings')
@@ -1017,6 +1020,7 @@ export async function getHomePrefecture(userId: string): Promise<string | null> 
 }
 
 export async function saveHomePrefecture(userId: string, prefecture: string | null): Promise<void> {
+  await ensureCanSave();
   const { error } = await supabase
     .from('user_private')
     .upsert(
@@ -1036,6 +1040,7 @@ export async function getAvatarEmoji(userId: string): Promise<string | null> {
 }
 
 export async function saveAvatarEmoji(userId: string, emoji: string | null): Promise<void> {
+  await ensureCanSave();
   await ensureSettingsRow(userId);
   const { error } = await supabase
     .from('user_settings')
@@ -1057,6 +1062,7 @@ export async function getXUrl(userId: string): Promise<string | null> {
 }
 
 export async function saveXUrl(userId: string, xUrl: string | null): Promise<void> {
+  await ensureCanSave();
   await ensureSettingsRow(userId);
   const { error } = await supabase
     .from('user_settings')
@@ -1092,7 +1098,9 @@ export async function getProfileExtras(userId: string): Promise<ProfileExtras> {
   };
 }
 
-export async function saveProfileExtras(userId: string, extras: Partial<ProfileExtras>): Promise<void> {
+/** late … 失敗しても知らせない保存（推しカードの写し）。止めると二度と届かないので、つながるまで待たせておく */
+export async function saveProfileExtras(userId: string, extras: Partial<ProfileExtras>, { late = false } = {}): Promise<void> {
+  if (!late) await ensureCanSave();
   await ensureSettingsRow(userId);
   const row: Record<string, unknown> = { user_id: userId, updated_at: new Date().toISOString() };
   if ('bio' in extras) row.bio = extras.bio?.trim() || null;
@@ -1220,6 +1228,7 @@ export async function getCalendarAddData(eventId: string, userId?: string): Prom
 }
 
 export async function toggleCalendarAdd(eventId: string, userId: string): Promise<{ added: boolean; count: number }> {
+  await ensureCanSave();
   const { data: existing, error: readError } = await supabase
     .from('calendar_adds').select('id').eq('event_id', eventId).eq('user_id', userId).maybeSingle();
   if (readError) throw readError;
@@ -1286,6 +1295,7 @@ export async function listOfferContribs(eventId: string): Promise<OfferContrib[]
 }
 
 export async function addOfferContrib(eventId: string, offer: Offer, userId: string): Promise<OfferContrib | null> {
+  if (!(await canSave())) return null;
   const { data, error } = await supabase
     .from('event_offer_contribs').insert({ event_id: eventId, offer, created_by: userId }).select('id, offer, created_by').single();
   if (error) return null;
@@ -1293,6 +1303,7 @@ export async function addOfferContrib(eventId: string, offer: Offer, userId: str
 }
 
 export async function removeOfferContrib(id: string): Promise<void> {
+  await ensureCanSave();
   const { error } = await supabase.from('event_offer_contribs').delete().eq('id', id);
   if (error) throw error;
 }
@@ -1302,6 +1313,7 @@ export async function removeOfferContrib(id: string): Promise<void> {
  * getOffers の旧 link フォールバックで消したリンクが復活しないよう link 系も null にする。
  * price は「商品の値段」であってリンクの属性ではないので触らない（手入力値を壊さない）。 */
 export async function updateEventOffers(eventId: string, offers: Offer[]): Promise<void> {
+  await ensureCanSave();
   const prim = primaryOffer(offers);
   const { data, error } = await supabase
     .from('events')
@@ -1341,6 +1353,7 @@ export async function listEventEdits(eventId: string): Promise<EventEdit[]> {
 }
 
 export async function addEventEdit(eventId: string, patch: EventPatch, userId: string): Promise<EventEdit | null> {
+  if (!(await canSave())) return null;
   const { data, error } = await supabase
     .from('event_edits').insert({ event_id: eventId, patch, created_by: userId }).select('id, patch, created_by, created_at').single();
   if (error) return null;
@@ -1349,6 +1362,7 @@ export async function addEventEdit(eventId: string, patch: EventPatch, userId: s
 }
 
 export async function removeEventEdit(id: string): Promise<void> {
+  await ensureCanSave();
   const { error } = await supabase.from('event_edits').delete().eq('id', id);
   if (error) throw error;
   invalidateEventEdits(); // 「戻す」で元に戻した内容を一覧にも反映する
@@ -1391,6 +1405,7 @@ export async function listStockReports(eventId: string): Promise<StockReport[]> 
 }
 
 export async function addStockReport(eventId: string, note: string, userId: string): Promise<StockReport | null> {
+  if (!(await canSave())) return null;
   const { data, error } = await supabase
     .from('stock_reports').insert({ event_id: eventId, note, created_by: userId }).select('id, note, created_by, created_at').single();
   if (error) return null;
@@ -1398,6 +1413,7 @@ export async function addStockReport(eventId: string, note: string, userId: stri
 }
 
 export async function removeStockReport(id: string): Promise<void> {
+  await ensureCanSave();
   const { error } = await supabase.from('stock_reports').delete().eq('id', id);
   if (error) throw error;
 }
@@ -1576,6 +1592,7 @@ export async function listEventSchedules(eventIds: string[]): Promise<(EventSche
 
 export async function addEventSchedules(eventId: string, items: EventScheduleInput[]): Promise<EventSchedule[]> {
   if (items.length === 0) return [];
+  await ensureCanSave();
   const { data, error } = await supabase.from('event_schedules').insert(items.map((s) => ({
     event_id: eventId, kind: s.kind, label: s.label, start_date: s.start, end_date: s.end ?? null,
     start_time: s.time ?? null, end_time: s.endTime ?? null,
@@ -1585,6 +1602,7 @@ export async function addEventSchedules(eventId: string, items: EventScheduleInp
 }
 
 export async function removeEventSchedule(id: string): Promise<void> {
+  await ensureCanSave();
   const { error } = await supabase.from('event_schedules').delete().eq('id', id);
   if (error) throw error;
 }
@@ -1707,6 +1725,7 @@ export async function getPersonalEvent(id: string): Promise<CalendarEvent | null
 }
 
 export async function createPersonalEvent(e: PersonalEventInput): Promise<CalendarEvent> {
+  await ensureCanSave();
   const data = await writePersonal(personalRow(e), (r) => supabase.from('personal_events').insert(r).select('*, works(name)').single());
   if (!data) throw new Error('personal_events insert returned nothing');
   requestGoogleSync();
@@ -1714,12 +1733,14 @@ export async function createPersonalEvent(e: PersonalEventInput): Promise<Calend
 }
 
 export async function updatePersonalEvent(id: string, e: PersonalEventInput): Promise<void> {
+  await ensureCanSave();
   await writePersonal({ ...personalRow(e), updated_at: new Date().toISOString() },
     (r) => supabase.from('personal_events').update(r).eq('id', id).select('id').maybeSingle());
   requestGoogleSync();
 }
 
 export async function deletePersonalEvent(id: string): Promise<void> {
+  await ensureCanSave();
   const { error } = await supabase.from('personal_events').delete().eq('id', id);
   if (error) throw error;
   requestGoogleSync();
@@ -1735,6 +1756,7 @@ export type EditProposal = {
 };
 
 export async function proposeEdit(eventId: string, patch: EditProposal['patch'], evidenceUrls: string[] = []): Promise<EditProposal | null> {
+  if (!(await canSave())) return null;
   const { data, error } = await supabase.from('edit_proposals')
     .insert({ event_id: eventId, patch, evidence_urls: evidenceUrls })
     .select('id, patch, evidence_urls, created_by, status, reason, created_at').single();
@@ -2038,6 +2060,7 @@ export async function updateEvent(
   eventId: string,
   data: Partial<Pick<CalendarEvent, 'title' | 'date' | 'dateLabel' | 'time' | 'endDate' | 'endTime' | 'category' | 'link' | 'memo' | 'prefecture' | 'locationDetail' | 'locationMapLink' | 'isOrderMade' | 'preorderStart' | 'preorderEnd' | 'preorderStartTime' | 'preorderEndTime' | 'imageUrl'>>,
 ): Promise<void> {
+  await ensureCanSave();
   const row: Record<string, unknown> = {};
   if (data.title !== undefined) row.title = data.title;
   if (data.date !== undefined) row.event_date = data.date || null;
@@ -2096,6 +2119,7 @@ export async function getMyStaffRole(userId: string): Promise<'admin' | 'bot' | 
 }
 
 export async function deleteEvent(eventId: string): Promise<void> {
+  await ensureCanSave();
   // 本人のみ削除可（投稿者チェックは関数側）。likes も関数内で削除
   const { error } = await supabase.rpc('delete_event', { p_event_id: eventId });
   if (error) throw error;
@@ -2105,6 +2129,7 @@ export async function deleteEvent(eventId: string): Promise<void> {
 // ─── 通報 ──────────────────────────────────────────────────────────
 
 export async function reportEvent(eventId: string, reporterId: string, reason: string): Promise<void> {
+  await ensureCanSave();
   const { error } = await supabase.from('reports').insert({
     event_id: eventId,
     reporter_id: reporterId,
@@ -2127,6 +2152,7 @@ export async function getReportedEventIds(reporterId: string): Promise<string[]>
 // 自分の画面から相手の投稿を消すだけの片方向の設定。相手には何も伝わらない。
 
 export async function blockUser(blockerId: string, blockedId: string): Promise<void> {
+  await ensureCanSave();
   const { error } = await supabase
     .from('blocks')
     .upsert({ blocker_id: blockerId, blocked_id: blockedId }, { onConflict: 'blocker_id,blocked_id' });
@@ -2134,6 +2160,7 @@ export async function blockUser(blockerId: string, blockedId: string): Promise<v
 }
 
 export async function unblockUser(blockerId: string, blockedId: string): Promise<void> {
+  await ensureCanSave();
   const { error } = await supabase
     .from('blocks')
     .delete()
@@ -2492,6 +2519,7 @@ export async function getOrCreateIcsToken(userId: string): Promise<string | null
 
 /** URLが漏れたときに作り直す。前のURLはその瞬間に無効になる。 */
 export async function regenerateIcsToken(userId: string): Promise<string | null> {
+  if (!(await canSave())) return null;
   const token = newIcsToken();
   const { error } = await supabase.from('ics_tokens').update({ token }).eq('user_id', userId);
   if (error) return null;
@@ -2579,6 +2607,7 @@ export async function listSupportNotices(userId: string): Promise<Notice[]> {
 export type FeedbackKind = 'bug' | 'improve' | 'feature' | 'other';
 
 export async function sendFeedback(kinds: FeedbackKind[], body: string, meta: { platform: string; build: string; page?: string }): Promise<void> {
+  await ensureCanSave();
   const { error } = await supabase.from('feedbacks').insert({
     kinds, body: body.trim().slice(0, 2000),
     platform: meta.platform, build: meta.build, page: meta.page ?? null,

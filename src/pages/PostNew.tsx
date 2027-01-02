@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams, useLocation, useParams } from 'react-rout
 import { X, Plus, Check, Link2, Loader2, Search, CalendarPlus, Trash2, ChevronLeft, Lock } from 'lucide-react';
 import Chip from '../components/ui/Chip';
 import { resolveWorkName, sameWorkName } from '../lib/workName';
+import { canSave as canSend, ensureCanSave } from '../lib/supabase';
 import { getMyStaffRole, getPersonalEvent, createPersonalEvent, updatePersonalEvent, deletePersonalEvent, searchWorks, getOrCreateWork, createEvents, addEventSchedules, toggleLike, upsertParticipation, findDuplicateEvents, findDuplicatesByTitleGlobal, distinguishSameNameByPlace, isOtherPlaceMatch, listAllParticipatedWorks, type Work } from '../lib/api';
 import { serializeCategories, parseCategories, parseImageUrls, serializeImageUrls, GOODS_SUBCATEGORIES, GOODS_TAG, ONBOARDING_DEMO_KEY, isNotifyActive } from '../lib/constants';
 import { sendLike } from '../lib/likeQueue';
@@ -769,6 +770,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     if (!(await confirm({ title: `${parsedList.length}件をまとめて投稿しますか？`, message: '1件ずつの確認はしません。あとから詳細ページで直せます', confirmLabel: '投稿する' }))) return;
     haptic.select();
     setBulkSaving(true);
+    if (!(await canSend())) { setBulkSaving(false); toast('投稿に失敗しました。時間をおいて再度お試しください。', 'error'); return; }
     const works = new Map<string, string>();
     let posted = 0;
     const failed: ParsedEvent[] = [];
@@ -977,6 +979,8 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     }
     setSaving(true); setError('');
     try {
+      // 下の読みが返るのを待つ前に止める（列に並ぶと、失敗を言えるまで何分もかかる）
+      await ensureCanSave();
       // Xのポストから読んだ日付・タイトルを書き換えていたら、書き換えた値がポストと合うかをAIに照らし合わせる（2026-09-29）。
       // 運営の確認には回さない。ポストに別の値がはっきり書いてあるときだけ止める（書いていないだけなら通す）
       const read = appliedRef.current;
