@@ -86,13 +86,15 @@ function scheduleTriggers(e: CalendarEvent, tag: string, lead: number): Trigger[
   });
 }
 
+/** その予定の日そのものの言葉（行く日・回・自分で入れた日は別）。知らせの題・見終えた所・ベルの言葉で同じ物を使う */
+const dayWord = (e: CalendarEvent): NoticeKind => (isBirthdayEvent(e) ? '誕生日' : deriveItemType(e) === 'goods' ? '発売' : '開催');
+
 /** all … サーバーが代わりに送る分（会員）も入れる。届くかどうかを数える時だけ使い、端末に組む時には付けない */
 function triggersFor(e: CalendarEvent, { all = false } = {}): Trigger[] {
   const fromServer = !all && serverSends();
   const out: Trigger[] = [];
   const tag = e.workName ? `【${e.workName}】` : '';
-  const isGoods = deriveItemType(e) === 'goods';
-  const onsaleWord = isGoods ? '発売' : '開催';
+  const onsaleWord = dayWord(e);
   const lead = loadNotifyLeadDays(); // マイページの「◯日前」設定
   out.push(...scheduleTriggers(e, tag, lead));
   // 自分で入れた日。サーバーは知らないので、プレミアムでも端末から出す
@@ -150,25 +152,26 @@ export function upcomingNotices(e: CalendarEvent): Notice[] {
     .sort((a, b) => a.at.getTime() - b.at.getTime()).map(({ kind, at, key }) => ({ kind, at, key }));
 }
 
+/** その通知が何の日の物か。見終えた所（noticeWord）とベル（noticeText）の言葉は、ここの1つで決める */
+function kindOf(e: CalendarEvent, t: Notice): NoticeKind {
+  const own = OWN_KINDS.find((k) => t.key === ownKey(e.id, k));
+  if (own) return OWN_LABEL[own] as NoticeKind;
+  if (t.kind.startsWith('pstart')) return '受付開始';
+  if (t.kind.startsWith('pend')) return '締切';
+  if (t.key) return '開催';   // 回
+  const today = new Date().toISOString().slice(0, 10);
+  return (e.visits ?? []).some((v) => v.start >= today) ? '行く日' : dayWord(e);
+}
+
 /** 上の通知が、それぞれ何の日の物か（早い順）。数え方は upcomingNotices の1つだけ */
 export function upcomingNoticeKinds(e: CalendarEvent): { kind: NoticeKind; at: Date }[] {
-  const today = new Date().toISOString().slice(0, 10);
-  const day: NoticeKind = (e.visits ?? []).some((v) => v.start >= today) ? '行く日'
-    : isBirthdayEvent(e) ? '誕生日' : deriveItemType(e) === 'goods' ? '発売' : '開催';
-  const kindOf = (t: Notice): NoticeKind => {
-    const own = OWN_KINDS.find((k) => t.key === ownKey(e.id, k));
-    if (own) return OWN_LABEL[own] as NoticeKind;
-    if (t.kind.startsWith('pstart')) return '受付開始';
-    if (t.kind.startsWith('pend')) return '締切';
-    return t.key ? '開催' : day;
-  };
-  return upcomingNotices(e).map((t) => ({ kind: kindOf(t), at: t.at }));
+  return upcomingNotices(e).map((t) => ({ kind: kindOf(e, t), at: t.at }));
 }
 
 /** 「◯◯の前に知らせる」の◯◯。鳴る物がある種類を、急ぐ順に1つ。1つも鳴らなければ null */
 export function noticeWord(events: CalendarEvent[]): NoticeKind | null {
   const kinds = new Set(events.flatMap((e) => upcomingNoticeKinds(e).map((n) => n.kind)));
-  return (['締切', '受付開始', '発売', '開催', '誕生日', '行く日'] as const).find((k) => kinds.has(k)) ?? null;
+  return (['締切', '受付開始', '発売', '開催', '誕生日', '行く日', '支払い', '当落', 'お届け'] as const).find((k) => kinds.has(k)) ?? null;
 }
 
 /** ON にした時の一言。いちばん早く鳴る日の、残っている分だけを言う（「3日前と当日の朝」と言って、3日前がもう過ぎていた）。
@@ -183,8 +186,7 @@ export function noticeText(e: CalendarEvent): string | null {
   const now = Date.now();
   const left = all.filter((t) => t.at.getTime() > now && groupOf(t) === groupOf(first)).map((t) => t.kind);
   const today = new Date().toDateString();
-  const own = first.key && OWN_KINDS.find((k) => first.key === ownKey(e.id, k));
-  const onsale = deriveItemType(e) === 'goods' ? '発売' : '開催';
+  const name = kindOf(e, first);
 
   if (!left.some((k) => k === 'd0' || k === 'pstart0' || k === 'pend0')) {
     // 当日の朝はもう過ぎて、1時間前だけが残っている
@@ -192,15 +194,13 @@ export function noticeText(e: CalendarEvent): string | null {
     const day = at.toDateString() === today ? '今日' : `${at.getMonth() + 1}/${at.getDate()} `;
     return `${day}${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')}にお知らせします`;
   }
-  const visiting = (e.visits ?? []).some((v) => v.start >= new Date().toISOString().slice(0, 10));
-  if (!first.key && first.kind === 'd0' && !visiting && e.dateLabel) return `${onsale}の時期になったらお知らせします`;
+  if (!first.key && first.kind === 'd0' && name !== '行く日' && e.dateLabel) return `${name}の時期になったらお知らせします`;
 
   const lead = left.some((k) => k === 'd1' || k === 'pstart' || k === 'pend1');
   const when = lead ? `${loadNotifyLeadDays()}日前と当日の朝` : '当日の朝';
   // 今日がもう鳴らない日（時刻の無い締切の当日など）なら、どの日の話かを添える
   const silent = all.some((t) => groupOf(t) !== groupOf(first) && ['d0', 'pstart0', 'pend0'].includes(t.kind)
     && t.at.toDateString() === today && t.at.getTime() <= now && !all.some((o) => groupOf(o) === groupOf(t) && o.at.getTime() > now));
-  const name = own ? OWN_LABEL[own] : part(first.kind) === 'start' ? '受付開始' : part(first.kind) === 'end' ? '締切' : !first.key && visiting ? '行く日' : onsale;
   return `${silent ? `${name}の` : ''}${when}にお知らせします`;
 }
 
