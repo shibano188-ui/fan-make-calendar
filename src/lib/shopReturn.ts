@@ -5,7 +5,7 @@ import { ownDatesOf } from './ownDates';
 import { readTentative } from './tentative';
 
 // 店へ行って戻った予定の「当落・支払い・お届けの日」を、1回だけ開いておく（2027-01-03）。
-// 買ったかどうかは聞かない。カレンダーから行った分は、次にその予定の詳細を開いた時に開く。
+// 買ったかどうかは聞かない。カレンダーとリンクの一覧から行った分は、次にその予定の詳細を開いた時に開く。
 // 店を見ている間に OS がアプリを終わらせることがあるので、端末に覚える
 
 const KEY = 'fan_shop_return';
@@ -33,12 +33,13 @@ export function noteShopOpened(e: CalendarEvent): void {
   write({ ...t, [e.id]: Date.now() });
 }
 
-/** 店から戻った。その予定の行を開くなら true */
-export function noteShopReturned(id: string, goneMs: number): boolean {
+/** 店から戻った。その予定の行を開くなら true。
+ *  later … リンクの一覧から行った。見比べている一覧が下へ押し出されるので、その場では開かず次に開いた時に回す */
+export function noteShopReturned(id: string, goneMs: number, later = false): boolean {
   const { [id]: at, ...rest } = read();
   if (!at) return false;
   if (goneMs < AWAY_MIN_MS) { write(rest); return false; }
-  window.dispatchEvent(new Event(SHOP_RETURN_EVENT));
+  if (!later) window.dispatchEvent(new Event(SHOP_RETURN_EVENT));
   return true;
 }
 

@@ -80,7 +80,7 @@ export function askReviewLater(): void {
 // ② 通知から開いた予定 → 買うところを押した → 戻ってきた
 let noticeEvent: { id: string; at: number } | null = null;
 /** ask … 評価をお願いしてよい場面 */
-let away: { id: string; at: number; ask: boolean } | null = null;
+let away: { id: string; at: number; ask: boolean; later: boolean } | null = null;
 let returnBound = false;
 
 /** 通知を押して予定を開いたときに呼ぶ（path は /item/<id>） */
@@ -91,20 +91,20 @@ export function noteOpenedFromNotice(path: string): void {
 
 function onReturn(): void {
   if (!away) return;
-  const { id, at, ask } = away;
+  const { id, at, ask, later } = away;
   const gone = Date.now() - at;
   away = null;
   // 日を入れる行が開いた回は、お願いを重ねない
-  if (!noteShopReturned(id, gone) && ask && gone >= AWAY_MIN_MS) askReviewLater();
+  if (!noteShopReturned(id, gone, later) && ask && gone >= AWAY_MIN_MS) askReviewLater();
 }
 
-/** 買うところ（購入先・公式サイト）を開いたときに呼ぶ */
-export function noteBuyTap(e: CalendarEvent): void {
+/** 買うところ（購入先・公式サイト）を開いたときに呼ぶ。later は shopReturn.ts の noteShopReturned と同じ */
+export function noteBuyTap(e: CalendarEvent, later = false): void {
   try {
     noteShopOpened(e);
     const ask = Capacitor.isNativePlatform() && noticeEvent?.id === e.id && Date.now() - noticeEvent.at <= NOTICE_KEEP_MS
       && !(e.preorderEnd && e.preorderEnd < todayStr());
-    away = { id: e.id, at: Date.now(), ask };
+    away = { id: e.id, at: Date.now(), ask, later };
     if (returnBound) return;
     returnBound = true;
     // アプリの中のブラウザを閉じたとき（iOS は画面が隠れた扱いにならない）と、別のアプリから戻ったとき
