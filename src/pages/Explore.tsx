@@ -813,7 +813,7 @@ export default function Explore() {
                   if (tab !== 'list') { setTab('list'); window.scrollTo(0, 0); }
                   if (mode !== k) setMode(k);
                 }}
-                className="pressable relative flex-shrink-0 whitespace-nowrap pb-2 pt-[10px] text-[15px] font-extrabold disabled:opacity-30"
+                className="pressable relative flex-shrink-0 whitespace-nowrap pb-2 pt-[11.5px] text-[15px] font-extrabold disabled:opacity-30"
                 style={{ color: on ? 'var(--label-primary)' : 'var(--label-secondary)' }}>
                 {label}
                 {on && <span className="absolute inset-x-0 bottom-0 h-[2.5px] rounded-full" style={{ backgroundColor: 'var(--label-primary)' }} />}
