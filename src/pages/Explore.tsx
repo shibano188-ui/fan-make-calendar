@@ -335,6 +335,12 @@ export default function Explore() {
     return () => { alive = false; clearTimeout(t); };
   }, [query]);
 
+  // 上限の人は、作品名を打たせてから止めない（Follows.tsx の openAdd と同じ）
+  const addWork = async () => {
+    haptic.select();
+    saveReturnPoint(topShown());
+    if (!(await followGate(followed.size))) setFollowSheetOpen(true);
+  };
   const toggleFollowWork = async (w: Work) => {
     if (!user) return;
     const has = followed.has(w.id);
@@ -827,7 +833,7 @@ export default function Explore() {
         <WorkChipsRow works={followedWorks} colors={workColorMap} images={workImages} excluded={excludedWorks}
           onToggle={(id) => toggleIn(setExcludedWorks, id)} onShowAll={() => setExcludedWorks(new Set())}
           trailing={
-            <button data-hint="ex-follow" onClick={() => { haptic.select(); setFollowSheetOpen(true); }}
+            <button data-hint="ex-follow" onClick={() => void addWork()}
               className="pressable flex-shrink-0 flex items-center gap-1 h-[34px] px-3 rounded-full text-[13px] font-bold whitespace-nowrap"
               style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>
               <Plus size={14} strokeWidth={2.6} aria-hidden />作品
