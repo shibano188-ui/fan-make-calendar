@@ -46,8 +46,8 @@ export default function OshiCardEdit() {
   const saved = cards.find((c) => c.id === card?.id) ?? null;
   // 開いた時・最後に保存した時の中身。ここから変わっていれば、出る時に保存する
   const base = useRef(JSON.stringify(card));
-  // 読めたプロフィール。読めなかった時（圏外など）に、前に書いた推し・作品を空で上書きしないため
-  const known = useRef({ oshi: false, favWorks: false });
+  // 読めたプロフィール。読めなかった時（圏外など）に、前に書いた物を空で上書きしないため
+  const known = useRef({ read: false, oshi: false, favWorks: false });
   const [name, setName] = useState(() => mine?.name || cardName());
   const [works, setWorks] = useState<string[]>(follows ?? []);
   const [events, setEvents] = useState<CalendarEvent[] | null>(() => (user ? peekSaved(user.id) : null));
@@ -67,7 +67,7 @@ export default function OshiCardEdit() {
       if (!alive) return;
       if (n) { setName(n); saveCardName(n); }
       if (w) setWorks(w);
-      known.current = { oshi: !!x?.oshi, favWorks: !!x?.favWorks };
+      known.current = { read: !!x, oshi: !!x?.oshi, favWorks: !!x?.favWorks };
       const was = base.current;
       setCard((c) => {
         // 控えから出した1枚は、まだ触っていなければ、読めた中身にする
@@ -101,6 +101,9 @@ export default function OshiCardEdit() {
       const p = profileOf(card);
       if (!p.oshi && !known.current.oshi) delete p.oshi;
       if (!p.favWorks && !known.current.favWorks) delete p.favWorks;
+      // この2つは新しい札に写さないので、札に書いてあった物を消した時だけ、空で書く
+      if (!known.current.read && !p.points?.length && !saved?.points.length) delete p.points;
+      if (!known.current.read && !p.since && !saved?.since) delete p.since;
       writing.current = saveProfileExtras(user.id, p).catch(() => {});
     }
     base.current = JSON.stringify(card);
