@@ -10,6 +10,7 @@ import { useConfirm } from './ui/ConfirmDialog';
 import { useToast } from './ui/Toast';
 import { ANON_NAME, isOfficialUser } from '../lib/constants';
 import OfficialBadge from './ui/OfficialBadge';
+import LoadFailed from './ui/LoadFailed';
 import { useBackToClose } from '../lib/backStack';
 
 interface Profile {
@@ -43,6 +44,8 @@ export default function UserProfileModal({
   // 推しカードの絵が作れなかった時（圏外など）は、前からある字だけの札に戻す
   const [cardFailed, setCardFailed] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
   const { user } = useAuth();
   const { isBlocked, block, unblock } = useHiddenContent(user?.id);
   const confirm = useConfirm();
@@ -53,11 +56,14 @@ export default function UserProfileModal({
 
   useEffect(() => {
     // 推しカードを出すかは extras で決まる。両方そろってから出す（途中で形が変わらないように）
+    let alive = true;
+    setLoading(true); setFailed(false);
     Promise.all([
-      getUserPublicProfile(userId).then(setProfile).catch(() => setProfile(null)),
-      getProfileExtras(userId).then(setExtras).catch(() => {}),
-    ]).finally(() => setLoading(false));
-  }, [userId]);
+      getUserPublicProfile(userId).then((p) => { if (alive) setProfile(p); }).catch(() => { if (alive) setFailed(true); }),
+      getProfileExtras(userId).then((x) => { if (alive) setExtras(x); }).catch(() => {}),
+    ]).finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [userId, tries]);
 
   const name = profile?.displayName ?? ANON_NAME;
   // 推しか好きな作品を書いている人は、推しカードで見せる（荷札・最初の色）。買う物・値段・写真は端末の中だけなので出ない
@@ -102,13 +108,17 @@ export default function UserProfileModal({
           animation: 'confirmIn 0.24s cubic-bezier(0.34,1.2,0.64,1) both',
         }}
       >
-        <button
-          onClick={onClose}
-          className="absolute top-3 right-3 w-8 h-8 flex items-center justify-center rounded-full text-label-tertiary active:opacity-60"
-          style={{ backgroundColor: 'var(--bg-secondary)' }}
-        >
-          <X size={16} />
-        </button>
+        {/* 位置は外側で決める（.tap-44 は relative なので、同じ要素に absolute を付けると効かない） */}
+        <div className="absolute top-3 right-3">
+          <button
+            onClick={onClose}
+            aria-label="閉じる"
+            className="tap-44 w-8 h-8 flex items-center justify-center rounded-full text-label-tertiary active:opacity-60"
+            style={{ backgroundColor: 'var(--bg-secondary)' }}
+          >
+            <X size={16} />
+          </button>
+        </div>
 
         {loading ? (
           <div className="p-10 flex justify-center">
@@ -117,6 +127,9 @@ export default function UserProfileModal({
               style={{ borderColor: 'var(--label-tertiary)', borderTopColor: 'var(--label-primary)' }}
             />
           </div>
+        ) : failed ? (
+          // 誰だか分からないまま「名無しさん」と見せない・ブロックを押させない
+          <LoadFailed onRetry={() => setTries((n) => n + 1)} />
         ) : (
           <div className="p-6 pt-5">
             {/* アバター（＋一言の吹き出し）＋名前 */}
