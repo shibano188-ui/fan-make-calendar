@@ -27,6 +27,13 @@ export function useLoadGate() {
     if (waited.current && !waiting) setTries((n) => n + 1);
     waited.current = waiting;
   }, [waiting]);
+  // つながった時も読み直す（タブを移るまで古いままだった）。利用者が決まる前・控えから出している間は、上と AuthContext に任せる
+  useEffect(() => {
+    if (none) return;
+    const on = () => setTries((n) => n + 1);
+    window.addEventListener('online', on);
+    return () => window.removeEventListener('online', on);
+  }, [none]);
   // ページは読み直さない（Android は本番の Web を開いているので、圏外だと画面ごと無くなる）
   const retry = useCallback(() => {
     setLost(false);

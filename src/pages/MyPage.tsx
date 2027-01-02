@@ -30,6 +30,7 @@ import { REGIONS } from '../lib/prefectures';
 import { clearAccountScopedCache, FEATURE_GOOGLE_CALENDAR, FEATURE_PREMIUM, ANON_NAME, DEFAULT_AVATAR } from '../lib/constants';
 import { isGoogleConfigured, isGoogleLinked, linkGoogle, unlinkGoogle } from '../lib/googleCalendar';
 import { useAuth } from '../contexts/AuthContext';
+import { useLoadGate } from '../hooks/useLoadGate';
 import { useToast } from '../components/ui/Toast';
 import { openExternal } from '../lib/openExternal';
 import { storeReviewUrl, openStoreReview } from '../lib/review';
@@ -66,6 +67,7 @@ export default function MyPage() {
 }
 
 function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
+  const { tries } = useLoadGate();
   const { unblock } = useHiddenContent(user?.id);
   const toast = useToast();
   const navigate = useNavigate();
@@ -142,7 +144,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
   useEffect(() => {
     if (!user) return;
     listNotices(user.id).then((ns) => setUnreadNotices(unseenNotices(ns).length)).catch(() => {});
-  }, [user?.id]);
+  }, [user?.id, tries]);
 
   useEffect(() => {
     if (!user) return;
@@ -175,7 +177,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
     // 読めなかった時（圏外など）は、推しカードは前の名前の控えで描く
     Promise.all([profile, follows, extras]).then(() => { if (alive) setCardReady(true); }).catch(() => {});
     return () => { alive = false; };
-  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [user?.id, tries]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** 打ちかけの字を、保存してある物に戻す（やめた・ほかの欄を開いた時。保存した名前のように見え続けないように） */
   const revert = (field: EditableField) => {
