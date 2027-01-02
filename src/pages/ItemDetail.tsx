@@ -365,7 +365,8 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
   const retailer = buy.retailer;
 
   const onLike = async () => {
-    haptic.select();
+    // 入れる時の振動は、ハート（likeEffect）とベルの側で鳴る
+    if (liked) haptic.select();
     if (!user) return false;
     // 続けて押しても順番に保存する（lib/likeQueue.ts）
     const save = (want: boolean) => toggleLike(event.id, user.id, want);
