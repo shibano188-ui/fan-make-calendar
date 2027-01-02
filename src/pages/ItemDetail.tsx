@@ -8,7 +8,7 @@ import StaffEditPanel from '../components/item/StaffEditPanel';
 import { getEventById, getWorkById, getDisplayName, toggleLike, getCalendarAddData, toggleCalendarAdd, listOfferContribs, addOfferContrib, removeOfferContrib, listStockReports, addStockReport, removeStockReport, reportEvent, listEventEdits, addEventEdit, removeEventEdit, applyEdits, listAllParticipatedWorks, upsertParticipation, leaveCalendar, listEventVisits, listEventSchedules, addEventSchedules, removeEventSchedule, getMyStaffRole, getPersonalEvent, proposeEdit, listEditProposals, type EditProposal, type OfferContrib, type StockReport, type EventEdit, type EventPatch } from '../lib/api';
 import { addToCalendar } from '../lib/googleCalendar';
 import { useToast } from '../components/ui/Toast';
-import { parseCategories, addSeenEventId, seenKeyOf, ANON_NAME, isOfficialUser, FEATURE_PREMIUM, parseLinks, isNotifyActive, loadBellPrefs, isNotifyOn, NOTIFY_CHANGE_EVENT } from '../lib/constants';
+import { parseCategories, addSeenEventId, seenKeyOf, ANON_NAME, isOfficialUser, FEATURE_PREMIUM, parseLinks, isNotifyActive, loadBellPrefs, isNotifyOn, NOTIFY_CHANGE_EVENT, ONBOARDING_KEY } from '../lib/constants';
 import OfficialBadge from '../components/ui/OfficialBadge';
 import { deriveItemType, deriveStatus, itemDateLines, todayStr, isDateUncertain, stageFlow } from '../design/tokens';
 import PrBadge from '../components/PrBadge';
@@ -102,6 +102,9 @@ export default function ItemDetail(props: { shared?: boolean }) {
   return <Detail key={id} id={id} {...props} />;
 }
 
+/** 最初の案内が済んだ人か */
+const onboarded = (): boolean => { try { return !!localStorage.getItem(ONBOARDING_KEY); } catch { return true; } };
+
 function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
   const navigate = useNavigate();
   // 共有ページでは、この端末に Web のセッションがあっても使わない（見るだけ・直す操作は出さない）
@@ -111,11 +114,12 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
   const { hideReportedEvent } = useHiddenContent(user?.id);
   const toast = useToast();
   // リンク・共有から直接開いた人は履歴が無く、navigate(-1) では何も起きない（下のタブも無い画面なので閉じ込められる）。
-  // 履歴が無ければホームへ出す。ホームを通らないとオンボーディングで作品を選ぶ機会も無くなる（PostNew の goBack と同じ）
+  // 履歴が無ければ（通知から開いた時など）、起動した時と同じカレンダーへ。
+  // 最初の案内がまだの人はホームへ（通らないと、作品を選ぶ機会が無くなる）
   const goBack = () => {
     const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
     if (idx > 0) navigate(-1);
-    else navigate('/', { replace: true });
+    else navigate(onboarded() ? '/saved' : '/', { replace: true });
   };
 
   // 端末にある物（カレンダー・一覧の控え）から先に描き、裏で取り直した物に替える。undefined=読み込み中・null=無い
