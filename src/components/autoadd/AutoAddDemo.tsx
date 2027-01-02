@@ -5,13 +5,14 @@ import type { CalendarEvent } from '../../types';
 
 // おまかせ登録の「体験」（2026-12-17 柴野「ただの絞り込みでは？と思われそう。体験して買いたい気持ちを上げたい」）。
 // この30日に実際に出た予定のうち条件に合うものが、出た日の位置で浮かんで、右のカレンダー（候補ならベル）へ吸い込まれていく。
-// 「今ある予定を絞って見る」ではなく「出るたびに勝手に入る」ことを、時間の流れで見せる。条件を変えるたびに流し直す
+// 「今ある予定を絞って見る」ではなく「出るたびに勝手に入る」ことを、時間の流れで見せる。
+// 2027-01-02 見終えた所の1か所だけで、1回だけ流れるようになったので、約4.2秒から約1.1秒に縮めた（終わるまで次に進めない形に見えていた）
 
 const DAY = 86400000;
 /** 30日ぶんを流す長さ */
-const RUN = 2600;
+const RUN = 500;
 /** 1件が浮かんでカレンダーに入るまで */
-const FLY = 720;
+const FLY = 360;
 /** 飛ばす数の上限（件数はすべて数える） */
 const MAX_FLY = 14;
 const THUMB = 30;
@@ -44,16 +45,14 @@ export default function AutoAddDemo({ events, days, mode, free, still, renderThu
     if (!events.length) return;
     const track = trackRef.current, target = targetRef.current;
     if (!track || !target) return;
-    if (still) {
+    if (still || prefersReducedMotion()) {
       if (headRef.current) headRef.current.style.transform = `translateX(${track.clientWidth - target.offsetWidth - 16}px)`;
       setCount(events.length);
       return;
     }
-    if (prefersReducedMotion()) { setCount(events.length); return; }
     setCount(base);
     const anims: Animation[] = [];
     const timers: ReturnType<typeof setTimeout>[] = [];
-    // 条件を押している間に何度も流れないよう、少し落ち着いてから流す
     const go = setTimeout(() => {
       const tr = track.getBoundingClientRect(), tg = target.getBoundingClientRect();
       const width = tr.width - tg.width - 16;
@@ -78,11 +77,13 @@ export default function AutoAddDemo({ events, days, mode, free, still, renderThu
         ], { duration: FLY, delay, easing: 'cubic-bezier(0.5,0,0.3,1)', fill: 'both' }));
         timers.push(setTimeout(() => {
           setCount(++n);
+          // 跳ねるのは最後の1回だけ（短い間に何度も跳ねると震えて見える）
+          if (n < events.length) return;
           // 位置は translateY(-50%) で決めているので、それを保ったまま跳ねさせる
-          target.animate([{ transform: 'translateY(-50%) scale(1)' }, { transform: 'translateY(-50%) scale(1.18)' }, { transform: 'translateY(-50%) scale(1)' }], { duration: 260, easing: 'ease-out' });
+          target.animate([{ transform: 'translateY(-50%) scale(1)' }, { transform: 'translateY(-50%) scale(1.18)' }, { transform: 'translateY(-50%) scale(1)' }], { duration: 200, easing: 'ease-out' });
         }, delay + FLY - 60));
       }
-    }, 450);
+    }, 80);
     return () => { clearTimeout(go); timers.forEach(clearTimeout); anims.forEach((a) => a.cancel()); };
   }, [sig, days]); // eslint-disable-line react-hooks/exhaustive-deps
 
