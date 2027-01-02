@@ -23,7 +23,7 @@ import { ExcludedRows } from './NextTimeAsk';
 import { blankDraft, countKinds, draftFromRule, eventsInWorks, hasWhat, hasWork, namesFor, pagesOf, toRules, EVENT_CHOICES, GOODS_CHOICES, type EditorPage, type RuleDraft } from './ruleDraft';
 
 // 条件を追加・直す所（2026-12-28 作り直し）。1ページに問いは1つ:
-//   どの作品 → 何を →（グッズなら）だれの →（イベントなら）どこで → 入れ方 → はじめました
+//   どの作品 → 何を →（グッズなら）だれの →（イベントなら）どこで → 入れ方 → はじめました（会員だけ）
 // 上に「◯◯ の アクスタ・缶バッジ」の文が、選ぶたびに出来ていく。文の中を押すと、そのページへ戻れる。
 // 前は全部の項目が1画面に並んでいて、何から選べばよいか分からなかった（柴野「条件を選ぶ所が複雑」）。
 // 無料の人の2つ目の条件・「自動で入れる」は、選んだ内容を覚えてからプレミアムの案内へ（戻ると続きから）
@@ -128,6 +128,8 @@ export default function RuleEditor({ start, page: startPage, works, colors, even
       haptic.success();
       onSaved(saved);
       if (d.id) { toast('保存しました'); onClose(false); return; }
+      // 無料の人は条件が1つまでで、ここで続けて足す物が無い。候補の並ぶ所へすぐ戻す（「これではじめる」と同じ形）
+      if (!premium) { toast('はじめました'); onClose(true); return; }
       setMade(saved);
       go('done');
     } finally {
@@ -165,7 +167,7 @@ export default function RuleEditor({ start, page: startPage, works, colors, even
         <div ref={scroller} className="absolute inset-x-0 px-4 overflow-x-hidden"
           style={{ top: 'calc(var(--sat) + 54px)', bottom: 0, overflowY: 'scroll', WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain', paddingBottom: `calc(var(--sab) + ${showBar ? 104 : 32}px)` }}>
           {page === 'done' ? (
-            <Done made={made} premium={premium} colors={colors} nameOf={nameOf} onAgain={again} />
+            <Done made={made} colors={colors} nameOf={nameOf} onAgain={again} />
           ) : (
             <>
               <Sentence d={d} page={page} color={color} works={d.works.map((id) => nameOf(id)!)} matches={matches} ready={ready} small={page === 'work' && !hasWork(d)} go={(p) => { haptic.select(); go(p); }} />
@@ -550,9 +552,9 @@ function HowPage({ d, premium, sample, toAdd, addNow, onAddNow, onMode, onAuto }
   );
 }
 
-/** はじめたあと: 出来た条件と、もう1つ追加（同じ作品のほかの種類／ほかの作品の同じ種類／ほかの条件） */
-function Done({ made, premium, colors, nameOf, onAgain }: {
-  made: SavedRule[]; premium: boolean; colors: Map<string, string>; nameOf: (id: string | null) => string | null;
+/** はじめたあと（会員だけ）: 出来た条件と、もう1つ追加（同じ作品のほかの種類／ほかの作品の同じ種類／ほかの条件） */
+function Done({ made, colors, nameOf, onAgain }: {
+  made: SavedRule[]; colors: Map<string, string>; nameOf: (id: string | null) => string | null;
   onAgain: (patch: Partial<RuleDraft>, to: EditorPage, many?: boolean) => void;
 }) {
   const first = made[0]?.rule;
@@ -562,7 +564,7 @@ function Done({ made, premium, colors, nameOf, onAgain }: {
     <button key={key} onClick={onClick} className="pressable w-full min-h-[58px] py-2 flex items-center gap-2.5 text-left border-b border-subtle">
       {dot && <i className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: dot }} />}
       <span className="flex-1 min-w-0 text-[15px] font-bold leading-snug">{text}</span>
-      {!premium && FEATURE_PREMIUM ? <CrownBadge /> : <ChevronRight size={18} className="text-label-tertiary flex-shrink-0" />}
+      <ChevronRight size={18} className="text-label-tertiary flex-shrink-0" />
     </button>
   );
   return (
@@ -579,7 +581,7 @@ function Done({ made, premium, colors, nameOf, onAgain }: {
               <RuleThumb rule={r.rule} color={c} onTint />
               <span className="flex-1 min-w-0">
                 <RuleSentence rule={r.rule} workName={nameOf(r.rule.workId)} className="text-[15px] font-bold" />
-                <span className="block mt-0.5 text-[13px]" style={{ color: inkOf(c) }}>{[tailText(r.rule), howText(r, premium)].filter(Boolean).join('・')}</span>
+                <span className="block mt-0.5 text-[13px]" style={{ color: inkOf(c) }}>{[tailText(r.rule), howText(r, true)].filter(Boolean).join('・')}</span>
               </span>
             </div>
           );
@@ -589,7 +591,7 @@ function Done({ made, premium, colors, nameOf, onAgain }: {
         <div className="mt-6">
           <p className="pb-2 text-[13px] font-bold text-label-secondary border-b border-subtle">もう1つ追加</p>
           {made.length === 1 && first.workId && what && row('kinds', `${nameOf(first.workId)}のほかの種類`, () => onAgain({ works: [first.workId!] }, 'what'), colors.get(first.workId))}
-          {first.workId && what && row('works', `ほかの作品の${what}`, () => onAgain({ whole: cats.length ? null : first.kind, categories: cats, preorderOnly: first.preorderOnly }, 'work', premium))}
+          {first.workId && what && row('works', `ほかの作品の${what}`, () => onAgain({ whole: cats.length ? null : first.kind, categories: cats, preorderOnly: first.preorderOnly }, 'work', true))}
           {row('new', 'ほかの条件', () => onAgain({}, 'work'))}
         </div>
       )}
