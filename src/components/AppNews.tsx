@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { ChevronRight, IdCard } from 'lucide-react';
+import { CalendarCheck, ChevronRight, IdCard, Images } from 'lucide-react';
 import TrayIcon from './nav/TrayIcon';
 import Sheet from './ui/Sheet';
 import { appVersion, newer, platform, storeUrl, storeVersion, type Platform } from '../lib/storeUpdate';
@@ -11,6 +11,10 @@ import { markHintShownToday, markHintsSeen, markNewsShownToday } from '../lib/hi
 import { hasAutoAddRules } from '../lib/autoAdd';
 import { CALENDAR, leftFirstScreen, takeOverlay, useLeftFirstScreen } from '../lib/firstScreen';
 import { hasOshiCards } from '../lib/nextOne';
+import { peekSaved } from '../lib/savedStore';
+import { nextDateOf } from '../lib/story';
+import { isBirthdayEvent } from '../lib/birthday';
+import { useAuth } from '../contexts/AuthContext';
 import { tourBusy } from './OnboardingTour';
 
 // アプリを開いたときに1つだけ出す知らせ（2026-12-20 柴野）。
@@ -51,11 +55,19 @@ export const newsHoldsHints = (): boolean => {
   return newsPending() && !(waiting && (at === CALENDAR ? leftFirstScreen() : !TAB_ROOTS.includes(at)));
 };
 
-// 知らせに並べる物。くどくならないよう、触ってほしい2つだけ（2026-12-28 メンバーのメモ「1つ、2つに絞って確実に使わせる」）
+// 知らせに並べる物。押せばその画面へ（2027-01-02 柴野「3、4つくらいまでなら入れて、そこで動線を作っていい」。前は2つ）
 const ROWS: { icon: ReactNode; title: string; text: string; to: string; name: string }[] = [
   { icon: <TrayIcon size={24} />, title: 'おまかせ', text: '作品と種類を選ぶと、新しい予定が届く', to: '/auto-add', name: 'omakase' },
+  { icon: <CalendarCheck size={22} />, title: '当落・支払い・届く日', text: '買った後の日も、同じ予定に', to: '/saved', name: 'own' }, // ♡ した予定があれば、その詳細へ
   { icon: <IdCard size={22} />, title: '推しカード', text: '推しを1枚にして、X で共有', to: '/mypage', name: 'card' }, // まだ無い人は作る画面へ
+  { icon: <Images size={22} />, title: '日めくり', text: '締切までの日を1枚にして、X で共有', to: '/himekuri', name: 'himekuri' },
 ];
+/** ♡ した予定のうち、これからの日が一番近い物の詳細。無ければカレンダー。誕生日と自分だけの予定の詳細には、日を入れる行が無い */
+function ownPath(userId: string | undefined): string {
+  const near = (userId ? peekSaved(userId) ?? [] : []).filter((e) => !e.personal && !isBirthdayEvent(e))
+    .flatMap((e) => nextDateOf(e) ?? []).sort((a, b) => a.date.localeCompare(b.date))[0];
+  return near ? `/item/${near.event.id}` : '/saved';
+}
 // 前の知らせ（'2026-12-big'・2026-12-20）に並べていた物。ウィジェットとステッカーは、描ける版のアプリ（widgetSupported）だけ
 //   ホーム画面にウィジェット「開かなくても、締切まであと何日か分かる」/widgets（LayoutGrid）
 //   ステッカーボード「推しの写真で、ホーム画面を自分だけのボードに」/stickers（Sticker）
@@ -67,6 +79,7 @@ type Show = { kind: 'update'; p: Platform; latest: string } | { kind: 'news' };
 export default function AppNews() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [show, setShow] = useState<Show | null>(null);
   // 1回の起動で1回だけ確かめる。state にすると、立てたときに下の effect が片付けられて、確かめた結果を捨ててしまう
   const checked = useRef(false);
@@ -75,12 +88,12 @@ export default function AppNews() {
   const [due, setDue] = useState<Show | null>(null);
   const left = useLeftFirstScreen();
   const atTab = TAB_ROOTS.includes(pathname);
-  // おまかせをはじめる知らせなので、おまかせの上には出さない（すすめから来て、始まった直後にかぶさっていた）
+  // おまかせへ誘う知らせなので、おまかせの上には出さない（すすめから来て、始まった直後にかぶさっていた）
   const canShow = atTab && left && pathname !== CALENDAR && !(due?.kind === 'news' && pathname === '/auto-add');
 
   useEffect(() => {
-    // 案内の前に入れた人（新しく入れた人）は、紹介を見たことにする。もうおまかせを始めた人も（出さない知らせを待つ間、ヒントまで止まっていた）
-    if (!onboarded() || hasAutoAddRules()) set(NEWS_KEY, NEWS_ID);
+    // 案内の前に入れた人（新しく入れた人）は、紹介を見たことにする
+    if (!onboarded()) set(NEWS_KEY, NEWS_ID);
   }, []);
 
   useEffect(() => {
@@ -103,8 +116,6 @@ export default function AppNews() {
         setDue({ kind: 'update', p, latest });
         return;
       }
-      // 条件は起動の後に読み終えることがあるので、ここでも見る
-      if (hasAutoAddRules()) set(NEWS_KEY, NEWS_ID);
       if (get(NEWS_KEY) === NEWS_ID) { decided = true; return; }
       found.current = true;
       waiting = true;
@@ -122,8 +133,6 @@ export default function AppNews() {
       if (tourBusy() || document.querySelector('[role="dialog"]') || new URLSearchParams(window.location.search).has('story')) { timer = window.setTimeout(open, 1000); return; }
       decided = true;
       setDue(null);
-      // 待っている間におまかせを始めた人には出さない
-      if (due.kind === 'news' && hasAutoAddRules()) { set(NEWS_KEY, NEWS_ID); return; }
       if (!takeOverlay(due.kind)) return;
       // 同じ日に、投稿の声かけ（PostNudge）を続けて出さない
       markNewsShownToday();
@@ -156,15 +165,17 @@ export default function AppNews() {
   const close = () => { set(NEWS_KEY, NEWS_ID); markHintShownToday(); setShow(null); };
   // 「あとで」の人に、同じおまかせの話を下の帯でもう1回しない（カレンダーの下の行は残る）
   const later = () => { markHintsSeen('oma-go', 'm-autoadd'); close(); };
+  const hasRules = hasAutoAddRules();
   const go = (to: string, name: string) => { logMoment(`/news/${name}`); close(); navigate(to, to === '/card' ? { state: { from: 'next' } } : undefined); };
+  // 読み上げの名前は、ヒント（Hints.tsx）がこの知らせを見分けるのに使っているので変えない
   return (
     <Sheet onClose={later} showClose={false} maxHeight="85dvh" ariaLabel="新しくなったところ">
       <div className="px-5 pt-1 pb-5">
         <p className="text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>アップデート</p>
-        <p className="mt-1 text-[24px] font-extrabold leading-tight">新しくなったところ</p>
+        <p className="mt-1 text-[24px] font-extrabold leading-tight">探さなくても届く。<span className="block">推しは1枚で共有</span></p>
         <div className="mt-3">
           {ROWS.map((r) => (
-            <button key={r.name} onClick={() => go(r.name === 'card' && !hasOshiCards() ? '/card' : r.to, r.name)} className="pressable w-full flex items-center gap-3.5 min-h-[64px] text-left border-b border-subtle last:border-b-0">
+            <button key={r.name} onClick={() => go(r.name === 'card' && !hasOshiCards() ? '/card' : r.name === 'own' ? ownPath(user?.id) : r.to, r.name)} className="pressable w-full flex items-center gap-3.5 min-h-[64px] text-left border-b border-subtle last:border-b-0">
               <span className="w-11 h-11 rounded-[14px] flex-shrink-0 flex items-center justify-center" style={{ backgroundColor: 'var(--fill-tertiary)' }} aria-hidden>{r.icon}</span>
               <span className="flex-1 min-w-0">
                 <span className="block text-[15px] font-bold">{r.title}</span>
@@ -175,8 +186,8 @@ export default function AppNews() {
           ))}
         </div>
         {/* 一番押されるボタンで、いちばん触ってほしい所へ（2027-01-02。前は閉じるだけだった） */}
-        <button onClick={() => go('/auto-add', 'start')} className="pressable mt-4 w-full h-[52px] rounded-full text-[15px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>おまかせをはじめる</button>
-        <button onClick={() => later()} className="pressable mt-1 w-full h-[44px] text-[15px] font-bold text-label-secondary">あとで</button>
+        {!hasRules && <button onClick={() => go('/auto-add', 'start')} className="pressable mt-4 w-full h-[52px] rounded-full text-[15px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>おまかせをはじめる</button>}
+        <button onClick={() => later()} className="pressable mt-1 w-full h-[44px] text-[15px] font-bold text-label-secondary">{hasRules ? '閉じる' : 'あとで'}</button>
       </div>
     </Sheet>
   );

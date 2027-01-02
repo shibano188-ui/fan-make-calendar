@@ -145,7 +145,7 @@ export function WorkStoryCard({ group, followDays, next, height, onStory, onPick
             </span>
           )}
         </button>
-        <button onClick={() => onSearch()}
+        <button data-tour="work-search" onClick={() => onSearch()}
           className="pressable tap-h44 w-full mt-1.5 h-[34px] text-[13px] font-bold text-label-secondary">
           この作品を探す
         </button>

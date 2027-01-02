@@ -288,7 +288,7 @@ export default function Home() {
       .filter((e): e is CalendarEvent => !!e && !isHidden(e) && deriveStatus(e, today) !== 'ended');
   }, [items, passed, isHidden, today]);
   const [passedOpen, setPassedOpen] = useState(false);
-  // 作品カードの下: 誕生日とイベント。フォロー中の作品が先で、無ければほかの作品から（必ず見えるように。2026-12-28 柴野）
+  // 作品カードの下: 誕生日とイベント。誕生日はフォロー中が先で、無ければほかの作品から。イベントはフォロー中の作品だけ（2027-01-02 柴野）
   const shownItems = useMemo(() => (items ?? []).filter((e) => !isHidden(e)), [items, isHidden]);
   const birthdays = useMemo(() => upcomingBirthdays(shownItems, today).filter((e) => !!e.workId), [shownItems, today]);
   const events = useMemo(() => homeEvents(shownItems, followIds, today), [shownItems, followIds, today]);

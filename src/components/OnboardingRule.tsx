@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search } from 'lucide-react';
 import { listAllParticipatedWorks, type Work } from '../lib/api';
 import { listAutoAddRules, saveAutoAddRule } from '../lib/autoAdd';
 import { eventCategories, matchesRule } from '../lib/autoAddMatch';
@@ -178,7 +177,7 @@ function Guide({ bar }: { bar: RefObject<HTMLDivElement | null> }) {
       <div ref={ref} className="absolute inset-x-0 max-w-app mx-auto px-4" style={{ top: bottom + 12, visibility: ready ? undefined : 'hidden' }}>
         {/* 3行目は、種類を絞ると他がもう見られないと思わせないため */}
         <TourBubble icon={TrayIcon} title="好きな種類を選ぶだけ" arrow="up"
-          body={<>合う予定が届きます<span className="block">ほかの予定も <Search size={13} role="img" aria-label="探す" aria-hidden={false} className="inline-block align-[-2px]" /> でいつでも探せます</span></>} />
+          body={<>合う予定が届きます<span className="block">ほかの予定も、ホームから見られます</span></>} />
       </div>
     </div>
   );
