@@ -8,7 +8,7 @@ import { getLike } from '../lib/likeStore';
 import { passEvent, restorePassed, usePassed } from '../lib/passed';
 import { useDismissed } from '../lib/dismissed';
 import { matchesRule, cleanRule, AUTO_ADD_MAX_RULES, type AutoAddRule } from '../lib/autoAddMatch';
-import { firstRuleFor } from '../lib/autoAddSuggest';
+import { firstRuleFor, openEvents } from '../lib/autoAddSuggest';
 import { markHintsSeen } from '../lib/hintsSeen';
 import { markOmaSeen } from '../lib/omaFresh';
 import { freeCutoff, isStoryNew, nextDateOf, nextFreeDelivery, storySince } from '../lib/story';
@@ -302,7 +302,10 @@ export default function AutoAdd() {
   }, [location.state]);
   const idea = useMemo(() => {
     if (rules?.length !== 0 || !likedIds) return null;
-    return firstRuleFor({ events, pool, works, likedIds, decided: (e) => !undecided(e, likedIds), cutoff, premium, today, given });
+    const src = { events, pool, works, likedIds, decided: (e: CalendarEvent) => !undecided(e, likedIds), cutoff, premium, today, given };
+    const rule = firstRuleFor(src);
+    // 箱の数は、はじめた先の「候補 ◯件」と同じ数え方（前は ♡ 済みも数えていて、15件が9件に減って見えた）
+    return rule && { rule, open: openEvents(src).filter((e) => matchesRule(rule, e, today)) };
   }, [rules, events, likedIds, works, pool, today, given, premium, cutoff, passed, removed]); // eslint-disable-line react-hooks/exhaustive-deps
   const startIdea = async (rule: AutoAddRule) => {
     // 描き直しの前に続けて押されても、2つ作らない
@@ -366,8 +369,8 @@ export default function AutoAdd() {
           </div>
         ) : !ready || (touring && !deck) ? <SkeletonList count={3} /> : !rules.length ? (
           idea
-            ? <FirstRule rule={idea} workName={workName(idea.workId)} color={idea.workId ? colors.get(idea.workId) : undefined} matches={pool.filter((e) => matchesRule(idea, e, today))}
-                premium={premium} busy={starting} onStart={() => void startIdea(idea)} onEdit={() => { haptic.select(); setEditing({ draft: draftFromRule(idea, 'add'), page: 'what' }); }} onNew={() => openNew()} />
+            ? <FirstRule rule={idea.rule} workName={workName(idea.rule.workId)} color={idea.rule.workId ? colors.get(idea.rule.workId) : undefined} matches={idea.open}
+                premium={premium} busy={starting} onStart={() => void startIdea(idea.rule)} onEdit={() => { haptic.select(); setEditing({ draft: draftFromRule(idea.rule, 'add'), page: 'what' }); }} onNew={() => openNew()} />
             : <NoFollow onFollow={() => { haptic.select(); setFollowOpen(true); }} />
         ) : (
           <>
@@ -562,7 +565,7 @@ function FirstRule({ rule, workName, color, matches, premium, busy, onStart, onE
       <div role="button" tabIndex={0} onClick={edit} onKeyDown={(e) => { if (e.key === 'Enter') edit(); }} className="pressable">
         {/* 中の字は押せないボタンなので、押した事が外の箱へ届くようにする（iOS）。会員は、押すと自動で入り始めることを先に見せる */}
         <div className="pointer-events-none">
-          <Sentence d={draftFromRule(rule, 'add')} page="what" color={color} works={workName ? [workName] : []} matches={matches} ready
+          <Sentence d={draftFromRule(rule, 'add')} page="what" color={color} works={workName ? [workName] : []} matches={matches} ready label="候補"
             note={premium ? howText({ mode: 'add' }, true) : undefined} />
         </div>
       </div>

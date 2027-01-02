@@ -222,10 +222,12 @@ function BarButton({ main, disabled, onClick, children }: { main?: boolean; disa
 }
 
 /** 選ぶたびに出来ていく文と、いまある予定の数。文の中を押すと、そのページへ（go が無ければ見せるだけ。最初の案内） */
-export function Sentence({ d, page, color, works, matches, ready, small, note, go }: {
+export function Sentence({ d, page, color, works, matches, ready, small, note, label = '今ある予定', go }: {
   d: RuleDraft; page: EditorPage; color?: string; works: string[]; matches: CalendarEvent[]; ready: boolean; small?: boolean; go?: (p: EditorPage) => void;
   /** 2行目の右端に添える字（受注・地域などがあれば、そちらを出す） */
   note?: string;
+  /** 数の前の字。matches に何を渡したかに合わせる */
+  label?: string;
 }) {
   const n = d.categories.length;
   const what = d.whole === 'goods' ? 'グッズ' : d.whole === 'event' ? 'イベント' : d.whole === 'all' ? (d.keywords.length ? 'ぜんぶ' : '予定ぜんぶ')
@@ -253,7 +255,7 @@ export function Sentence({ d, page, color, works, matches, ready, small, note, g
           {ready && (
             <>
               {matches.length > 0 && <span className="flex flex-shrink-0">{matches.slice(0, tail && tail !== note ? 2 : 4).map((e, i) => <span key={e.id} className="rounded-[9px]" style={{ marginLeft: i ? -6 : 0, boxShadow: '0 0 0 1.5px var(--bg-primary)' }}><Thumb e={e} size={28} radius={9} /></span>)}</span>}
-              <span className="flex-shrink-0">今ある予定 <b className="num text-[15px]" style={{ color: 'var(--label-primary)' }}>{matches.length}</b>件</span>
+              <span className="flex-shrink-0">{label} <b className="num text-[15px]" style={{ color: 'var(--label-primary)' }}>{matches.length}</b>件</span>
             </>
           )}
           {tail && hasWhat(d) && <span className="ml-auto min-w-0 truncate font-bold">{tail}</span>}
