@@ -42,8 +42,8 @@ export default function OwnDatesRow({ eventId, goods, onChange }: { eventId: str
       <button className="pressable w-full flex items-center gap-2 min-h-[46px] text-left" aria-expanded={open}
         onClick={() => { haptic.select(); if (!open) setKind(firstKind(dates, goods, today)); setOpen((v) => !v); }}>
         <span className="flex-1 min-w-0 text-[13px] font-bold">当落・支払い・お届けの日</span>
-        {!open && !dates.length ? <Plus size={16} className="text-label-secondary" /> : (
-          <span className="flex items-center gap-0.5 text-[13px] font-bold">
+        {!open && !dates.length ? <Plus data-alpha-clear size={16} className="text-label-secondary" /> : (
+          <span data-alpha-clear className="flex items-center gap-0.5 text-[13px] font-bold">
             {open ? 'たたむ' : '変える'}
             <ChevronDown size={16} className="text-label-secondary" style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform .25s' }} />
           </span>
