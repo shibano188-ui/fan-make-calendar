@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import { ChevronDown, ChevronRight, Clock, Crown, Heart, Plus, Search } from 'lucide-react';
 import { listAllParticipatedWorks, listExploreEvents, listLikedEventIds, toggleLike, type Work } from '../lib/api';
-import { listAutoAddRules, saveAutoAddRule, setAutoAddRuleEnabled, deleteAutoAddRule, listAutoAdded, likeMany, loadAutoAddDraft, saveAutoAddDraft, AUTO_ADD_FREE_RULES, type SavedRule } from '../lib/autoAdd';
+import { listAutoAddRules, saveAutoAddRule, setAutoAddRuleEnabled, deleteAutoAddRule, listAutoAdded, likeMany, loadAutoAddDraft, peekAutoAdd, peekAutoAddRules, saveAutoAddDraft, AUTO_ADD_FREE_RULES, type SavedRule } from '../lib/autoAdd';
 import { sendLike } from '../lib/likeQueue';
 import { getLike } from '../lib/likeStore';
 import { passEvent, restorePassed, usePassed } from '../lib/passed';
@@ -12,7 +12,8 @@ import { firstRuleFor, openEvents } from '../lib/autoAddSuggest';
 import { markHintsSeen } from '../lib/hintsSeen';
 import { markOmaSeen } from '../lib/omaFresh';
 import { freeCutoff, isStoryNew, nextDateOf, nextFreeDelivery, storySince } from '../lib/story';
-import { getCached, setCached, EXPLORE_EVENTS_KEY } from '../lib/swrCache';
+import { getCached, loadCachedLarge, setCached, EXPLORE_EVENTS_KEY } from '../lib/swrCache';
+import { peekFollows } from '../lib/mineCache';
 import { addSeenEventId, loadSeenEventIds, seenKeyOf, FEATURE_PREMIUM, LIKED_EVENT } from '../lib/constants';
 import { buildWorkColorMap } from '../lib/workColors';
 import { todayStr } from '../design/tokens';
@@ -20,7 +21,7 @@ import { usePremium } from '../lib/premium';
 import { useAdBanner } from '../lib/useAdBanner';
 import { useHiddenContent } from '../hooks/useHiddenContent';
 import { logMoment } from '../lib/screenLog';
-import { useAuth } from '../contexts/AuthContext';
+import { useLoadGate } from '../hooks/useLoadGate';
 import { useToast } from '../components/ui/Toast';
 import { useConfirm } from '../components/ui/ConfirmDialog';
 import Toggle from '../components/ui/Toggle';
@@ -33,6 +34,7 @@ import NextTimeAsk from '../components/autoadd/NextTimeAsk';
 import { noteDecided, dropDecided } from '../lib/autoAddLearn';
 import { blankDraft, draftFromRule, poolOf, type EditorPage, type RuleDraft } from '../components/autoadd/ruleDraft';
 import { CrownBadge, EventRow, GoldLine, RuleSentence, RuleThumb, Thumb, UndoPill, howText, kindsText, tailText } from '../components/autoadd/parts';
+import LoadFailed from '../components/ui/LoadFailed';
 import { SkeletonList } from '../components/ui/Skeleton';
 import { useTourStep, tourToExplore } from '../components/OnboardingTour';
 import { haptic } from '../lib/haptics';
@@ -83,13 +85,20 @@ const RULES_SHOWN = 4;
 type Decided = { e: CalendarEvent; dir: 1 | -1 };
 /** 詳細を見て戻ったときに、決めた続き（戻す・◯件をカレンダーに入れました）から出す */
 let keptHistory: Decided[] = [];
+/** この起動で、条件が1つも無いと読めた人。その人には、タブを押すたびに待たせずに箱を出す
+ *  （控えだけの0件は信じない。ほかの端末で作った条件があるかもしれない） */
+let knownNone = '';
+const rulesOf = (uid: string) => peekAutoAdd(uid).rules ?? (knownNone === uid && peekAutoAddRules(uid)?.length === 0 ? [] : null);
+/** おまかせで入った予定の控え（30件まで）。これが届くまで会員の画面を待たせないように */
+const addedKey = (uid: string) => `autoadded:${uid}`;
+const addedOf = (uid?: string) => (uid && getCached<CalendarEvent[]>(addedKey(uid))) || null;
 
 export default function AutoAdd() {
   const navigate = useNavigate();
   const navType = useNavigationType();
   const location = useLocation();
   const [params] = useSearchParams();
-  const { user } = useAuth();
+  const { user, lost, tries, retry } = useLoadGate();
   const toast = useToast();
   const confirm = useConfirm();
   const premium = usePremium();
@@ -100,16 +109,21 @@ export default function AutoAdd() {
   const dismissed = useDismissed();
   const today = todayStr();
 
-  const [rules, setRules] = useState<SavedRule[] | null>(null);
-  const [rulesFailed, setRulesFailed] = useState(false);
-  const [rulesTry, setRulesTry] = useState(0);
-  const [works, setWorks] = useState<Work[]>(() => (user ? getCached<Work[]>(`follows:${user.id}`) ?? [] : []));
+  // 端末の控えから始めて、裏で取り直す（2027-01-02。前はタブを押すたびに骨組みだった）。null・Ready が偽の間は「まだ分からない」で、「無い」ではない
+  const [rules, setRules] = useState<SavedRule[] | null>(() => (user ? rulesOf(user.id) : null));
+  const [likedIds, setLikedIds] = useState<Set<string> | null>(() => (user ? peekAutoAdd(user.id).likedIds : null));
+  const [works, setWorks] = useState<Work[]>(() => (user && peekFollows(user.id)) || []);
   const [worksReady, setWorksReady] = useState(works.length > 0);
   const [events, setEvents] = useState<CalendarEvent[]>(() => getCached<CalendarEvent[]>(EXPLORE_EVENTS_KEY) ?? []);
   const [eventsReady, setEventsReady] = useState(events.length > 0);
-  const [likedIds, setLikedIds] = useState<Set<string> | null>(null);
+  /** 条件と作品を、この画面で読み直した（読めなかった時も、試し終えたら true） */
+  const [fresh, setFresh] = useState(false);
+  const [failed, setFailed] = useState(false);
   // おまかせで入った予定。外した分も、その場で戻せるように残しておく
-  const [recent, setRecent] = useState<CalendarEvent[]>([]);
+  const [recent, setRecent] = useState<CalendarEvent[]>(() => addedOf(user?.id) ?? []);
+  const [recentReady, setRecentReady] = useState(() => !!addedOf(user?.id));
+  /** この画面で読めたか（読めなかった時の空を、控えに書かない） */
+  const recentKnown = useRef(false);
   const [removed, setRemoved] = useState<Set<string>>(new Set());
   const [seen, setSeen] = useState<Set<string>>(loadSeenEventIds);
   const [history, setHistory] = useState<Decided[]>(() => (navType === 'POP' ? keptHistory : []));
@@ -123,34 +137,60 @@ export default function AutoAdd() {
 
   useEffect(() => { keptHistory = history; }, [history]);
 
-  const reloadWorks = () => {
-    if (!user) return;
-    listAllParticipatedWorks(user.id).then((ws) => { setWorks(ws); setCached(`follows:${user.id}`, ws); }).catch(() => {}).finally(() => setWorksReady(true));
+  /** 条件を変えた回数。読んでいる途中に変えたら、その返事で上書きせずに読み直す */
+  const edits = useRef(0);
+  const readRules = async (uid: string, alive: () => boolean): Promise<void> => {
+    const n = edits.current;
+    const rs = await listAutoAddRules(uid);
+    if (!alive()) return;
+    if (n !== edits.current) return readRules(uid, alive);
+    if (!rs.length) knownNone = uid;
+    setRules(rs);
   };
+  /** 条件と作品の読み直し（読めても読めなくても終わる） */
+  const head = useRef<Promise<unknown>>(Promise.resolve());
+  const readWorks = (uid: string) => listAllParticipatedWorks(uid).then((ws) => { setWorks(ws); setWorksReady(true); });
+  const reloadWorks = () => { if (user) readWorks(user.id).catch(() => {}); };
+  /** いま画面に入っている中身の持ち主 */
+  const owner = useRef(user?.id);
   useEffect(() => {
-    if (!user) { setWorksReady(true); setEventsReady(true); setLikedIds(new Set()); return; }
-    let alive = true;
-    reloadWorks();
-    listLikedEventIds(user.id).then((ids) => { if (alive) setLikedIds(ids); }).catch(() => { if (alive) setLikedIds(new Set()); });
-    listAutoAdded(user.id).then((es) => { if (alive) setRecent(es); }).catch(() => {});
+    if (!user) return;
+    const uid = user.id;
+    let on = true;
+    const alive = () => on;
+    // 利用者が後から決まった起動・別の人に替わった時も、控えから始める
+    if (owner.current !== uid) {
+      owner.current = uid;
+      recentKnown.current = false;
+      const ws = peekFollows(uid) ?? [], added = addedOf(uid);
+      setRules(rulesOf(uid)); setLikedIds(peekAutoAdd(uid).likedIds); setWorks(ws); setWorksReady(ws.length > 0); setRecent(added ?? []); setRecentReady(!!added);
+    }
+    const bad = () => { if (on) setFailed(true); };
+    setFailed(false);
+    const reads = [readRules(uid, alive), readWorks(uid)];
+    reads.forEach((p) => p.catch(bad));
+    head.current = Promise.allSettled(reads);
+    void head.current.then(() => { if (on) setFresh(true); });
+    listLikedEventIds(uid).then((ids) => { if (on) setLikedIds(ids); }).catch(bad);
+    // 読めなくても、ほかの中身は出す
+    listAutoAdded(uid).then((es) => { if (on) { recentKnown.current = true; setRecent(es); } }).catch(() => {}).finally(() => { if (on) setRecentReady(true); });
+    const putEvents = (es?: CalendarEvent[]) => { if (on && es?.length) { setEvents(es); setEventsReady(true); } };
+    if (!eventsReady) void loadCachedLarge<CalendarEvent[]>(EXPLORE_EVENTS_KEY).then(putEvents);
     // 探すと同じ期間・同じ覚え書き（すでに探すを開いていれば取り直さない）
-    listExploreEvents(shiftMonths(today, -12), shiftMonths(today, 18)).then((es) => { if (alive) setEvents(es); }).catch(() => {}).finally(() => { if (alive) setEventsReady(true); });
-    return () => { alive = false; };
-  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!user) { setRules([]); return; }
-    let alive = true;
-    setRulesFailed(false);
-    listAutoAddRules(user.id).then((rs) => { if (alive) setRules(rs); }).catch(() => { if (alive) setRulesFailed(true); });
-    return () => { alive = false; };
-  }, [user?.id, rulesTry]); // eslint-disable-line react-hooks/exhaustive-deps
+    listExploreEvents(shiftMonths(today, -12), shiftMonths(today, 18)).then((es) => { putEvents(es); if (on) setEventsReady(true); }).catch(bad);
+    return () => { on = false; };
+  }, [user?.id, tries]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (user && recentKnown.current) setCached(addedKey(user.id), recent.filter((e) => !removed.has(e.id))); }, [user?.id, recent, removed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 開いたらすぐ「条件を追加」になる入口: 作りかけ（プレミアムの案内へ行く前・ホームのまとめ・作品ごとのスイッチ）／
   // 探すの絞り込み（state.rule）／ほかの画面から（?new=1、作品も決まっているなら &work=<id>）
   const opened = useRef(false);
   const wantNew = params.get('new') === '1', wantWork = params.get('work');
+  // これから勝手に開く時は、控えで先に描かない（開くまでの間に、カードを押し間違える）
+  const [hasDraft] = useState(() => !!loadAutoAddDraft());
+  const opening = !fresh && (wantNew || hasDraft || !!(location.state as { rule?: unknown } | null)?.rule);
   useEffect(() => {
-    if (!rules || !worksReady) return;
+    if (!rules || !worksReady || !fresh) return;
     if (wantNew) {
       opened.current = true;
       const w = works.find((x) => x.id === wantWork);
@@ -165,7 +205,7 @@ export default function AutoAdd() {
     const fromFilters = !!raw && typeof raw === 'object';
     if (draft) setEditing({ draft: draftFromRule(draft.rule, draft.mode), page: 'how', fromFilters });
     else if (fromFilters) setEditing({ draft: draftFromRule(cleanRule(raw as Record<string, unknown>), 'add'), page: 'how', fromFilters });
-  }, [rules, worksReady, wantNew, wantWork]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [rules, worksReady, fresh, wantNew, wantWork]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const colors = useMemo(() => buildWorkColorMap(works), [works]);
   const workName = (id: string | null) => (id ? works.find((w) => w.id === id)?.name ?? '作品' : null);
@@ -257,12 +297,16 @@ export default function AutoAdd() {
   // ─── 条件 ───
   const onToggle = async (r: SavedRule, next: boolean) => {
     haptic.select();
+    edits.current++;
     const put = (on: boolean) => setRules((rs) => (rs ?? []).map((x) => (x.id === r.id ? { ...x, enabled: on } : x)));
     put(next);
     setHistory([]);
-    if (!(await setAutoAddRuleEnabled(r.id, next))) { put(!next); toast('変更できませんでした。時間をおいてお試しください', 'error'); }
+    const ok = await setAutoAddRuleEnabled(r.id, next);
+    edits.current++;
+    if (!ok) { put(!next); toast('変更できませんでした。時間をおいてお試しください', 'error'); }
   };
   const putRules = (saved: SavedRule[]) => {
+    edits.current++;
     setHistory([]);
     setRules((rs) => {
       const list = [...(rs ?? [])];
@@ -274,6 +318,7 @@ export default function AutoAdd() {
     haptic.select();
     if (!(await confirm({ title: 'この条件を消しますか？', confirmLabel: '消す', destructive: true }))) return;
     if (!(await deleteAutoAddRule(id))) { toast('消せませんでした。時間をおいてお試しください', 'error'); return; }
+    edits.current++;
     setRules((rs) => (rs ?? []).filter((x) => x.id !== id));
     setHistory([]);
     setEditing(null);
@@ -312,6 +357,9 @@ export default function AutoAdd() {
     if (!user || startingNow.current) return;
     startingNow.current = true;
     setStarting(true);
+    // 控えで出している間に押されたら、読み直しが終わるのを待つ（ほかの端末で作った条件があれば、そちらが画面に出る）
+    await head.current;
+    if (peekAutoAddRules(user.id)?.length) { startingNow.current = false; setStarting(false); return; }
     const s = await saveAutoAddRule(user.id, rule, 'add').catch(() => null);
     startingNow.current = false;
     setStarting(false);
@@ -322,14 +370,15 @@ export default function AutoAdd() {
     toast('はじめました');
   };
 
-  const ready = rules !== null && worksReady && eventsReady && likedIds !== null;
+  // 会員は、入った予定の数も分かるまで待つ（分かる前に「次の…から自動で入ります」と出ると、入っているのに入っていないように見える）
+  const ready = rules !== null && worksReady && eventsReady && likedIds !== null && (free || recentReady) && !opening;
   // ここまで見た（下のバーの受け皿の ♡ を消す）。案内の途中に見せた9時より後の物は、次の9時にまた候補になるので数えない
   const seenUntil = premium ? null : freeCutoff();
   useEffect(() => { if (ready && user) markOmaSeen(user.id, events, seenUntil); }, [ready, user?.id, events, seenUntil]); // eslint-disable-line react-hooks/exhaustive-deps
   // 最初の案内（OnboardingTour）で、候補のカードに ♡ をやってもらっているところ。カードだけを出す
   // （条件・新着・プレミアムの案内へ飛ぶ物は出さない）。♡ できるカードが無くなったら、今までの「探すで ♡」へ回す
   const deck = free && active.length > 0 && (left > 0 || !finished);
-  const stuck = touring && (ready || rulesFailed) && !deck && !likedNow.length;
+  const stuck = touring && (ready || failed) && !deck && !likedNow.length;
   useEffect(() => { if (stuck) tourToExplore(); }, [stuck]);
   const atLimit = free && (rules?.length ?? 0) >= AUTO_ADD_FREE_RULES;
   const kept = recent.filter((e) => !removed.has(e.id));
@@ -363,11 +412,9 @@ export default function AutoAdd() {
       </div>
 
       <div className="px-4 pt-1 pb-8">
-        {rulesFailed && !touring ? (
-          <div className="text-center py-16">
-            <button onClick={() => setRulesTry((n) => n + 1)} className="pressable tap-44 inline-flex items-center px-4 py-2 rounded-full text-[15px] font-bold" style={{ backgroundColor: 'var(--fill-tertiary)' }}>もう一度読み込む</button>
-          </div>
-        ) : !ready || (touring && !deck) ? <SkeletonList count={3} /> : !rules.length ? (
+        {!ready || (touring && !deck) ? (
+          (failed || lost) && !touring ? <LoadFailed onRetry={retry} /> : <SkeletonList count={3} />
+        ) : !rules.length ? (
           idea
             ? <FirstRule rule={idea.rule} workName={workName(idea.rule.workId)} color={idea.rule.workId ? colors.get(idea.rule.workId) : undefined} matches={idea.open}
                 premium={premium} busy={starting} onStart={() => void startIdea(idea.rule)} onEdit={() => { haptic.select(); setEditing({ draft: draftFromRule(idea.rule, 'add'), page: 'what' }); }} onNew={() => openNew()} />
