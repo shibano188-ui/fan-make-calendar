@@ -71,7 +71,6 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
 
   const pick = () => {
     if (!userId) { toast('画像を追加するにはログインが必要です'); return; }
-    haptic.select();
     // iOS ではファイル入力を押すと「写真を撮る」が出て、カメラの利用目的が無いので落ちる（lib/pickPhoto.ts）。ネイティブは写真ライブラリだけを開く
     if (!hasNativePhotoPicker()) { fileRef.current?.click(); return; }
     void pickPhotoFile().then((res) => {
@@ -121,7 +120,6 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
   };
 
   const more = async (img: BirthdayImage) => {
-    haptic.select();
     if (img.userId === userId) {
       if (!(await confirm({ title: 'この画像を消しますか？', confirmLabel: '消す', destructive: true }))) return;
       await deleteBirthdayImage(img.id).then(load, () => toast('消せませんでした', 'error'));

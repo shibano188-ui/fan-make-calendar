@@ -53,7 +53,6 @@ export default function Follows() {
   useEffect(reload, [user?.id, tries]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openAdd = () => {
-    haptic.select();
     // 上限の人は、作品名を打たせてから止めない（2027-01-02）
     if (limit !== null && follows && !canFollowMore(follows.length, premium)) { logMoment('/gate/follow'); navigate('/premium?from=follow'); return; }
     setSheetOpen(true);
@@ -99,7 +98,7 @@ export default function Follows() {
                 return (
                   <div key={w.id} className={`border-b border-subtle ${premium ? 'pt-3.5 pb-2.5' : 'py-3'}`}>
                     <div className="flex items-center gap-1">
-                    <button onClick={() => { haptic.select(); navigate(`/explore?q=${encodeURIComponent(w.name)}`); }}
+                    <button onClick={() => navigate(`/explore?q=${encodeURIComponent(w.name)}`)}
                       className="pressable flex-1 min-w-0 flex items-center gap-2.5 text-left">
                       {workImages[w.id]
                         ? <img src={workImages[w.id]} alt="" className="w-8 h-8 rounded-[8px] object-cover flex-shrink-0" />

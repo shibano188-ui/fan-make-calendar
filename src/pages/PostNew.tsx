@@ -1316,12 +1316,12 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                 style={canSave ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-tertiary)' }}>
                 <Check size={18} /> {saving ? '投稿中…' : '投稿する'}
               </button>
-              <button onClick={() => { haptic.select(); setReview(false); window.scrollTo(0, 0); }}
+              <button onClick={() => { setReview(false); window.scrollTo(0, 0); }}
                 className="pressable w-full mt-2 py-2.5 rounded-full text-[15px] font-bold" style={{ color: 'var(--accent-text)' }}>
                 内容を直す
               </button>
               {fromList && pendingParsed.length > 0 && (
-                <button onClick={() => { haptic.select(); navigate(-1); }} disabled={saving}
+                <button onClick={() => navigate(-1)} disabled={saving}
                   className="pressable w-full py-2.5 rounded-full text-[15px] font-bold text-label-secondary">
                   このポストのほかの予定 {pendingParsed.length}件
                 </button>
@@ -1335,7 +1335,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           {!personal && !review && !build && <div className="mt-4">
             {!parsedList && fromList && (
               // 一覧から選んだ候補が気に入らなかったとき用（閉じる・スマホの戻るでも同じ）
-              <button onClick={() => { haptic.select(); navigate(-1); }}
+              <button onClick={() => navigate(-1)}
                 className="pressable w-full mb-2 py-2 rounded-[12px] text-[13px] font-bold flex items-center justify-center gap-1"
                 style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--accent-text)' }}>
                 <ChevronLeft size={16} /> 一覧に戻る
@@ -1464,7 +1464,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           ) : (<>
           <div className="flex items-end justify-between">
             <div className={labelCls}>作品 <span style={{ color: 'var(--color-destructive)' }}>*</span></div>
-            <button onClick={() => { haptic.select(); setWorkSheetOpen(true); }}
+            <button onClick={() => setWorkSheetOpen(true)}
               className="pressable flex items-center gap-0.5 text-[13px] font-normal mb-1" style={{ color: 'var(--accent-text)' }}>
               <Search size={13} /> フォロー中から選ぶ
             </button>
@@ -1643,7 +1643,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                 <div key={o.url} className="flex items-center gap-2 rounded-[12px] px-3 py-2" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
                   <div className="flex-1 min-w-0">
                     {/* 押すと開いて確かめられる（投稿画面を離れても下書きは残る） */}
-                    <button onClick={() => { haptic.select(); void openExternal(o.url); }} className="pressable block w-full text-left">
+                    <button onClick={() => { void openExternal(o.url); }} className="pressable block w-full text-left">
                       <div className="text-[13px] truncate">{o.retailer || o.url}{o.shop ? `（${o.shop}）` : ''} <span style={{ color: 'var(--accent-text)' }}>↗</span></div>
                       <div className="text-[11px] text-label-secondary">
                         {o.price ? `¥${o.price.toLocaleString()}` : ''}{import.meta.env.DEV && o.hasAffiliate ? ' ・アフィ対応' : ''}

@@ -86,7 +86,7 @@ function CountRow({ value, rollKey, label, note, onPress }: {
     </>
   );
   return onPress
-    ? <button onClick={() => { haptic.select(); onPress(); }} className={`pressable ${row}`}>{inner}</button>
+    ? <button onClick={() => onPress()} className={`pressable ${row}`}>{inner}</button>
     : <div className={row}>{inner}</div>;
 }
 
@@ -475,7 +475,7 @@ export default function Home() {
   // 値下がり・再入荷があればその件数（中身は専用ページ）。2026-11-07 デザインの一新: 見出しの下に1行で出す。
   // 受け取れることの案内（プレミアム）はマイページへ移した
   const alertRow = alertTotal > 0 ? (
-    <button onClick={() => { haptic.select(); navigate('/price-drops'); }}
+    <button onClick={() => navigate('/price-drops')}
       className="pressable mx-4 mt-3 w-[calc(100%-32px)] flex items-center gap-2 py-2.5 text-left"
       style={{ borderTop: '0.5px solid var(--separator)', borderBottom: '0.5px solid var(--separator)' }}>
       <TrendingDown size={18} aria-hidden style={{ color: 'var(--color-success)' }} className="flex-shrink-0" />
@@ -495,14 +495,14 @@ export default function Home() {
         {/* バナーのすぐ下に、ごく小さく（広告が気になった瞬間に目に入る所。ホームだけ・広告を出しているときだけ） */}
         {adShown && FEATURE_PREMIUM && (
           <div className="flex justify-end -mt-1.5 -mb-1">
-            <button onClick={() => { haptic.select(); navigate('/premium?from=noAds'); }}
+            <button onClick={() => navigate('/premium?from=noAds')}
               className="pressable tap-44 py-1 pl-3 text-[11px] text-label-secondary">広告を消す</button>
           </div>
         )}
         <div className="flex items-center h-11">
           <h1 className="flex-1 text-[24px] font-extrabold">ホーム</h1>
           {/* おまかせと同じく、探すの画面を開く（字を打つ欄は探すに1つ。2027-01-02） */}
-          <button data-hint="home-search" onClick={() => { haptic.select(); navigate('/explore'); }} aria-label="探す" className="pressable tap-44 w-10 h-10 -mr-2 rounded-full flex items-center justify-center"><Search size={22} /></button>
+          <button data-hint="home-search" onClick={() => navigate('/explore')} aria-label="探す" className="pressable tap-44 w-10 h-10 -mr-2 rounded-full flex items-center justify-center"><Search size={22} /></button>
         </div>
       </div>
       <WorkFollowSheet open={followSheetOpen} onClose={() => setFollowSheetOpen(false)} onChanged={reloadFollows} />
@@ -525,7 +525,7 @@ export default function Home() {
       {/* 無料の人の、9時の締めより後に入った新着。数だけ見せて、すぐ見たい人を案内へ。ある日は、小さな1行はこれだけ。
           上下の余白は押せる広さのため（下のカードの並びと重なるので前に出す） */}
       {!loading && hasLate && lateNew && (
-        <button onClick={() => { haptic.select(); logMoment('/late-new/go'); navigate('/premium?from=newEventDigest'); }}
+        <button onClick={() => { logMoment('/late-new/go'); navigate('/premium?from=newEventDigest'); }}
           className="pressable relative z-[1] mx-4 -mt-1 -mb-3 py-3 flex items-center gap-1.5 text-[13px] text-label-secondary text-left">
           <Clock size={13} aria-hidden className="flex-shrink-0" />
           <span>あと<span className="num font-bold text-label-primary">{lateNew.n}</span>件は、{lateNew.when}9時に表示されます</span>

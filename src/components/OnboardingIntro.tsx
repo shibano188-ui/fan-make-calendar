@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { preloadOnboarding } from '../lib/onboardingPreload';
-import { haptic } from '../lib/haptics';
 import LaunchLogo, { LAUNCH_LOGO_MS } from './LaunchLogo';
 
 // オンボーディングの最初の1枚: ようこそ（2026-09-30 柴野「いきなり作品を選ぶから始まると萎える」）。
@@ -58,7 +57,7 @@ export default function OnboardingIntro({ onStart }: { onStart: () => void }) {
 
       <div className="h-[92px] w-full flex items-end justify-center">
         {ready ? (
-          <button onClick={() => { haptic.select(); onStart(); }}
+          <button onClick={() => onStart()}
             className="pressable w-full py-3.5 rounded-full text-[15px] font-bold"
             style={{ backgroundColor: HONEY, color: '#1a1a1a', animation: anim('introText', 0, 380, 'cubic-bezier(0.32,0.72,0,1)') }}>
             はじめる

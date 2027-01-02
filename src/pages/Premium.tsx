@@ -189,7 +189,7 @@ export default function Premium() {
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <div className="mx-auto w-full max-w-app flex-1 flex flex-col min-h-screen">
         <div className="flex items-center justify-between px-2 py-2" style={{ paddingTop: 'calc(var(--sat) + 8px)' }}>
-          <button onClick={() => { haptic.select(); close(); }} aria-label="閉じる" className="pressable tap-44 p-2">
+          <button onClick={() => close()} aria-label="閉じる" className="pressable tap-44 p-2">
             <X size={22} />
           </button>
           <span className="text-[15px] font-bold pr-4">プレミアム</span>
@@ -203,7 +203,7 @@ export default function Premium() {
               ['解約・支払い方法の変更', () => { void manageSubscriptionURL().then(openExternal); }],
               ['無料と比べる', () => setCompare(true)],
             ] as [string, () => void][]).map(([label, onClick], i) => (
-              <button key={label} onClick={() => { haptic.select(); onClick(); }}
+              <button key={label} onClick={() => onClick()}
                 className={`pressable w-full flex items-center gap-2 min-h-[52px] text-left ${i ? 'border-t border-subtle' : ''}`}>
                 <span className="text-[15px] flex-1">{label}</span>
                 <ChevronRight size={16} className="text-label-tertiary" />
@@ -256,7 +256,7 @@ export default function Premium() {
                 </button>
               )}
               <div className="flex items-center justify-center gap-3 mt-1.5 text-[11px]">
-                <button onClick={() => { haptic.select(); setCompare(true); }} className="pressable tap-44 underline text-label-secondary">無料と比べる</button>
+                <button onClick={() => setCompare(true)} className="pressable tap-44 underline text-label-secondary">無料と比べる</button>
                 <SiteLink path="/terms.html" className="tap-44">利用規約</SiteLink>
                 <SiteLink path="/privacy.html" className="tap-44">プライバシー</SiteLink>
                 <button onClick={onRestore} className="pressable tap-44 underline">購入を復元</button>

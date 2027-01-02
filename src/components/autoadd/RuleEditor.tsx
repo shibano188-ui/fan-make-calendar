@@ -93,11 +93,10 @@ export default function RuleEditor({ start, page: startPage, works, colors, even
     if (page === 'done' || at <= 0 || page === root) onClose(made.length > 0); else go(pages[at - 1]);
   };
   useBackToClose(true, back);
-  const next = () => { haptic.select(); go(pages[pages.indexOf(page) + 1] ?? 'how'); };
+  const next = () => go(pages[pages.indexOf(page) + 1] ?? 'how');
 
   // 選んだ内容を覚えて、プレミアムの案内へ。入ったあと（戻ったとき）に「入れ方」から続けられる
   const toPremium = (mode: AutoAddMode = 'add') => {
-    haptic.select();
     logMoment('/gate/autoAdd');
     if (!d.id && ready) saveAutoAddDraft(rules[0], mode);
     onPremium();
@@ -139,7 +138,6 @@ export default function RuleEditor({ start, page: startPage, works, colors, even
 
   /** はじめたあとの「もう1つ追加」 */
   const again = (patch: Partial<RuleDraft>, to: EditorPage, many = false) => {
-    haptic.select();
     setAddNow(false); setMulti(many); setRoot(to);
     setSkip(patch.categories || patch.whole ? made.flatMap((r) => r.rule.workId ?? []) : []);
     setD(blankDraft(patch));
@@ -155,7 +153,7 @@ export default function RuleEditor({ start, page: startPage, works, colors, even
     <div role="dialog" aria-modal="true" aria-label={d.id ? '条件' : '条件を追加'} className="fixed inset-0 z-[110]" style={{ backgroundColor: 'var(--bg-primary)', animation: 'fadeIn 0.18s ease-out' }}>
       <div className="relative mx-auto h-full w-full max-w-app">
         <div className="absolute inset-x-0 top-0 z-10 flex items-center gap-1 px-2" style={{ paddingTop: 'calc(var(--sat) + 6px)', height: 'calc(var(--sat) + 54px)' }}>
-          <button onClick={() => { haptic.select(); back(); }} aria-label="戻る" className="pressable tap-44 p-2"><ArrowLeft size={22} /></button>
+          <button onClick={() => back()} aria-label="戻る" className="pressable tap-44 p-2"><ArrowLeft size={22} /></button>
           <span className="text-[17px] font-bold flex-1">{d.id ? '条件' : '条件を追加'}</span>
           {page !== 'done' && (
             <span aria-hidden className="flex items-center gap-1.5 px-2">
@@ -171,7 +169,7 @@ export default function RuleEditor({ start, page: startPage, works, colors, even
             <Done made={made} colors={colors} nameOf={nameOf} onAgain={again} />
           ) : (
             <>
-              <Sentence d={d} page={page} color={color} works={d.works.map((id) => nameOf(id)!)} matches={matches} ready={ready} small={page === 'work' && !hasWork(d)} go={(p) => { haptic.select(); go(p); }} />
+              <Sentence d={d} page={page} color={color} works={d.works.map((id) => nameOf(id)!)} matches={matches} ready={ready} small={page === 'work' && !hasWork(d)} go={(p) => go(p)} />
               <div key={page} style={{ animation: `${dir === 'fwd' ? 'omaFwd' : 'omaBwd'} 0.24s cubic-bezier(.2,.8,.2,1)` }}>
                 {page === 'work' && (
                   <WorkPage d={d} works={works.filter((w) => !skip.includes(w.id))} colors={colors} pool={pool} today={today} multi={multi}
@@ -199,7 +197,7 @@ export default function RuleEditor({ start, page: startPage, works, colors, even
         {/* 入力中はキーボードの上に乗ってしまうので隠す */}
         {showBar && !typing && (
           <div className="absolute inset-x-0 bottom-0 z-10 px-4 pt-2.5 flex gap-2.5" style={{ backgroundColor: 'var(--bg-primary)', borderTop: '0.5px solid var(--separator)', paddingBottom: 'calc(var(--sab) + 12px)' }}>
-            {page === 'done' ? <BarButton main onClick={() => { haptic.select(); onClose(true); }}>おわる</BarButton> : (
+            {page === 'done' ? <BarButton main onClick={() => onClose(true)}>おわる</BarButton> : (
               <>
                 {(last || page !== 'work') && (
                   <BarButton main={last} disabled={!ready || saving} onClick={() => void save()}>{crown}{d.id ? '保存' : last ? 'はじめる' : 'これではじめる'}</BarButton>
@@ -292,7 +290,7 @@ function Pick({ on, color, icon, dot, count, onClick, children }: {
 
 function Fold({ open, onClick, children }: { open: boolean; onClick: () => void; children: ReactNode }) {
   return (
-    <button onClick={() => { haptic.select(); onClick(); }} aria-expanded={open} className="pressable tap-44 mt-3 py-2 inline-flex items-center gap-1 text-[13px] font-bold text-label-secondary">
+    <button onClick={() => onClick()} aria-expanded={open} className="pressable tap-44 mt-3 py-2 inline-flex items-center gap-1 text-[13px] font-bold text-label-secondary">
       {children}<ChevronDown size={15} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
     </button>
   );

@@ -40,7 +40,7 @@ export default function WorkIconSheet({ works, colors, icons, workImages, own, o
           const src: Source = !(w.id in own) ? 'same' : own[w.id] ? 'own' : 'color';
           const has = !!icons[w.id];
           const st = iconStyleOf(styles, w.id);
-          const pick = () => { haptic.select(); void (src === 'own' ? dotPicker : workPicker).pick(w.id); };
+          const pick = () => { void (src === 'own' ? dotPicker : workPicker).pick(w.id); };
           return (
             <div key={w.id} className="px-4 py-3 flex flex-col gap-2.5" style={{ borderTop: '0.5px solid var(--separator)' }}>
               <div className="flex items-center gap-3">

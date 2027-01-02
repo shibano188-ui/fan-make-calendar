@@ -84,7 +84,7 @@ export default function PostGuide({ onStart, onClose }: { onStart: () => void; o
     return () => { clearTimeout(t1); clearTimeout(t2); };
   }, [stage]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const openSheet = () => { if (stage !== 'post') return; haptic.select(); setStage('sheet'); };
+  const openSheet = () => { if (stage !== 'post') return; setStage('sheet'); };
   const pickFanHive = () => {
     if (stage !== 'sheet') return;
     haptic.light();
@@ -138,7 +138,7 @@ export default function PostGuide({ onStart, onClose }: { onStart: () => void; o
               {stage === 'done' ? '予定になりました' : 'Xで見つけたら、共有するだけ'}
             </h2>
           </div>
-          <button onClick={() => { haptic.select(); onClose(); }} aria-label="閉じる" className="pressable tap-44 p-1 -mr-1 text-label-secondary"><X size={22} /></button>
+          <button onClick={() => onClose()} aria-label="閉じる" className="pressable tap-44 p-1 -mr-1 text-label-secondary"><X size={22} /></button>
         </div>
         <ol className="flex items-center gap-1.5 px-5 mt-2.5" aria-label="手順">
           {STEPS.map((label, i) => (
@@ -171,7 +171,7 @@ export default function PostGuide({ onStart, onClose }: { onStart: () => void; o
 
         <div className="flex gap-2.5 px-5 mt-4">
           {stage === 'done' ? (
-            <button onClick={() => { haptic.select(); onStart(); }}
+            <button onClick={() => onStart()}
               className="pressable flex-1 h-[52px] rounded-full text-[17px] font-bold"
               style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)', animation: 'slideUpIn 0.3s both' }}>
               投稿してみる
@@ -180,7 +180,7 @@ export default function PostGuide({ onStart, onClose }: { onStart: () => void; o
             // 組み上がる間は、下の段の高さだけ取っておく（ボタンが出たときに上が動かないように）
             <div className="h-[52px] w-full flex items-center justify-center">
               {stage === 'build' ? (
-                <button onClick={() => { haptic.select(); finishNow(); }} className="pressable text-[13px] font-bold text-label-secondary px-3 py-2">すぐに見る</button>
+                <button onClick={() => finishNow()} className="pressable text-[13px] font-bold text-label-secondary px-3 py-2">すぐに見る</button>
               ) : (
                 // 自分で押せることを伝える（押さなくても進む）
                 <p key={stage} className="text-[15px] font-bold text-label-secondary" style={{ animation: 'fadeIn 0.3s both' }}>

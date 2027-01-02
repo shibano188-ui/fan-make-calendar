@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Sparkles, Cake, CalendarPlus, ChevronRight, Link2, Share, type LucideIcon } from 'lucide-react';
 import Sheet from './ui/Sheet';
-import { haptic } from '../lib/haptics';
 import { canShareToApp } from '../lib/appShare';
 import { getMyStaffRole } from '../lib/api';
 import { forgetShare, hasDraft } from '../lib/postDraft';
@@ -39,7 +38,7 @@ export default function PostChooser({ open, onClose, onGuide }: { open: boolean;
     return () => { alive = false; };
   }, [open, user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const go = (path: string) => { haptic.select(); onClose(); navigate(path); };
+  const go = (path: string) => { onClose(); navigate(path); };
   const read = () => {
     const v = link.trim();
     if (!v) return;
@@ -89,7 +88,7 @@ export default function PostChooser({ open, onClose, onGuide }: { open: boolean;
         ))}
         {/* X の共有から送るのがいちばん早いのに、案内は初めて＋を押したときの1回だけで、あとから見る所が無かった（2026-12-17 柴野）。
             ブラウザの人にも、アプリでできることとして見せる */}
-        <button onClick={() => { haptic.select(); onClose(); onGuide(); }}
+        <button onClick={() => { onClose(); onGuide(); }}
           className="pressable w-full flex items-center gap-2.5 px-3.5 py-3 text-left">
           <Share size={18} aria-hidden className="flex-shrink-0 text-label-secondary" />
           <span className="flex-1 min-w-0 text-[15px] font-bold">Xの共有からも送れます{!canShareToApp() && <span className="ml-1.5 text-[13px] font-normal text-label-secondary">アプリ版</span>}</span>

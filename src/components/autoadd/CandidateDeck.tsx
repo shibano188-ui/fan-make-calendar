@@ -278,7 +278,7 @@ export default function CandidateDeck({ events, colors, canUndo, onDecide, onUnd
         onDragStart={(ev) => ev.preventDefault()}>
         {cards.map(({ e, role }) => (
           <Card key={e.id} e={e} role={role} color={(e.workId && colors.get(e.workId)) || 'var(--accent-color)'} cardRef={register(e.id, role)} full={full}
-            onOpen={onOpen && (() => { haptic.select(); onOpen(e); })} />
+            onOpen={onOpen && (() => onOpen(e))} />
         ))}
       </div>
       <div ref={buttonsRef} className="flex items-center justify-center gap-7">

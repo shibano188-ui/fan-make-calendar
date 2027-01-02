@@ -168,7 +168,7 @@ export default function NotificationSettings() {
   };
 
   // 押した行の機能の話から始める（from）
-  const goPremium = (from: PremiumFeature) => { haptic.select(); navigate(`/premium?from=${from}`); };
+  const goPremium = (from: PremiumFeature) => navigate(`/premium?from=${from}`);
   const card = 'rounded-[12px] overflow-hidden';
   const cardBg = { backgroundColor: 'var(--bg-secondary)' };
   const row = 'flex items-center gap-2.5 px-3 py-3';
@@ -242,7 +242,7 @@ export default function NotificationSettings() {
               <span className="text-[15px] flex-1">受付開始の瞬間</span>
               {premiumMark}
             </button>
-            <button onClick={() => (priceAlerts ? (haptic.select(), navigate('/price-drops')) : goPremium('priceAlerts'))} className={`${row} w-full text-left pressable`} style={line}>
+            <button onClick={() => (priceAlerts ? navigate('/price-drops') : goPremium('priceAlerts'))} className={`${row} w-full text-left pressable`} style={line}>
               <TrendingDown size={17} className={icon} />
               <span className="text-[15px] flex-1">値下げ・再入荷</span>
               {priceAlerts ? <ChevronRight size={16} className="text-label-tertiary" /> : premiumMark}
@@ -284,7 +284,7 @@ export default function NotificationSettings() {
             {/* 作品ごと（止める・届き方）。作品が多いと長くなるので、押して開く */}
             {works.length > 0 && (
               <>
-                <button onClick={() => { haptic.select(); setWorksOpen((v) => !v); }} aria-expanded={worksOpen}
+                <button onClick={() => setWorksOpen((v) => !v)} aria-expanded={worksOpen}
                   className={`${row} w-full text-left pressable`} style={line}>
                   <span className="w-[17px] flex-shrink-0" />
                   <span className="text-[15px] flex-1 text-label-secondary">作品ごと</span>

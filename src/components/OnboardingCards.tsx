@@ -9,7 +9,6 @@ import { addSeenEventId, seenKeyOf } from '../lib/constants';
 import { displayImageUrls, optimizedImage } from '../lib/image';
 import { buildWorkColorMap } from '../lib/workColors';
 import { logMoment } from '../lib/screenLog';
-import { haptic } from '../lib/haptics';
 import { todayStr } from '../design/tokens';
 import { useAuth } from '../contexts/AuthContext';
 import { useHiddenContent } from '../hooks/useHiddenContent';
@@ -114,7 +113,7 @@ export default function OnboardingCards({ picked, events: ready, onDone }: {
   const touch = () => { if (!saved.touched) patch({ touched: true }); };
   // 吹き出しは「次へ」を置かず、カードに触る・暗い所や吹き出しを押すと閉じる（2027-01-02）。軽く触っただけなら手本はこのあと見せる（払った・決めたなら、もう分かっている）
   const closing = useRef<{ x: number; y: number } | null>(null);
-  const closeGuide = () => { haptic.select(); setGuide(false); patch({ cardsGuided: true }); };
+  const closeGuide = () => { setGuide(false); patch({ cardsGuided: true }); };
   const deckDown = (ev: React.PointerEvent) => { closing.current = guide ? { x: ev.clientX, y: ev.clientY } : null; };
   const deckUp = (ev: React.PointerEvent) => {
     const from = closing.current;
@@ -161,7 +160,7 @@ export default function OnboardingCards({ picked, events: ready, onDone }: {
           ))}
         </span>
         <span className="absolute right-2 inset-y-0 flex items-center">
-          <button onClick={() => { haptic.select(); logMoment('/tour/cards/later'); patch({ later: true }); done(); }}
+          <button onClick={() => { logMoment('/tour/cards/later'); patch({ later: true }); done(); }}
             className="pressable tap-44 h-9 px-3 text-[13px] font-bold text-label-secondary">あとで</button>
         </span>
       </div>

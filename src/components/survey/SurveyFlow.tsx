@@ -193,7 +193,7 @@ export default function SurveyFlow({ forced, onFinish }: { forced: boolean; onFi
         <p className="mt-2 text-[15px] text-label-secondary leading-relaxed">
           いただいた声をもとに、改善していきます。<br />今後とも FanHive をよろしくお願いします。
         </p>
-        <div className="w-full mt-10">{primaryBtn('閉じる', () => { haptic.select(); onFinish(); })}</div>
+        <div className="w-full mt-10">{primaryBtn('閉じる', () => onFinish())}</div>
       </div>
     );
   }
@@ -205,11 +205,11 @@ export default function SurveyFlow({ forced, onFinish }: { forced: boolean; onFi
       <div className="sticky top-0 z-10" style={{ backgroundColor: 'var(--bg-primary)', paddingTop: 'var(--sat)' }}>
         <div className="h-12 px-2 flex items-center">
           {key ? (
-            <button onClick={() => { haptic.select(); back(); }} aria-label="前の質問へ" className="pressable tap-44 p-1.5 text-label-secondary">
+            <button onClick={() => back()} aria-label="前の質問へ" className="pressable tap-44 p-1.5 text-label-secondary">
               <ChevronLeft size={24} />
             </button>
           ) : !forced ? (
-            <button onClick={() => { haptic.select(); onFinish(); }} aria-label="閉じる" className="pressable tap-44 p-1.5"><X size={22} /></button>
+            <button onClick={() => onFinish()} aria-label="閉じる" className="pressable tap-44 p-1.5"><X size={22} /></button>
           ) : <span />}
           {/* 何問目かの数字は出さない（前の答えで問題の数が変わり、分母が増えて見えるため）。進み具合の線だけ */}
         </div>
@@ -231,7 +231,7 @@ export default function SurveyFlow({ forced, onFinish }: { forced: boolean; onFi
           <p className="mt-3 text-[15px] text-label-secondary leading-relaxed">
             1分ほどで終わる簡単アンケートです。
           </p>
-          <div className="mt-10">{primaryBtn('はじめる', () => { haptic.select(); go(qs[0].key); })}</div>
+          <div className="mt-10">{primaryBtn('はじめる', () => go(qs[0].key))}</div>
         </div>
       ) : (
         <>
@@ -268,7 +268,7 @@ export default function SurveyFlow({ forced, onFinish }: { forced: boolean; onFi
           {/* 複数選べる質問だけ「次へ」。下に貼りつける */}
           {q.kind === 'multi' && (
             <div className="sticky bottom-0 px-5 pt-3" style={{ backgroundColor: 'var(--bg-primary)', paddingBottom: 'calc(var(--sab) + 16px)' }}>
-              {primaryBtn('次へ', () => { haptic.select(); next(); }, canNext)}
+              {primaryBtn('次へ', () => next(), canNext)}
             </div>
           )}
         </>

@@ -218,7 +218,6 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
   };
 
   const onToggleMore = () => {
-    haptic.select();
     setMoreOpen((v) => !v);
     setDelConfirm(false);
     if (editingField === 'pref') setEditingField(null);
@@ -262,7 +261,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
           style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--input-text)' }} />
       )}
       <div className="flex gap-2 mt-2.5">
-        <button onClick={() => { haptic.select(); editField(null); }}
+        <button onClick={() => editField(null)}
           className="pressable flex-1 py-2 rounded-[12px] text-[13px]"
           style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>キャンセル</button>
         <button onClick={onSaveField}
@@ -275,7 +274,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
   // アカウント削除（Appleの5.1.1(v)は「見つけやすい場所」を求める）。「その他」を開いた一番上に置く。
   // 誤爆しないよう2段階にする。処理は lib/account.ts に1つだけ置いてある。
   const deleteRow = !delConfirm ? (
-    <button onClick={() => { haptic.select(); setDelConfirm(true); }}
+    <button onClick={() => setDelConfirm(true)}
       className="pressable w-full flex items-center gap-3 px-1 min-h-[52px] text-left">
       <Trash2 size={20} style={{ color: 'var(--color-destructive)' }} />
       <span className="text-[15px] flex-1" style={{ color: 'var(--color-destructive)' }}>アカウントを削除する</span>
@@ -306,7 +305,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
     <div className="px-4 pt-4 pb-4" style={{ paddingTop: 'calc(var(--sat) + 16px)' }}>
       {/* プロフィール（各項目はその場で編集: アバター=タップ / 一言=吹き出し / 名前・チップ=タップ） */}
       <div className="flex items-center gap-3">
-        <button onClick={() => { haptic.select(); setAvatarOpen((v) => !v); editField(null); }} aria-label="アバターを変更"
+        <button onClick={() => { setAvatarOpen((v) => !v); editField(null); }} aria-label="アバターを変更"
           className="pressable relative w-16 h-16 rounded-full flex items-center justify-center text-[32px] flex-shrink-0"
           style={{ backgroundColor: 'var(--fill-tertiary)' }}>
           {nameReady ? avatar ?? DEFAULT_AVATAR : null}
@@ -315,7 +314,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
             <Pencil size={11} />
           </span>
           {/* 一言コメントの吹き出し */}
-          <span onClick={(e) => { e.stopPropagation(); haptic.select(); setAvatarOpen(false); editField('bio'); }}
+          <span onClick={(e) => { e.stopPropagation(); setAvatarOpen(false); editField('bio'); }}
             role="button" aria-label="一言コメントを編集"
             className="pressable absolute -top-1 -right-1 w-6 h-6 rounded-full flex items-center justify-center border"
             style={{ backgroundColor: 'var(--bg-secondary)', borderColor: 'var(--border-subtle)', color: 'var(--accent-text)' }}>
@@ -323,7 +322,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
           </span>
         </button>
         <div className="min-w-0 flex-1">
-          <button onClick={() => { haptic.select(); editField('name'); }} className="pressable flex items-center gap-1.5 max-w-full" style={{ visibility: nameReady ? undefined : 'hidden' }}>
+          <button onClick={() => editField('name')} className="pressable flex items-center gap-1.5 max-w-full" style={{ visibility: nameReady ? undefined : 'hidden' }}>
             <span className="text-[17px] font-bold truncate">{name || '名無しさん'}</span>
             <Pencil size={12} className="text-label-tertiary flex-shrink-0" />
           </button>
@@ -332,7 +331,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
             <p className="mt-1 text-[13px] text-label-secondary truncate">投稿 {stats.posted}　もらったいいね {stats.received}</p>
           )}
           {bio && (
-            <button onClick={() => { haptic.select(); editField('bio'); }} className="pressable mt-1 max-w-full text-left">
+            <button onClick={() => editField('bio')} className="pressable mt-1 max-w-full text-left">
               <span className="text-[13px] text-label-secondary line-clamp-1">💬 {bio}</span>
             </button>
           )}
@@ -342,7 +341,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
           1枚目が「作品をならべる」の人は、前に書いた推しがカードに出ないのに、名前を押した窓には出続けるので、推しの札だけ残す */}
       {showOshi && (
         <div className="mt-2 flex flex-wrap gap-1.5" style={{ visibility: extrasReady ? undefined : 'hidden' }}>
-          <button onClick={() => { haptic.select(); editField('oshi'); }}
+          <button onClick={() => editField('oshi')}
             className="pressable px-3 h-[30px] rounded-full text-[13px] font-bold max-w-full truncate"
             style={oshi
               ? { backgroundColor: 'color-mix(in srgb, var(--accent-color) 16%, transparent)', color: 'var(--accent-text)' }
@@ -350,7 +349,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
             {oshi ? `推し: ${oshi}` : '＋ 推し'}
           </button>
           {!firstCard && (
-            <button onClick={() => { haptic.select(); editField('fav'); }}
+            <button onClick={() => editField('fav')}
               className="pressable px-3 h-[30px] rounded-full text-[13px] font-bold max-w-full truncate"
               style={favWorks
                 ? { backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-secondary)' }
@@ -384,7 +383,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
           既に会員の人には主張しない1行に落とす。 */}
       {FEATURE_PREMIUM && (
         premium ? (
-          <button onClick={() => { haptic.select(); navigate('/premium'); }}
+          <button onClick={() => navigate('/premium')}
             className="pressable w-full flex items-center gap-3 mt-2 px-1 min-h-[52px] text-left"
             style={{ borderBottom: '0.5px solid var(--separator)' }}>
             <Crown size={20} style={{ color: 'var(--accent-color)' }} />
@@ -393,7 +392,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
             <ChevronRight size={16} className="text-label-tertiary" />
           </button>
         ) : (
-          <button onClick={() => { haptic.select(); navigate('/premium?from=mypage'); }}
+          <button onClick={() => navigate('/premium?from=mypage')}
             className="pressable w-full mt-5 px-3.5 py-3 rounded-[12px] text-left"
             style={{ border: '1.5px solid var(--accent-color)' }}>
             <div className="flex items-center gap-2">
@@ -423,7 +422,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
       <div className="mt-4 divide-y divide-[color:var(--separator)]" style={{ borderColor: 'var(--separator)' }}>
         {/* バグ・改善の報告（2026-09-30）。何でも自由に書いてもらい、運営だけが読む。
             今は声を集めたい時期なので設定の一番上に置く（柴野） */}
-        <button onClick={() => { haptic.select(); navigate('/feedback'); }}
+        <button onClick={() => navigate('/feedback')}
           className="pressable w-full flex items-center gap-3 px-1 min-h-[52px] text-left">
           <Lightbulb size={20} className="text-label-secondary" />
           <span className="text-[15px] flex-1">バグ・改善の報告</span>
@@ -432,14 +431,14 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
       </div>
       <div className="mt-2 pt-2 divide-y divide-[color:var(--separator)] border-t" style={{ borderColor: 'var(--separator)' }}>
         {/* フォロー中の作品（フォロー解除・作品ごとの通知はここから） */}
-        <button onClick={() => { haptic.select(); navigate('/follows'); }} className="w-full flex items-center gap-3 px-1 min-h-[52px] pressable text-left">
+        <button onClick={() => navigate('/follows')} className="w-full flex items-center gap-3 px-1 min-h-[52px] pressable text-left">
           <Star size={20} className="text-label-secondary" />
           <span className="text-[15px] flex-1">フォロー中の作品</span>
           <span className="text-[13px] text-label-secondary">{works && `${works.length}作品`}</span>
           <ChevronRight size={16} className="text-label-tertiary" />
         </button>
         {/* 届いたお知らせの履歴。端末の通知欄は消えると戻せないので、見返す場所をここに置く */}
-        <button onClick={() => { haptic.select(); navigate('/notices'); }}
+        <button onClick={() => navigate('/notices')}
           className="pressable w-full flex items-center gap-3 px-1 min-h-[52px] text-left">
           {/* 通知の設定（ベル）と見分けるため、お知らせは吹き出し */}
           <MessageSquareText size={20} className="text-label-secondary" />
@@ -456,7 +455,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
       <div className="mt-2 pt-2 divide-y divide-[color:var(--separator)] border-t" style={{ borderColor: 'var(--separator)' }}>
         {/* 通知の設定（許可の状態・リマインダー・まとめ・値下げ）は1ページにまとめてある。
             「通知が来ない」ときに見る場所が分かれていると直せないため。 */}
-        <button data-hint="my-notify" onClick={() => { haptic.select(); navigate('/notifications'); }}
+        <button data-hint="my-notify" onClick={() => navigate('/notifications')}
           className="pressable w-full flex items-center gap-3 px-1 min-h-[52px] text-left">
           <Bell size={20} className="text-label-secondary" />
           <span className="text-[15px] flex-1">通知</span>
@@ -468,7 +467,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
         </button>
         {/* ホーム画面のウィジェット（プラグインの入った新しいアプリだけ） */}
         {widgetSupported() && (
-          <button onClick={() => { haptic.select(); navigate('/widgets'); }} className="w-full flex items-center gap-3 px-1 min-h-[52px] pressable text-left">
+          <button onClick={() => navigate('/widgets')} className="w-full flex items-center gap-3 px-1 min-h-[52px] pressable text-left">
             <LayoutGrid size={20} className="text-label-secondary" />
             <span className="text-[15px] flex-1">ウィジェット</span>
             <ChevronRight size={16} className="text-label-tertiary" />
@@ -476,14 +475,14 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
         )}
         {/* ブラウザにはウィジェットが無いので、壁紙を作れるステッカーボードだけ出す */}
         {!Capacitor.isNativePlatform() && (
-          <button onClick={() => { haptic.select(); navigate('/stickers'); }} className="w-full flex items-center gap-3 px-1 min-h-[52px] pressable text-left">
+          <button onClick={() => navigate('/stickers')} className="w-full flex items-center gap-3 px-1 min-h-[52px] pressable text-left">
             <Sticker size={20} className="text-label-secondary" />
             <span className="text-[15px] flex-1">ステッカーボード</span>
             <ChevronRight size={16} className="text-label-tertiary" />
           </button>
         )}
         {/* テーマ・カレンダーの配色（カスタマイズ）。カラーモードとアクセントカラーもこの先に移した */}
-        <button onClick={() => { haptic.select(); navigate('/customize'); }} className="w-full flex items-center gap-3 px-1 min-h-[52px] pressable text-left">
+        <button onClick={() => navigate('/customize')} className="w-full flex items-center gap-3 px-1 min-h-[52px] pressable text-left">
           <Palette size={20} className="text-label-secondary" />
           <span className="text-[15px] flex-1">テーマ・見た目</span>
           <ChevronRight size={16} className="text-label-tertiary" />
@@ -491,7 +490,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
         {/* 外部カレンダー連携（プレミアム）。購読URLだけで Apple / Google / Outlook に入れる */}
         {calendarSync && user && (
           <div className="px-1 py-3.5">
-            <button data-hint="my-sync" onClick={() => { haptic.select(); setIcsOpen((v) => !v); }} className="pressable w-full flex items-center gap-3 text-left">
+            <button data-hint="my-sync" onClick={() => setIcsOpen((v) => !v)} className="pressable w-full flex items-center gap-3 text-left">
               <CalendarSync size={20} className="text-label-secondary" />
               <span className="text-[15px] flex-1">カレンダー連携</span>
               <ChevronRight size={16} className="text-label-tertiary" style={{ transform: icsOpen ? 'rotate(90deg)' : undefined }} />
@@ -501,7 +500,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
         )}
         {/* 無料の人にも行だけ見せて、押したらプレミアムの案内へ（あること自体が見えないと選ばれない。2026-10-05 柴野） */}
         {!calendarSync && FEATURE_PREMIUM && (
-          <button onClick={() => { haptic.select(); navigate('/premium?from=calendarAutoSync'); }}
+          <button onClick={() => navigate('/premium?from=calendarAutoSync')}
             className="pressable w-full flex items-center gap-3 px-1 min-h-[52px] text-left">
             <CalendarSync size={20} className="text-label-secondary" />
             <span className="text-[15px] flex-1">カレンダー連携</span>
@@ -537,7 +536,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
               <Check size={16} style={{ color: 'var(--color-success)' }} />
             </div>
             {!signOutConfirm ? (
-              <button onClick={() => { haptic.select(); setSignOutConfirm(true); }}
+              <button onClick={() => setSignOutConfirm(true)}
                 className="pressable text-[11px] text-label-secondary mt-1.5 ml-8">
                 この端末からログアウト
               </button>
@@ -564,13 +563,13 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
               <UserRound size={20} className="text-label-secondary" />
               {/* 「データ引き継/ぎ」と語の途中で折れていたので、折れるならかっこの前で */}
               <span className="text-[15px] flex-1"><span className="inline-block">アカウント</span><span className="inline-block">（データ引き継ぎ）</span></span>
-              <button onClick={() => { haptic.select(); setAcctSheet('link'); }}
+              <button onClick={() => setAcctSheet('link')}
                 className="pressable text-[13px] font-bold px-3 py-1 rounded-full"
                 style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
                 メールで登録
               </button>
             </div>
-            <button onClick={() => { haptic.select(); setAcctSheet('signin'); }}
+            <button onClick={() => setAcctSheet('signin')}
               className="pressable text-[11px] text-label-secondary mt-1.5 ml-8">
               登録済みの方は<span className="underline" style={{ color: 'var(--accent-text)' }}>ログイン</span>
             </button>
@@ -605,13 +604,13 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
               {/* ストアのレビューを書く画面へ（2026-12-16）。アプリの中だけ。
                   OS の星のカード（lib/review.ts）とは別で、こちらは押せばいつでも開く */}
               {storeReviewUrl() && (
-                <button onClick={() => { haptic.select(); openStoreReview(); }} className={MORE_ROW}>
+                <button onClick={() => openStoreReview()} className={MORE_ROW}>
                   <span className="text-[13px] text-label-secondary flex-1">レビューを書く</span>
                   <ChevronRight size={16} className="text-label-tertiary" />
                 </button>
               )}
               <div>
-                <button onClick={() => { haptic.select(); setHomePref(shownPref); editField(editingField === 'pref' ? null : 'pref'); }} className={MORE_ROW}>
+                <button onClick={() => { setHomePref(shownPref); editField(editingField === 'pref' ? null : 'pref'); }} className={MORE_ROW}>
                   <span className="text-[13px] text-label-secondary flex-1">ホーム県</span>
                   <span className="text-[13px] text-label-secondary mr-3">{shownPref}</span>
                   <ChevronRight size={16} className="text-label-tertiary" style={{ transform: editingField === 'pref' ? 'rotate(90deg)' : undefined }} />
@@ -621,7 +620,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
               {/* ブロック中のユーザー（0人のときは出さない。ブロックは投稿者のプロフィールから行う） */}
               {blockedUsers.length > 0 && (
                 <div>
-                  <button onClick={() => { haptic.select(); setBlocksOpen((v) => !v); }} className={MORE_ROW}>
+                  <button onClick={() => setBlocksOpen((v) => !v)} className={MORE_ROW}>
                     <span className="text-[13px] text-label-secondary flex-1">ブロック中（{blockedUsers.length}）</span>
                     <ChevronRight size={16} className="text-label-tertiary" style={{ transform: blocksOpen ? 'rotate(90deg)' : undefined }} />
                   </button>
@@ -640,7 +639,7 @@ function MyPageBody({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
               {/* 規約類（審査・ストア要件で辿れる必要がある）。static HTML をアプリ内ブラウザで開く。
                   WebView の中で開くと iOS はスワイプで戻れず、ページ側の「戻る」も上端が見切れていたため */}
               {LEGAL_LINKS.map(([label, path]) => (
-                <button key={path} onClick={() => { haptic.select(); openExternal(`https://fanhive.jp${path}`); }} className={MORE_ROW}>
+                <button key={path} onClick={() => openExternal(`https://fanhive.jp${path}`)} className={MORE_ROW}>
                   <span className="text-[13px] text-label-secondary flex-1">{label}</span>
                   <ChevronRight size={16} className="text-label-tertiary" />
                 </button>

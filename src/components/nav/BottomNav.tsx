@@ -77,7 +77,7 @@ export default function BottomNav() {
         {/* 中央＋（投稿） */}
         <div className="flex-1 flex items-center justify-center">
           <button
-            onClick={() => { haptic.select(); openPost(); }}
+            onClick={() => openPost()}
             aria-label="投稿"
             data-tour="post"
             data-skin-part="nav-add"

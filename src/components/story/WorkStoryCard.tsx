@@ -6,7 +6,6 @@ import type { StoryGroup, NextDate } from '../../lib/story';
 import NoImageArt from '../item/NoImageArt';
 import OptImg from '../ui/OptImg';
 import WorkBadge from './WorkBadge';
-import { haptic } from '../../lib/haptics';
 import { buildWorkColorMap, eventColorFrom } from '../../lib/workColors';
 import { displayImageUrls } from '../../lib/image';
 
@@ -86,11 +85,11 @@ export function WorkStoryCard({ group, followDays, next, height, onStory, onPick
   return (
     <CardFrame height={height} badge={
       <BadgeSlot>
-        <button onClick={() => { haptic.select(); onStory(); }} aria-label={`${group.title}の新着を1件ずつ見る`} className="pressable rounded-full">
+        <button onClick={() => onStory()} aria-label={`${group.title}の新着を1件ずつ見る`} className="pressable rounded-full">
           <WorkBadge title={group.title} color={group.color} image={group.image} size={BADGE} ring={group.pages.length ? (group.unseen > 0 ? 'unseen' : 'seen') : undefined} />
         </button>
         {!group.image && (
-          <button onClick={() => { haptic.select(); onPickIcon(); }} aria-label="作品アイコンを選ぶ"
+          <button onClick={() => onPickIcon()} aria-label="作品アイコンを選ぶ"
             className="pressable absolute -right-1 bottom-0 w-6 h-6 rounded-full flex items-center justify-center border border-subtle"
             style={{ backgroundColor: 'var(--bg-secondary)' }}>
             <Pencil size={12} className="text-label-secondary" />
@@ -108,7 +107,7 @@ export function WorkStoryCard({ group, followDays, next, height, onStory, onPick
       <div ref={fit.boxRef} className="mx-3 mt-1.5 pt-2 border-t border-subtle flex-1 min-h-0 overflow-hidden">
         {next.main ? (
           // 絵と題は同じ詳細へ行くので、見出しから題までで1つのボタン
-          <button onClick={() => { haptic.select(); onOpenEvent(next.main!.event); }} className="pressable block w-full text-left">
+          <button onClick={() => onOpenEvent(next.main!.event)} className="pressable block w-full text-left">
             <span ref={fit.usedRef} className="block pb-1.5">
               {heading}
               <span className="flex items-center gap-2 mt-2">
@@ -134,7 +133,7 @@ export function WorkStoryCard({ group, followDays, next, height, onStory, onPick
 
       <div className="mx-3 pt-2.5 pb-[11px] border-t border-subtle mt-2">
         {/* 件数はボタンに入れる（別の行にするとカードの高さを食う） */}
-        <button onClick={() => { haptic.select(); onNew(); }} disabled={group.unseen === 0}
+        <button onClick={() => onNew()} disabled={group.unseen === 0}
           className="pressable relative w-full h-[34px] rounded-full text-[13px] font-bold whitespace-nowrap"
           style={group.unseen > 0 ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' } : { color: 'var(--label-tertiary)' }}>
           {group.unseen > 0 ? '新着を見る' : '新着なし'}
@@ -146,7 +145,7 @@ export function WorkStoryCard({ group, followDays, next, height, onStory, onPick
             </span>
           )}
         </button>
-        <button onClick={() => { haptic.select(); onSearch(); }}
+        <button onClick={() => onSearch()}
           className="pressable w-full mt-1.5 h-[34px] text-[13px] font-bold text-label-secondary">
           この作品を探す
         </button>
@@ -165,10 +164,10 @@ function BetaWorkCard({ group, followDays, next, height, onStory, onPickIcon, on
   return (
     <CardFrame height={height} badge={
       <BadgeSlot>
-        <button onClick={() => { haptic.select(); onStory(); }} aria-label={`${group.title}の新着を1件ずつ見る`} className="pressable rounded-full">
+        <button onClick={() => onStory()} aria-label={`${group.title}の新着を1件ずつ見る`} className="pressable rounded-full">
           <WorkBadge title={group.title} color={group.color} image={group.image} size={BADGE} ring={group.pages.length ? (group.unseen > 0 ? 'unseen' : 'seen') : undefined} />
         </button>
-        <button onClick={() => { haptic.select(); onPickIcon(); }} aria-label="作品アイコンを選ぶ"
+        <button onClick={() => onPickIcon()} aria-label="作品アイコンを選ぶ"
           className="pressable absolute -right-1 bottom-0 w-6 h-6 rounded-full flex items-center justify-center border border-subtle"
           style={{ backgroundColor: 'var(--bg-secondary)' }}>
           <Pencil size={12} className="text-label-secondary" />
@@ -182,7 +181,7 @@ function BetaWorkCard({ group, followDays, next, height, onStory, onPickIcon, on
       {/* いま: 一番近い締切・発売（画像・あと◯日・名前を1つのかたまりに） */}
       <div className="mx-3 mt-2.5 pt-2 border-t border-subtle">
         {next.main ? (
-          <button onClick={() => { haptic.select(); onOpenEvent(next.main!.event); }} className="pressable w-full flex items-center gap-2 text-left">
+          <button onClick={() => onOpenEvent(next.main!.event)} className="pressable w-full flex items-center gap-2 text-left">
             <span className="w-10 h-10 rounded-[8px] overflow-hidden bg-fill-3 flex-shrink-0 flex items-center justify-center">
               <Thumb src={displayImageUrls(next.main.event.imageUrl, next.main.event.authorId)[0]} category={next.main.event.category} color={group.color} />
             </span>
@@ -199,7 +198,7 @@ function BetaWorkCard({ group, followDays, next, height, onStory, onPickIcon, on
       {/* 探す入口。件数が0のものは押せない */}
       <div className="mx-3 mt-2 grid grid-cols-2 gap-1">
         {beta.finds.map((f) => (
-          <button key={f.key} disabled={f.key !== 'all' && f.n === 0} onClick={() => { haptic.select(); beta.onFind(f.key); }}
+          <button key={f.key} disabled={f.key !== 'all' && f.n === 0} onClick={() => beta.onFind(f.key)}
             className="pressable h-7 px-2 rounded-full flex items-center justify-between gap-1 text-[11px] font-bold border border-subtle disabled:opacity-40"
             style={f.key === 'new' && f.n > 0 ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)', borderColor: 'transparent' } : undefined}>
             <span className="truncate">{f.label}</span>
@@ -215,7 +214,7 @@ function BetaWorkCard({ group, followDays, next, height, onStory, onPickIcon, on
         ) : (
           <div className="flex flex-col gap-1 mt-1">
             {fresh.slice(0, Math.max(1, fit.rows)).map((e) => (
-              <button key={e.id} onClick={() => { haptic.select(); beta.onStoryAt(e.id); }} className="pressable flex items-center gap-2 text-left h-10">
+              <button key={e.id} onClick={() => beta.onStoryAt(e.id)} className="pressable flex items-center gap-2 text-left h-10">
                 <span className="w-9 h-9 rounded-[8px] overflow-hidden bg-fill-3 flex-shrink-0 flex items-center justify-center"><Thumb src={displayImageUrls(e.imageUrl, e.authorId)[0]} category={e.category} color={group.color} /></span>
                 <span className="min-w-0 flex-1 text-[11px] leading-snug line-clamp-2">{e.title}</span>
               </button>
@@ -250,7 +249,7 @@ export function WeekStoryCard({ group, height, onStory }: {
     .sort((a, b) => Number(!!b.src) - Number(!!a.src));
   return (
     // どこを押しても行き先は同じなので、カード全体で1つのボタン（中は全部 span）
-    <CardFrame height={height} label="今週のまとめを1件ずつ見る" onPress={() => { haptic.select(); onStory(); }} badge={
+    <CardFrame height={height} label="今週のまとめを1件ずつ見る" onPress={() => onStory()} badge={
       <BadgeSlot>
         <WorkBadge title={group.title} color={group.color} size={BADGE} label="今週" ring={group.pages.length ? (group.unseen > 0 ? 'unseen' : 'seen') : undefined} />
       </BadgeSlot>
@@ -283,7 +282,7 @@ export function WeekStoryCard({ group, height, onStory }: {
 /** note: 無料の人に、あと何作品フォローできるか（2026-12-17。1作品のままの人が多い） */
 export function AddWorkCard({ height, onAdd, note }: { height: number; onAdd: () => void; note?: string | null }) {
   return (
-    <button onClick={() => { haptic.select(); onAdd(); }}
+    <button onClick={() => onAdd()}
       className="pressable snap-start flex-shrink-0 rounded-[16px] flex flex-col items-center justify-center gap-2"
       style={{ width: CARD_W, height: height - BADGE / 2, marginTop: BADGE / 2, border: '1px solid var(--border-default)' }}>
       <Plus size={28} />

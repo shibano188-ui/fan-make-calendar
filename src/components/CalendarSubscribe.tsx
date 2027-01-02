@@ -149,7 +149,7 @@ export default function CalendarSubscribe({ userId }: { userId: string }) {
 
       {/* Apple: webcal: を開くと購読の画面がそのまま出る（iPhone・iPad・Mac） */}
       {!isAndroid && (
-        <a href={webcal ?? undefined} onClick={() => haptic.select()} aria-disabled={!webcal}
+        <a href={webcal ?? undefined} aria-disabled={!webcal}
           className={btn} style={accent}>Appleのカレンダーに追加</a>
       )}
       {/* Google: スマホのアプリには「URLで追加」が無いので、ブラウザ版の追加画面を cid で開く。
@@ -175,13 +175,13 @@ export default function CalendarSubscribe({ userId }: { userId: string }) {
         </div>
       ) : (
         <button disabled={!webcal} className={btn} style={accent}
-          onClick={() => { haptic.select(); if (webcal) openExternal(`https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`); }}>
+          onClick={() => { if (webcal) openExternal(`https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`); }}>
           Googleカレンダーに追加
         </button>
       )}
       {/* Outlook: Web版の「Webから追加」を開く */}
       <button disabled={!https} className={btn} style={accent}
-        onClick={() => { haptic.select(); if (https) openExternal(`https://outlook.live.com/calendar/0/addfromweb?url=${encodeURIComponent(https)}&name=FanHive`); }}>
+        onClick={() => { if (https) openExternal(`https://outlook.live.com/calendar/0/addfromweb?url=${encodeURIComponent(https)}&name=FanHive`); }}>
         Outlookに追加
       </button>
 

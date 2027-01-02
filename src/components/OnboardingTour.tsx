@@ -319,7 +319,6 @@ export default function OnboardingTour() {
   }
   return <TourLayer step={step} leaving={leaving}
     onNext={() => {
-      haptic.select();
       if (step === 'tray') writeStep('calendar');
       else if (step === 'calendar') writeStep('bell');
     }} />;

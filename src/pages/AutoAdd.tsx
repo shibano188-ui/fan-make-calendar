@@ -252,9 +252,9 @@ export default function AutoAdd() {
     return { others: fresh.filter((e) => !mine.has(e.id)).length, except: fresh.filter((e) => mine.has(e.id)).map((e) => e.id) };
   }, [events, works, matched, isHidden, dismissed, seen, premium]);
 
-  const toPremium = () => { haptic.select(); logMoment('/gate/autoAdd'); navigate('/premium?from=autoAdd'); };
+  const toPremium = () => { logMoment('/gate/autoAdd'); navigate('/premium?from=autoAdd'); };
   const demoToPremium = () => { toPremium(); logMoment('/gate/autoAdd/demo'); };
-  const openItem = (e: CalendarEvent) => { haptic.select(); navigate(`/item/${e.id}`); };
+  const openItem = (e: CalendarEvent) => navigate(`/item/${e.id}`);
 
   /** 保存している途中の ♡ */
   const saving = useRef(new Set<Promise<unknown>>());
@@ -278,7 +278,6 @@ export default function AutoAdd() {
   const goCalendar = async () => {
     if (leaving.current) return;
     leaving.current = true;
-    haptic.select();
     await Promise.race([Promise.all([...saving.current]), new Promise((ok) => setTimeout(ok, 2000))]);
     if (!here.current) return;
     if (user) keepLiked(user.id, likedNow);
@@ -355,7 +354,7 @@ export default function AutoAdd() {
     setEditing(null);
     window.scrollTo(0, 0);
   };
-  const openNew = (patch: Partial<RuleDraft> = {}, page: EditorPage = 'work') => { haptic.select(); setEditing({ draft: blankDraft(patch), page }); };
+  const openNew = (patch: Partial<RuleDraft> = {}, page: EditorPage = 'work') => setEditing({ draft: blankDraft(patch), page });
   /** 今ある分をまとめて入れたあと。「おまかせで入った予定」にも出す */
   const onLikedMany = (added: CalendarEvent[]) => {
     setLikedIds((s) => new Set([...(s ?? []), ...added.map((e) => e.id)]));
@@ -408,7 +407,7 @@ export default function AutoAdd() {
 
   /** 9時の締めより後に入った候補の数。ホームの新着の下と同じ言い方・同じ見た目（pages/Home.tsx） */
   const lateLine = FEATURE_PREMIUM && late > 0 ? (
-    <button onClick={() => { haptic.select(); logMoment('/late-new/go-oma'); navigate('/premium?from=newEventDigest', { state: { late } }); }}
+    <button onClick={() => { logMoment('/late-new/go-oma'); navigate('/premium?from=newEventDigest', { state: { late } }); }}
       className="pressable tap-44 flex items-center gap-1.5 text-[13px] text-label-secondary text-left">
       <Clock size={13} aria-hidden className="flex-shrink-0" />
       <span>あと<span className="num font-bold text-label-primary">{late}</span>件は、{todayStr(nextFreeDelivery()) === today ? '今日' : '明日'}9時に表示されます</span>
@@ -421,7 +420,7 @@ export default function AutoAdd() {
   /** おまかせで入った予定。押すと一覧（外せる） */
   const added = kept.length > 0 || (premium && active.length > 0) ? (
     <AddedBox kept={kept} next={kindsText(active.filter((r) => r.mode === 'add').map((r) => r.rule))} auto={premium && active.some((r) => r.mode === 'add')}
-      candidates={premium ? left : 0} canOpen={recent.length > 0 || (premium && left > 0)} onOpen={() => { haptic.select(); setListOpen(true); }} />
+      candidates={premium ? left : 0} canOpen={recent.length > 0 || (premium && left > 0)} onOpen={() => setListOpen(true)} />
   ) : null;
 
   return (
@@ -429,7 +428,7 @@ export default function AutoAdd() {
       <div className="px-4 pb-2 sticky top-0 z-20" data-skin-bar="main" style={{ paddingTop: adPad, backgroundColor: 'var(--bg-primary)' }}>
         <div className="flex items-center h-11">
           <h1 className="flex-1 text-[24px] font-extrabold">おまかせ</h1>
-          <button data-hint="oma-search" onClick={() => { haptic.select(); navigate('/explore'); }} aria-label="探す" className="pressable tap-44 w-10 h-10 -mr-2 rounded-full flex items-center justify-center"><Search size={22} /></button>
+          <button data-hint="oma-search" onClick={() => navigate('/explore')} aria-label="探す" className="pressable tap-44 w-10 h-10 -mr-2 rounded-full flex items-center justify-center"><Search size={22} /></button>
         </div>
       </div>
 
@@ -439,8 +438,8 @@ export default function AutoAdd() {
         ) : !rules.length ? (
           idea
             ? <FirstRule rule={idea.rule} workName={workName(idea.rule.workId)} color={idea.rule.workId ? colors.get(idea.rule.workId) : undefined} matches={idea.open}
-                premium={premium} busy={starting} onStart={() => void startIdea(idea.rule)} onEdit={() => { haptic.select(); setEditing({ draft: draftFromRule(idea.rule, 'add'), page: 'what' }); }} onNew={() => openNew()} />
-            : <NoFollow onFollow={() => { haptic.select(); setFollowOpen(true); }} />
+                premium={premium} busy={starting} onStart={() => void startIdea(idea.rule)} onEdit={() => setEditing({ draft: draftFromRule(idea.rule, 'add'), page: 'what' })} onNew={() => openNew()} />
+            : <NoFollow onFollow={() => setFollowOpen(true)} />
         ) : (
           <>
             {free && active.length > 0 && (deck ? (
@@ -491,7 +490,7 @@ export default function AutoAdd() {
                 const locked = free && i >= AUTO_ADD_FREE_RULES;
                 return (
                   <div key={r.id} className="flex items-center gap-2 rounded-[20px] p-3" style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>
-                    <button onClick={() => { if (locked) toPremium(); else { haptic.select(); setEditing({ draft: draftFromRule(r.rule, r.mode, r.id), page: 'what' }); } }}
+                    <button onClick={() => { if (locked) toPremium(); else { setEditing({ draft: draftFromRule(r.rule, r.mode, r.id), page: 'what' }); } }}
                       className="pressable flex-1 min-w-0 flex items-center gap-3 text-left" style={{ opacity: locked || !r.enabled ? 0.5 : 1 }}>
                       <RuleThumb rule={r.rule} color={r.rule.workId ? colors.get(r.rule.workId) : undefined} />
                       <span className="flex-1 min-w-0">
@@ -504,7 +503,7 @@ export default function AutoAdd() {
                 );
               })}
               {shownRules.length < rules.length && (
-                <button onClick={() => { haptic.select(); setOpenRules(true); }} aria-label="ほかの条件" className="pressable tap-44 h-10 flex items-center justify-center gap-1 text-[13px] font-bold text-label-secondary">
+                <button onClick={() => setOpenRules(true)} aria-label="ほかの条件" className="pressable tap-44 h-10 flex items-center justify-center gap-1 text-[13px] font-bold text-label-secondary">
                   +{rules.length - shownRules.length}<ChevronDown size={15} />
                 </button>
               )}
@@ -520,7 +519,7 @@ export default function AutoAdd() {
           </>
         )}
         {ready && !touring && others > 0 && (
-          <button onClick={() => { haptic.select(); navigate('/explore?new=1', { state: { except } }); }}
+          <button onClick={() => { navigate('/explore?new=1', { state: { except } }); }}
             className="pressable w-full mt-5 min-h-[52px] flex items-center text-left border-t border-subtle">
             <span className="flex-1 text-[15px] font-bold">{active.length ? 'ほかの新着' : '新着'} <span className="num">{others}</span></span>
             <ChevronRight size={18} className="text-label-tertiary" />

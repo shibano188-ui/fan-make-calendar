@@ -71,7 +71,6 @@ export default function Explore() {
   const location = useLocation();
   // 直接開いた人は履歴が無いので、ホームへ出す（ItemDetail の goBack と同じ）
   const goBack = () => {
-    haptic.select();
     const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
     if (idx > 0) navigate(-1);
     else navigate('/', { replace: true });
@@ -337,7 +336,6 @@ export default function Explore() {
 
   // 上限の人は、作品名を打たせてから止めない（Follows.tsx の openAdd と同じ）
   const addWork = async () => {
-    haptic.select();
     saveReturnPoint(topShown());
     if (!(await followGate(followed.size))) setFollowSheetOpen(true);
   };
@@ -782,7 +780,7 @@ export default function Explore() {
               onEvent={(e) => { saveReturnPoint(e.id); navigate(`/item/${e.id}`); }}
               onAll={() => (document.activeElement as HTMLElement | null)?.blur()} />} />
           <SearchSideButtons ref={sideRef} gap={2}>
-          <button onClick={async () => { haptic.select(); if (!filterOpen && activeCount === 0) { saveReturnPoint(topShown()); if (await gate('filters')) return; } setFilterOpen((v) => !v); }}
+          <button onClick={async () => { if (!filterOpen && activeCount === 0) { saveReturnPoint(topShown()); if (await gate('filters')) return; } setFilterOpen((v) => !v); }}
             aria-label="絞り込み" aria-pressed={filterOpen}
             className="pressable tap-44 w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
             style={activeCount > 0
@@ -874,7 +872,7 @@ export default function Explore() {
             onClear={clearFilters} resultCount={visible.length}
             action={autoAddRule && (
               // 絞り込み＝今ある予定、おまかせ登録＝これから出る予定。同じ条件のまま登録の画面を開く（2026-12-17 柴野「絞り込みと合体させた方がいいのか」）
-              <button onClick={() => { haptic.select(); saveAutoAddDraft(null); navigate('/auto-add', { state: { rule: autoAddRule } }); }}
+              <button onClick={() => { saveAutoAddDraft(null); navigate('/auto-add', { state: { rule: autoAddRule } }); }}
                 className="pressable w-full flex items-center gap-2 px-3 py-2.5 text-left border-t border-subtle">
                 <CalendarPlus size={16} className="flex-shrink-0" style={{ color: 'var(--accent-text)' }} />
                 <span className="text-[13px] font-bold flex-1">この条件の新しい予定を自動で入れる</span>
@@ -895,7 +893,7 @@ export default function Explore() {
         className="px-4 pb-4"
         onClickCapture={(e) => {
           // 絞り込みパネルを開いたまま下の予定をタップしたら、まずパネルを畳む（タップは詳細に伝播させない）
-          if (filterOpen) { e.stopPropagation(); haptic.select(); setFilterOpen(false); }
+          if (filterOpen) { e.stopPropagation(); setFilterOpen(false); }
         }}
       >
         {tab === 'birthday' ? followsLost ? <LoadFailed onRetry={retry} /> : !followsReady ? <SkeletonList count={4} /> : (
@@ -909,7 +907,7 @@ export default function Explore() {
           followed.size === 0 ? (
             <div className="text-center py-16">
               <p className="text-label-secondary text-[13px]">フォロー中の作品はありません</p>
-              <button onClick={() => { haptic.select(); setFollowSheetOpen(true); }}
+              <button onClick={() => setFollowSheetOpen(true)}
                 className="pressable mt-4 inline-flex items-center gap-1 px-4 py-2 rounded-full text-[15px] font-bold"
                 style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
                 <Plus size={16} /> 作品をフォロー
@@ -920,7 +918,7 @@ export default function Explore() {
               <p className="text-label-secondary text-[13px]">{newOnly && !query ? '新着はまだありません' : `該当する${newOnly ? '予定' : mode === 'goods' ? 'グッズ' : 'イベント'}がありません`}</p>
               {/* 案内の途中で、いいねできる予定がどこにも無いときの逃げ道（スキップの無い案内で閉じ込めないため） */}
               {touring && !tourFallbackWorkId && (
-                <button onClick={() => { haptic.select(); finishTourNow(); }}
+                <button onClick={() => finishTourNow()}
                   className="pressable mt-4 px-5 py-2 rounded-full text-[15px] font-bold"
                   style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
                   はじめる
@@ -952,7 +950,7 @@ export default function Explore() {
           </>
         )}
         {tab === 'list' && dismissedHere.length > 0 && (
-          <button onClick={() => { haptic.select(); setDismissedOpen(true); }}
+          <button onClick={() => setDismissedOpen(true)}
             className="pressable block mx-auto mt-4 mb-2 px-3 py-1.5 text-[13px] text-label-secondary">
             非表示にした予定 {dismissedHere.length}件 ›
           </button>

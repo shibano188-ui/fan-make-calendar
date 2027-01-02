@@ -68,7 +68,7 @@ export default function AutoAddNudge({ userId, premium, place = 'saved' }: {
   }, [userId, events, premium, passed, isHidden]);
   if (closed || !rules || !(started || (pick && !rules.length))) return null;
 
-  const close = () => { haptic.select(); try { localStorage.setItem(KEY, String(Date.now())); } catch { /* noop */ } setClosed(true); };
+  const close = () => { try { localStorage.setItem(KEY, String(Date.now())); } catch { /* noop */ } setClosed(true); };
   const start = async () => {
     // 描き直しの前に続けて押されても、2つ作らない
     if (busyNow.current || !pick) return;
@@ -91,7 +91,7 @@ export default function AutoAddNudge({ userId, premium, place = 'saved' }: {
         <>
           <CalendarCheck size={22} aria-hidden className="flex-shrink-0" />
           <p className="flex-1 min-w-0 text-[13px] font-bold leading-snug">次の{kindsText(rules.map((r) => r.rule))}から自動で入ります</p>
-          <button onClick={() => { haptic.select(); navigate('/auto-add'); }} className="pressable flex-shrink-0 h-9 px-3 text-[13px] font-bold text-label-secondary">条件を見る</button>
+          <button onClick={() => navigate('/auto-add')} className="pressable flex-shrink-0 h-9 px-3 text-[13px] font-bold text-label-secondary">条件を見る</button>
         </>
       ) : (
         <>

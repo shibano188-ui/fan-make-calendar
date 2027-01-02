@@ -54,7 +54,7 @@ export default function WorkChipsRow({ works, colors, images, excluded, onToggle
           {chips}
           {trailing}
         </div>
-        <button onClick={() => { haptic.select(); setOpen(true); }} aria-label="作品をすべて表示"
+        <button onClick={() => setOpen(true)} aria-label="作品をすべて表示"
           className="pressable tap-44 flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-label-secondary">
           <ChevronsDown size={18} />
         </button>
@@ -78,7 +78,7 @@ export default function WorkChipsRow({ works, colors, images, excluded, onToggle
                   すべて表示
                 </button>
               )}
-              <button onClick={() => { haptic.select(); setOpen(false); }} aria-label="閉じる"
+              <button onClick={() => setOpen(false)} aria-label="閉じる"
                 className="pressable tap-44 ml-auto w-7 h-7 rounded-full flex items-center justify-center text-label-secondary">
                 <ChevronsUp size={18} />
               </button>

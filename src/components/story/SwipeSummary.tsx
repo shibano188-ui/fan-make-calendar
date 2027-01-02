@@ -104,7 +104,7 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
         </div>
         <div className="flex-1 min-h-0 flex flex-col justify-center" style={{ animation: 'slideUpIn .35s cubic-bezier(0.22,1,0.36,1) both' }}>
           {/* ハートから行までを、まとめて1つのボタン（カレンダーへ）。行の並びは、中で縦に動かせるまま */}
-          <div role="button" tabIndex={0} onClick={() => { haptic.select(); onCalendar(); }} onKeyDown={(e) => { if (e.key === 'Enter') onCalendar(); }} className="pressable min-h-0 flex flex-col">
+          <div role="button" tabIndex={0} onClick={() => onCalendar()} onKeyDown={(e) => { if (e.key === 'Enter') onCalendar(); }} className="pressable min-h-0 flex flex-col">
             <span className="self-start" style={{ animation: 'swipePop .45s cubic-bezier(0.34,1.56,0.64,1) .1s both' }}>
               <Heart size={40} fill="var(--accent-color)" style={{ color: 'var(--accent-color)' }} aria-hidden />
             </span>
@@ -126,7 +126,7 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
             </div>
           </div>
           {next && (
-            <button data-next-one onClick={() => { haptic.select(); next.onClick(); }}
+            <button data-next-one onClick={() => next.onClick()}
               className="pressable w-full flex items-center gap-2 py-3 text-left"
               style={{ borderTop: '0.5px solid var(--separator)', borderBottom: '0.5px solid var(--separator)', animation: 'fadeIn .25s ease both' }}>
               <span className="min-w-0 flex-1">
@@ -139,11 +139,11 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
         </div>
         {notices && !notices.on && <NotifyAllButton notices={notices} className="mb-1" />}
         <div className="flex justify-center gap-8">
-          <button onClick={() => { haptic.select(); onCalendar(); }} className="pressable py-3 text-[15px] font-bold">カレンダーを見る</button>
-          <button onClick={() => { haptic.select(); onClose(); }} className="pressable py-3 text-[15px] font-bold text-label-secondary">ホームに戻る</button>
+          <button onClick={() => onCalendar()} className="pressable py-3 text-[15px] font-bold">カレンダーを見る</button>
+          <button onClick={() => onClose()} className="pressable py-3 text-[15px] font-bold text-label-secondary">ホームに戻る</button>
         </div>
         {passedCount > 0 && (
-          <button onClick={() => { haptic.select(); onShowPassed(); }}
+          <button onClick={() => onShowPassed()}
             className="pressable self-center flex items-center gap-0.5 py-1.5 text-[13px] text-label-secondary">
             スキップした{passedCount}件を見る<ChevronRight size={14} className="text-label-tertiary" />
           </button>
@@ -182,7 +182,7 @@ export function PassedSheet({ open, events, likedIds, colorOf, onClose, onOpen, 
     <Sheet open={open && events.length > 0} onClose={onClose} title={<b className="text-[17px]">スキップした予定 {events.length}件</b>}>
       <div className="flex flex-col pb-6">
         {events.map((e) => (
-          <PassedRow key={e.id} event={e} likedInit={likedIds.has(e.id)} color={colorOf(e)} onOpen={() => { haptic.select(); onOpen(e); }} onLike={(el) => like(e, el)} />
+          <PassedRow key={e.id} event={e} likedInit={likedIds.has(e.id)} color={colorOf(e)} onOpen={() => onOpen(e)} onLike={(el) => like(e, el)} />
         ))}
       </div>
     </Sheet>

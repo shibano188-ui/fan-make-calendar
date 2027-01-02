@@ -5,7 +5,6 @@ import { listNotices, type Notice, type NoticeKind } from '../lib/api';
 import { getNoticesSeenAt, markNoticesSeen } from '../lib/notices';
 import { useLoadGate } from '../hooks/useLoadGate';
 import SubPageHeader from '../components/SubPageHeader';
-import { haptic } from '../lib/haptics';
 import { openExternal } from '../lib/openExternal';
 import { SkeletonList } from '../components/ui/Skeleton';
 import LoadFailed from '../components/ui/LoadFailed';
@@ -74,7 +73,7 @@ export default function Notices() {
             return (
               <div key={n.id}>
                 {head && <p className="text-[11px] text-label-secondary px-1 pt-2 pb-1">{head}</p>}
-                <button onClick={() => { haptic.select(); if (/^https:\/\//.test(n.path)) openExternal(n.path); else navigate(n.path); }}
+                <button onClick={() => { if (/^https:\/\//.test(n.path)) openExternal(n.path); else navigate(n.path); }}
                   className="pressable w-full text-left rounded-[12px] border border-subtle bg-bg-secondary p-3">
                   <div className="flex items-center gap-1.5 text-[11px] font-bold" style={{ color }}>
                     <Icon size={13} />

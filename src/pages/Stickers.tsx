@@ -95,7 +95,6 @@ export default function Stickers() {
 
   const change = (part: Partial<BoardConf>) => { changed.current = true; const next = { ...conf, ...part }; setConf(next); saveBoardConf(next); };
   const choose = async () => {
-    haptic.select();
     if (!hasNativePhotoPicker()) { fileRef.current?.click(); return; }
     const r = await pickPhoto();
     if (r.status === 'picked') setSrc(r.dataUrl);

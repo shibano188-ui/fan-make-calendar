@@ -128,7 +128,7 @@ export default function PriceDrops() {
           ) : (
             <div className="flex flex-col gap-2">
               {changes.map((c) => (
-                <Row key={c.id} c={c} onOpen={() => { haptic.select(); navigate(`/item/${c.event.id}`); }} onMute={() => { void mute(c); }} />
+                <Row key={c.id} c={c} onOpen={() => navigate(`/item/${c.event.id}`)} onMute={() => { void mute(c); }} />
               ))}
             </div>
           )}

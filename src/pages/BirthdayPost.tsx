@@ -57,7 +57,6 @@ export default function BirthdayPost() {
 
   // iOS ではファイル入力を押すと「写真を撮る」が出て、カメラの利用目的が無いので落ちる（lib/pickPhoto.ts）。ネイティブは写真ライブラリだけを開く
   const pickImage = () => {
-    haptic.select();
     if (!hasNativePhotoPicker()) { fileRef.current?.click(); return; }
     void pickPhotoFile().then((res) => {
       if (res.status === 'picked') setFile(res.file);

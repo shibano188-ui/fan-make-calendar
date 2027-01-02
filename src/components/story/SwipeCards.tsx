@@ -556,7 +556,6 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
     if (!inside(ev) || !top) return;
     if (tapOnHint.current) { tapOnHint.current = false; return; }
     if ((ev.target as HTMLElement).closest('button, a, [role="button"]')) return;
-    haptic.select();
     openDetail(top.event);
   };
 
@@ -618,8 +617,8 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
               weekly={group.key === WEEK_KEY || group.key === CATCHUP_KEY} color={colorOf(page.event)} likedInit={likedIds.has(page.event.id)}
               promo={FEATURE_PREMIUM && !instantAlerts}
               onClick={onCardClick}
-              onShare={() => { haptic.select(); void shareEvent(page.event, page.event.workName); }}
-              onShops={() => { haptic.select(); openDetail(page.event, 'stock'); }}
+              onShare={() => { void shareEvent(page.event, page.event.workName); }}
+              onShops={() => openDetail(page.event, 'stock')}
               onPromo={() => { onClose(); navigate('/premium?from=instantAlerts'); }} />
           ))}
           {/* 初めてのときだけ、右と左の意味をカードに重ねて見せる。どこかに触れたら消える */}
@@ -747,7 +746,7 @@ function Card({ page, role, cardRef, weekly, color, likedInit, promo, onClick, o
               const b = !isStockStale(e, o) && stockBadge(o);
               const tone = b && (b.tone === 'ok' ? 'var(--color-success)' : b.tone === 'out' ? 'var(--color-destructive)' : 'var(--status-info)');
               return (
-                <a key={`${i}-${o.url}`} href={offerUrl(o)} target="_blank" rel="noopener nofollow" draggable={false} onClick={() => { haptic.select(); logBuyClick(e.id, o, 'home', user?.id); }}
+                <a key={`${i}-${o.url}`} href={offerUrl(o)} target="_blank" rel="noopener nofollow" draggable={false} onClick={() => logBuyClick(e.id, o, 'home', user?.id)}
                   className="pressable flex items-center gap-2 rounded-[12px] px-3 py-2" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
                   <span className="flex-1 min-w-0 text-[13px] truncate" style={b && b.tone === 'out' ? { opacity: 0.55 } : undefined}>
                     {o.label && <span className="font-bold">{o.label}<span className="text-label-tertiary font-normal"> ・ </span></span>}

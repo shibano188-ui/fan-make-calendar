@@ -9,7 +9,6 @@ import { newsPending } from '../AppNews';
 import { shouldAskSurvey, surveyShownThisLaunch } from '../../lib/survey';
 import { loadPostNudge as loadState, savePostNudge as saveState, postNudgeDue, POST_NUDGE_MAX as MAX_TIMES } from '../../lib/postNudge';
 import { coversDueToday } from '../../lib/dueToday';
-import { haptic } from '../../lib/haptics';
 
 // 「予定を投稿してみませんか？」の声かけ（2026-12-17 柴野「＋を知らない人が多そう。全員に出したい」）。
 // アプリを開いたらすぐ（画面が落ち着く3秒ほど）、下のタブの上に小さく出す
@@ -75,7 +74,6 @@ export default function PostNudge({ onTry }: { onTry: () => void }) {
         if (!alive.current || !PATHS.includes(pathRef.current)) { checked.current = false; return; }
         counted.current = false;
         setOpen(true);
-        haptic.select();
       }).catch(() => { /* 次の起動でまた */ });
     }, 1000);
     return () => clearInterval(timer);
@@ -128,8 +126,8 @@ export default function PostNudge({ onTry }: { onTry: () => void }) {
           <Plus size={22} strokeWidth={2.6} />
         </span>
         <p className="flex-1 min-w-0 text-[15px] font-bold leading-snug"><span className="inline-block">予定を投稿して</span><span className="inline-block">みませんか？</span></p>
-        <button onClick={() => { haptic.select(); countShown(); close(); }} className="pressable flex-shrink-0 px-2 h-9 text-[13px] font-bold text-label-secondary">あとで</button>
-        <button onClick={() => { haptic.select(); saveState({ n: MAX_TIMES, next: 0 }); close(onTry); }}
+        <button onClick={() => { countShown(); close(); }} className="pressable flex-shrink-0 px-2 h-9 text-[13px] font-bold text-label-secondary">あとで</button>
+        <button onClick={() => { saveState({ n: MAX_TIMES, next: 0 }); close(onTry); }}
           className="pressable flex-shrink-0 px-3.5 h-9 rounded-full text-[13px] font-bold"
           style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>やってみる</button>
       </div>

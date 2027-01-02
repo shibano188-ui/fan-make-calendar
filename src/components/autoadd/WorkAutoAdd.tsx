@@ -34,7 +34,7 @@ export default function WorkAutoAdd({ workId, rules, add, setEnabled, label }: {
     <div className="flex items-center gap-3 min-h-[40px]">
       <div className="flex-1 min-w-0 text-[13px] text-label-secondary">
         {label ?? '新しい予定を自動で入れる'}
-        {narrow && <button onClick={() => { haptic.select(); navigate('/auto-add'); }} className="pressable block max-w-full truncate text-[13px] font-bold text-label-primary">{narrow}だけ</button>}
+        {narrow && <button onClick={() => navigate('/auto-add')} className="pressable block max-w-full truncate text-[13px] font-bold text-label-primary">{narrow}だけ</button>}
       </div>
       <Toggle checked={active.length > 0} disabled={!rules} onChange={(v) => void flip(v)} />
     </div>

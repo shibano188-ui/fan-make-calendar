@@ -120,7 +120,6 @@ export default function Widgets() {
   };
   const target = useRef<WidgetKind | undefined>(undefined);
   const choose = async (kind?: WidgetKind) => {
-    haptic.select();
     target.current = kind;
     if (!hasNativePhotoPicker()) { fileRef.current?.click(); return; }
     const r = await pickPhoto();
@@ -182,7 +181,7 @@ export default function Widgets() {
         <div className="px-4 pb-12">
           {/* ステッカーのボード（切り抜きとボードの入った新しいアプリ・ブラウザの見本） */}
           {(state?.hasBoard !== undefined || !Capacitor.isNativePlatform()) && (
-            <button onClick={() => { haptic.select(); navigate('/stickers'); }} className="w-full flex items-center gap-3 min-h-[60px] pressable text-left border-b border-subtle">
+            <button onClick={() => navigate('/stickers')} className="w-full flex items-center gap-3 min-h-[60px] pressable text-left border-b border-subtle">
               <Sticker size={22} aria-hidden />
               <span className="flex-1"><span className="block text-[15px] font-bold">ステッカーボード</span><span className="block text-[13px] text-label-secondary">推しの写真を切り抜いて貼る</span></span>
               <ChevronRight size={16} className="text-label-tertiary" aria-hidden />

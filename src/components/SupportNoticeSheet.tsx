@@ -5,7 +5,6 @@ import Sheet from './ui/Sheet';
 import { useAuth } from '../contexts/AuthContext';
 import { listSupportNotices, type Notice } from '../lib/api';
 import { openExternal } from '../lib/openExternal';
-import { haptic } from '../lib/haptics';
 import { ONBOARDING_KEY } from '../lib/constants';
 import { markHintShownToday } from '../lib/hintsSeen';
 import { newsPending, newsShownThisLaunch } from './AppNews';
@@ -64,7 +63,6 @@ export default function SupportNoticeSheet() {
   // 読んだ日は、ヒントを続けて出さない
   const close = () => { markShown(notice.id); markHintShownToday(); setNotice(null); };
   const go = () => {
-    haptic.select();
     const path = notice.path;
     close();
     if (/^https:\/\//.test(path)) openExternal(path);
