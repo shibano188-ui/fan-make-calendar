@@ -253,16 +253,31 @@ export default function AutoAdd() {
   const demoToPremium = () => { toPremium(); logMoment('/gate/autoAdd/demo'); };
   const openItem = (e: CalendarEvent) => { haptic.select(); navigate(`/item/${e.id}`); };
 
+  /** 保存している途中の ♡ */
+  const saving = useRef(new Set<Promise<unknown>>());
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   /** ♡ を付ける・外す（＝カレンダーに入れる・外す）。保存できなければ元に戻す（知らせは LikeFailToast） */
   const like = (e: CalendarEvent, want: boolean, onFail?: () => void) => {
     if (!user) return;
     const mark = (on: boolean) => setLikedIds((s) => { const n = new Set(s ?? []); if (on) n.add(e.id); else n.delete(e.id); return n; });
     mark(want);
-    void sendLike(e, want, !want, (w) => toggleLike(e.id, user.id, w)).then((ok) => {
+    const job = sendLike(e, want, !want, (w) => toggleLike(e.id, user.id, w)).then((ok) => {
+      saving.current.delete(job);
       if (ok) return;
       mark(!want);
       onFail?.();
     });
+    saving.current.add(job);
+  };
+  // 保存が終わる前にカレンダーを開くと、入れたばかりの予定がまだ出ていない。終わるのを少しだけ待つ（story/SwipeCards と同じ）
+  const leaving = useRef(false);
+  const goCalendar = async () => {
+    if (leaving.current) return;
+    leaving.current = true;
+    haptic.select();
+    await Promise.race([Promise.all([...saving.current]), new Promise((ok) => setTimeout(ok, 2000))]);
+    if (here.current) navigate('/saved');
   };
 
   // ─── 候補のカード（無料） ───
@@ -431,12 +446,20 @@ export default function AutoAdd() {
               </>
             ) : (
               <>
-                <div className="flex items-center gap-2 min-h-[36px]">
-                  <p className="flex-1 text-[15px] font-bold">{likedNow.length ? <><span className="num">{likedNow.length}</span>件をカレンダーに入れました</> : history.length ? '候補はぜんぶ見ました' : '候補はまだありません'}</p>
-                  {history.length > 0 && <UndoPill onClick={() => { haptic.select(); onUndo(); }} />}
+                {/* 字と絵は、まとめて1つのボタン（カレンダーへ）。「戻す」はその上に重ねる */}
+                <div className="relative">
+                  {likedNow.length > 0 ? (
+                    <button onClick={() => void goCalendar()} className="pressable block w-full text-left">
+                      <span className="flex items-center min-h-[36px] pr-[88px] text-[15px] font-bold"><span><span className="num">{likedNow.length}</span>件をカレンダーに入れました</span></span>
+                      <span className="flex items-center gap-2">
+                        <span className="flex-1 min-w-0"><Thumbs events={likedNow} max={5} /></span>
+                        <ChevronRight size={18} aria-hidden className="text-label-tertiary flex-shrink-0 mt-2" />
+                      </span>
+                    </button>
+                  ) : <p className="flex items-center min-h-[36px] text-[15px] font-bold">{history.length ? '候補はぜんぶ見ました' : '候補はまだありません'}</p>}
+                  {history.length > 0 && <div className="absolute right-0 top-0 h-[36px] flex items-center"><UndoPill onClick={() => { haptic.select(); onUndo(); }} /></div>}
                 </div>
-                {lateLine}
-                {likedNow.length > 0 && <Thumbs events={likedNow} />}
+                {lateLine && <div className={likedNow.length ? 'mt-2' : ''}>{lateLine}</div>}
                 {notices && !touring && (notices.on ? <NotifyAllText notices={notices} className="mt-3" /> : <NotifyAllButton notices={notices} className="mt-3" />)}
               </>
             ))}
@@ -541,10 +564,10 @@ export default function AutoAdd() {
 
 function Thumbs({ events, max = 6 }: { events: CalendarEvent[]; max?: number }) {
   return (
-    <div className="flex items-center gap-2 mt-2">
+    <span className="flex items-center gap-2 mt-2">
       {events.slice(0, max).map((e) => <Thumb key={e.id} e={e} size={42} radius={13} />)}
       {events.length > max && <span className="num text-[13px] font-bold text-label-secondary">+{events.length - max}</span>}
-    </div>
+    </span>
   );
 }
 

@@ -103,24 +103,27 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
           <button onClick={onUndo} aria-label="戻す" className="pressable tap-44 -ml-1 p-1 text-label-secondary"><Undo2 size={22} /></button>
         </div>
         <div className="flex-1 min-h-0 flex flex-col justify-center" style={{ animation: 'slideUpIn .35s cubic-bezier(0.22,1,0.36,1) both' }}>
-          <span className="self-start" style={{ animation: 'swipePop .45s cubic-bezier(0.34,1.56,0.64,1) .1s both' }}>
-            <Heart size={40} fill="var(--accent-color)" style={{ color: 'var(--accent-color)' }} aria-hidden />
-          </span>
-          <h2 className="mt-3 text-[24px] font-extrabold leading-snug">
-            <span className="num">{liked.length}</span>件をカレンダーに入れました
-          </h2>
-          {notices?.on && <NotifyAllText notices={notices} className="mt-1" />}
-          <div className="mt-4 overflow-y-auto" style={{ maxHeight: '30vh', touchAction: 'pan-y' }}>
-            {liked.map((e, i) => (
-              // 「つぎの1つ」の上の線と二重にならないように、最後の線はそちらに任せる
-              <div key={e.id} className="flex items-center gap-3 py-2" style={{ borderBottom: next && i === liked.length - 1 ? undefined : '0.5px solid var(--separator)' }}>
-                <Thumb event={e} color={colorOf(e)} size={44} />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] font-bold leading-snug truncate">{e.title}</span>
-                  <span className="block text-[13px] text-label-secondary truncate">{itemDateLines(e).join(' / ')}</span>
-                </span>
-              </div>
-            ))}
+          {/* ハートから行までを、まとめて1つのボタン（カレンダーへ）。行の並びは、中で縦に動かせるまま */}
+          <div role="button" tabIndex={0} onClick={() => { haptic.select(); onCalendar(); }} onKeyDown={(e) => { if (e.key === 'Enter') onCalendar(); }} className="pressable min-h-0 flex flex-col">
+            <span className="self-start" style={{ animation: 'swipePop .45s cubic-bezier(0.34,1.56,0.64,1) .1s both' }}>
+              <Heart size={40} fill="var(--accent-color)" style={{ color: 'var(--accent-color)' }} aria-hidden />
+            </span>
+            <h2 className="mt-3 text-[24px] font-extrabold leading-snug">
+              <span className="num">{liked.length}</span>件をカレンダーに入れました
+            </h2>
+            {notices?.on && <NotifyAllText notices={notices} className="mt-1" />}
+            <div className="mt-4 overflow-y-auto" style={{ maxHeight: '30vh', touchAction: 'pan-y' }}>
+              {liked.map((e, i) => (
+                // 「つぎの1つ」の上の線と二重にならないように、最後の線はそちらに任せる
+                <div key={e.id} className="flex items-center gap-3 py-2" style={{ borderBottom: next && i === liked.length - 1 ? undefined : '0.5px solid var(--separator)' }}>
+                  <Thumb event={e} color={colorOf(e)} size={44} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] font-bold leading-snug truncate">{e.title}</span>
+                    <span className="block text-[13px] text-label-secondary truncate">{itemDateLines(e).join(' / ')}</span>
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
           {next && (
             <button data-next-one onClick={() => { haptic.select(); next.onClick(); }}
