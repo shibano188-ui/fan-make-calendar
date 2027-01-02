@@ -66,7 +66,8 @@ export default function WorkIconSheet({ works, colors, icons, workImages, own, o
                   else if (own[w.id]) return;
                   else void dotPicker.pick(w.id);
                 }} />
-                {src === 'color' && (
+                {/* カレンダーに色の点で出ている作品は、初めから色を並べる */}
+                {(src === 'color' || (src === 'same' && !workImages[w.id])) && (
                   <>
                     <span>色</span>
                     <span className="flex flex-wrap gap-1.5">
