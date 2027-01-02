@@ -52,7 +52,7 @@ export function unlikeWithUndo(e: CalendarEvent, save: Save, toast: Toast, { use
   if (userId) updateSaved(userId, (list) => list.filter((x) => x.id !== e.id));
   const off = sendLike(e, false, true, save).then((ok) => { if (!ok) putBack(); return ok; });
   toast('カレンダーから外しました', 'success', {
-    label: '元に戻す',
+    label: '戻す',
     onClick: async () => {
       if (!(await off) || !(await sendLike(e, true, false, save))) return;
       back();
