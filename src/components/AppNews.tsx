@@ -8,6 +8,7 @@ import { openInApp } from '../lib/openExternal';
 import { logMoment } from '../lib/screenLog';
 import { SHOW_ONBOARDING, ONBOARDING_KEY } from '../lib/constants';
 import { markHintShownToday, markHintsSeen, markNewsShownToday } from '../lib/hintsSeen';
+import { hasAutoAddRules } from '../lib/autoAdd';
 import { CALENDAR, takeOverlay, useLeftFirstScreen } from '../lib/firstScreen';
 import { hasOshiCards } from '../lib/nextOne';
 import { tourBusy } from './OnboardingTour';
@@ -65,7 +66,8 @@ export default function AppNews() {
   const [due, setDue] = useState<Show | null>(null);
   const left = useLeftFirstScreen();
   const atTab = TAB_ROOTS.includes(pathname);
-  const canShow = atTab && left && pathname !== CALENDAR;
+  // おまかせをはじめる知らせなので、おまかせの上には出さない（すすめから来て、始まった直後にかぶさっていた）
+  const canShow = atTab && left && pathname !== CALENDAR && !(due?.kind === 'news' && pathname === '/auto-add');
 
   useEffect(() => {
     // 案内の前に入れた人（新しく入れた人）は、紹介を見たことにする
@@ -107,6 +109,8 @@ export default function AppNews() {
       if (tourBusy() || document.querySelector('[role="dialog"]') || new URLSearchParams(window.location.search).has('story')) { timer = window.setTimeout(open, 1000); return; }
       decided = true;
       setDue(null);
+      // もうおまかせを始めた人には出さない
+      if (due.kind === 'news' && hasAutoAddRules()) { set(NEWS_KEY, NEWS_ID); return; }
       if (!takeOverlay(due.kind)) return;
       // 同じ日に、投稿の声かけ（PostNudge）を続けて出さない
       markNewsShownToday();
