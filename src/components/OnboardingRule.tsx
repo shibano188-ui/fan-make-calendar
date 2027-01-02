@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Search } from 'lucide-react';
 import { listAllParticipatedWorks, type Work } from '../lib/api';
 import { listAutoAddRules, saveAutoAddRule } from '../lib/autoAdd';
 import { eventCategories, matchesRule } from '../lib/autoAddMatch';
@@ -175,7 +176,9 @@ function Guide({ bar }: { bar: RefObject<HTMLDivElement | null> }) {
     <div className="fixed inset-x-0 top-0 z-10 overflow-hidden pointer-events-none" style={{ height: start ? start.top : '100%', animation: 'fadeIn .2s ease both' }}>
       {ready ? <Spotlight hole={{ top, left: table.left - 8, width: table.width + 16, height: bottom - top }} /> : <div className="absolute inset-0 pointer-events-auto" />}
       <div ref={ref} className="absolute inset-x-0 max-w-app mx-auto px-4" style={{ top: bottom + 12, visibility: ready ? undefined : 'hidden' }}>
-        <TourBubble icon={TrayIcon} title="好きな種類を選ぶだけ" body="合う予定が届きます" arrow="up" />
+        {/* 3行目は、種類を絞ると他がもう見られないと思わせないため */}
+        <TourBubble icon={TrayIcon} title="好きな種類を選ぶだけ" arrow="up"
+          body={<>合う予定が届きます<span className="block">ほかの予定も <Search size={13} role="img" aria-label="探す" aria-hidden={false} className="inline-block align-[-2px]" /> でいつでも探せます</span></>} />
       </div>
     </div>
   );
