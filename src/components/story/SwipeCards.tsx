@@ -13,6 +13,7 @@ import { getOffers, priceSpan, isStockStale, stockBadge, offerUrl, isSearchPageU
 import { getLike, useLike, type LikeState } from '../../lib/likeStore';
 import { sendLike } from '../../lib/likeQueue';
 import { unlikeWithUndo } from '../../lib/unlike';
+import { keepLiked } from '../../lib/keepLiked';
 import { likeEffect } from '../../lib/likeEffect';
 import { passEvent, restorePassed } from '../../lib/passed';
 import { spring, project, createVelocityTracker, prefersReducedMotion, type SpringHandle } from '../../lib/fluid';
@@ -129,6 +130,7 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
   const navigate = useNavigate();
   const shareEvent = useShareEvent();
   const toast = useToast();
+  const { user } = useAuth();
   const instantAlerts = useFeature('instantAlerts');
   const [idx, setIdx] = useState(() => Math.min(Math.max(0, initial), n));
   // ばねは画面の描き直しを待たずに動くので、今の位置は ref でも持つ
@@ -647,7 +649,7 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
 
       {summary && (
         <SwipeSummary liked={likedNow} passedCount={passed.length} colorOf={colorOf}
-          onUndo={undo} onCalendar={() => void leaveAfterSaved(onCalendar)} onClose={() => onClose()} onShowPassed={() => setPassedOpen(true)}
+          onUndo={undo} onCalendar={() => void leaveAfterSaved(() => { if (user) keepLiked(user.id, likedNow); onCalendar(); })} onClose={() => onClose()} onShowPassed={() => setPassedOpen(true)}
           onAutoAdd={(rule) => void leaveAfterSaved(() => onAutoAdd(rule))} ruleSource={ruleSource}
           onOmakase={(rule) => void leaveAfterSaved(() => onOmakase(rule))} onCard={() => void leaveAfterSaved(onCard)} />
       )}

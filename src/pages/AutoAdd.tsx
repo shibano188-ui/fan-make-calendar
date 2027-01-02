@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, Clock, Crown, Heart, Plus, Search } from 'lu
 import { listAllParticipatedWorks, listExploreEvents, listLikedEventIds, toggleLike, type Work } from '../lib/api';
 import { listAutoAddRules, saveAutoAddRule, setAutoAddRuleEnabled, deleteAutoAddRule, listAutoAdded, likeMany, loadAutoAddDraft, peekAutoAdd, peekAutoAddRules, saveAutoAddDraft, AUTO_ADD_FREE_RULES, type SavedRule } from '../lib/autoAdd';
 import { sendLike } from '../lib/likeQueue';
+import { keepLiked } from '../lib/keepLiked';
 import { getLike } from '../lib/likeStore';
 import { passEvent, restorePassed, usePassed } from '../lib/passed';
 import { useDismissed } from '../lib/dismissed';
@@ -279,7 +280,9 @@ export default function AutoAdd() {
     leaving.current = true;
     haptic.select();
     await Promise.race([Promise.all([...saving.current]), new Promise((ok) => setTimeout(ok, 2000))]);
-    if (here.current) navigate('/saved');
+    if (!here.current) return;
+    if (user) keepLiked(user.id, likedNow);
+    navigate('/saved');
   };
 
   // ─── 候補のカード（無料） ───
