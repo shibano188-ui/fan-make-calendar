@@ -1,20 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Heart, Undo2, ChevronRight, Bell } from 'lucide-react';
+import { Heart, Undo2, ChevronRight } from 'lucide-react';
 import type { CalendarEvent } from '../../types';
 import { itemDateLines, todayStr } from '../../design/tokens';
 import { displayImageUrls } from '../../lib/image';
-import { NOTIFY_CHANGE_EVENT, isNotifyActive, setNotifyOn, setMutedEventId } from '../../lib/constants';
-import { notificationsSupported, ensurePermission, scheduleForEvent } from '../../lib/notifications';
 import { useFeature } from '../../lib/premium';
 import { getLike, useLike, type LikeState } from '../../lib/likeStore';
 import { sendLike } from '../../lib/likeQueue';
 import { likeEffect } from '../../lib/likeEffect';
 import { passEvent, restorePassed } from '../../lib/passed';
 import { haptic } from '../../lib/haptics';
-import { useToast } from '../ui/Toast';
 import OptImg from '../ui/OptImg';
 import Sheet from '../ui/Sheet';
 import { RuleOffer } from '../autoadd/parts';
+import { NotifyAllButton, NotifyAllText, useNotifyAll } from './NotifyAll';
 import NoImageArt from '../item/NoImageArt';
 import { useAuth } from '../../contexts/AuthContext';
 import { listAutoAddRules, hasAutoAddRules, noAutoAddRules } from '../../lib/autoAdd';
@@ -38,19 +36,6 @@ function Thumb({ event, color, size }: { event: CalendarEvent; color: string; si
         : <NoImageArt category={event.category} color={color} size="sm" />}
     </span>
   );
-}
-
-/** ♡した予定に通知が入っているか（入っているときだけ「お知らせします」と書く。
- *  無料の人は ♡ だけでは通知が入らない設定が既定なので、書くと嘘になる） */
-function useNotifying(events: CalendarEvent[]): boolean {
-  const instantAlerts = useFeature('instantAlerts');
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    const on = () => setTick((t) => t + 1);
-    window.addEventListener(NOTIFY_CHANGE_EVENT, on);
-    return () => window.removeEventListener(NOTIFY_CHANGE_EVENT, on);
-  }, []);
-  return notificationsSupported() && events.length > 0 && events.every((e) => isNotifyActive(e.id, instantAlerts));
 }
 
 export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, onClose, onShowPassed, onAutoAdd, ruleSource, onOmakase, onCard }: {
@@ -108,26 +93,7 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
     : rest && starter ? { name: 'おまかせ', text: <RuleOffer rule={starter.rule} workName={starter.workName} auto={autoAdd} />, onClick: () => { markHintsSeen('oma-go', 'm-autoadd'); onOmakase(starter.rule); } }
     : rest && rules === 'some' && !hasOshiCards() ? { name: '推しカード', text: '推しを1枚にして、X で共有', onClick: () => { markHintsSeen('card-go'); onCard(); } }
     : null;
-  const notifying = useNotifying(liked);
-  const instantAlerts = useFeature('instantAlerts');
-  const toast = useToast();
-  const [asking, setAsking] = useState(false);
-  // ♡ だけでは通知が入らない人（無料の既定）に、ここで1回押すだけで全部の通知を入れてもらう（2026-12-16）。
-  // カードを払うたびに通知の許可を聞くと流れが止まるので、選び終えたここでまとめて聞く
-  const notifyAll = async () => {
-    if (asking) return;
-    setAsking(true);
-    try {
-      if (!(await ensurePermission())) { toast('通知が許可されていません。端末の設定から許可してください', 'error'); return; }
-      for (const e of liked) {
-        if (instantAlerts) setMutedEventId(e.id, false);
-        setNotifyOn(e.id, true);
-        await scheduleForEvent(e);
-      }
-      haptic.success();
-    } finally { setAsking(false); }
-  };
-  const canNotify = notificationsSupported() && liked.length > 0 && !notifying;
+  const notices = useNotifyAll(liked);
   return (
     <div data-no-swipe className="absolute inset-0 z-[2] flex flex-col" style={{ backgroundColor: 'var(--bg-primary)', animation: 'fadeIn .2s ease both' }}>
       <div className="mx-auto w-full max-w-app flex-1 min-h-0 flex flex-col px-5"
@@ -143,7 +109,7 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
           <h2 className="mt-3 text-[24px] font-extrabold leading-snug">
             <span className="num">{liked.length}</span>件をカレンダーに入れました
           </h2>
-          {notifying && <p className="mt-1 text-[15px] text-label-secondary">締切の前にお知らせします</p>}
+          {notices?.on && <NotifyAllText notices={notices} className="mt-1" />}
           <div className="mt-4 overflow-y-auto" style={{ maxHeight: '30vh', touchAction: 'pan-y' }}>
             {liked.map((e, i) => (
               // 「つぎの1つ」の上の線と二重にならないように、最後の線はそちらに任せる
@@ -168,13 +134,7 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
             </button>
           )}
         </div>
-        {canNotify && (
-          <button onClick={() => { haptic.select(); void notifyAll(); }} disabled={asking}
-            className="pressable w-full mb-1 py-3 rounded-full text-[15px] font-bold flex items-center justify-center gap-1.5"
-            style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
-            <Bell size={17} aria-hidden />締切の前に知らせる
-          </button>
-        )}
+        {notices && !notices.on && <NotifyAllButton notices={notices} className="mb-1" />}
         <div className="flex justify-center gap-8">
           <button onClick={() => { haptic.select(); onCalendar(); }} className="pressable py-3 text-[15px] font-bold">カレンダーを見る</button>
           <button onClick={() => { haptic.select(); onClose(); }} className="pressable py-3 text-[15px] font-bold text-label-secondary">ホームに戻る</button>

@@ -30,6 +30,7 @@ import WorkFollowSheet from '../components/WorkFollowSheet';
 import AutoAddDemo from '../components/autoadd/AutoAddDemo';
 import CandidateDeck from '../components/autoadd/CandidateDeck';
 import RuleEditor, { Sentence } from '../components/autoadd/RuleEditor';
+import { NotifyAllButton, NotifyAllText, useNotifyAll } from '../components/story/NotifyAll';
 import NextTimeAsk from '../components/autoadd/NextTimeAsk';
 import { noteDecided, dropDecided } from '../lib/autoAddLearn';
 import { blankDraft, draftFromRule, poolOf, type EditorPage, type RuleDraft } from '../components/autoadd/ruleDraft';
@@ -293,6 +294,7 @@ export default function AutoAdd() {
     return () => clearTimeout(t);
   }, [left]);
   const likedNow = history.filter((h) => h.dir > 0).map((h) => h.e);
+  const notices = useNotifyAll(left > 0 ? [] : likedNow);
 
   // ─── 条件 ───
   const onToggle = async (r: SavedRule, next: boolean) => {
@@ -435,6 +437,7 @@ export default function AutoAdd() {
                 </div>
                 {lateLine}
                 {likedNow.length > 0 && <Thumbs events={likedNow} />}
+                {notices && !touring && (notices.on ? <NotifyAllText notices={notices} className="mt-3" /> : <NotifyAllButton notices={notices} className="mt-3" />)}
               </>
             ))}
             {!touring && <>
