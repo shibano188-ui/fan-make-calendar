@@ -15,7 +15,7 @@ import { priceSpan, resolveBuy } from '../../lib/affiliate';
 import { stripWorkName } from '../../lib/stripWorkName';
 import { buildWorkColorMap, eventStyleOf, eventColorFrom } from '../../lib/workColors';
 import { usePremium } from '../../lib/premium';
-import { MARKS, buildDays, isDue, longEvents, undatedMoments, splitTentative, monthMoney, type Mark, type Moment, type MoneyItem, type MoneyMark, type MoneySum } from './boardModel';
+import { MARKS, buildDays, splitDay, isDue, longEvents, undatedMoments, splitTentative, monthMoney, type Mark, type Moment, type MoneyItem, type MoneyMark, type MoneySum } from './boardModel';
 import WorkIconSheet, { type BoardWork } from './WorkIconSheet';
 import { useWorkIcons, WorkDot } from './WorkDot';
 import VisitSheet from './VisitSheet';
@@ -717,7 +717,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
             )}
           </section>
         )}
-        {todayList.length > 0 && <Group list={todayList} today={today} dot={dot} onOpen={onOpen} onRemove={onRemove} onDrag={startDrag} onAll={() => setSheet({ kind: 'day', day: today })} />}
+        {todayList.length > 0 && <Group list={todayList} pin={tourId} today={today} dot={dot} onOpen={onOpen} onRemove={onRemove} onDrag={startDrag} onAll={() => setSheet({ kind: 'day', day: today })} />}
         {/* 空白だと読み込めていないように見える。縦は点、左はイベントの箱の字にそろえる */}
         {!ganttList.length && !todayList.length && !onlyMarks.size && !narrowed && (future.length > 0 || undated.length > 0) && (
           <span className="pt-4 pl-3 text-[13px] leading-5 text-label-secondary">予定なし</span>
@@ -728,7 +728,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
       {future.map((d, i) => (
         <DayRow key={d} day={d} today={today} hot={hot?.kind === 'on' && hot.day === d} last={i === future.length - 1} due={days.get(d)!.some(isDue)}
           guess={days.get(d)!.every((m) => m.tentative)}>
-          <Group list={days.get(d)!} today={today} dot={dot} onOpen={onOpen} onRemove={onRemove} onDrag={startDrag} onAll={() => setSheet({ kind: 'day', day: d })} />
+          <Group list={days.get(d)!} pin={tourId} today={today} dot={dot} onOpen={onOpen} onRemove={onRemove} onDrag={startDrag} onAll={() => setSheet({ kind: 'day', day: d })} />
         </DayRow>
       ))}
 
@@ -1082,17 +1082,15 @@ function StyleDot({ color, mark, size }: { color?: string; mark: string; size: n
   );
 }
 
-/** その日の予定。3件までは全部、4件目からは小さい画像で並べる */
-function Group({ list, today, dot, onOpen, onRemove, onAll, onDrag }: {
-  list: Moment[]; today: string; dot: DotFn; onOpen: (e: CalendarEvent) => void; onRemove: (e: CalendarEvent) => void; onAll: () => void;
+/** その日の予定。多い日は、発売・イベントを小さい画像で並べる（分け方は splitDay） */
+function Group({ list, pin, today, dot, onOpen, onRemove, onAll, onDrag }: {
+  list: Moment[]; pin?: string | null; today: string; dot: DotFn; onOpen: (e: CalendarEvent) => void; onRemove: (e: CalendarEvent) => void; onAll: () => void;
   onDrag?: (m: Moment, x: number, y: number, pid: number) => void;
 }) {
-  const few = list.length <= 3;
-  const head = few ? list : list.slice(0, 2);
-  const rest = few ? [] : list.slice(2);
+  const { rows, rest } = splitDay(list, pin);
   return (
     <section>
-      {head.map((m, i) => (
+      {rows.map((m, i) => (
         <div key={`${m.e.id}-${m.mark}-${m.label ?? ''}`} style={{ borderTop: i ? '0.5px solid var(--separator)' : undefined }}>
           <ItemRow m={m} today={today} dot={dot} onOpen={onOpen} onRemove={onRemove} onDrag={onDrag} />
         </div>
@@ -1144,7 +1142,7 @@ function MarkChip({ mark, label = true, small }: { mark: Mark; label?: boolean; 
   );
 }
 
-/** 4件目からの小さい画像。押すと詳細 */
+/** 多い日にたたむ小さい画像。押すと詳細 */
 function Thumbs({ list, dot, onOpen, more }: { list: { e: CalendarEvent; mark?: Mark }[]; dot: DotFn; onOpen: (e: CalendarEvent) => void; more: () => void }) {
   const cut = list.length > 10 ? 9 : 10;
   return (

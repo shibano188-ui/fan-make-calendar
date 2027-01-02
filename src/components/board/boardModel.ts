@@ -119,6 +119,19 @@ export function buildDays(events: CalendarEvent[], own?: Record<string, string>)
   return days;
 }
 
+/** その日の予定を、行で出す物（rows）と小さい絵にたたむ物（rest）に分ける。3件までは全部が行。
+ *  4件からは 発売・イベント だけをたたむ（締切・受付開始は、絵では何時までか読めず、見落とす）。行は2つより少なくしない。
+ *  pin は必ず行にする予定（案内が指す行） */
+export function splitDay(list: Moment[], pin?: string | null): { rows: Moment[]; rest: Moment[] } {
+  if (list.length <= 3) return { rows: list, rest: [] };
+  const mustRow = (m: Moment) => (m.mark !== '発' && m.mark !== 'イ') || (!!pin && m.e.id === pin);
+  let room = 2 - list.filter(mustRow).length;
+  const rows: Moment[] = [], rest: Moment[] = [];
+  for (const m of list) (mustRow(m) || room-- > 0 ? rows : rest).push(m);
+  // 残りが1件だけなら、絵と「すべて見る」より行のほうが低い
+  return rest.length === 1 ? { rows: list, rest: [] } : { rows, rest };
+}
+
 /** 会期の帯に並べるイベント（2日以上続き、会期中のもの）。行く日を選んだものが上 */
 export function longEvents(events: CalendarEvent[], today: string): CalendarEvent[] {
   // 始まる前の物は、始まる日の行に出る。「今日」の箱にも入れると、同じ物が2回並び、何も無い日の「予定なし」も出ない
