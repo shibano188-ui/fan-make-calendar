@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { Capacitor } from '@capacitor/core';
-import { storedSession, supabase } from '../lib/supabase';
+import { EXPIRY_MARGIN_MS, storedSession, supabase } from '../lib/supabase';
 import { setAppStateUser, setAppStateSync, syncAppState } from '../lib/appState';
 import { setImageViewer } from '../lib/image';
 import { refreshPremium, clearPremium, setFollowLimitAccount } from '../lib/premium';
@@ -25,8 +25,6 @@ const SYNCED_ONCE_KEY = 'fan_app_state_synced_v1';
 
 // 期限切れのログインの更新を、これだけ待っても届かなければ、端末の控えの人で先に出す
 const HOLD_MS = 3000;
-// supabase-js が「期限切れ」と見て更新を始める残り時間（auth-js の EXPIRY_MARGIN_MS）と同じ
-const EXPIRY_MARGIN_MS = 90_000;
 
 // 匿名サインインは1回の起動で1回だけ。開発時の StrictMode は起動の処理を2回走らせるので、
 // そのままだと匿名アカウントが2つでき、画面は1つ目・通信は2つ目のアカウントになる。

@@ -11,7 +11,7 @@
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { LocalNotifications } from '@capacitor/local-notifications';
-import { supabase } from './supabase';
+import { ensureCanSave, supabase } from './supabase';
 import { pushAppStateDone } from './appState';
 import { loadMutedWorkIds, saveMutedWorkIds } from './constants';
 
@@ -224,14 +224,19 @@ function inOrder<T>(save: () => Promise<T>): Promise<T> {
   return p;
 }
 
+async function saveSetting(userId: string, row: Record<string, unknown>): Promise<void> {
+  await ensureCanSave();
+  const { error } = await supabase.from('user_app_state').upsert(
+    { user_id: userId, ...row, updated_at: new Date().toISOString() },
+    { onConflict: 'user_id' },
+  );
+  if (error) throw error;
+}
+
 /** 保存できなければ投げる（止まっていないのに「止めました」と見せない） */
 export function setDigestOn(userId: string, on: boolean): Promise<void> {
   return inOrder(async () => {
-    const { error } = await supabase.from('user_app_state').upsert(
-      { user_id: userId, new_events_digest_off: !on, updated_at: new Date().toISOString() },
-      { onConflict: 'user_id' },
-    );
-    if (error) throw error;
+    await saveSetting(userId, { new_events_digest_off: !on });
     try {
       if (on) localStorage.removeItem(DIGEST_OFF_KEY);
       else localStorage.setItem(DIGEST_OFF_KEY, '1');
@@ -256,11 +261,7 @@ export function getNotifyMode(premium = false): NotifyMode {
  *  列（sql/2026-10-04-new-events-notify.sql）が無い環境では書けないので、失敗を返す */
 export function setNotifyMode(userId: string, mode: NotifyMode): Promise<boolean> {
   return inOrder(async () => {
-    const { error } = await supabase.from('user_app_state').upsert(
-      { user_id: userId, new_events_notify: mode, updated_at: new Date().toISOString() },
-      { onConflict: 'user_id' },
-    );
-    if (error) return false;
+    try { await saveSetting(userId, { new_events_notify: mode }); } catch { return false; }
     try { localStorage.setItem(NOTIFY_MODE_KEY, mode); } catch { /* noop */ }
     return true;
   });
@@ -282,11 +283,7 @@ export function setWorkNotifyMode(userId: string, workId: string, mode: NotifyMo
   return inOrder(async () => {
     const all = getWorkNotifyModes();
     if (mode) all[workId] = mode; else delete all[workId];
-    const { error } = await supabase.from('user_app_state').upsert(
-      { user_id: userId, new_events_notify_works: all, updated_at: new Date().toISOString() },
-      { onConflict: 'user_id' },
-    );
-    if (error) return false;
+    try { await saveSetting(userId, { new_events_notify_works: all }); } catch { return false; }
     try { localStorage.setItem(WORK_MODES_KEY, JSON.stringify(all)); } catch { /* noop */ }
     return true;
   });

@@ -21,7 +21,7 @@ function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit): Promise
     else callerSignal.addEventListener('abort', () => controller.abort());
   }
   const call = fetch(input, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
-  return urlOf(input).includes('grant_type=refresh_token') ? call.then(keepSession) : call;
+  return urlOf(input).includes('grant_type=refresh_token') ? watchRenewal(call.then(keepSession)) : call;
 }
 
 const urlOf = (input: RequestInfo | URL): string => (input instanceof Request ? input.url : String(input));
@@ -42,6 +42,31 @@ export function storedSession(): { user: User | null; expiresAt: number } | null
     const s = JSON.parse(localStorage.getItem(AUTH_KEY) ?? 'null') as { refresh_token?: string; expires_at?: number; user?: User } | null;
     return s?.refresh_token ? { user: s.user?.id ? s.user : null, expiresAt: (s.expires_at ?? 0) * 1000 } : null;
   } catch { return null; }
+}
+
+// supabase-js が「期限切れ」と見て更新を始める残り時間（auth-js の EXPIRY_MARGIN_MS）と同じ
+export const EXPIRY_MARGIN_MS = 90_000;
+
+/** 送っている途中の、ログインの更新（届いたら true） */
+let renewing: Promise<boolean> | null = null;
+let renewFailed = false;
+function watchRenewal(call: Promise<Response>): Promise<Response> {
+  const mine = call.then(() => true, () => false).then((ok) => {
+    renewFailed = !ok;
+    if (renewing === mine) renewing = null;
+    return ok;
+  });
+  renewing = mine;
+  return call;
+}
+
+/** ログインを更新できていなければ投げる。保存の前に呼ぶ。
+ *  supabase-js は更新を待つ通信を1つずつ流すので、期限切れのまま圏外だと、起動時の読みの後ろに並んだ保存が何分も返らず、
+ *  失敗を知らせる前に閉じられて黙って消える（2027-01-02）。時間切れで見切らないのは、列に残った保存が後から届くため */
+export async function ensureCanSave(): Promise<void> {
+  const s = storedSession();
+  if (!s || s.expiresAt - Date.now() >= EXPIRY_MARGIN_MS) return;
+  if (navigator.onLine === false || !(renewing ? await renewing : !renewFailed)) throw new TypeError('Failed to fetch');
 }
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {

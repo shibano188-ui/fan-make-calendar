@@ -1,4 +1,4 @@
-import { supabase } from './supabase';
+import { ensureCanSave, supabase } from './supabase';
 import { sortByWorkOrder } from './workOrder';
 import type { CalendarEvent, EventSchedule, EventVisit, Offer } from '../types';
 import { parseCategories, loadMutedEventIds, loadMutedWorkIds, ANON_NAME, isOfficialUser, isReservedDisplayName, LIKED_EVENT } from './constants';
@@ -884,6 +884,7 @@ export const peekIndexed = (id: string): CalendarEvent | null => likeIndex.get(i
 /** want を渡すとその状態にする（画面の表示が古くても、押した人の意図と逆にならない）。無ければ反転する。
  *  保存できなければ投げる（読んでから書くと、圏外で読みのやり直しに7秒かかり、失敗に気づけるのが遅れるので、want があれば先に読まない） */
 export async function toggleLike(eventId: string, userId: string, want?: boolean): Promise<{ liked: boolean; count: number }> {
+  await ensureCanSave();
   let liked = want;
   if (liked === undefined) {
     const { data: existing, error } = await supabase
@@ -1252,6 +1253,7 @@ export async function addEventVisit(eventId: string, userId: string, start: stri
 }
 
 export async function removeEventVisit(visitId: string): Promise<void> {
+  await ensureCanSave();
   const { error } = await supabase.from('event_visits').delete().eq('id', visitId);
   if (error) throw error;
   requestGoogleSync();
@@ -1259,6 +1261,7 @@ export async function removeEventVisit(visitId: string): Promise<void> {
 
 // いいねを冪等に付与（無ければ追加して like_count 更新）。toggleLike と違い解除しない。
 export async function likeEvent(eventId: string, userId: string): Promise<void> {
+  await ensureCanSave();
   const { data: existing, error: readError } = await supabase
     .from('likes').select('id').eq('event_id', eventId).eq('user_id', userId).maybeSingle();
   if (readError) throw readError;
@@ -2209,6 +2212,7 @@ export async function getMyReactionsBatch(eventIds: string[], userId: string): P
 // サーバー側で自動維持する。クライアントから count して書き戻すと participations の RLS で
 // 自分の行しか見えず常に 1 に上書きされてしまうため、ここでは集計しない。
 export async function upsertParticipation(workId: string, userId: string): Promise<void> {
+  await ensureCanSave();
   const { error } = await supabase
     .from('participations')
     .upsert(
@@ -2220,6 +2224,7 @@ export async function upsertParticipation(workId: string, userId: string): Promi
 }
 
 export async function leaveCalendar(workId: string, userId: string): Promise<void> {
+  await ensureCanSave();
   const { error } = await supabase
     .from('participations')
     .delete()
