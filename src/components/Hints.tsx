@@ -118,6 +118,8 @@ const FREE: Hint[] = [
     when: (m) => m.days >= 2 && !hasOshiCards(), text: () => '推しカードをつくれます' },
   { id: 'my-card', path: '/mypage', find: visible('[data-hint="my-card-edit"]'), first: true,
     when: () => hasOshiCards() && loadHintsSeen().has('my-card-share'), text: () => 'デザインや色を変えられます' },
+  // 新しく入れた人にも探すの場所を1回。おまかせ・推しカードより後ろに並べ、first を付けず1日1つに数える（上の行とどちらか一方）
+  { id: 'home-search', path: '/', find: visible('[data-hint="home-search"]'), when: () => !usedBeforeOmakase(), text: () => '探すのは、ここから' },
   // 目印は、発売・締切の前の予定を ♡ しているときにだけ付く
   { id: 'item-himekuri', path: '/item/', find: visible('[data-hint="item-himekuri"]'), first: true, also: ['himekuri-go'], when: () => true, text: () => '日めくりカレンダーにして X で共有' },
   // 絵が大きい予定では、共有のボタンが画面の下に隠れている。開いただけで伝わるように、そのときは下に浮かせて出す（2026-12-29）
@@ -303,7 +305,7 @@ export default function HintLayer() {
         return el ? { h, el } : null;
       };
       const pick = (list: Hint[]) => list.map(ready).find((x): x is Shown => !!x);
-      const hold = pathname === '/saved' && days < HOLD_UNTIL && PLACED.some((id) => !seen.has(id) && (id !== 'home-search' || usedBeforeOmakase()));
+      const hold = pathname === '/saved' && days < HOLD_UNTIL && PLACED.some((id) => !seen.has(id));
       // 投稿の声かけが出る日は、そちらが今日の1つ
       const rest = !used && !tourDay && days >= REST_FROM && !postNudgeDue();
       const free = FREE.filter((h) => (h.first ? !(tourDay && HOME_FLOAT.includes(h.id)) : rest && !hold));
