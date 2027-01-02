@@ -97,6 +97,7 @@ export default function Saved() {
   const gate = usePremiumGate();
   // Android の戻るで閉じる（前は、ホーム・探す・カレンダー・マイページの上で開いているとアプリごと終わっていた）
   useBackToClose(filterOpen, () => setFilterOpen(false));
+  useBackToClose(!!menuAt, () => setMenuAt(null));
   // 上部の作品の並び（TimeTree 風）。フォロー中の作品だけを出し、押すとその作品を隠す（もう一度で戻す）
   // 前回の並びを覚えておき、最初の描画から出す（後から出ると、カレンダーが1段下にずれて見える）
   const [followedWorks, setFollowedWorks] = useState<Work[]>(() => {
