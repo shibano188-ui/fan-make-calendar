@@ -196,6 +196,7 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
   const savingEdit = useRef(false);
   const [editing, setEditing] = useState(false); // 投稿者だけのその場編集（日付）
   const rootRef = useRef<HTMLDivElement>(null);
+  const headRef = useRef<HTMLDivElement>(null);
   const [getAppOpen, setGetAppOpen] = useState(false);
   const shareEvent = useShareEvent();
   // スクロールしたら、上のバーに細い線と予定の名前を出す
@@ -222,7 +223,24 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
       window.scrollTo(0, 0);
     };
     reset();
-    requestAnimationFrame(reset);
+    if (!searchParams.get('tab')) { requestAnimationFrame(reset); return; }
+    // 店の一覧・在庫から開いた時は、その中身が見える所から（タブの列を見出しのすぐ下に）。
+    // 絵が届くと高さが変わるので、1秒だけ合わせ直す。指で触ったらやめる
+    let on = true;
+    const quit = () => { on = false; };
+    const TOUCH = ['pointerdown', 'touchstart', 'wheel'] as const;
+    for (const t of TOUCH) window.addEventListener(t, quit, { passive: true });
+    let from = 0;
+    const step = (now: number) => {
+      const tabs = rootRef.current?.querySelector('[role="tablist"]');
+      if (!on || !tabs) return;
+      from ||= now;
+      const gap = tabs.getBoundingClientRect().top - (headRef.current?.offsetHeight ?? 0) - 8;
+      if (Math.abs(gap) > 1) window.scrollBy(0, gap);
+      if (now - from < 1000) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+    return () => { on = false; for (const t of TOUCH) window.removeEventListener(t, quit); };
   }, [!!ev]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -571,7 +589,7 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
     <div ref={rootRef} className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <div className="mx-auto w-full max-w-app flex-1 flex flex-col">
         {/* ヘッダー。白い平らなバーで、スクロールしたら下に細い線 */}
-        <div className="sticky top-0 z-20 flex items-center px-2 pb-1.5"
+        <div ref={headRef} className="sticky top-0 z-20 flex items-center px-2 pb-1.5"
           style={{ paddingTop: 'calc(var(--sat) + 6px)', backgroundColor: 'var(--bg-primary)', borderBottom: scrolled ? line : '0.5px solid transparent' }}>
           {shared ? (
             <div className="flex-1 flex items-center justify-between px-2">
