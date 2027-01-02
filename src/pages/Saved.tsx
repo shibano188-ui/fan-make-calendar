@@ -4,7 +4,7 @@ import { useLocation, useNavigate, useNavigationType } from 'react-router-dom';
 import { SlidersHorizontal, CalendarPlus, Crown, Palette, MoreHorizontal, Images } from 'lucide-react';
 import type { CalendarEvent, EventVisit } from '../types';
 import Chip from '../components/ui/Chip';
-import WorkChipsRow from '../components/WorkChipsRow';
+import WorkChipsRow, { nextExcluded } from '../components/WorkChipsRow';
 import { loadSharedFilters, saveSharedFilters } from '../lib/sharedFilters';
 import ExpandingSearch, { SearchSideButtons } from '../components/ui/ExpandingSearch';
 import { useTyping } from '../hooks/useTyping';
@@ -24,7 +24,9 @@ import { buildWorkColorMap } from '../lib/workColors';
 import { logSearch } from '../lib/dataLogs';
 import { syncNotifyWithLike, scheduleForEvent } from '../lib/notifications';
 import { setLike } from '../lib/likeStore';
-import { useAuth } from '../contexts/AuthContext';
+import { passEvent, restorePassed } from '../lib/passed';
+import { useLoadGate } from '../hooks/useLoadGate';
+import LoadFailed from '../components/ui/LoadFailed';
 import { useHiddenContent } from '../hooks/useHiddenContent';
 import { useToast } from '../components/ui/Toast';
 import { REGIONS, ADJACENT } from '../lib/prefectures';
@@ -55,7 +57,8 @@ function loadSavedSession() {
 export default function Saved() {
   const navigate = useNavigate();
   const actionSheet = useActionSheet();
-  const { user } = useAuth();
+  const { user, lost, tries, retry } = useLoadGate();
+  const [failed, setFailed] = useState(false);
   const { isHidden } = useHiddenContent(user?.id);
   const toast = useToast();
   // 作品・状態・カテゴリ・地域・近くの は、ホーム・探す・カレンダーで共通（lib/sharedFilters.ts）
@@ -81,14 +84,24 @@ export default function Saved() {
   const [iconsTick, setIconsTick] = useState(0);
   const premium = usePremium();
 
-  // 探すと同じ絞り込み
-  const [query, setQuery] = useState<string>(_ss.query ?? '');
+  // 詳細から戻ってきたとき（POP）は、ボードが見ていた位置へ戻す（2026-11-08 柴野）。タブから開いたときは一番上から
+  const navType = useNavigationType();
+  // 起動して最初に出たときだけ、週の帯から始める（2027-01）。起動も POP になるので分けて、前の控えは読まない。
+  // key も見るのは、起動してすぐ通知などで別の画面へ移り、後で下のバーから来たときを入れないため
+  const { key: locationKey } = useLocation();
+  const boot = useRef(isBootAtStart() && locationKey === 'default').current;
+  useEffect(() => { clearBootAtStart(); }, []);
+  const restoreBoard = useRef(navType === 'POP' && !boot).current;
+
+  // 探すと同じ絞り込み。検索の言葉が残るのは詳細などから戻ったときだけ（タブで離れても残っていて、今日が空に見えた）
+  const [query, setQuery] = useState<string>(restoreBoard ? _ss.query ?? '' : '');
   const sideRef = useRef<HTMLDivElement>(null);
   const [filterOpen, setFilterOpen] = useState<boolean>(filterOk && (_ss.filterOpen ?? false));
   const gate = usePremiumGate();
   // Android の戻るで閉じる（前は、ホーム・探す・カレンダー・マイページの上で開いているとアプリごと終わっていた）
   useBackToClose(filterOpen, () => setFilterOpen(false));
-  // 上部の作品の並び（TimeTree 風）。フォロー中の作品だけを出し、押すとその作品を隠す（もう一度で戻す）
+  useBackToClose(!!menuAt, () => setMenuAt(null));
+  // 上部の作品の並び（TimeTree 風）。フォロー中の作品だけを出し、押すとその作品だけにする（もう一度で全部に戻る）
   // 前回の並びを覚えておき、最初の描画から出す（後から出ると、カレンダーが1段下にずれて見える）
   const [followedWorks, setFollowedWorks] = useState<Work[]>(() => {
     try { return JSON.parse(localStorage.getItem(FOLLOWED_KEY) ?? '[]') as Work[]; } catch { return []; }
@@ -100,7 +113,7 @@ export default function Saved() {
       setFollowedWorks(ws);
       try { localStorage.setItem(FOLLOWED_KEY, JSON.stringify(ws)); } catch { /* 表示は続ける */ }
     }).catch(() => {});
-  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [user?.id, tries]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const onChange = () => setWorkImages(loadWorkImages());
     window.addEventListener('fan-work-images', onChange);
@@ -142,15 +155,6 @@ export default function Saved() {
     });
   }, [tab, query, filterOpen, selectedStatuses, excludedWorks, selectedCategories, selectedPrefs, selectedRegions, neighborActive]);
 
-  // 詳細から戻ってきたとき（POP）は、ボードが見ていた位置へ戻す（2026-11-08 柴野）。タブから開いたときは一番上から
-  const navType = useNavigationType();
-  // 起動して最初に出たときだけ、週の帯から始める（2027-01）。起動も POP になるので分けて、前の控えは読まない。
-  // key も見るのは、起動してすぐ通知などで別の画面へ移り、後で下のバーから来たときを入れないため
-  const { key: locationKey } = useLocation();
-  const boot = useRef(isBootAtStart() && locationKey === 'default').current;
-  useEffect(() => { clearBootAtStart(); }, []);
-  const restoreBoard = useRef(navType === 'POP' && !boot).current;
-
   // 開いたら最上部から表示（戻ってきたときはボードが位置を戻すので、ここでは動かさない）
   useEffect(() => {
     if (restoreBoard) return;
@@ -174,15 +178,16 @@ export default function Saved() {
   useEffect(() => {
     if (!user) return;
     let alive = true;
+    setFailed(false);
     // 覚えている分を先に出し、裏で取り直して差し替える。地元の県は予定の表示を待たせない
     const cached = peekSaved(user.id);
     if (cached) setItems(cached);
     loadSaved(user.id)
       .then((d) => { if (alive) setItems(d); })
-      .catch(() => { if (alive && !cached) setItems([]); });
+      .catch(() => { if (alive && !cached) setFailed(true); });
     getHomePrefecture(user.id).then((hp) => { if (alive) setHomePref(hp); }).catch(() => {});
     return () => { alive = false; };
-  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [user?.id, tries]); // eslint-disable-line react-hooks/exhaustive-deps
 
 
   // 左へスワイプして外したとき（ボード）。いいねを外し、トーストの「元に戻す」で付け直してカレンダーに戻す。
@@ -198,11 +203,14 @@ export default function Saved() {
       const add = (list: CalendarEvent[]) => (list.some((it) => it.id === e.id) ? list : [...list, restored]);
       setItems((prev) => (prev ? add(prev) : prev));
       updateSaved(user.id, add);
+      restorePassed(e.id);
       if (mutedWas) setMutedEventId(e.id, true);
       if (notifyWas || (isPremiumCached() && !mutedWas)) { if (notifyWas) setNotifyOn(e.id, true); void scheduleForEvent(e).catch(() => {}); }
     };
     setItems((prev) => (prev ? prev.filter((it) => it.id !== e.id) : prev));
     updateSaved(user.id, (list) => list.filter((it) => it.id !== e.id));
+    // 外した予定を、おまかせの候補やホームのカードでもう一度聞かない（探す・詳細には出る）
+    if (!e.personal) passEvent(e.id);
     void syncNotifyWithLike(e, false);
     // 「外す」と決めて送る（切り替えにすると、ほかの端末で外してあった予定に ♡ が付き直す）。
     // 探す・詳細の ♡ にも映す（共有のいいねの状態を書き換えないと、探すに戻ったとき ♡ が付いたまま見える）
@@ -328,16 +336,19 @@ export default function Saved() {
     [workFacets, excludedWorks],
   );
 
+  // 薄い札がある間は、札の無い作品（フォローしていない作品の♡した予定）も出さない。
+  // 残すと、札は1つだけ濃いのに、今日にほかの作品が並ぶ。濃い札が1つも無い時（1作品の人）は、空にならないよう残す
+  const picking = followedWorks.some((w) => excludedWorks.has(w.id)) && followedWorks.some((w) => !excludedWorks.has(w.id));
   // 絞り込み適用後の最終集合（カレンダー/リスト共通）
   const filtered = useMemo(() => {
     return scopeItems.filter((e) => {
       if (selectedStatuses.size && !selectedStatuses.has(deriveStatus(e))) return false;
-      if (e.workId && excludedWorks.has(e.workId)) return false;
+      if (e.workId && (excludedWorks.has(e.workId) || (picking && !followedIds.has(e.workId)))) return false;
       if (selectedCategories.size && !parseCategories(e.category).some((c) => selectedCategories.has(c))) return false;
       if (allowedPrefs.size && (!e.prefecture || !allowedPrefs.has(e.prefecture))) return false;
       return true;
     });
-  }, [scopeItems, selectedStatuses, excludedWorks, selectedCategories, allowedPrefs]);
+  }, [scopeItems, selectedStatuses, excludedWorks, picking, followedIds, selectedCategories, allowedPrefs]);
 
   // 自分用の予定は詳細ページが無いので、押したら編集を開く
   const openItem = (e: CalendarEvent, query = '') => navigate(e.personal ? `/personal/${e.id}` : `/item/${e.id}${query}`);
@@ -459,7 +470,7 @@ export default function Saved() {
                 )}
                 {/* 画像をつくる: その月の予定（♡した予定を時刻表のように並べた1枚）・日めくりカレンダー・推しカード（2026-12-28） */}
                 <button data-hint="cal-matome" onClick={() => { haptic.select(); void makeImage(); }}
-                  className="pressable flex-shrink-0 flex items-center gap-1 text-[13px] font-bold px-3 h-[30px] rounded-full"
+                  className="pressable tap-h44 flex-shrink-0 flex items-center gap-1 text-[13px] font-bold px-3 h-[30px] rounded-full"
                   style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>
                   <Images size={14} aria-hidden />画像をつくる
                 </button>
@@ -512,7 +523,7 @@ export default function Saved() {
         {/* 作品の並び。入りきらない分は右端の︾で広げて選ぶ */}
         {followedWorks.length > 0 && chipsRef.current && (
           <WorkChipsRow works={followedWorks} colors={followedColor} images={workImages} excluded={excludedWorks}
-            onToggle={(id) => toggleIn(setExcludedWorks, id)} onShowAll={() => setExcludedWorks(new Set())} />
+            onToggle={(id) => { haptic.select(); setExcludedWorks((s) => nextExcluded(s, id, followedWorks.map((w) => w.id))); }} onShowAll={() => setExcludedWorks(new Set())} />
         )}
       </div>
 
@@ -553,7 +564,7 @@ export default function Saved() {
       )}
 
       {items === null && !tourEvent ? (
-        <SkeletonList count={4} />
+        failed || lost ? <LoadFailed onRetry={retry} /> : <SkeletonList count={4} />
       ) : (
         <SavedBoard events={shown} anchor={anchor} setAnchor={setAnchor} workImages={workImages} stickyTop={headerH}
           onOpen={openItem} onRemove={onRemove} userId={user?.id} onVisits={onVisits} todayTick={todayTick}
@@ -578,7 +589,7 @@ function IconButton({ label, onClick, pressed, active, children }: {
   return (
     <button onClick={(e) => { haptic.select(); onClick(e.currentTarget); }} aria-label={label} title={label}
       aria-pressed={pressed}
-      className="pressable relative w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
+      className="pressable tap-44 w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
       style={active
         ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }
         : { color: 'var(--label-primary)', backgroundColor: pressed ? 'var(--fill-tertiary)' : undefined }}>

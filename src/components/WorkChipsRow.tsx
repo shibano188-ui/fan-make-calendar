@@ -6,8 +6,21 @@ import { haptic } from '../lib/haptics';
 import { useBackToClose } from '../lib/backStack';
 
 // 上部の作品の並び（TimeTree 風）。カレンダーと探すで共通。
-// 押すとその作品を隠す（もう一度で戻す）。入りきらない分は横にスクロールするか、右端の︾で広げて選ぶ。
+// 全部見えている時に押すと、その作品だけにする（もう一度で全部に戻る）。入りきらない分は横にスクロールするか、右端の︾で広げて選ぶ。
 // 広げたときは下の中身を縮めず、上に重ねる。ここだけスクロールできる。
+
+/** 札を押した後の、隠す作品の集まり。1作品だけ見るのにほかを1つずつ隠していたので、最初の1回で「その作品だけ」にする（2027-01）。
+ *  そこから先は1つずつ: 薄い札は出す・出ている札は隠す・最後の1つなら全部に戻す。
+ *  札が全部出たら集まりは空にする（フォローを外して札の無くなった作品が、隠れたまま残らないように） */
+export function nextExcluded(excluded: Set<string>, id: string, ids: string[]): Set<string> {
+  const shown = ids.filter((x) => !excluded.has(x));
+  const next = new Set(excluded);
+  if (excluded.has(id)) { next.delete(id); if (!ids.some((x) => next.has(x))) return new Set(); }
+  else if (ids.length > 1 && shown.length === ids.length) { for (const x of ids) if (x !== id) next.add(x); }
+  else if (shown.length === 1 && excluded.size > 0) return new Set();
+  else next.add(id);
+  return next;
+}
 
 export default function WorkChipsRow({ works, colors, images, excluded, onToggle, onShowAll, trailing }: {
   works: Work[];
@@ -36,12 +49,13 @@ export default function WorkChipsRow({ works, colors, images, excluded, onToggle
   return (
     <>
       <div ref={rowRef} className="flex items-center gap-1 mt-1.5">
-        <div className="flex-1 min-w-0 flex gap-1.5 overflow-x-auto no-scrollbar overscroll-x-contain">
+        {/* 上下の5は、札の押せる広さ（44）が段の端で切れないぶん。並びの高さは変えない */}
+        <div className="flex-1 min-w-0 flex gap-1.5 py-[5px] -my-[5px] overflow-x-auto no-scrollbar overscroll-x-contain">
           {chips}
           {trailing}
         </div>
         <button onClick={() => { haptic.select(); setOpen(true); }} aria-label="作品をすべて表示"
-          className="pressable flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-label-secondary">
+          className="pressable tap-44 flex-shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-label-secondary">
           <ChevronsDown size={18} />
         </button>
       </div>
@@ -65,7 +79,7 @@ export default function WorkChipsRow({ works, colors, images, excluded, onToggle
                 </button>
               )}
               <button onClick={() => { haptic.select(); setOpen(false); }} aria-label="閉じる"
-                className="pressable ml-auto w-7 h-7 rounded-full flex items-center justify-center text-label-secondary">
+                className="pressable tap-44 ml-auto w-7 h-7 rounded-full flex items-center justify-center text-label-secondary">
                 <ChevronsUp size={18} />
               </button>
             </div>
@@ -84,7 +98,7 @@ function WorkChip({ work, color, image, hidden, onClick }: {
   return (
     <button onClick={onClick} aria-pressed={!hidden} title={work.name}
       // 2026-11-07 デザインの一新: 地の塗りをやめて細い線の輪に。作品の色は小さな丸（画像があれば丸い画像）で
-      className="pressable flex-shrink-0 flex items-center gap-1.5 h-[34px] pl-2 pr-3.5 rounded-full max-w-[12rem]"
+      className="pressable tap-h44 flex-shrink-0 flex items-center gap-1.5 h-[34px] pl-2 pr-3.5 rounded-full max-w-[12rem]"
       style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)', opacity: hidden ? 0.4 : 1 }}>
       {image
         ? <img src={image} alt="" className="w-[22px] h-[22px] rounded-full object-cover flex-shrink-0" />

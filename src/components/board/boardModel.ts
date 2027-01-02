@@ -104,7 +104,16 @@ export function momentsOf(e: CalendarEvent, own?: Record<string, string>): Momen
   return out;
 }
 
-/** 日ごとの「起きること」。同じ日の中は 行く日 → 締切 → 受付 → イベント → 発売、同じ種類なら値段の高い順 */
+/** 締切・受付開始の時刻（HH:mm）。分からなければ undefined */
+export function momentTime(m: Moment): string | undefined {
+  const at = (from: 'start' | 'end') => m.e.schedules?.find((s) => s.kind === 'preorder' && s[from] === m.day && s.label === m.label);
+  const t = m.mark === '〆' ? at('end')?.endTime ?? (m.e.preorderEnd === m.day ? m.e.preorderEndTime : undefined)
+    : m.mark === '受' ? at('start')?.time ?? (m.e.preorderStart === m.day ? m.e.preorderStartTime : undefined)
+    : undefined;
+  return t?.slice(0, 5) || undefined;
+}
+
+/** 日ごとの「起きること」。同じ日の中は 行く日 → 締切 → 受付 → イベント → 発売、同じ種類なら時刻の早い順（無い物は後ろ）、値段の高い順 */
 export function buildDays(events: CalendarEvent[], own?: Record<string, string>): Map<string, Moment[]> {
   const days = new Map<string, Moment[]>();
   for (const e of events) {
@@ -113,17 +122,33 @@ export function buildDays(events: CalendarEvent[], own?: Record<string, string>)
       if (list) list.push(m); else days.set(m.day, [m]);
     }
   }
+  const time = (m: Moment) => momentTime(m) ?? '99';
   for (const list of days.values()) {
-    list.sort((a, b) => rank(a) - rank(b) || (b.e.price ?? 0) - (a.e.price ?? 0));
+    list.sort((a, b) => rank(a) - rank(b) || time(a).localeCompare(time(b)) || (b.e.price ?? 0) - (a.e.price ?? 0));
   }
   return days;
 }
 
-/** 会期の帯に並べるイベント（2日以上続き、今日以降も続くもの）。行く日を選んだものが上 */
+/** その日の予定を、行で出す物（rows）と小さい絵にたたむ物（rest）に分ける。3件までは全部が行。
+ *  4件からは 発売・イベント だけをたたむ（締切・受付開始は、絵では何時までか読めず、見落とす）。行は2つより少なくしない。
+ *  pin は必ず行にする予定（案内が指す行） */
+export function splitDay(list: Moment[], pin?: string | null): { rows: Moment[]; rest: Moment[] } {
+  if (list.length <= 3) return { rows: list, rest: [] };
+  const mustRow = (m: Moment) => (m.mark !== '発' && m.mark !== 'イ') || (!!pin && m.e.id === pin);
+  let room = 2 - list.filter(mustRow).length;
+  const rows: Moment[] = [], rest: Moment[] = [];
+  for (const m of list) (mustRow(m) || room-- > 0 ? rows : rest).push(m);
+  // 残りが1件だけなら、絵と「すべて見る」より行のほうが低い
+  return rest.length === 1 ? { rows: list, rest: [] } : { rows, rest };
+}
+
+/** 会期の帯に並べるイベント（2日以上続き、会期中のもの）。行く日を選んだものが上 */
 export function longEvents(events: CalendarEvent[], today: string): CalendarEvent[] {
+  // 始まる前の物は、始まる日の行に出る。「今日」の箱にも入れると、同じ物が2回並び、何も無い日の「予定なし」も出ない
+  const inBox = (e: CalendarEvent) => e.date! <= today && e.endDate! >= today;
   const upcomingVisit = (e: CalendarEvent) => (e.visits ?? []).some((v) => v.end >= today);
   return events
-    .filter((e) => !e.personal && !isGoods(e) && e.date && e.endDate && e.endDate > e.date && e.endDate >= today)
+    .filter((e) => !e.personal && !isGoods(e) && e.date && e.endDate && e.endDate > e.date && inBox(e))
     .sort((a, b) => Number(upcomingVisit(b)) - Number(upcomingVisit(a)) || a.date!.localeCompare(b.date!) || a.endDate!.localeCompare(b.endDate!));
 }
 

@@ -11,11 +11,14 @@ import { todayStr, deriveItemType } from '../../design/tokens';
 import { daysBetween } from '../../lib/relativeDay';
 import { haptic } from '../../lib/haptics';
 
-import { priceSpan, resolveBuy } from '../../lib/affiliate';
+import { getOffers, offerUrl, priceSpan, resolveBuy } from '../../lib/affiliate';
+import { logBuyClick } from '../../lib/dataLogs';
+import { openExternal } from '../../lib/openExternal';
+import { noteBuyTap } from '../../lib/review';
 import { stripWorkName } from '../../lib/stripWorkName';
 import { buildWorkColorMap, eventStyleOf, eventColorFrom } from '../../lib/workColors';
 import { usePremium } from '../../lib/premium';
-import { MARKS, buildDays, isDue, longEvents, undatedMoments, splitTentative, monthMoney, type Mark, type Moment, type MoneyItem, type MoneyMark, type MoneySum } from './boardModel';
+import { MARKS, buildDays, splitDay, momentTime, isDue, longEvents, undatedMoments, splitTentative, monthMoney, type Mark, type Moment, type MoneyItem, type MoneyMark, type MoneySum } from './boardModel';
 import WorkIconSheet, { type BoardWork } from './WorkIconSheet';
 import { useWorkIcons, WorkDot } from './WorkDot';
 import VisitSheet from './VisitSheet';
@@ -86,7 +89,7 @@ type Props = {
   nudge?: React.ReactNode;
 };
 
-type SheetState = { kind: 'day'; day: string } | { kind: 'undated' } | { kind: 'icons' } | { kind: 'visit'; id: string } | { kind: 'money' } | null;
+type SheetState = { kind: 'day'; day: string } | { kind: 'undated' } | { kind: 'icons' } | { kind: 'visit'; id: string } | { kind: 'money'; ym: string } | null;
 
 export default function SavedBoard({ events, anchor, setAnchor, workImages, stickyTop, onOpen, onRemove, userId, onVisits, todayTick = 0, onAddPersonal, iconsTick = 0, autoFold = true, foldTick = 0, lockFold = false, tourId = null, restore = false, startFolded = false, narrowed = false, nudge }: Props) {
   const today = todayStr();
@@ -105,8 +108,6 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
   const back = useRef<ReturnPoint | null>(restore ? readReturn() : null).current;
   const [onlyMarks, setOnlyMarks] = useState<Set<Mark>>(() => new Set(back?.marks ?? []));
   const [evOpen, setEvOpen] = useState(back?.evOpen ?? false);
-  const [sheet, setSheet] = useState<SheetState>(null);
-  useEffect(() => { if (iconsTick) setSheet({ kind: 'icons' }); }, [iconsTick]);
 
   // 日付未定（下旬・春頃・日付なし）と、そのうち自分で仮に置いたもの
   const tentative = useTentative();
@@ -117,6 +118,13 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
     for (const x of placed) { const l = m.get(x.day); if (l) l.push(x); else m.set(x.day, [x]); }
     return m;
   }, [events, placed, tentative]);
+  // 開いていたシートも、戻ったら開いた形に（その日の予定がもう無ければ開かない）
+  const [sheet, setSheet] = useState<SheetState>(() => (back?.sheet?.kind === 'day' && !allDays.get(back.sheet.day)?.length ? null : back?.sheet ?? null));
+  useEffect(() => { if (iconsTick) setSheet({ kind: 'icons' }); }, [iconsTick]);
+  const dayBody = useRef<HTMLDivElement>(null);
+  const moneyBody = useRef<HTMLDivElement>(null);
+  // シートの中で動くのは、中身のすぐ外の箱（ui/Sheet.tsx）
+  const sheetBox = () => (sheet?.kind === 'money' ? moneyBody : dayBody).current?.parentElement;
   // 「これから7日」で選んだ種類だけにする（数は選ぶ前のまま出す）
   const days = useMemo(() => {
     if (!onlyMarks.size) return allDays;
@@ -124,7 +132,8 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
     for (const [d, list] of allDays) { const l = list.filter((x) => !x.tentative && onlyMarks.has(x.mark)); if (l.length) m.set(d, l); }
     return m;
   }, [allDays, onlyMarks]);
-  const future = useMemo(() => [...days.keys()].filter((d) => d > today).sort(), [days, today]);
+  // 種類で絞っている間は、上の数（これから7日）と同じ範囲だけを並べる
+  const future = useMemo(() => [...days.keys()].filter((d) => d > today && (!onlyMarks.size || daysBetween(today, d) <= 6)).sort(), [days, today, onlyMarks]);
   const ganttList = useMemo(() => (onlyMarks.size && !onlyMarks.has('イ') && !onlyMarks.has('行') ? [] : longEvents(events, today)), [events, today, onlyMarks]);
   const undated = onlyMarks.size ? [] : unplaced;
 
@@ -243,6 +252,12 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
     go();
     return () => cancelAnimationFrame(raf);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    if (!back?.sheet) return;
+    if (back.sheet.kind === 'money' && back.sheet.ym !== anchor.slice(0, 7)) setAnchor(`${back.sheet.ym}-01`);
+    const box = sheetBox();
+    if (box) box.scrollTop = back.sheetY;
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let last = window.scrollY, raf = 0;
@@ -313,7 +328,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
     if (!todayTick) return;
     setFolded(false);
     setWeekShift(0);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   }, [todayTick]);
 
   const fold = () => setFolded(true);
@@ -322,9 +337,14 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
   // useEffect の後片付けでは遅い（次の画面が出て、スクロールが変わった後になる）
   const rememberRef = useRef(() => {});
   rememberRef.current = () => {
-    try { sessionStorage.setItem(RETURN_KEY, JSON.stringify({ y: window.scrollY, folded, evOpen, marks: [...onlyMarks] } satisfies ReturnPoint)); } catch { /* noop */ }
+    try { sessionStorage.setItem(RETURN_KEY, JSON.stringify({ y: window.scrollY, folded, evOpen, evFold: evFoldDay, marks: [...onlyMarks], sheet: sheet?.kind === 'icons' ? null : sheet, sheetY: sheetBox()?.scrollTop ?? 0 } satisfies ReturnPoint)); } catch { /* noop */ }
   };
-  useLayoutEffect(() => () => rememberRef.current(), []);
+  useLayoutEffect(() => {
+    // 開いていたシートや絞り込みを戻すのは1回だけ。控えに残すと、閉じた後に画面が読み込み直された時（appUpdate など）にまた開く
+    const kept = readReturn();
+    if (kept) try { sessionStorage.setItem(RETURN_KEY, JSON.stringify({ y: kept.y, folded: kept.folded })); } catch { /* noop */ }
+    return () => rememberRef.current();
+  }, []);
   // たたんだときに、カレンダーと一覧を上へずらす量
   const shift = folded ? monthH : 0;
   // たたんだ形で始まるとき（詳細から戻ったとき）、ひらいた位置から滑って見えないよう、描き終わるまでは動かさない。
@@ -366,7 +386,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
     // ページの高さは変わらない。今開いていれば、たたむと一覧が月の高さだけ上へずれるので、その分を引く
     const up = folded ? 0 : monthH;
     setFolded(true);
-    window.scrollTo({ top: Math.max(0, window.scrollY + row.getBoundingClientRect().top - up - stickyTop - BAR - 6), behavior: 'smooth' });
+    window.scrollTo({ top: Math.max(0, window.scrollY + row.getBoundingClientRect().top - up - stickyTop - BAR - 6), behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
   };
 
   // カレンダーの上で: 横に払うと前後の月（たたんでいるときは前後の週）、上下に引くと 開く・たたむ
@@ -495,6 +515,9 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
   // 出た数と押された数を比べられるように、出たことも残す（開いている間に1回だけ）
   useEffect(() => { if (hasMoney && !moneyShown) { moneyShown = true; logMoment('/money/show'); } }, [hasMoney]);
   const moneyMonth = Number(anchor.slice(5, 7));
+  // 内訳は押した時の月のまま（戻った時に、後ろのカレンダーの月がスクロールに合わせて変わっても入れ替わらない）
+  const sheetYm = sheet?.kind === 'money' ? sheet.ym : anchor.slice(0, 7);
+  const sheetMoney = useMemo(() => (sheetYm === anchor.slice(0, 7) ? money : monthMoney(events, sheetYm, today)), [money, sheetYm, events, anchor, today]);
   const sheetList = sheet?.kind === 'day' ? days.get(sheet.day) ?? allDays.get(sheet.day) ?? [] : [];
   const goingEvents = ganttList.filter((e) => (e.visits ?? []).some((v) => v.end >= today));
   // たたんでいるときに出すイベント。行く日を選んだものがあればそれ、無ければ近い順に3件（何があるかは見えるように）
@@ -503,12 +526,18 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
   // イベントの欄を見出しだけにたたむ（2026-11-08 柴野: 行く日を全部選ぶと全部出て、イベントが多い人は長くなる）。
   // たたんだかは覚えておく。案内でイベントを見せている間は開く
   const [evFoldPref, setEvFold] = useState(() => { try { return localStorage.getItem(EVENTS_FOLD_KEY) === '1'; } catch { return false; } });
-  const evFolded = evFoldPref && !(tourId && ganttList.some((e) => e.id === tourId));
+  // 今日に締切か受付開始がある日は、開くたびにたたんで始める（箱の高さのぶん、今日の締切が1画面目から外れていた。2027-01）。
+  // この日に開け閉めした形は端末に覚えない（締切の無い日の形を変えない）。最後の締切を外しても、箱が急に開かないよう下げない
+  const dueDay = useRef(false);
+  if (allDays.get(today)?.some((m) => m.mark === '〆' || m.mark === '受')) dueDay.current = true;
+  const [evFoldDay, setEvFoldDay] = useState<boolean | null>(back?.evFold ?? null);
+  const evFolded = (dueDay.current ? evFoldDay ?? true : evFoldPref) && !(tourId && ganttList.some((e) => e.id === tourId));
   const toggleEvents = () => {
     haptic.select();
     const next = !evFolded;
-    setEvFold(next);
     setEvOpen(false);
+    if (dueDay.current) { setEvFoldDay(next); return; }
+    setEvFold(next);
     try { localStorage.setItem(EVENTS_FOLD_KEY, next ? '1' : '0'); } catch { /* noop */ }
   };
   // イベントの行を押したら、行く日を選ぶシート（ログイン前は詳細へ）。
@@ -518,6 +547,16 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
   const pickVisit = (e: CalendarEvent) => {
     if (!userId || (!canVisit && !(e.visits ?? []).length)) { onOpen(e); return; }
     setSheet({ kind: 'visit', id: e.id });
+  };
+  // 「お店を見る」。お店が1つ（詳細の「購入リンク」と同じ数え方）ならそのまま開く。選ぶ物がある時だけ詳細の一覧へ
+  const openShop = (e: CalendarEvent) => {
+    haptic.select(); logMoment('/board/shop');
+    const offers = getOffers(e);
+    const url = offers.length === 1 ? offerUrl(offers[0]) : '';
+    if (!/^https?:/i.test(url)) { onOpen(e, '?tab=links'); return; }
+    noteBuyTap(e);
+    logBuyClick(e.id, offers[0], 'saved', userId);
+    void openExternal(url);
   };
   const visitEvent = sheet?.kind === 'visit' ? events.find((e) => e.id === sheet.id) : undefined;
   const deadlineDays = useMemo(() => {
@@ -586,7 +625,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
       </button>
       {undatedOpen && (
         <>
-          {tourUndated && <div style={{ borderTop: '0.5px solid var(--separator)', borderBottom: '0.5px solid var(--separator)' }}><ItemRow m={tourUndated} hideMark today={today} dot={dot} onOpen={onOpen} onRemove={onRemove} /></div>}
+          {tourUndated && <div style={{ borderTop: '0.5px solid var(--separator)', borderBottom: '0.5px solid var(--separator)' }}><ItemRow m={tourUndated} hideMark today={today} dot={dot} onOpen={onOpen} onShop={openShop} onRemove={onRemove} /></div>}
           <p className="px-3 pt-1 text-[11px] text-label-secondary">長押しして、好きな場所へ仮置きできます</p>
           <div className="flex gap-2 overflow-x-auto no-scrollbar px-3 pt-2 pb-2">
             {undated.map((m) => (
@@ -636,7 +675,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
               {/* 自分用の予定を足す。2026-11-07 デザインの一新: 右下に浮かせず、凡例の行の右端に置く */}
               {onAddPersonal && (
                 <button aria-label="自分の予定を追加" data-tour="personal"
-                  className="pressable ml-auto flex items-center gap-1 h-7 pl-2 pr-2.5 rounded-full text-[13px] font-bold"
+                  className="pressable tap-h44 ml-auto flex items-center gap-1 h-7 pl-2 pr-2.5 rounded-full text-[13px] font-bold"
                   style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}
                   onClick={() => { haptic.select(); onAddPersonal(); }}>
                   <CalendarPlus size={14} aria-hidden />自分の予定
@@ -665,7 +704,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
         </span>
         {money && (
           <button data-month-money className="pressable tap-44 ml-auto flex items-baseline gap-1 flex-shrink-0 text-[13px] font-bold text-label-secondary"
-            onClick={() => { haptic.select(); logMoment('/money/open'); setSheet({ kind: 'money' }); }}>
+            onClick={() => { haptic.select(); logMoment('/money/open'); setSheet({ kind: 'money', ym: anchor.slice(0, 7) }); }}>
             {moneyMonth}月の目安<b className="num text-[15px] font-extrabold text-label-primary tabular-nums">{yenOf(money.total)}</b>
             <ChevronRight size={14} aria-hidden className="self-center -ml-0.5 text-label-tertiary" />
           </button>
@@ -717,7 +756,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
             )}
           </section>
         )}
-        {todayList.length > 0 && <Group list={todayList} today={today} dot={dot} onOpen={onOpen} onRemove={onRemove} onDrag={startDrag} onAll={() => setSheet({ kind: 'day', day: today })} />}
+        {todayList.length > 0 && <Group list={todayList} pin={tourId} today={today} dot={dot} onOpen={onOpen} onShop={openShop} onRemove={onRemove} onDrag={startDrag} onAll={() => setSheet({ kind: 'day', day: today })} />}
         {/* 空白だと読み込めていないように見える。縦は点、左はイベントの箱の字にそろえる */}
         {!ganttList.length && !todayList.length && !onlyMarks.size && !narrowed && (future.length > 0 || undated.length > 0) && (
           <span className="pt-4 pl-3 text-[13px] leading-5 text-label-secondary">予定なし</span>
@@ -728,7 +767,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
       {future.map((d, i) => (
         <DayRow key={d} day={d} today={today} hot={hot?.kind === 'on' && hot.day === d} last={i === future.length - 1} due={days.get(d)!.some(isDue)}
           guess={days.get(d)!.every((m) => m.tentative)}>
-          <Group list={days.get(d)!} today={today} dot={dot} onOpen={onOpen} onRemove={onRemove} onDrag={startDrag} onAll={() => setSheet({ kind: 'day', day: d })} />
+          <Group list={days.get(d)!} pin={tourId} today={today} dot={dot} onOpen={onOpen} onShop={openShop} onRemove={onRemove} onDrag={startDrag} onAll={() => setSheet({ kind: 'day', day: d })} />
         </DayRow>
       ))}
 
@@ -778,16 +817,18 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
 
       {/* その日の全部・日付未定の一覧（外をタップするか下へ引くと閉じる） */}
       <Sheet open={sheet?.kind === 'day' || sheet?.kind === 'undated'} onClose={() => setSheet(null)}
+        // 払える行は地の色を持つので、行の外（端と下）も同じ地にそろえる
+        contentClassName={sheet?.kind === 'day' ? 'bg-bg-primary' : ''}
         title={sheet?.kind === 'day'
           ? <span className="flex items-baseline gap-2"><b className="text-[17px]" style={{ color: dayColor(dowOf(sheet.day)) }}>{md(sheet.day)}（{WEEKDAYS[dowOf(sheet.day)]}）</b><span className="text-[13px] text-label-secondary">{relLabel(sheet.day, today)}・{sheetList.length}件</span></span>
           : <b className="text-[17px]">日付未定 {undatedAll.length}件</b>}>
-        <div className="pb-6">
-          {sheet?.kind === 'day' && sheetList.map((m) => <ItemRow key={`${m.e.id}-${m.mark}-${m.label ?? ''}`} m={m} today={today} dot={dot} onOpen={onOpen} onRemove={onRemove} />)}
+        <div ref={dayBody} className={sheet?.kind === 'undated' ? 'px-4 pb-6' : 'px-3 pb-6'}>
+          {sheet?.kind === 'day' && sheetList.map((m) => <ItemRow key={`${m.e.id}-${m.mark}-${m.label ?? ''}`} m={m} today={today} dot={dot} onOpen={onOpen} onShop={openShop} onRemove={onRemove} />)}
           {sheet?.kind === 'undated' && undatedAll.map((m) => {
             const at = tentative[m.e.id] && tentative[m.e.id] >= today ? tentative[m.e.id] : null;
             return (
               <div key={m.e.id} className="flex items-center gap-2.5 py-2.5" style={{ borderBottom: '0.5px solid var(--separator)' }}>
-                <button className="pressable flex items-center gap-2.5 flex-1 min-w-0 text-left" onClick={() => { setSheet(null); onOpen(m.e); }}>
+                <button className="pressable flex items-center gap-2.5 flex-1 min-w-0 text-left" onClick={() => onOpen(m.e)}>
                   <Pic e={m.e} size={48} />
                   <span className="min-w-0">
                     <span className="block text-[11px] font-bold">{m.label}{at && <span className="ml-1.5 text-label-secondary">仮置き {md(at)}</span>}</span>
@@ -804,29 +845,29 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
         </div>
       </Sheet>
       {/* その月の内訳。日付の順に並べ、押すと詳細へ。値段の出ていないグッズは下に分けて、＋α の値段の欄へつなぐ */}
-      <Sheet open={sheet?.kind === 'money' && !!money} onClose={() => setSheet(null)}
-        title={money && <span className="flex items-baseline gap-2"><b className="text-[17px]">{moneyMonth}月の目安</b><b className="num text-[17px] font-extrabold">{yenOf(money.total)}</b></span>}>
-        {money && (
-          <div className="px-4 pb-6">
+      <Sheet open={sheet?.kind === 'money' && !!sheetMoney} onClose={() => setSheet(null)}
+        title={sheetMoney && <span className="flex items-baseline gap-2"><b className="text-[17px]">{Number(sheetYm.slice(5))}月の目安</b><b className="num text-[17px] font-extrabold">{yenOf(sheetMoney.total)}</b></span>}>
+        {sheetMoney && (
+          <div ref={moneyBody} className="px-4 pb-6">
             <div className="flex flex-wrap gap-x-4 gap-y-1 pb-2">
-              {(['〆', '発', 'イ'] as MoneyMark[]).filter((k) => money.sum[k].n > 0).map((k) => (
+              {(['〆', '発', 'イ'] as MoneyMark[]).filter((k) => sheetMoney.sum[k].n > 0).map((k) => (
                 <span key={k} className="flex items-baseline gap-1 whitespace-nowrap text-[13px] text-label-secondary">
                   <b style={{ color: MARKS[k].color }}>{MARKS[k].short}</b>
-                  <b className="num text-[15px] font-extrabold text-label-primary tabular-nums">{yenOf(money.sum[k])}</b>
-                  <span className="num">{money.sum[k].n}件</span>
+                  <b className="num text-[15px] font-extrabold text-label-primary tabular-nums">{yenOf(sheetMoney.sum[k])}</b>
+                  <span className="num">{sheetMoney.sum[k].n}件</span>
                 </span>
               ))}
             </div>
-            {money.items.filter((it) => it.min != null).map((it) => (
-              <MoneyRow key={it.e.id} it={it} onOpen={() => { haptic.select(); setSheet(null); onOpen(it.e); }}>
+            {sheetMoney.items.filter((it) => it.min != null).map((it) => (
+              <MoneyRow key={it.e.id} it={it} onOpen={() => { haptic.select(); onOpen(it.e); }}>
                 <b className="num flex-shrink-0 text-[15px] font-extrabold">¥{it.min!.toLocaleString('ja-JP')}{it.open ? '〜' : ''}</b>
               </MoneyRow>
             ))}
-            {money.unpriced > 0 && <div className="pt-5 pb-0.5 text-[13px] font-extrabold">値段未定<span className="num ml-1.5 text-[13px] font-bold text-label-tertiary">{money.unpriced}件</span></div>}
-            {money.items.filter((it) => it.min == null).map((it) => (
-              <MoneyRow key={it.e.id} it={it} onOpen={() => { haptic.select(); setSheet(null); onOpen(it.e); }}>
+            {sheetMoney.unpriced > 0 && <div className="pt-5 pb-0.5 text-[13px] font-extrabold">値段未定<span className="num ml-1.5 text-[13px] font-bold text-label-tertiary">{sheetMoney.unpriced}件</span></div>}
+            {sheetMoney.items.filter((it) => it.min == null).map((it) => (
+              <MoneyRow key={it.e.id} it={it} onOpen={() => { haptic.select(); onOpen(it.e); }}>
                 <button className="pressable tap-44 flex-shrink-0 h-8 px-3 rounded-full text-[13px] font-bold" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}
-                  onClick={() => { haptic.select(); logMoment('/money/price'); setSheet(null); onOpen(it.e, '?add=price'); }}>値段を追加</button>
+                  onClick={() => { haptic.select(); logMoment('/money/price'); onOpen(it.e, '?add=price'); }}>値段を追加</button>
               </MoneyRow>
             ))}
           </div>
@@ -836,7 +877,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
       {visitEvent && userId && (
         <VisitSheet event={visitEvent} userId={userId} deadlineDays={deadlineDays}
           onChange={(v) => onVisits(visitEvent, v)}
-          onOpenDetail={() => { setSheet(null); onOpen(visitEvent); }}
+          onOpenDetail={() => onOpen(visitEvent)}
           onClose={() => setSheet(null)} />
       )}
     </div>
@@ -870,11 +911,11 @@ const UNDATED_OPEN_KEY = 'fan_board_undated_open';
 const EVENTS_FOLD_KEY = 'fan_board_events_folded';
 const RETURN_KEY = 'fan_board_return';
 
-type ReturnPoint = { y: number; folded: boolean; evOpen: boolean; marks: Mark[] };
+type ReturnPoint = { y: number; folded: boolean; evOpen: boolean; evFold: boolean | null; marks: Mark[]; sheet: SheetState; /** シートの中の動かした量 */ sheetY: number };
 function readReturn(): ReturnPoint | null {
   try {
     const v = JSON.parse(sessionStorage.getItem(RETURN_KEY) ?? 'null');
-    return v && typeof v.y === 'number' ? { y: v.y, folded: !!v.folded, evOpen: !!v.evOpen, marks: Array.isArray(v.marks) ? v.marks : [] } : null;
+    return v && typeof v.y === 'number' ? { y: v.y, folded: !!v.folded, evOpen: !!v.evOpen, evFold: typeof v.evFold === 'boolean' ? v.evFold : null, marks: Array.isArray(v.marks) ? v.marks : [], sheet: v.sheet?.kind ? v.sheet : null, sheetY: Number(v.sheetY) || 0 } : null;
   } catch { return null; }
 }
 
@@ -1082,19 +1123,17 @@ function StyleDot({ color, mark, size }: { color?: string; mark: string; size: n
   );
 }
 
-/** その日の予定。3件までは全部、4件目からは小さい画像で並べる */
-function Group({ list, today, dot, onOpen, onRemove, onAll, onDrag }: {
-  list: Moment[]; today: string; dot: DotFn; onOpen: (e: CalendarEvent) => void; onRemove: (e: CalendarEvent) => void; onAll: () => void;
+/** その日の予定。多い日は、発売・イベントを小さい画像で並べる（分け方は splitDay） */
+function Group({ list, pin, today, dot, onOpen, onShop, onRemove, onAll, onDrag }: {
+  list: Moment[]; pin?: string | null; today: string; dot: DotFn; onOpen: (e: CalendarEvent) => void; onShop: (e: CalendarEvent) => void; onRemove: (e: CalendarEvent) => void; onAll: () => void;
   onDrag?: (m: Moment, x: number, y: number, pid: number) => void;
 }) {
-  const few = list.length <= 3;
-  const head = few ? list : list.slice(0, 2);
-  const rest = few ? [] : list.slice(2);
+  const { rows, rest } = splitDay(list, pin);
   return (
     <section>
-      {head.map((m, i) => (
+      {rows.map((m, i) => (
         <div key={`${m.e.id}-${m.mark}-${m.label ?? ''}`} style={{ borderTop: i ? '0.5px solid var(--separator)' : undefined }}>
-          <ItemRow m={m} today={today} dot={dot} onOpen={onOpen} onRemove={onRemove} onDrag={onDrag} />
+          <ItemRow m={m} today={today} dot={dot} onOpen={onOpen} onShop={onShop} onRemove={onRemove} onDrag={onDrag} />
         </div>
       ))}
       {rest.length > 0 && (
@@ -1133,18 +1172,18 @@ function Pic({ e, size }: { e: CalendarEvent; size?: number }) {
   );
 }
 
-function MarkChip({ mark, label = true, small }: { mark: Mark; label?: boolean; small?: boolean }) {
+function MarkChip({ mark, label = true, text, small }: { mark: Mark; label?: boolean; /** 「締切」などの代わりに出す字 */ text?: string; small?: boolean }) {
   const k = MARKS[mark];
   return (
     <span className="inline-flex items-center gap-1 flex-shrink-0 text-[11px] font-bold whitespace-nowrap">
       <b className="inline-flex items-center justify-center rounded-[8px]"
         style={{ width: small ? 16 : 18, height: small ? 16 : 18, fontSize: small ? 10 : 11, backgroundColor: k.color, color: k.ink }}>{mark}</b>
-      {label && <span style={{ color: mark === '行' ? 'var(--cal-visit-text)' : k.color }}>{k.short}</span>}
+      {label && <span style={{ color: mark === '行' ? 'var(--cal-visit-text)' : k.color }}>{text ?? k.short}</span>}
     </span>
   );
 }
 
-/** 4件目からの小さい画像。押すと詳細 */
+/** 多い日にたたむ小さい画像。押すと詳細 */
 function Thumbs({ list, dot, onOpen, more }: { list: { e: CalendarEvent; mark?: Mark }[]; dot: DotFn; onOpen: (e: CalendarEvent) => void; more: () => void }) {
   const cut = list.length > 10 ? 9 : 10;
   return (
@@ -1165,8 +1204,8 @@ function Thumbs({ list, dot, onOpen, more }: { list: { e: CalendarEvent; mark?: 
 }
 
 /** 予定1件の行。押すと詳細、左へスワイプでカレンダーから外す */
-function ItemRow({ m, today, dot, onOpen, onRemove, hideMark, onDrag }: {
-  m: Moment; today: string; dot: DotFn; onOpen: (e: CalendarEvent, query?: string) => void; onRemove: (e: CalendarEvent) => void; hideMark?: boolean;
+function ItemRow({ m, today, dot, onOpen, onShop, onRemove, hideMark, onDrag }: {
+  m: Moment; today: string; dot: DotFn; onOpen: (e: CalendarEvent) => void; onShop: (e: CalendarEvent) => void; onRemove: (e: CalendarEvent) => void; hideMark?: boolean;
   onDrag?: (m: Moment, x: number, y: number, pid: number) => void;
 }) {
   const e = m.e;
@@ -1198,6 +1237,8 @@ function ItemRow({ m, today, dot, onOpen, onRemove, hideMark, onDrag }: {
   // ＋αで直した値段（幅も）・種類違いのリンクの幅を出す（「¥330〜」）
   const span = priceSpan(e);
   const toShop = !e.personal && m.mark === '〆' && m.day >= today && m.day <= addDays(today, 3) && resolveBuy(e).mode !== 'none';
+  // 何時までかが要るのは今日と明日だけ。「18:00 受付」だと始まりか終わりか読めないので、時刻の後は「受付開始」
+  const time = m.day >= today && m.day <= addDays(today, 1) ? momentTime(m) : undefined;
   const sub = m.mark === '行' || (m.mark === 'イ' && m.end)
     ? `${m.mark === '行' ? (m.end ? `${md(m.day)}〜${md(m.end)}・` : '') : ''}会期 ${e.date ? mdy(e.date, today) : ''}${e.endDate ? `〜${mdy(e.endDate, today)}` : ''}`
     : null;
@@ -1209,8 +1250,8 @@ function ItemRow({ m, today, dot, onOpen, onRemove, hideMark, onDrag }: {
         <Pic e={e} size={64} />
         <span className="min-w-0 flex-1 flex flex-col gap-1">
           <span className="flex items-center gap-1.5 min-w-0 text-[11px] text-label-secondary">
-            {!hideMark && <MarkChip mark={m.mark} label={!m.label} />}
-            {m.label && <span className="font-bold text-label-primary truncate flex-shrink-0 max-w-[40%]" style={m.own === 'pay' ? { color: MARKS['〆'].color } : undefined}>{m.label}</span>}
+            {!hideMark && <MarkChip mark={m.mark} label={!m.label} text={time && `${time} ${m.mark === '受' ? MARKS['受'].long : MARKS[m.mark].short}`} />}
+            {m.label && <span className={`font-bold text-label-primary truncate flex-shrink-0 ${time ? 'max-w-[60%]' : 'max-w-[40%]'}`} style={m.own === 'pay' ? { color: MARKS['〆'].color } : undefined}>{time && `${time} `}{m.label}</span>}
             <span className="flex items-center gap-1 min-w-0">{dot(e.workId, 15, e.id)}<span className="truncate">{e.workName}</span></span>
           </span>
           <span className="text-[15px] font-bold leading-snug line-clamp-2">
@@ -1220,10 +1261,10 @@ function ItemRow({ m, today, dot, onOpen, onRemove, hideMark, onDrag }: {
             {sub ? <span className="text-label-secondary">{sub}</span>
               : span ? <b className="num text-[15px] font-extrabold">¥{span.min.toLocaleString('ja-JP')}{span.max > span.min ? '〜' : ''}</b>
               : deriveIsGoods(e) ? <span className="text-label-tertiary text-[11px]">価格未定</span> : null}
-            {/* 締切が3日以内で、買えるページが分かっているもの。押すと詳細のリンクのタブへ（2026-12-16） */}
+            {/* 締切が3日以内で、買えるページが分かっているもの。お店が1つならそのまま開く */}
             {toShop && (
               <span role="button" className="pressable tap-44 flex-shrink-0 ml-auto h-7 px-2.5 whitespace-nowrap rounded-full flex items-center text-[11px] font-bold" style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}
-                onClick={(ev) => { ev.stopPropagation(); haptic.select(); logMoment('/board/shop'); onOpen(e, '?tab=links'); }}>お店を見る</span>
+                onClick={(ev) => { ev.stopPropagation(); onShop(e); }}>お店を見る</span>
             )}
           </span>
         </span>
