@@ -22,6 +22,10 @@ import { checkStockNote } from '../lib/stockCheck';
 import StageStepper from '../components/item/StageStepper';
 import { useAuth } from '../contexts/AuthContext';
 import { useHiddenContent } from '../hooks/useHiddenContent';
+import { useLoadGate } from '../hooks/useLoadGate';
+import { findEvent, peekEvent } from '../lib/peekEvent';
+import { peekFollowing, peekFollows } from '../lib/mineCache';
+import LoadFailed from '../components/ui/LoadFailed';
 import { notificationPermission, notificationsSupported, scheduleForEvent } from '../lib/notifications';
 import { haptic } from '../lib/haptics';
 import { likeEffect } from '../lib/likeEffect';
@@ -91,12 +95,18 @@ const API_CREDITS: Record<string, { text: string; href: string }> = {
   '楽天市場': { text: 'Supported by Rakuten Developers', href: 'https://webservice.rakuten.co.jp/' },
 };
 
-export default function ItemDetail({ shared = false }: { shared?: boolean }) {
+export default function ItemDetail(props: { shared?: boolean }) {
   const { id } = useParams<{ id: string }>();
+  // 詳細の中から別の予定へ移った時、前の予定の中身（修正・在庫・提案・書きかけ）を残さない
+  return <Detail key={id} id={id} {...props} />;
+}
+
+function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
   const navigate = useNavigate();
   // 共有ページでは、この端末に Web のセッションがあっても使わない（見るだけ・直す操作は出さない）
   const { user: authUser } = useAuth();
   const user = shared ? null : authUser;
+  const { lost, tries, retry } = useLoadGate();
   const { hideReportedEvent } = useHiddenContent(user?.id);
   const toast = useToast();
   // リンク・共有から直接開いた人は履歴が無く、navigate(-1) では何も起きない（下のタブも無い画面なので閉じ込められる）。
@@ -107,8 +117,15 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
     else navigate('/', { replace: true });
   };
 
-  const [ev, setEv] = useState<CalendarEvent | null | undefined>(undefined); // undefined=loading
-  const [workName, setWorkName] = useState('');
+  // 端末にある物（カレンダー・一覧の控え）から先に描き、裏で取り直した物に替える。undefined=読み込み中・null=無い
+  const [ev, setEv] = useState<CalendarEvent | null | undefined>(() => {
+    const e = shared || !id ? null : peekEvent(id, user?.id);
+    return e && !e.personal ? e : undefined;
+  });
+  /** 取り直した物が届いた（控えの古い値から直させない） */
+  const [fresh, setFresh] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [workName, setWorkName] = useState(ev?.workName ?? '');
   const [authorName, setAuthorName] = useState<string | null>(null);
   // ?tab=stock などで、そのタブから開ける（ホームのストーリーの「在庫あり ◯店」から在庫情報へ飛ぶ）
   const [searchParams] = useSearchParams();
@@ -162,10 +179,12 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
   const followGate = useFollowGate();
   const instantAlerts = useFeature('instantAlerts');
   const priceAlerts = useFeature('priceAlerts');
-  const [following, setFollowing] = useState(false);
-  const [followCount, setFollowCount] = useState(0);
-  const [visits, setVisits] = useState<EventVisit[]>([]);
-  const [schedules, setSchedules] = useState<EventSchedule[]>([]);
+  // null は、まだ分からない（ボタンを出さない）
+  const [following, setFollowing] = useState<boolean | null>(() => (user && ev?.workId ? peekFollowing(user.id, ev.workId) : null));
+  const [followCount, setFollowCount] = useState(() => (user && peekFollows(user.id)?.length) || 0);
+  const [visits, setVisits] = useState<EventVisit[]>(ev?.visits ?? []);
+  const [schedules, setSchedules] = useState<EventSchedule[]>(ev?.schedules ?? []);
+  const followPressed = useRef(false);
   /** 通知がONなら組み直す（下で中身を入れる） */
   const rebuild = useRef<() => Promise<void>>(async () => {});
   // 「＋α」で開く情報追加パネル。?add=price なら値段の欄で開いておく（カレンダーの「◯月の目安」の値段未定から・2026-12-16）。
@@ -186,7 +205,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
   }, []);
 
   // 開いたら最上部から表示（前ページのスクロール位置を引き継がない）。
-  // ロード中は中身が短く効かないので、データ表示後(ev)にも実行＋全スクロール親を0に。
+  // ロード中は中身が短く効かないので、中身が出た後にも1回実行＋全スクロール親を0に（控えが新しい物に替わる時は動かさない）。
   // 戻ってきたときは lib/scrollMemory が前の位置へ戻すので、ここでは何もしない
   useEffect(() => {
     if (isBack) return;
@@ -201,68 +220,105 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
     };
     reset();
     requestAnimationFrame(reset);
-  }, [id, ev]);
+  }, [!!ev]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
+    if (!id) return;
     let alive = true;
-    (async () => {
-      if (!id) return;
-      // 生の値をもらい、パッチはこの画面で重ねる（「戻す」がその場で効くように）
-      const e = await getEventById(id, user?.id, { raw: true }).catch(() => null);
-      if (!alive) return;
-      // 自分用の予定（personal_events）には詳細ページが無い。通知・端末カレンダーのリンクは /item/<id> で来るので、
-      // 見つからなければ自分用の予定かを見て、編集画面へ回す
-      if (!e && user) {
-        const mine = await getPersonalEvent(id).catch(() => null);
-        if (!alive) return;
-        if (mine) { navigate(`/personal/${id}`, { replace: true }); return; }
+    let got = false; // サーバーの返事が来た後に、控えで上書きしない
+    setFailed(false);
+    const toPersonal = () => navigate(`/personal/${id}`, { replace: true });
+    const showKept = (e: CalendarEvent | null) => {
+      if (!alive || got || !e) return;
+      if (e.personal) { toPersonal(); return; }
+      setEv((cur) => cur ?? e);
+      setWorkName((n) => n || (e.workName ?? ''));
+      setVisits((v) => (v.length ? v : e.visits ?? []));
+      setSchedules((v) => (v.length ? v : e.schedules ?? []));
+      if (user && e.workId) { const f = peekFollowing(user.id, e.workId); setFollowing((cur) => cur ?? f); }
+    };
+    if (!shared) {
+      const kept = peekEvent(id, user?.id);
+      if (kept) showKept(kept); else void findEvent(id, user?.id).then(showKept).catch(() => {});
+    }
+    void (async () => {
+      // 生の値をもらい、パッチはこの画面で重ねる（「戻す」がその場で効くように）。
+      // 2つそろえて入れる（予定だけ先に入れると、直す前の値段や日付が一瞬出る）
+      let e: CalendarEvent | null;
+      let es: EventEdit[];
+      try {
+        [e, es] = await Promise.all([getEventById(id, user?.id, { raw: true }), listEventEdits(id)]);
+        // 自分用の予定（personal_events）には詳細ページが無い。通知・端末カレンダーのリンクは /item/<id> で来るので、
+        // 見つからなければ自分用の予定かを見て、編集画面へ回す
+        if (!e && user && alive) {
+          if (await getPersonalEvent(id)) { if (alive) toPersonal(); return; }
+        }
+      } catch {
+        // 控えが出ていれば、そのまま見せる
+        if (alive) setFailed(true);
+        return;
       }
+      if (!alive) return;
+      // ログインが済む前は、本人にだけ見える予定（確認中など）が「無い」と返る。済んでから決める
+      if (!e && !shared && !user) return;
+      got = true;
       setEv(e);
       if (!e) return;
+      setEdits(es);
+      setFresh(true);
       noteViewed(e); // 売り切れを開いたら、再入荷の通知のヒントのきっかけ（lib/moments.ts）
       // まだ操作されていなければDBの値でストアを初期化（既存状態は保持）
-      if (getLike(e.id) === undefined) setLike(e.id, { liked: !!e.likedByMe, count: e.likes ?? 0 });
-      if (e.workId) getWorkById(e.workId).then((w) => alive && setWorkName(w?.name ?? ''));
-      if (e.workId && user) listAllParticipatedWorks(user.id).then((ws) => { if (!alive) return; setFollowing(ws.some((w) => w.id === e.workId)); setFollowCount(ws.length); }).catch(() => {});
-      if (e.authorId) getDisplayName(e.authorId).then((n) => alive && setAuthorName(n ?? ANON_NAME));
+      if ((user || shared) && getLike(e.id) === undefined) setLike(e.id, { liked: !!e.likedByMe, count: e.likes ?? 0 });
+      if (e.workId) getWorkById(e.workId).then((w) => { if (alive && w) setWorkName(w.name); }).catch(() => {});
+      if (e.workId && user) {
+        listAllParticipatedWorks(user.id).then((ws) => {
+          if (!alive) return;
+          if (!followPressed.current) setFollowing(ws.some((w) => w.id === e.workId));
+          setFollowCount(ws.length);
+        }).catch(() => {});
+      }
+      if (e.authorId) getDisplayName(e.authorId).then((n) => alive && setAuthorName(n ?? ANON_NAME)).catch(() => {});
       addSeenEventId(id); // 閲覧済み＝新着判定から外す
       if (e.restockedAt) addSeenEventId(seenKeyOf(e)); // 再入荷した予定は、その再入荷も見たことにする
-      getCalendarAddData(id, user?.id).then((c) => { if (alive) { setCalCount(c.count); setCalAdded(c.added); } });
-      listOfferContribs(id).then((cs) => { if (alive) setContribs(cs); });
-      listStockReports(id).then((rs) => { if (alive) setStockReports(rs); });
-      listEventEdits(id).then((es) => { if (alive) setEdits(es); });
-      listEditProposals(id).then((ps) => { if (alive) setProposals(ps); });
-      // 回と行く日が届く前に通知を入れていたら、届いた後に1回組み直す
-      let changed = false;
-      const mark = () => { changed = true; };
-      window.addEventListener(NOTIFY_CHANGE_EVENT, mark);
-      void Promise.all([
-        listEventSchedules([id]).then((ss) => { if (alive) setSchedules(ss); }).catch(() => {}),
-        user ? listEventVisits(id, user.id).then((vs) => { if (alive) setVisits(vs); }).catch(() => {}) : null,
-      ]).then(() => {
-        window.removeEventListener(NOTIFY_CHANGE_EVENT, mark);
-        if (alive && changed) setTimeout(() => void rebuild.current(), 0);
-      });
+      getCalendarAddData(id, user?.id).then((c) => { if (alive) { setCalCount(c.count); setCalAdded(c.added); } }).catch(() => {});
+      listOfferContribs(id).then((cs) => { if (alive) setContribs(cs); }).catch(() => {});
+      listStockReports(id).then((rs) => { if (alive) setStockReports(rs); }).catch(() => {});
+      listEditProposals(id).then((ps) => { if (alive) setProposals(ps); }).catch(() => {});
     })();
-    return () => { alive = false; };
-  }, [id, user?.id]);
+    // 回と行く日が届く前に通知を入れていたら、届いた後に1回組み直す
+    let changed = false;
+    const mark = () => { changed = true; };
+    window.addEventListener(NOTIFY_CHANGE_EVENT, mark);
+    void Promise.all([
+      listEventSchedules([id]).then((ss) => { if (alive) setSchedules(ss); }).catch(() => {}),
+      user ? listEventVisits(id, user.id).then((vs) => { if (alive) setVisits(vs); }).catch(() => {}) : null,
+    ]).then(() => {
+      window.removeEventListener(NOTIFY_CHANGE_EVENT, mark);
+      if (alive && changed) setTimeout(() => void rebuild.current(), 0);
+    });
+    return () => { alive = false; window.removeEventListener(NOTIFY_CHANGE_EVENT, mark); };
+  }, [id, user?.id, tries]); // eslint-disable-line react-hooks/exhaustive-deps
 
 
-  if (ev === undefined) {
-    return <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: 'var(--bg-primary)' }}>
-      <LineLoader />
-    </div>;
-  }
-  if (ev === null) {
-    return <div className="min-h-screen flex flex-col items-center justify-center gap-3" style={{ backgroundColor: 'var(--bg-primary)' }}>
-      <p className="text-label-secondary text-[15px]">見つかりませんでした</p>
-      {shared
-        ? <a href="/lp.html" className="pressable text-[15px]" style={{ color: 'var(--accent-text)' }}>FanHive について</a>
-        : <button onClick={goBack} className="pressable text-[15px]" style={{ color: 'var(--accent-text)' }}>戻る</button>}
+  if (!ev) {
+    const gone = ev === null;
+    return <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
+      {!shared && (
+        <div className="mx-auto w-full max-w-app sticky top-0 z-20 flex items-center px-2 pb-1.5" style={{ paddingTop: 'calc(var(--sat) + 6px)' }}>
+          <button onClick={goBack} aria-label="戻る" className="pressable tap-44 p-2"><ArrowLeft size={22} /></button>
+        </div>
+      )}
+      <div className="flex-1 flex flex-col items-center justify-center gap-3">
+        {gone ? <p className="text-label-secondary text-[15px]">見つかりませんでした</p>
+          : failed || (!shared && lost) ? <LoadFailed onRetry={retry} /> : <LineLoader />}
+        {gone && shared && <a href="/lp.html" className="pressable text-[15px]" style={{ color: 'var(--accent-text)' }}>FanHive について</a>}
+      </div>
     </div>;
   }
 
   const event = ev;
+  // 直す操作は、取り直した物が届いてから（届かなかった時は開ける。送る時に失敗と出る）
+  const settled = fresh || failed;
   const eff = applyEdits(event, edits); // 編集パッチを重ねた実効値
   // 通知に渡す形。回・行く日・作品名が欠けると、起動で組み直す物（rescheduleAll）と違う通知が入る
   const full: CalendarEvent = { ...eff, schedules, visits, workName: workName || eff.workName };
@@ -313,11 +369,12 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
     try { const r = await toggleCalendarAdd(event.id, user.id); setCalAdded(r.added); setCalCount(r.count); } catch { setCalAdded(prev); }
   };
   const onFollow = async (btn?: HTMLElement) => {
-    if (!user || !event.workId) return;
+    if (!user || !event.workId || following === null) return;
     // 解除は常に可。追加だけ無料プランの上限で止める（今フォロー中のものは取り上げない）
     if (!following && await followGate(followCount)) return;
     haptic.select();
     const prev = following;
+    followPressed.current = true;
     setFollowing(!prev);
     if (!prev) followEffect(event.workId, btn);
     try {
@@ -536,8 +593,8 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                 {cats.length > 0 && <span className="truncate" style={{ flex: `1 0 ${Math.min(5, cats.join('・').length)}em` }}>{cats.join('・')}</span>}
               </div>
               {event.workId && !shared && (
-                <button onClick={(ev) => void onFollow(ev.currentTarget)} className="pressable flex-shrink-0 h-7 px-3 rounded-full text-[13px] font-bold"
-                  style={following
+                <button onClick={(ev) => void onFollow(ev.currentTarget)} aria-hidden={following === null} className="pressable flex-shrink-0 h-7 px-3 rounded-full text-[13px] font-bold"
+                  style={following === null ? { visibility: 'hidden' } : following
                     ? { color: 'var(--label-secondary)', boxShadow: 'inset 0 0 0 0.5px var(--border-default)' }
                     : { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
                   {following ? 'フォロー中' : '＋ フォロー'}
@@ -548,7 +605,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
             {/* タイトル */}
             <h1 className="text-[20px] font-extrabold leading-[1.4] mt-1.5">{event.title}</h1>
             {canFix && !staffEditing && (
-              <button onClick={() => { haptic.select(); setStaffEditing(true); }} className="pressable mt-1 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>タイトル・説明・画像を直す</button>
+              <button onClick={() => { haptic.select(); setStaffEditing(true); }} disabled={!settled} className="pressable mt-1 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>タイトル・説明・画像を直す</button>
             )}
             {canFix && staffEditing && (
               <StaffEditPanel event={event} onClose={() => setStaffEditing(false)}
@@ -664,7 +721,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
 
             {/* ほかの人の追加・修正は「＋α」のパネルから。投稿者だけはここで直せる */}
             {canFix && (!editing ? (
-              <button onClick={() => { haptic.select(); setEditing(true); }} className="pressable mt-2 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>日付を修正</button>
+              <button onClick={() => { haptic.select(); setEditing(true); }} disabled={!settled} className="pressable mt-2 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>日付を修正</button>
             ) : (
               <EventEditForm event={eff} onClose={() => setEditing(false)} onSave={onSaveEdit} />
             ))}
@@ -955,7 +1012,7 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
                   </span>
                 : <span className="min-w-0 truncate">販売ページを開く</span>}
             </button>
-            {user && <AlphaButton onClick={() => { haptic.select(); setAddOpen(true); }} />}
+            {user && <AlphaButton disabled={!settled} onClick={() => { haptic.select(); setAddOpen(true); }} />}
             </div>
           </div>
         )}
@@ -964,14 +1021,14 @@ export default function ItemDetail({ shared = false }: { shared?: boolean }) {
             （2026-12-16 前はバーの上に重ねていて、下の「共有」を隠していた） */}
         {user && (shared || buyMode === 'none') && (
           <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-app z-30 pointer-events-none" style={{ paddingBottom: `calc(var(--sab) + ${shared ? 88 : 28}px)` }}>
-            <div className="flex justify-end px-4"><FloatingAlpha onClick={() => { haptic.select(); setAddOpen(true); }} /></div>
+            <div className="flex justify-end px-4"><FloatingAlpha disabled={!settled} onClick={() => { haptic.select(); setAddOpen(true); }} /></div>
           </div>
         )}
       </div>
 
       {getAppOpen && <GetAppSheet eventId={event.id} onClose={() => setGetAppOpen(false)} />}
 
-      {addOpen && (
+      {addOpen && settled && (
         <AddInfoSheet
           event={eff} initialTab={addPrice ? 'link' : undefined} priceFirst={addPrice}
           onClose={() => setAddOpen(false)}
@@ -1096,7 +1153,7 @@ function Contributors({ authorId, authorName, others, onOpen }: {
 }
 
 /** 右下に浮かせた ＋α。小さい画面で「共有」や行く日のカレンダー（data-alpha-clear）に重なる間は引っこめる（下のボタンが押せなくなるため） */
-function FloatingAlpha({ onClick }: { onClick: () => void }) {
+function FloatingAlpha({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [away, setAway] = useState(false);
   useEffect(() => {
@@ -1118,15 +1175,15 @@ function FloatingAlpha({ onClick }: { onClick: () => void }) {
   }, []);
   return (
     <div ref={ref} style={{ opacity: away ? 0 : 1, visibility: away ? 'hidden' : 'visible', transition: 'opacity .15s, visibility .15s' }}>
-      <AlphaButton float onClick={onClick} />
+      <AlphaButton float onClick={onClick} disabled={disabled} />
     </div>
   );
 }
 
 /** ＋α の丸いボタン（＋はアクセント、α は墨） */
-function AlphaButton({ onClick, float }: { onClick: () => void; float?: boolean }) {
+function AlphaButton({ onClick, float, disabled }: { onClick: () => void; float?: boolean; disabled?: boolean }) {
   return (
-    <button onClick={onClick} aria-label="情報を追加・修正"
+    <button onClick={onClick} disabled={disabled} aria-label="情報を追加・修正"
       className={`pressable pointer-events-auto flex-shrink-0 w-12 h-12 rounded-full flex items-center justify-center gap-px ${float ? 'shadow-float' : ''}`}
       style={{ backgroundColor: 'var(--bg-primary)', border: '1px solid var(--border-default)' }}>
       <Plus size={14} strokeWidth={3.2} style={{ color: 'var(--accent-color)' }} className="-mt-2" />
