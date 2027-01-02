@@ -4,7 +4,6 @@ import TurnDots from '../birthday/TurnDots';
 import { useTurns } from '../birthday/useTurns';
 import { birthdayName, pickBirthday } from '../../lib/birthday';
 import { daysBetween } from '../../lib/relativeDay';
-import { haptic } from '../../lib/haptics';
 import type { CalendarEvent } from '../../types';
 
 // ホームの誕生日のパネル（2026-12-28 柴野）。フォロー中の作品のキャラを先に。
@@ -37,7 +36,7 @@ export default function HomeBirthday({ people: all, followIds, today, colorOf, o
   // 押した先の一覧（BirthdayShelf）の「12月 4人」と同じ数え方
   const month = mine ? all.filter((x) => isMine(x) && x.date!.slice(0, 7) === today.slice(0, 7)).length : 0;
   return (
-    <button data-hint="home-birthday" onClick={() => { haptic.select(); if (mine) onList(); else onOpen(e); }}
+    <button data-hint="home-birthday" onClick={() => { if (mine) onList(); else onOpen(e); }}
       className="pressable mx-4 mt-2.5 w-[calc(100%-32px)] h-[70px] flex items-center gap-3 pl-2.5 pr-2.5 rounded-[16px] text-left"
       style={isToday
         ? { backgroundColor: `color-mix(in srgb, ${color} 20%, var(--bg-primary))`, transition: 'background-color 0.3s' }

@@ -459,7 +459,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
       if (!t) return;
       const before = tentative[m.e.id] ?? null;
       setTentative(m.e.id, t.kind === 'back' ? null : t.day);
-      toast(t.kind === 'back' ? '日付未定に戻しました' : `${t.label}に仮置きしました`, 'success', { label: '元に戻す', onClick: () => setTentative(m.e.id, before) });
+      toast(t.kind === 'back' ? '日付未定に戻しました' : `${t.label}に仮置きしました`, 'success', { label: '戻す', onClick: () => setTentative(m.e.id, before) });
     };
     const cancel = (e: PointerEvent) => { if (e.pointerId !== pid) return; hotRef.current = null; setHot(null); setDrag(null); };
     // 運んでいる間は、指の動きでページがスクロールしないようにする
@@ -483,7 +483,6 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
   const tourUndated = tourId ? undated.find((m) => m.e.id === tourId) : undefined;
   const undatedOpen = undatedOpenPref || !!tourUndated;
   const toggleUndated = () => {
-    haptic.select();
     setUndatedOpen((v) => { try { localStorage.setItem(UNDATED_OPEN_KEY, v ? '0' : '1'); } catch { /* noop */ } return !v; });
   };
 
@@ -533,7 +532,6 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
   const [evFoldDay, setEvFoldDay] = useState<boolean | null>(back?.evFold ?? null);
   const evFolded = (dueDay.current ? evFoldDay ?? true : evFoldPref) && !(tourId && ganttList.some((e) => e.id === tourId));
   const toggleEvents = () => {
-    haptic.select();
     const next = !evFolded;
     setEvOpen(false);
     if (dueDay.current) { setEvFoldDay(next); return; }
@@ -550,7 +548,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
   };
   // 「お店を見る」。お店が1つ（詳細の「購入リンク」と同じ数え方）ならそのまま開く。選ぶ物がある時だけ詳細の一覧へ
   const openShop = (e: CalendarEvent) => {
-    haptic.select(); logMoment('/board/shop');
+    logMoment('/board/shop');
     const offers = getOffers(e);
     const url = offers.length === 1 ? offerUrl(offers[0]) : '';
     if (!/^https?:/i.test(url)) { onOpen(e, '?tab=links'); return; }
@@ -600,10 +598,10 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
   const cell = (d: string, i: number, outside: boolean, compact?: boolean) => (
     <DayCell key={d} d={d} dow={i} today={today} list={days.get(d) ?? []} active={d === active} event={eventDays.has(d)}
       outside={outside} compact={compact} dot={dot} styled={styled} onPick={jump} arrive={arrive.get(d)}
-      recs={outside ? undefined : recByDay.get(d)} onRecords={(x) => { haptic.select(); setRecDay(x); }} />
+      recs={outside ? undefined : recByDay.get(d)} onRecords={(x) => setRecDay(x)} />
   );
   const handle = (label: string, onClick: () => void) => (
-    <button type="button" aria-label={label} className="w-full h-4 flex items-center justify-center flex-shrink-0" onClick={() => { haptic.select(); onClick(); }}>
+    <button type="button" aria-label={label} className="w-full h-4 flex items-center justify-center flex-shrink-0" onClick={() => onClick()}>
       <span className="w-9 h-1 rounded-full" style={{ backgroundColor: 'var(--fill-secondary)' }} />
     </button>
   );
@@ -677,7 +675,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
                 <button aria-label="自分の予定を追加" data-tour="personal"
                   className="pressable tap-h44 ml-auto flex items-center gap-1 h-7 pl-2 pr-2.5 rounded-full text-[13px] font-bold"
                   style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}
-                  onClick={() => { haptic.select(); onAddPersonal(); }}>
+                  onClick={() => onAddPersonal()}>
                   <CalendarPlus size={14} aria-hidden />自分の予定
                 </button>
               )}
@@ -700,11 +698,11 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
       <div className="flex items-baseline gap-1.5 pt-4 pb-1 text-[13px] font-extrabold whitespace-nowrap">
         {/* 幅が足りないときは、日付が途中で切れないように丸ごと隠す（折り返した2行目を見せない） */}
         <span className="min-w-0 flex flex-wrap items-baseline gap-x-1.5 h-5 leading-5 overflow-hidden">
-          <span>これから7日</span><span className="num text-[13px] font-bold text-label-tertiary">{md(today)}–{md(addDays(today, 6))}</span>
+          <span>これから7日</span><span className="num text-[13px] font-bold text-label-secondary">{md(today)}–{md(addDays(today, 6))}</span>
         </span>
         {money && (
           <button data-month-money className="pressable tap-44 ml-auto flex items-baseline gap-1 flex-shrink-0 text-[13px] font-bold text-label-secondary"
-            onClick={() => { haptic.select(); logMoment('/money/open'); setSheet({ kind: 'money', ym: anchor.slice(0, 7) }); }}>
+            onClick={() => { logMoment('/money/open'); setSheet({ kind: 'money', ym: anchor.slice(0, 7) }); }}>
             {moneyMonth}月の目安<b className="num text-[15px] font-extrabold text-label-primary tabular-nums">{yenOf(money.total)}</b>
             <ChevronRight size={14} aria-hidden className="self-center -ml-0.5 text-label-tertiary" />
           </button>
@@ -778,7 +776,7 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
               <p className="text-[17px] font-extrabold">まだ予定がありません</p>
               <p className="mt-1.5 text-[13px] text-label-secondary">♡した予定がここに並びます</p>
               {/* 何も無いカレンダーで行き止まりにしない（2026-12-17）。♡ を押せる所へ、ここから1回で行ける */}
-              <button onClick={() => { haptic.select(); navigate('/explore'); }}
+              <button onClick={() => navigate('/explore')}
                 className="pressable mt-4 inline-flex items-center gap-1.5 h-10 pl-3.5 pr-4 rounded-full text-[15px] font-bold"
                 style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
                 <Search size={16} strokeWidth={2.6} aria-hidden />予定を探す
@@ -859,15 +857,15 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
               ))}
             </div>
             {sheetMoney.items.filter((it) => it.min != null).map((it) => (
-              <MoneyRow key={it.e.id} it={it} onOpen={() => { haptic.select(); onOpen(it.e); }}>
+              <MoneyRow key={it.e.id} it={it} onOpen={() => onOpen(it.e)}>
                 <b className="num flex-shrink-0 text-[15px] font-extrabold">¥{it.min!.toLocaleString('ja-JP')}{it.open ? '〜' : ''}</b>
               </MoneyRow>
             ))}
-            {sheetMoney.unpriced > 0 && <div className="pt-5 pb-0.5 text-[13px] font-extrabold">値段未定<span className="num ml-1.5 text-[13px] font-bold text-label-tertiary">{sheetMoney.unpriced}件</span></div>}
+            {sheetMoney.unpriced > 0 && <div className="pt-5 pb-0.5 text-[13px] font-extrabold">値段未定<span className="num ml-1.5 text-[13px] font-bold text-label-secondary">{sheetMoney.unpriced}件</span></div>}
             {sheetMoney.items.filter((it) => it.min == null).map((it) => (
-              <MoneyRow key={it.e.id} it={it} onOpen={() => { haptic.select(); onOpen(it.e); }}>
+              <MoneyRow key={it.e.id} it={it} onOpen={() => onOpen(it.e)}>
                 <button className="pressable tap-44 flex-shrink-0 h-8 px-3 rounded-full text-[13px] font-bold" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}
-                  onClick={() => { haptic.select(); logMoment('/money/price'); onOpen(it.e, '?add=price'); }}>値段を追加</button>
+                  onClick={() => { logMoment('/money/price'); onOpen(it.e, '?add=price'); }}>値段を追加</button>
               </MoneyRow>
             ))}
           </div>
@@ -980,7 +978,7 @@ function LongPress({ onLong, onTap, className, style, label, children }: {
       }}
       onPointerUp={() => { clear(); }}
       onPointerCancel={() => { clear(); if (!t.current?.fired) t.current = null; }}
-      onClick={() => { const fired = t.current?.fired; t.current = null; if (!fired) { haptic.select(); onTap(); } }}>
+      onClick={() => { const fired = t.current?.fired; t.current = null; if (!fired) { onTap(); } }}>
       {children}
     </button>
   );
@@ -1149,7 +1147,7 @@ function Group({ list, pin, today, dot, onOpen, onShop, onRemove, onAll, onDrag 
 function FootButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
   return (
     <button className="pressable w-full py-2.5 text-[13px] font-bold" style={{ borderTop: '0.5px solid var(--separator)' }}
-      onClick={() => { haptic.select(); onClick(); }}>
+      onClick={() => onClick()}>
       {children}
     </button>
   );
@@ -1189,7 +1187,7 @@ function Thumbs({ list, dot, onOpen, more }: { list: { e: CalendarEvent; mark?: 
   return (
     <div className="grid grid-cols-5 gap-1.5 p-3 pt-2">
       {list.slice(0, cut).map(({ e, mark }, i) => (
-        <button key={`${e.id}-${mark ?? ''}-${i}`} className="pressable relative" aria-label={e.title} onClick={() => { haptic.select(); onOpen(e); }}>
+        <button key={`${e.id}-${mark ?? ''}-${i}`} className="pressable relative" aria-label={e.title} onClick={() => onOpen(e)}>
           <Pic e={e} />
           {mark && <span className="absolute left-[3px] top-[3px]"><MarkChip mark={mark} label={false} small /></span>}
           <span className="absolute right-[2px] bottom-[2px]">{dot(e.workId, 14, e.id)}</span>
@@ -1197,7 +1195,7 @@ function Thumbs({ list, dot, onOpen, more }: { list: { e: CalendarEvent; mark?: 
       ))}
       {list.length > cut && (
         <button className="pressable rounded-[8px] flex items-center justify-center text-[13px] font-bold" style={{ backgroundColor: 'var(--fill-tertiary)', aspectRatio: '1' }}
-          onClick={() => { haptic.select(); more(); }}>+{list.length - cut}</button>
+          onClick={() => more()}>+{list.length - cut}</button>
       )}
     </div>
   );
@@ -1246,7 +1244,7 @@ function ItemRow({ m, today, dot, onOpen, onShop, onRemove, hideMark, onDrag }: 
     <CalendarSwipeRow event={e} onRemove={onRemove}>
       <button data-card-id={e.id} className="relative w-full flex items-center gap-3 px-1 py-2.5 text-left select-none"
         style={{ backgroundColor: 'var(--bg-primary)' }}
-        onClick={() => { haptic.select(); onOpen(e); }}>
+        onClick={() => onOpen(e)}>
         <Pic e={e} size={64} />
         <span className="min-w-0 flex-1 flex flex-col gap-1">
           <span className="flex items-center gap-1.5 min-w-0 text-[11px] text-label-secondary">
@@ -1260,7 +1258,7 @@ function ItemRow({ m, today, dot, onOpen, onShop, onRemove, hideMark, onDrag }: 
           <span className="flex items-center gap-2 text-[13px] tabular-nums">
             {sub ? <span className="text-label-secondary">{sub}</span>
               : span ? <b className="num text-[15px] font-extrabold">¥{span.min.toLocaleString('ja-JP')}{span.max > span.min ? '〜' : ''}</b>
-              : deriveIsGoods(e) ? <span className="text-label-tertiary text-[11px]">価格未定</span> : null}
+              : deriveIsGoods(e) ? <span className="text-label-secondary text-[11px]">価格未定</span> : null}
             {/* 締切が3日以内で、買えるページが分かっているもの。お店が1つならそのまま開く */}
             {toShop && (
               <span role="button" className="pressable tap-44 flex-shrink-0 ml-auto h-7 px-2.5 whitespace-nowrap rounded-full flex items-center text-[11px] font-bold" style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}
@@ -1288,7 +1286,7 @@ function Gantt({ list, today, colors, dot, canVisit, onDetail, onVisit, onRemove
   for (let m = addMonths(g0, 1); m <= g1; m = addMonths(m, 1)) months.push(m);
   return (
     <div className="px-3 pb-2">
-      <div className="relative h-4 text-[11px] text-label-tertiary" style={{ marginLeft: 52 }}>
+      <div className="relative h-4 text-[11px] text-label-secondary" style={{ marginLeft: 52 }}>
         {months.map((m) => <span key={m} className="absolute top-0" style={{ left: `${x(m)}%` }}>{Number(m.slice(5, 7))}月</span>)}
       </div>
       {list.map((e) => {
@@ -1301,16 +1299,16 @@ function Gantt({ list, today, colors, dot, canVisit, onDetail, onVisit, onRemove
           <div key={e.id} style={{ borderTop: '0.5px solid var(--separator)' }}>
           <CalendarSwipeRow event={e} onRemove={onRemove}>
           <div data-card-id={e.id} className="flex gap-2 py-2" style={{ backgroundColor: 'var(--bg-primary)' }}>
-            <button className="pressable flex-shrink-0 self-start" aria-label={`${e.title}の詳細`} onClick={() => { haptic.select(); onDetail(e); }}>
+            <button className="pressable flex-shrink-0 self-start" aria-label={`${e.title}の詳細`} onClick={() => onDetail(e)}>
               <Pic e={e} size={44} />
             </button>
             <div className="flex-1 min-w-0">
-              <button className="pressable w-full flex items-center gap-1.5 text-left" onClick={() => { haptic.select(); onDetail(e); }}>
+              <button className="pressable w-full flex items-center gap-1.5 text-left" onClick={() => onDetail(e)}>
                 {dot(e.workId, 15, e.id)}
                 <span className="flex-1 min-w-0 truncate text-[13px] font-bold">{stripWorkName(e.title, e.workName)}</span>
                 <span className="text-[11px] text-label-secondary whitespace-nowrap tabular-nums">{rest}</span>
               </button>
-              <button data-hint={canVisit ? 'cal-visit' : undefined} className="pressable block w-full text-left" onClick={() => { haptic.select(); onVisit(e); }}>
+              <button data-hint={canVisit ? 'cal-visit' : undefined} className="pressable block w-full text-left" onClick={() => onVisit(e)}>
                 <span className="relative block h-3.5 mt-1.5">
                   <span className="absolute inset-x-0 top-[6px] h-[2px]" style={{ backgroundColor: 'var(--fill-tertiary)' }} />
                   {months.map((m) => <span key={m} className="absolute inset-y-0 w-px" style={{ left: `${x(m)}%`, backgroundColor: 'var(--separator)' }} />)}

@@ -149,7 +149,7 @@ export default function OnboardingWorkPicker({ onChange, onRequested }: Props) {
       commit(next);
     } catch {
       setFollows(prev);
-      toast(on ? '解除できませんでした' : 'フォローに失敗しました', 'error');
+      toast(on ? '解除できませんでした' : 'フォローできませんでした', 'error');
     }
     setBusyId(null);
   };
@@ -178,7 +178,7 @@ export default function OnboardingWorkPicker({ onChange, onRequested }: Props) {
       </div>
 
       {!canAdd && (
-        <p className="mt-2 text-[13px] text-label-tertiary text-center">無料プランは{freeFollowLimit()}作品まで（プレミアムは無制限）</p>
+        <p className="mt-2 text-[13px] text-label-secondary text-center">無料プランは{freeFollowLimit()}作品まで（プレミアムは無制限）</p>
       )}
 
       {searching ? (
@@ -200,7 +200,7 @@ export default function OnboardingWorkPicker({ onChange, onRequested }: Props) {
           })}
           {results !== null && results.length === 0 && (
             <div className="px-1 pt-3">
-              <p className="text-[13px] text-label-tertiary leading-relaxed">見つかりません。略称・正式名でも検索してみてください。</p>
+              <p className="text-[13px] text-label-secondary leading-relaxed">見つかりません。略称・正式名でも検索してみてください。</p>
               {requested.has(query.trim()) ? (
                 <p className="mt-3 flex items-center gap-1.5 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>
                   <Check size={15} className="flex-shrink-0" /> 追加を依頼しました

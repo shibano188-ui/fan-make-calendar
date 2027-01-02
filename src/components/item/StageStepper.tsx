@@ -1,7 +1,7 @@
 import { stageFlow } from '../../design/tokens';
 import type { CalendarEvent } from '../../types';
 
-/** 予約開始前 ─ 予約受付中 ─ 締切 ─ 発売中 ─ 発売済 のように段階を並べ、今の段階に色を付ける。
+/** 受付開始前 ─ 予約受付中 ─ 締切 ─ 発売中 ─ 発売済 のように段階を並べ、今の段階に色を付ける。
  *  過ぎた段階は灰色、これからの段階は白抜き（2026-11-07 デザインの一新: 色は今の段階だけ） */
 export default function StageStepper({ event }: { event: CalendarEvent }) {
   const { steps, current } = stageFlow(event);

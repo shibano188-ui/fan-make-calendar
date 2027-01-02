@@ -133,7 +133,7 @@ export default function OnboardingRule({ picked, events: ready, onDone }: {
                   );
                 })}
                 {!premium && FEATURE_PREMIUM && (
-                  <button onClick={() => { haptic.select(); logMoment('/tour/rule/premium'); navigate('/premium?from=autoAdd'); }}
+                  <button onClick={() => { logMoment('/tour/rule/premium'); navigate('/premium?from=autoAdd'); }}
                     className="pressable h-9 px-1.5 flex items-center gap-1.5 text-[13px] font-bold">
                     <CrownBadge size={20} />ほかの作品も
                   </button>

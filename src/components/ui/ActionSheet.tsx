@@ -82,7 +82,7 @@ export function ActionSheetProvider({ children }: { children: ReactNode }) {
               {(opts.title || opts.message) && (
                 <div className="px-4 pt-3 pb-3 text-center border-b" style={{ borderColor: 'var(--separator)' }}>
                   {opts.title && <p className="text-[13px] font-bold text-label-secondary">{opts.title}</p>}
-                  {opts.message && <p className="text-[13px] text-label-tertiary mt-0.5 leading-relaxed whitespace-pre-line">{opts.message}</p>}
+                  {opts.message && <p className="text-[13px] text-label-secondary mt-0.5 leading-relaxed whitespace-pre-line">{opts.message}</p>}
                 </div>
               )}
               {opts.options.map((o, i) => (

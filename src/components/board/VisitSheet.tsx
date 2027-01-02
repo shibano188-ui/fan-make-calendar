@@ -43,7 +43,7 @@ export default function VisitSheet({ event: e, userId, deadlineDays, onChange, o
       <div className="px-4 pb-6 flex flex-col gap-3">
         <VisitPicker eventId={e.id} date={e.date} endDate={e.endDate} visits={e.visits ?? []} userId={userId} deadlineDays={deadlineDays} onChange={onChange} />
         <button className="pressable w-full py-2.5 rounded-[12px] text-[13px] font-bold" style={{ backgroundColor: 'var(--fill-tertiary)' }}
-          onClick={() => { haptic.select(); onOpenDetail(); }}>
+          onClick={() => onOpenDetail()}>
           詳細を見る
         </button>
       </div>
@@ -162,7 +162,7 @@ export function VisitPicker({ eventId, date, endDate, visits, userId, deadlineDa
     <div ref={rootRef} className={foldable ? 'flex flex-col scroll-mt-28 scroll-mb-28' : 'flex flex-col gap-3'}>
       {foldable && months.length > 0 ? (
         <button className="pressable w-full flex items-center gap-2 min-h-[46px] text-left" aria-expanded={open}
-          onClick={async () => { haptic.select(); if (!open && !chosenList.length && await gate('visits')) return; setOpen((v) => !v); }}>
+          onClick={async () => { if (!open && !chosenList.length && await gate('visits')) return; setOpen((v) => !v); }}>
           <span className="text-[13px] font-bold">行く日</span>
           <span className="flex-1 min-w-0 truncate text-[11px] text-label-secondary">{note}</span>
           <span className="flex items-center gap-0.5 text-[13px] font-bold">

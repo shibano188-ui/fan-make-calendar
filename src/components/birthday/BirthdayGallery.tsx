@@ -71,7 +71,6 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
 
   const pick = () => {
     if (!userId) { toast('画像を追加するにはログインが必要です'); return; }
-    haptic.select();
     // iOS ではファイル入力を押すと「写真を撮る」が出て、カメラの利用目的が無いので落ちる（lib/pickPhoto.ts）。ネイティブは写真ライブラリだけを開く
     if (!hasNativePhotoPicker()) { fileRef.current?.click(); return; }
     void pickPhotoFile().then((res) => {
@@ -121,7 +120,6 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
   };
 
   const more = async (img: BirthdayImage) => {
-    haptic.select();
     if (img.userId === userId) {
       if (!(await confirm({ title: 'この画像を消しますか？', confirmLabel: '消す', destructive: true }))) return;
       await deleteBirthdayImage(img.id).then(load, () => toast('消せませんでした', 'error'));
@@ -201,7 +199,7 @@ export default function BirthdayGallery({ eventId, name, officialImages, userId,
           style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
           <ImagePlus size={16} /> {busy ? '追加しています…' : mine ? '画像を差し替え' : '画像を追加'}
         </button>
-        <p className="text-[11px] leading-snug text-label-tertiary">自分で描いた絵やグッズの写真を。追加すると<SiteLink path="/terms.html">利用規約</SiteLink>に同意したものとみなされます。</p>
+        <p className="text-[11px] leading-snug text-label-secondary">自分で描いた絵やグッズの写真を。追加すると<SiteLink path="/terms.html">利用規約</SiteLink>に同意したものとみなされます。</p>
       </div>
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => onFile(e.target.files?.[0])} />
     </div>

@@ -87,7 +87,7 @@ function Posted({ calendar, notify }: { calendar: boolean; notify: boolean }) {
         ].map((a, i) => (
           <span key={i} className="relative flex flex-col items-center gap-0.5" style={{ animation: pop(i * 60) }}>
             <span className="relative flex" style={a.heart && like ? { animation: 'countPop 0.4s ease' } : undefined}>{a.icon}{a.heart && like && <Burst />}</span>
-            <span className="text-[11px] text-label-tertiary leading-none">{a.label}</span>
+            <span className="text-[11px] text-label-secondary leading-none">{a.label}</span>
           </span>
         ))}
       </div>
@@ -167,7 +167,7 @@ export default function PostBuildDetail({ image, event, phase, goods, posted }: 
 
   // 日付の行（〆・受・発の印）。読めた順に増える。書き方は詳細の dateRows と同じ
   const rows: Row[] = [];
-  if (preStart) rows.push({ mark: '受', label: isGoods ? '予約開始' : '受付開始', value: mdw(preStart, today), num: true });
+  if (preStart) rows.push({ mark: '受', label: '受付開始', value: mdw(preStart, today), num: true });
   if (preEnd) rows.push({ mark: '〆', label: isGoods ? '予約締切' : '受付締切', value: mdw(preEnd, today), num: true });
   // キャラの誕生日は「誕生日」（詳細の dateRows・itemDateLines と同じ）。「開催 」で探すと、日付が「上旬」などの誕生日が「未定」になる
   const mainLabel = isGoods ? '発売' : isBirthdayEvent(ev) ? '誕生日' : '開催';

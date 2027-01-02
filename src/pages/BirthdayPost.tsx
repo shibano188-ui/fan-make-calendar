@@ -57,7 +57,6 @@ export default function BirthdayPost() {
 
   // iOS ではファイル入力を押すと「写真を撮る」が出て、カメラの利用目的が無いので落ちる（lib/pickPhoto.ts）。ネイティブは写真ライブラリだけを開く
   const pickImage = () => {
-    haptic.select();
     if (!hasNativePhotoPicker()) { fileRef.current?.click(); return; }
     void pickPhotoFile().then((res) => {
       if (res.status === 'picked') setFile(res.file);
@@ -134,7 +133,7 @@ export default function BirthdayPost() {
             <div className="flex flex-wrap gap-1.5 mt-2">
               {follows.slice(0, 12).map((w) => (
                 <button key={w.id} onClick={() => { haptic.select(); setWorkName(w.name); setWork(w); setMatches([]); }}
-                  className="pressable text-[13px] px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
+                  className="pressable relative after:absolute after:-inset-[2.5px] text-[13px] px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
                   {w.name}
                 </button>
               ))}
@@ -144,7 +143,7 @@ export default function BirthdayPost() {
             <div className="flex flex-wrap gap-1.5 mt-2">
               {matches.map((w) => (
                 <button key={w.id} onClick={() => { haptic.select(); setWorkName(w.name); setWork(w); setMatches([]); }}
-                  className="pressable text-[13px] px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
+                  className="pressable relative after:absolute after:-inset-[2.5px] text-[13px] px-2.5 py-1 rounded-full" style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>
                   {w.name}
                 </button>
               ))}
@@ -167,7 +166,7 @@ export default function BirthdayPost() {
           </div>
 
           <div className={labelCls}>画像（任意）</div>
-          <p className="text-[13px] text-label-tertiary mb-2">自分で描いたファンアートや、グッズの写真を投稿して盛り上げよう！</p>
+          <p className="text-[13px] text-label-secondary mb-2">自分で描いたファンアートや、グッズの写真を投稿して盛り上げよう！</p>
           <button onClick={pickImage}
             className="pressable relative w-40 aspect-square rounded-[16px] overflow-hidden flex items-center justify-center"
             style={{ backgroundColor: 'var(--fill-tertiary)' }} aria-label={file ? '画像を選び直す' : '画像を追加'}>

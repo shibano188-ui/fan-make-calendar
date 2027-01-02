@@ -132,14 +132,14 @@ export default function ShareTarget() {
         <>
           <Loader2 size={36} className="animate-spin" style={{ color: 'var(--accent-color)' }} />
           <p className="text-label-primary font-normal text-sm">AIが解析中…</p>
-          <p className="text-label-tertiary text-xs text-center break-all line-clamp-2">{sharedUrl}</p>
+          <p className="text-label-secondary text-xs text-center break-all line-clamp-2">{sharedUrl}</p>
         </>
       )}
       {status === 'stocked' && (
         <>
           <Inbox size={36} style={{ color: 'var(--accent-color)' }} />
           <p className="text-label-primary font-normal text-sm">ストックしました</p>
-          <p className="text-label-tertiary text-xs text-center">
+          <p className="text-label-secondary text-xs text-center">
             続けてXを見るか、カレンダーで確認できます
           </p>
           <div className="flex flex-col gap-2 w-full mt-2">
@@ -150,7 +150,7 @@ export default function ShareTarget() {
             >
               カレンダーでまとめて確認する
             </button>
-            <p className="text-label-tertiary text-[11px] text-center">← スワイプでXに戻れます</p>
+            <p className="text-label-secondary text-[11px] text-center">← スワイプでXに戻れます</p>
           </div>
         </>
       )}
@@ -158,7 +158,7 @@ export default function ShareTarget() {
         <>
           <CheckCircle size={36} style={{ color: '#34D399' }} />
           <p className="text-label-primary font-normal text-sm">解析完了！</p>
-          <p className="text-label-tertiary text-xs text-center">
+          <p className="text-label-secondary text-xs text-center">
             続けてXを見るか、カレンダーでフォームを開けます
           </p>
           <div className="flex flex-col gap-2 w-full mt-2">
@@ -169,7 +169,7 @@ export default function ShareTarget() {
             >
               カレンダーでフォームを開く
             </button>
-            <p className="text-label-tertiary text-[11px] text-center">← スワイプでXに戻れます</p>
+            <p className="text-label-secondary text-[11px] text-center">← スワイプでXに戻れます</p>
           </div>
         </>
       )}
@@ -187,7 +187,7 @@ export default function ShareTarget() {
             >
               カレンダーでフォームを開く
             </button>
-            <p className="text-label-tertiary text-[11px] text-center">← スワイプでXに戻れます</p>
+            <p className="text-label-secondary text-[11px] text-center">← スワイプでXに戻れます</p>
           </div>
         </>
       )}

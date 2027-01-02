@@ -77,11 +77,11 @@ export default function BottomNav() {
         {/* 中央＋（投稿） */}
         <div className="flex-1 flex items-center justify-center">
           <button
-            onClick={() => { haptic.select(); openPost(); }}
-            aria-label="情報を追加"
+            onClick={() => openPost()}
+            aria-label="投稿"
             data-tour="post"
             data-skin-part="nav-add"
-            className="pressable w-12 h-9 rounded-full flex items-center justify-center"
+            className="pressable tap-h44 w-12 h-9 rounded-full flex items-center justify-center"
             style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}
           >
             <Plus size={22} strokeWidth={2.6} aria-hidden />
@@ -130,9 +130,9 @@ function TabButton({ label, icon: Icon, active, onClick, path, idx, heart }: {
       aria-current={active ? 'page' : undefined}
     >
       <Icon ref={iconRef} size={22} aria-hidden strokeWidth={active ? 2.4 : 1.7} {...tray}
-        style={{ color: active ? 'var(--label-primary)' : 'var(--label-tertiary)' }} />
+        style={{ color: active ? 'var(--label-primary)' : 'var(--label-secondary)' }} />
       <span className="text-[11px] leading-none whitespace-nowrap"
-        style={{ color: active ? 'var(--label-primary)' : 'var(--label-tertiary)', fontWeight: active ? 700 : 500 }}>
+        style={{ color: active ? 'var(--label-primary)' : 'var(--label-secondary)', fontWeight: active ? 700 : 500 }}>
         {label}
       </span>
     </button>

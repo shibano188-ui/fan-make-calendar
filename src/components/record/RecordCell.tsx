@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { haptic } from '../../lib/haptics';
 import { useBackToClose } from '../../lib/backStack';
 import { printCell, printRecord, hr, MODE_LABEL, type Printed } from '../../lib/print/print';
 import { printItemOf, type MyRecord } from '../../lib/records';
@@ -79,7 +78,7 @@ export function RecordMonthSheet({ day, recs, onClose, onOpenEvent }: { day: str
         <div className="px-4 pb-1 flex items-baseline gap-2">
           <span className="text-[17px] font-extrabold">{+day.slice(5, 7)}月</span>
           <span className="print-mono text-[9px] tracking-[.12em] text-label-tertiary">左右にめくる</span>
-          <button onClick={() => { haptic.select(); onClose(); }} className="pressable ml-auto text-[13px] font-bold text-label-secondary">閉じる</button>
+          <button onClick={() => onClose()} className="pressable ml-auto text-[13px] font-bold text-label-secondary">閉じる</button>
         </div>
         <div ref={scRef} className="flex gap-4 overflow-x-auto snap-x snap-mandatory scroll-px-4 px-4 pt-2 pb-3" style={{ scrollbarWidth: 'none' }}>
           {list.map((r) => (
@@ -88,7 +87,7 @@ export function RecordMonthSheet({ day, recs, onClose, onOpenEvent }: { day: str
                 style={r.day === day ? { backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)', display: 'inline-block', padding: '0 6px', borderRadius: 4 } : undefined}>
                 {md(r.day)}（{WD[new Date(r.day + 'T00:00:00').getDay()]}）
               </span>
-              <button className="pressable block" onClick={() => { if (r.event && onOpenEvent) { haptic.select(); onOpenEvent(r.event.id); } }} aria-label={r.event?.title ?? ''}>
+              <button className="pressable block" onClick={() => { if (r.event && onOpenEvent) { onOpenEvent(r.event.id); } }} aria-label={r.event?.title ?? ''}>
                 <Big r={r} />
               </button>
               <span className="print-mono block mt-1.5 text-[9px] tracking-[.08em] text-label-tertiary">No.{String(r.serial).padStart(4, '0')} · {MODE_LABEL[r.mode]}</span>

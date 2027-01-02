@@ -42,7 +42,6 @@ export default function PremiumWelcome() {
   const label = [null, 'tour', 'intro', 'mypage'].includes(params.get('from')) ? 'はじめる' : '続ける';
   // 購入画面を置き換えて開くので、1つ戻れば来た場所。履歴が無い時だけホームへ（Premium.tsx の close と同じ）
   const leave = () => {
-    haptic.select();
     const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
     if (idx > 0) navigate(-1);
     else navigate('/', { replace: true });
@@ -94,16 +93,16 @@ export default function PremiumWelcome() {
         {/* 何が変わったか（右の字）と、今すぐ効く設定。引き継ぎのメールは**購入画面には入口を置かない**（5.1.1(v)）ので、加入した人にはここが入口 */}
         <div className="flex-1 mt-5">
           {ads && row('広告', { first: true, state: '非表示' })}
-          {row('作品を足す', { first: !ads, state: '無制限', onClick: () => { haptic.select(); setFollowOpen(true); } })}
-          {row('おまかせ', { state: '自動で入る', onClick: () => { haptic.select(); navigate('/auto-add'); } })}
+          {row('作品をフォロー', { first: !ads, state: '無制限', onClick: () => setFollowOpen(true) })}
+          {row('おまかせ', { state: '自動で入る', onClick: () => navigate('/auto-add') })}
           {row('メールアドレスを登録', linked
             ? { state: '済み' }
-            : { onClick: () => { haptic.select(); setLinkOpen(true); } })}
+            : { onClick: () => setLinkOpen(true) })}
           {row('通知を許可', perm === 'granted' ? { state: '済み' }
             : perm === 'denied' ? { state: '端末の設定でON' }
             : perm === 'unsupported' ? { state: 'アプリで届きます' }
             : { onClick: askNotify })}
-          {user && row('いつものカレンダーに入れる', { onClick: () => { haptic.select(); setCalOpen(true); } })}
+          {user && row('いつものカレンダーに入れる', { onClick: () => setCalOpen(true) })}
         </div>
         <button onClick={leave} className="pressable w-full py-3.5 rounded-full text-[15px] font-bold mt-5"
           style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>

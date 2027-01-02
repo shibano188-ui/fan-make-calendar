@@ -29,7 +29,7 @@ export default function EmptyWorkNudge({ works }: { works: { id: string; name: s
   const w = works.find((x) => !state[x.id] || x.id === sent);
   if (!w) return null;
 
-  const close = () => { haptic.select(); save(w.id, 'closed'); setState(load()); setSent(null); };
+  const close = () => { save(w.id, 'closed'); setState(load()); setSent(null); };
   const request = async () => {
     haptic.select();
     setSent(w.id);
@@ -57,7 +57,7 @@ export default function EmptyWorkNudge({ works }: { works: { id: string; name: s
             投稿をリクエスト
           </button>
         )}
-        <button onClick={() => { haptic.select(); navigate('/post'); }} className="pressable h-7 px-3 rounded-full text-[13px] font-bold"
+        <button onClick={() => navigate('/post')} className="pressable h-7 px-3 rounded-full text-[13px] font-bold"
           style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
           予定を投稿する
         </button>

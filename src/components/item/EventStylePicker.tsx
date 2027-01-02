@@ -91,7 +91,7 @@ export default function EventStylePicker({ eventId, workId }: { eventId: string;
   const workColor = workId ? buildWorkColorMap([{ id: workId }]).get(workId) : undefined;
   return (
     <div>
-      <button onClick={async () => { haptic.select(); if (await gate('eventStyle')) return; setOpen(true); }}
+      <button onClick={async () => { if (await gate('eventStyle')) return; setOpen(true); }}
         className="pressable w-full flex items-center gap-2 min-h-[46px] text-left text-[13px] font-bold">
         <span className="flex-1 min-w-0">予定の色とアイコン</span>
         <span className="w-4 h-4 rounded-full flex items-center justify-center text-[11px] text-[#141414]" style={{ backgroundColor: color ?? workColor ?? 'var(--accent-color)' }}>{mark}</span>

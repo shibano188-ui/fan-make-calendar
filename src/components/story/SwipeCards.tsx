@@ -556,7 +556,6 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
     if (!inside(ev) || !top) return;
     if (tapOnHint.current) { tapOnHint.current = false; return; }
     if ((ev.target as HTMLElement).closest('button, a, [role="button"]')) return;
-    haptic.select();
     openDetail(top.event);
   };
 
@@ -596,14 +595,14 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
               </span>
             )}
             <span className="flex-shrink-0 px-2 py-0.5 rounded-full text-[15px] font-bold tabular-nums" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
-              {at + 1}<span className="text-label-tertiary font-bold"> / {n}</span>
+              {at + 1}<span className="text-label-secondary font-bold"> / {n}</span>
             </span>
           </div>
           <div className="flex items-center gap-2 pl-4 pr-3 pt-2.5 pb-2">
             <WorkBadge title={group.title} color={group.color} image={group.image} size={32} label={group.key === WEEK_KEY ? '今週' : group.key === CATCHUP_KEY ? '♡' : undefined} />
             <span className="text-[15px] font-bold truncate">{group.title}</span>
             {/* 締切のカードでは、投稿からの日数（13日前）を「今日締切」の隣に並べない */}
-            {group.key !== CATCHUP_KEY && !shown.badge?.includes('締切') && <span className="text-[13px] text-label-tertiary flex-shrink-0">{timeAgo(shown.event.createdAt)}</span>}
+            {group.key !== CATCHUP_KEY && !shown.badge?.includes('締切') && <span className="text-[13px] text-label-secondary flex-shrink-0">{timeAgo(shown.event.createdAt)}</span>}
             {/* 閉じ方が分からないという声（2026-12-17 柴野）で、矢印だけでなく行き先を書く */}
             <button onClick={() => onClose()} className="pressable ml-auto flex items-center gap-0.5 h-9 pl-2.5 pr-3 rounded-full text-[13px] font-bold flex-shrink-0"
               style={{ backgroundColor: 'var(--fill-tertiary)' }}>
@@ -618,8 +617,8 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
               weekly={group.key === WEEK_KEY || group.key === CATCHUP_KEY} color={colorOf(page.event)} likedInit={likedIds.has(page.event.id)}
               promo={FEATURE_PREMIUM && !instantAlerts}
               onClick={onCardClick}
-              onShare={() => { haptic.select(); void shareEvent(page.event, page.event.workName); }}
-              onShops={() => { haptic.select(); openDetail(page.event, 'stock'); }}
+              onShare={() => { void shareEvent(page.event, page.event.workName); }}
+              onShops={() => openDetail(page.event, 'stock')}
               onPromo={() => { onClose(); navigate('/premium?from=instantAlerts'); }} />
           ))}
           {/* 初めてのときだけ、右と左の意味をカードに重ねて見せる。どこかに触れたら消える */}
@@ -747,7 +746,7 @@ function Card({ page, role, cardRef, weekly, color, likedInit, promo, onClick, o
               const b = !isStockStale(e, o) && stockBadge(o);
               const tone = b && (b.tone === 'ok' ? 'var(--color-success)' : b.tone === 'out' ? 'var(--color-destructive)' : 'var(--status-info)');
               return (
-                <a key={`${i}-${o.url}`} href={offerUrl(o)} target="_blank" rel="noopener nofollow" draggable={false} onClick={() => { haptic.select(); logBuyClick(e.id, o, 'home', user?.id); }}
+                <a key={`${i}-${o.url}`} href={offerUrl(o)} target="_blank" rel="noopener nofollow" draggable={false} onClick={() => logBuyClick(e.id, o, 'home', user?.id)}
                   className="pressable flex items-center gap-2 rounded-[12px] px-3 py-2" style={{ backgroundColor: 'var(--fill-tertiary)' }}>
                   <span className="flex-1 min-w-0 text-[13px] truncate" style={b && b.tone === 'out' ? { opacity: 0.55 } : undefined}>
                     {o.label && <span className="font-bold">{o.label}<span className="text-label-tertiary font-normal"> ・ </span></span>}

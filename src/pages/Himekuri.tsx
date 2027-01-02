@@ -153,7 +153,7 @@ function Make({ id, given, onChange }: {
           <Row>
             <div className="flex items-center gap-4">
               <span className="flex-1 min-w-0"><span className="block truncate text-[15px]">{ev.title}</span><span className="block truncate text-[11px] text-label-secondary">{about(ev, day.verb)}</span></span>
-              <Chip onClick={() => { haptic.select(); onChange(); }}>変える</Chip>
+              <Chip onClick={() => onChange()}>変える</Chip>
             </div>
           </Row>
         )}

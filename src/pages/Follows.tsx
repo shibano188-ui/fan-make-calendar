@@ -53,7 +53,6 @@ export default function Follows() {
   useEffect(reload, [user?.id, tries]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openAdd = () => {
-    haptic.select();
     // 上限の人は、作品名を打たせてから止めない（2027-01-02）
     if (limit !== null && follows && !canFollowMore(follows.length, premium)) { logMoment('/gate/follow'); navigate('/premium?from=follow'); return; }
     setSheetOpen(true);
@@ -78,7 +77,7 @@ export default function Follows() {
     <div className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <div className="mx-auto w-full max-w-app flex-1 flex flex-col">
         <SubPageHeader title={`フォロー中${follows ? `（${follows.length}${limit !== null ? `/${limit}` : ''}）` : ''}`} right={
-          <button onClick={openAdd} aria-label="作品を追加" className="pressable tap-44 flex items-center gap-1 px-2 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>
+          <button onClick={openAdd} aria-label="作品をフォロー" className="pressable tap-44 flex items-center gap-1 px-2 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}>
             <Plus size={16} /> 追加
           </button>
         } />
@@ -88,9 +87,9 @@ export default function Follows() {
             failed || lost ? <LoadFailed onRetry={retry} /> : <SkeletonList count={5} />
           ) : follows.length === 0 ? (
             <div className="text-center py-16">
-              <div className="text-[13px] text-label-secondary">まだフォローしている作品がありません</div>
+              <div className="text-[13px] text-label-secondary">フォロー中の作品はありません</div>
               <button onClick={openAdd} className="pressable mt-3 px-4 py-2 rounded-full text-[13px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
-                作品を探してフォロー
+                作品をフォロー
               </button>
             </div>
           ) : (
@@ -99,8 +98,8 @@ export default function Follows() {
                 return (
                   <div key={w.id} className={`border-b border-subtle ${premium ? 'pt-3.5 pb-2.5' : 'py-3'}`}>
                     <div className="flex items-center gap-1">
-                    <button onClick={() => { haptic.select(); navigate(`/explore?q=${encodeURIComponent(w.name)}`); }}
-                      className="pressable flex-1 min-w-0 flex items-center gap-2.5 text-left">
+                    <button onClick={() => navigate(`/explore?q=${encodeURIComponent(w.name)}`)}
+                      className="pressable tap-h44 flex-1 min-w-0 flex items-center gap-2.5 text-left">
                       {workImages[w.id]
                         ? <img src={workImages[w.id]} alt="" className="w-8 h-8 rounded-[8px] object-cover flex-shrink-0" />
                         : <span className="w-8 h-8 rounded-[8px] flex-shrink-0" style={{ backgroundColor: workColors.get(w.id) ?? 'var(--accent-color)' }} />}

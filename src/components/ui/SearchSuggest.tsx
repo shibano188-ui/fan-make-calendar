@@ -107,7 +107,7 @@ export function SuggestList({ query, works, events, onWork, onEvent, onAll, allL
       {events.map((e) => {
         const img = displayImageUrls(e.imageUrl, e.authorId)[0];
         return (
-          <button key={e.id} type="button" onClick={() => { haptic.select(); onEvent(e); }}
+          <button key={e.id} type="button" onClick={() => onEvent(e)}
             className="pressable flex items-center gap-3 min-h-[56px] px-4 py-1.5 text-left" style={{ borderBottom: line }}>
             <span className="w-9 h-9 rounded-[8px] overflow-hidden flex-shrink-0" style={{ backgroundColor: 'var(--fill-quaternary)' }}>
               {img && <OptImg src={img} w={192} alt="" loading="lazy" className="w-full h-full object-contain" />}
@@ -119,7 +119,7 @@ export function SuggestList({ query, works, events, onWork, onEvent, onAll, allL
           </button>
         );
       })}
-      <button type="button" onClick={() => { haptic.select(); onAll(); }}
+      <button type="button" onClick={() => onAll()}
         className="pressable flex items-center gap-3 min-h-[48px] px-4 text-left">
         <span className="w-9 h-9 flex items-center justify-center flex-shrink-0"><Search size={18} className="text-label-secondary" aria-hidden /></span>
         <span className="flex-1 min-w-0 truncate text-[15px] font-bold" style={{ color: 'var(--accent-text)' }}>

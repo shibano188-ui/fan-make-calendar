@@ -83,12 +83,12 @@ export default function Feedback() {
               <Heart size={28} />
             </div>
             <p className="text-[17px] font-bold mt-4">ありがとうございます！</p>
-            <button onClick={() => { haptic.select(); goBack(); }}
+            <button onClick={() => goBack()}
               className="pressable w-full mt-8 py-3 rounded-full text-[15px] font-bold"
               style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
               閉じる
             </button>
-            <button onClick={() => { haptic.select(); setSent(false); }} className="pressable mt-3 text-[13px] text-label-secondary">
+            <button onClick={() => setSent(false)} className="pressable mt-3 text-[13px] text-label-secondary">
               続けて送る
             </button>
           </div>

@@ -6,7 +6,7 @@ import { Check, AlertCircle } from 'lucide-react';
 // BottomTab(56px) の上から出る。広告は上部固定のため下から出して被りを回避。
 
 type ToastType = 'success' | 'error';
-/** トーストに添えるボタン（「元に戻す」など）。付けたときは少し長く出す */
+/** トーストに添えるボタン（「戻す」など）。付けたときは少し長く出す */
 type ToastAction = { label: string; onClick: () => void };
 /** message が空なら、出ている知らせを消す */
 type ShowToastFn = (message: string, type?: ToastType, action?: ToastAction) => void;
@@ -55,7 +55,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             {toast.type === 'success'
               ? <Check size={15} className="flex-shrink-0" style={{ color: 'var(--color-success)' }} />
               : <AlertCircle size={15} className="flex-shrink-0" style={{ color: 'var(--color-destructive)' }} />}
-            <span className="text-[13px] text-label-primary">{toast.message}</span>
+            {/* 1行に入らない時は文の切れ目で折る（幅375で最後の1字だけが落ちていた） */}
+            <span className="text-[13px] text-label-primary">{toast.message.match(/[^。]+。?/g)?.map((t, i) => <span key={i} className="inline-block">{t}</span>)}</span>
             {toast.action && (
               <button className="pressable pointer-events-auto flex-shrink-0 whitespace-nowrap ml-1 text-[13px] font-bold" style={{ color: 'var(--accent-text)' }}
                 onClick={() => { const a = toast.action; if (timerRef.current) clearTimeout(timerRef.current); setToast(null); a?.onClick(); }}>

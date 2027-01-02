@@ -25,7 +25,7 @@ function Pick<T extends string>({ label, list, value, onPick }: { label: string;
     <div role="radiogroup" aria-label={label} className="flex p-1 rounded-[14px]" style={{ backgroundColor: 'var(--bg-secondary)' }}>
       {list.map(([v, name]) => (
         <button key={v} role="radio" aria-checked={value === v} onClick={() => { haptic.select(); onPick(v); }}
-          className="flex-1 h-10 rounded-[10px] text-[13px] font-bold" style={value === v ? { backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)' } : undefined}>{name}</button>
+          className="tap-h44 flex-1 h-10 rounded-[10px] text-[13px] font-bold" style={value === v ? { backgroundColor: 'var(--label-primary)', color: 'var(--bg-primary)' } : undefined}>{name}</button>
       ))}
     </div>
   );
@@ -88,14 +88,13 @@ export default function Stickers() {
     if (!list || !changed.current) return;
     const t = setTimeout(() => {
       if (events) syncWidget(events);
-      sendBoard(on, conf, !items.length).catch(() => toast('ウィジェットに反映できませんでした。もう一度お試しください', 'error'));
+      sendBoard(on, conf, !items.length).catch(() => toast('ウィジェットに反映できませんでした。時間をおいてお試しください', 'error'));
     }, 700);
     return () => clearTimeout(t);
   }, [list, on, conf]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const change = (part: Partial<BoardConf>) => { changed.current = true; const next = { ...conf, ...part }; setConf(next); saveBoardConf(next); };
   const choose = async () => {
-    haptic.select();
     if (!hasNativePhotoPicker()) { fileRef.current?.click(); return; }
     const r = await pickPhoto();
     if (r.status === 'picked') setSrc(r.dataUrl);
@@ -107,7 +106,7 @@ export default function Stickers() {
   };
   const drop = async (s: Sticker) => {
     haptic.select();
-    try { await removeSticker(s.id); } catch { toast('消せませんでした。もう一度お試しください', 'error'); return; }
+    try { await removeSticker(s.id); } catch { toast('消せませんでした。時間をおいてお試しください', 'error'); return; }
     const rest = (list ?? []).filter((x) => x.id !== s.id);
     setList(rest); change({ off: conf.off.filter((x) => x !== s.id) });
     if (!rest.length) setEdit(false);

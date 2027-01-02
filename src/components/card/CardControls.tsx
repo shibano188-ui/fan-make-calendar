@@ -69,7 +69,7 @@ export function StylePicker({ art, look, onChange }: { art: Art | null; look: Ca
         // 丸の列が上の8つとそろう間（上は justify-between なので、同じ計算にする）
         <div role={open ? 'radiogroup' : undefined} aria-label={open ? 'ほかの色' : undefined} className="flex h-11 items-center max-w-[340px] mx-auto" style={{ columnGap: 'calc((100% - 304px) / 7)' }}>
           {open && more.map((s) => dot(s, opened ? { animation: 'fadeIn .18s ease' } : undefined))}
-          {!open && <button onClick={() => { haptic.select(); setOpened(true); }} className="pressable tap-44 ml-auto pr-[5px] py-2 text-[13px] text-label-secondary">ほかの色</button>}
+          {!open && <button onClick={() => setOpened(true)} className="pressable tap-44 ml-auto pr-[5px] py-2 text-[13px] text-label-secondary">ほかの色</button>}
           {open && !has && <span className="ml-auto pr-[5px] text-[13px] text-label-secondary">¥{price}</span>}
         </div>
       )}
@@ -94,7 +94,6 @@ export function PhotoField({ photo, at, keepOld, onChange }: {
   };
   const pick = async () => {
     if (busy) return;
-    haptic.select();
     if (!hasNativePhotoPicker()) { fileRef.current?.click(); return; }
     const r = await pickPhoto();
     if (r.status === 'denied') toast('写真が許可されていません。端末の設定から許可してください', 'error');

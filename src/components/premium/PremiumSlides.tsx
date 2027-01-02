@@ -311,7 +311,7 @@ export function PremiumSlides({ from }: { from?: string | null }) {
             <p className={`${s.line.length > 14 ? 'text-[20px]' : 'text-[24px]'} font-extrabold mt-3 text-center leading-tight whitespace-nowrap`}>{s.line}</p>
             {s.to ? (
               <div className="mt-1.5 min-h-[32px]">
-                <button onClick={() => { haptic.select(); navigate(s.to!.path); }} className="pressable text-[12px] underline px-2 py-1" style={{ color: 'var(--accent-text)' }}>{s.to.label}</button>
+                <button onClick={() => navigate(s.to!.path)} className="pressable text-[12px] underline px-2 py-1" style={{ color: 'var(--accent-text)' }}>{s.to.label}</button>
               </div>
             ) : (
               <p className="text-[12px] text-label-secondary mt-1.5 min-h-[32px] px-2 text-center leading-snug">{s.note ?? ''}</p>

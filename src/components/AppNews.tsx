@@ -5,7 +5,6 @@ import TrayIcon from './nav/TrayIcon';
 import Sheet from './ui/Sheet';
 import { appVersion, newer, platform, storeUrl, storeVersion, type Platform } from '../lib/storeUpdate';
 import { openInApp } from '../lib/openExternal';
-import { haptic } from '../lib/haptics';
 import { logMoment } from '../lib/screenLog';
 import { SHOW_ONBOARDING, ONBOARDING_KEY } from '../lib/constants';
 import { markHintShownToday, markHintsSeen, markNewsShownToday } from '../lib/hintsSeen';
@@ -127,9 +126,9 @@ export default function AppNews() {
         <div className="px-5 pt-2 pb-5 text-center">
           <p className="text-[20px] font-extrabold">最新版が利用可能です</p>
           <p className="mt-2 text-[15px] text-label-secondary leading-relaxed">{show.p === 'ios' ? 'App Store' : 'Google Play'} からアップデートしてください</p>
-          <button onClick={() => { haptic.select(); logMoment('/news/update'); close(); void openInApp(storeUrl(show.p)); }}
+          <button onClick={() => { logMoment('/news/update'); close(); void openInApp(storeUrl(show.p)); }}
             className="pressable mt-5 w-full h-[52px] rounded-full text-[15px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>アップデート</button>
-          <button onClick={() => { haptic.select(); close(); }} className="pressable mt-1 w-full h-[44px] text-[15px] font-bold text-label-secondary">あとで</button>
+          <button onClick={() => close()} className="pressable mt-1 w-full h-[44px] text-[15px] font-bold text-label-secondary">あとで</button>
         </div>
       </Sheet>
     );
@@ -139,7 +138,7 @@ export default function AppNews() {
   const close = () => { set(NEWS_KEY, NEWS_ID); markHintShownToday(); setShow(null); };
   // 「あとで」の人に、同じおまかせの話を下の帯でもう1回しない（カレンダーの下の行は残る）
   const later = () => { markHintsSeen('oma-go', 'm-autoadd'); close(); };
-  const go = (to: string, name: string) => { haptic.select(); logMoment(`/news/${name}`); close(); navigate(to, to === '/card' ? { state: { from: 'next' } } : undefined); };
+  const go = (to: string, name: string) => { logMoment(`/news/${name}`); close(); navigate(to, to === '/card' ? { state: { from: 'next' } } : undefined); };
   return (
     <Sheet onClose={later} showClose={false} maxHeight="85dvh" ariaLabel="新しくなったところ">
       <div className="px-5 pt-1 pb-5">
@@ -159,7 +158,7 @@ export default function AppNews() {
         </div>
         {/* 一番押されるボタンで、いちばん触ってほしい所へ（2027-01-02。前は閉じるだけだった） */}
         <button onClick={() => go('/auto-add', 'start')} className="pressable mt-4 w-full h-[52px] rounded-full text-[15px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>おまかせをはじめる</button>
-        <button onClick={() => { haptic.select(); later(); }} className="pressable mt-1 w-full h-[44px] text-[15px] font-bold text-label-secondary">あとで</button>
+        <button onClick={() => later()} className="pressable mt-1 w-full h-[44px] text-[15px] font-bold text-label-secondary">あとで</button>
       </div>
     </Sheet>
   );

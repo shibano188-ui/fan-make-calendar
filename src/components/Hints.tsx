@@ -5,7 +5,6 @@ import { Crown, X } from 'lucide-react';
 import { useTourStep } from './OnboardingTour';
 import { newsPending, newsShownThisLaunch } from './AppNews';
 import { postNudgeDue } from '../lib/postNudge';
-import { haptic } from '../lib/haptics';
 import { ONBOARDING_KEY, LIKED_EVENT, NOTIFY_CHANGE_EVENT, BELL_EVENT } from '../lib/constants';
 import { usePremium, PREMIUM_FEATURES } from '../lib/premium';
 import { loadHintsSeen, markHintsSeen, hintShownToday, markHintShownToday, tourDoneToday, usedBeforeOmakase, daysSinceOmakase } from '../lib/hintsSeen';
@@ -325,7 +324,7 @@ export default function HintLayer() {
   }, [pathname, tour, hint, premiumUser, guest, user]);
 
   if (!hint || tour) return null;
-  const close = () => { haptic.select(); markSeen(); setHint(null); };
+  const close = () => { markSeen(); setHint(null); };
   const dest = hint.h.premium ? `/premium?from=${hint.h.premium}` : typeof hint.h.go === 'function' ? hint.h.go(pathname) : hint.h.go;
   // 推しカードは、作り終えたらカードのあるマイページへ帰る（作らずに戻れば、ここへ。OshiCardEdit の back）
   const open = dest ? () => { close(); logMoment(`/hint/${hint.h.id}/go`); navigate(dest, dest === '/card' ? { state: { from: 'next' } } : undefined); } : undefined;
@@ -350,15 +349,15 @@ function Actions({ hint, onClose, onOpen }: { hint: Hint; onClose: () => void; o
   if (onOpen) {
     return (
       <>
-        <button className="pressable flex-shrink-0 px-3 h-8 rounded-full text-[13px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}
+        <button className="pressable tap-h44 flex-shrink-0 px-3 h-8 rounded-full text-[13px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}
           onClick={(ev) => { ev.stopPropagation(); onOpen(); }}>{hint.action ?? '見る'}</button>
-        <button aria-label="閉じる" className="pressable flex-shrink-0 w-8 h-8 flex items-center justify-center opacity-70"
+        <button aria-label="閉じる" className="pressable tap-44 flex-shrink-0 w-8 h-8 flex items-center justify-center opacity-70"
           onClick={(ev) => { ev.stopPropagation(); onClose(); }}><X size={16} /></button>
       </>
     );
   }
   return (
-    <button className="pressable flex-shrink-0 px-3 h-8 rounded-full text-[13px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}
+    <button className="pressable tap-h44 flex-shrink-0 px-3 h-8 rounded-full text-[13px] font-bold" style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}
       onClick={(ev) => { ev.stopPropagation(); onClose(); }}>OK</button>
   );
 }

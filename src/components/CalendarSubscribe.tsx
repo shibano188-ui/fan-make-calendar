@@ -129,7 +129,7 @@ export default function CalendarSubscribe({ userId }: { userId: string }) {
             <div className="flex items-center gap-1.5">
               <Check size={13} style={{ color: 'var(--accent-text)' }} />
               <span className="flex-1">Googleカレンダーと連携中</span>
-              {gLink?.syncedAt && <span className="text-[11px] text-label-tertiary">最終同期 {fmtFetched(gLink.syncedAt)}</span>}
+              {gLink?.syncedAt && <span className="text-[11px] text-label-secondary">最終同期 {fmtFetched(gLink.syncedAt)}</span>}
             </div>
           )}
           {gLink?.lastError === 'revoked' && (
@@ -141,7 +141,7 @@ export default function CalendarSubscribe({ userId }: { userId: string }) {
             <div key={k} className="flex items-center gap-1.5">
               <Check size={13} style={{ color: 'var(--accent-text)' }} />
               <span className="flex-1">{FETCHER_LABEL[k] ?? k}と連携済み</span>
-              <span className="text-[11px] text-label-tertiary">最終更新 {fmtFetched(at)}</span>
+              <span className="text-[11px] text-label-secondary">最終更新 {fmtFetched(at)}</span>
             </div>
           ))}
         </div>
@@ -149,7 +149,7 @@ export default function CalendarSubscribe({ userId }: { userId: string }) {
 
       {/* Apple: webcal: を開くと購読の画面がそのまま出る（iPhone・iPad・Mac） */}
       {!isAndroid && (
-        <a href={webcal ?? undefined} onClick={() => haptic.select()} aria-disabled={!webcal}
+        <a href={webcal ?? undefined} aria-disabled={!webcal}
           className={btn} style={accent}>Appleのカレンダーに追加</a>
       )}
       {/* Google: スマホのアプリには「URLで追加」が無いので、ブラウザ版の追加画面を cid で開く。
@@ -175,13 +175,13 @@ export default function CalendarSubscribe({ userId }: { userId: string }) {
         </div>
       ) : (
         <button disabled={!webcal} className={btn} style={accent}
-          onClick={() => { haptic.select(); if (webcal) openExternal(`https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`); }}>
+          onClick={() => { if (webcal) openExternal(`https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`); }}>
           Googleカレンダーに追加
         </button>
       )}
       {/* Outlook: Web版の「Webから追加」を開く */}
       <button disabled={!https} className={btn} style={accent}
-        onClick={() => { haptic.select(); if (https) openExternal(`https://outlook.live.com/calendar/0/addfromweb?url=${encodeURIComponent(https)}&name=FanHive`); }}>
+        onClick={() => { if (https) openExternal(`https://outlook.live.com/calendar/0/addfromweb?url=${encodeURIComponent(https)}&name=FanHive`); }}>
         Outlookに追加
       </button>
 
@@ -194,7 +194,7 @@ export default function CalendarSubscribe({ userId }: { userId: string }) {
           className="pressable px-3 rounded-[12px] text-[13px] font-bold flex-shrink-0"
           style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--label-primary)' }}>URLをコピー</button>
       </div>
-      <button onClick={onRegen} className="pressable text-[11px] text-label-tertiary text-left">
+      <button onClick={onRegen} className="pressable text-[11px] text-label-secondary text-left">
         URLを作り直す（今のURLは使えなくなります）
       </button>
     </div>
