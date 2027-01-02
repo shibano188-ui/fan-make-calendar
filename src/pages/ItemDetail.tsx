@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate, useSearchParams, useLocation, useNavigationType } from 'react-router-dom';
 import { backValue, rememberBackValue } from '../lib/scrollMemory';
 import { ArrowLeft, Heart, CalendarPlus, ShoppingCart, ExternalLink, Package, MapPin, Share2, X, Plus, BellRing, BedDouble } from 'lucide-react';
@@ -112,7 +112,12 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
   const user = shared ? null : authUser;
   const { lost, tries, retry } = useLoadGate();
   const { hideReportedEvent } = useHiddenContent(user?.id);
-  const toast = useToast();
+  const say = useToast();
+  /** ♡ を外した時の「元に戻す」を出しているか。ほかの知らせに替わったら false */
+  const undoShown = useRef(false);
+  const toast = useCallback<typeof say>((...a) => { undoShown.current = false; say(...a); }, [say]);
+  // この画面を離れたら「元に戻す」を閉じる。前の画面のカレンダーは取り直した後で、戻しても予定が出てこないため
+  useEffect(() => () => { if (undoShown.current) say(''); }, [say]);
   // リンク・共有から直接開いた人は履歴が無く、navigate(-1) では何も起きない（下のタブも無い画面なので閉じ込められる）。
   // 履歴が無ければ（通知から開いた時など）、起動した時と同じカレンダーへ。
   // 最初の案内がまだの人はホームへ（通らないと、作品を選ぶ機会が無くなる）
@@ -189,7 +194,6 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
   const [followCount, setFollowCount] = useState(() => (user && peekFollows(user.id)?.length) || 0);
   const [visits, setVisits] = useState<EventVisit[]>(ev?.visits ?? []);
   const [schedules, setSchedules] = useState<EventSchedule[]>(ev?.schedules ?? []);
-  const undoShown = useRef(false);
   const followPressed = useRef(false);
   /** 通知がONなら組み直す（下で中身を入れる） */
   const rebuild = useRef<() => Promise<void>>(async () => {});
@@ -370,9 +374,15 @@ function Detail({ id, shared = false }: { id?: string; shared?: boolean }) {
     if (!user) return false;
     // 続けて押しても順番に保存する（lib/likeQueue.ts）
     const save = (want: boolean) => toggleLike(event.id, user.id, want);
-    if (liked && !document.body.dataset.tourStep) { undoShown.current = true; return unlikeWithUndo(full, save, toast); }
+    if (liked && !document.body.dataset.tourStep) {
+      const gone = unlikeWithUndo(full, save, toast);
+      undoShown.current = true;
+      // 外せなかった時は、その知らせに替わっている
+      void gone.then((ok) => { if (!ok) undoShown.current = false; });
+      return gone;
+    }
     // 外してすぐ入れ直したら、前の「外しました」を消す
-    if (undoShown.current) { undoShown.current = false; toast(''); }
+    if (undoShown.current) toast('');
     return sendLike(full, !liked, liked, save);
   };
 
