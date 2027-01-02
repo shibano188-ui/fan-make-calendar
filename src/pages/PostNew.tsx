@@ -11,6 +11,8 @@ import { DEMO_POST_TEXT } from '../lib/demoPost';
 import { isPremiumCached, canFollowMore, freeFollowLimit } from '../lib/premium';
 import { affiliatize, buildOffer, primaryOffer, isAffiliateUrl, offerUrl, isNoiseLink } from '../lib/affiliate';
 import { parseEventsApiWithMeta, verifyAgainstPost, type ParsedEvent, type ListMeta, type ParseProgress } from '../lib/parseEvents';
+import PersonalDates, { type PersonalDateValue } from '../components/post/PersonalDates';
+import { vagueLabel } from '../components/board/boardModel';
 import PostBuildDetail from '../components/post/PostBuildDetail';
 import { DRAFT_KEY, SHARE_DONE_KEY, SHARE_HANDLED_KEY, forgetShare, readDraft } from '../lib/postDraft';
 import { holdReload } from '../lib/appUpdate';
@@ -880,6 +882,11 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     setNewCat('');
   };
 
+  const changeDates = (p: Partial<PersonalDateValue>) => {
+    const set = { date: setDate, endDate: setEndDate, time: setTime, endTime: setEndTime, preStart: setPreStart, preStartTime: setPreStartTime, preEnd: setPreEnd, preEndTime: setPreEndTime };
+    for (const k of Object.keys(p) as (keyof PersonalDateValue)[]) set[k](p[k] ?? '');
+  };
+
   const savePersonal = async () => {
     if (!user || !canSave || !workId) return;
     haptic.select();
@@ -889,17 +896,18 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
       date: date || null,
       dateLabel: dateTBD ? (dateLabel || null) : null,
       endDate: dateTBD ? null : (endDate || date || null),
-      time: allDay || dateTBD ? null : (time || null),
-      endTime: allDay || dateTBD ? null : (endTime || null),
+      time: dateTBD || !date ? null : (time || null),
+      endTime: dateTBD || !date || !time ? null : (endTime || null),
       category: cats.size ? serializeCategories([...cats]) ?? null : null,
       price: type === 'goods' && price ? Number(price) : null,
       prefecture: type === 'event' ? prefecture : null,
       locationDetail: type === 'event' ? locationDetail : null,
-      isOrderMade: isOrder,
-      preorderStart: isOrder ? (preStart || null) : null,
-      preorderEnd: isOrder ? (preEnd || null) : null,
-      preorderStartTime: isOrder && !preAllDay ? (preStartTime || null) : null,
-      preorderEndTime: isOrder && !preAllDay ? (preEndTime || null) : null,
+      // 前の画面で「予約・受注」だけ ON にした予定（日付なし）は、そのまま残す
+      isOrderMade: isOrder || !!preStart || !!preEnd,
+      preorderStart: preStart || null,
+      preorderEnd: preEnd || null,
+      preorderStartTime: preStart ? (preStartTime || null) : null,
+      preorderEndTime: preEnd ? (preEndTime || null) : null,
       memo, imageUrl: imageUrl || null, link,
     };
     try {
@@ -1195,6 +1203,45 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
     memo: memo || undefined,
   };
 
+  // 曖昧日付UI（年 / 月 / 区分）。上旬・中旬・下旬・月のみ・春頃…
+  const vagueFields = (
+    <div className="flex flex-col gap-2">
+      <div className="flex gap-2">
+        <select value={date ? date.slice(0, 4) : String(new Date().getFullYear())}
+          onChange={(e) => setDate(ambiguousDate(e.target.value, date.slice(5, 7) || '01', dateLabel))}
+          className={dateCls} style={inputStyle}>
+          {[0, 1, 2].map((o) => { const y = new Date().getFullYear() + o; return <option key={y} value={y}>{y}年</option>; })}
+        </select>
+        {!SEASON_LABELS.includes(dateLabel) && (
+          <select value={date ? date.slice(5, 7) : '01'}
+            onChange={(e) => setDate(ambiguousDate(date.slice(0, 4) || String(new Date().getFullYear()), e.target.value, dateLabel))}
+            className={dateCls} style={inputStyle}>
+            {Array.from({ length: 12 }, (_, i) => { const m = String(i + 1).padStart(2, '0'); return <option key={m} value={m}>{i + 1}月</option>; })}
+          </select>
+        )}
+      </div>
+      <select value={dateLabel}
+        onChange={(e) => {
+          const val = e.target.value;
+          const year = date ? date.slice(0, 4) : String(new Date().getFullYear());
+          const month = date ? date.slice(5, 7) : String(new Date().getMonth() + 1).padStart(2, '0');
+          setDateLabel(val); setDate(ambiguousDate(year, month, val));
+        }}
+        className={inputCls} style={inputStyle}>
+        {DATE_LABEL_OPTIONS.map(([label, val]) => <option key={val} value={val}>{label}</option>)}
+      </select>
+    </div>
+  );
+  const toggleVague = () => {
+    haptic.select();
+    if (dateTBD) { setDateTBD(false); setDateLabel(''); if (personal) { setDate(''); setEndDate(''); } }
+    else {
+      // 日付未定ON: 既定で「中旬」。代表日も当月15日にしておく
+      const ym = (date || monthParam || today).slice(0, 7);
+      setDateTBD(true); setDateLabel('中旬'); setDate(`${ym}-15`);
+    }
+  };
+
   return (
     <div ref={rootRef} className="min-h-screen" style={{ backgroundColor: 'var(--bg-primary)' }}>
       <div className="mx-auto w-full max-w-app">
@@ -1460,6 +1507,14 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
           <div className={labelCls}>タイトル <span style={{ color: 'var(--color-destructive)' }}>*</span></div>
           <input value={title} onChange={(e) => setTitle(e.target.value)} onBlur={personal ? undefined : onTitleBlur} className={inputCls} style={inputStyle} />
 
+          {/* 自分用の予定の日付（受付開始・締切・発売を1つの並びで） */}
+          {personal && (<>
+            <div className={labelCls}>日付</div>
+            <PersonalDates goods={type === 'goods'} month={monthParam}
+              value={{ date, endDate, time, endTime, preStart, preStartTime, preEnd, preEndTime }}
+              onChange={changeDates} vagueLabel={dateTBD ? vagueLabel(date, dateLabel) : null} vague={vagueFields} onVague={toggleVague} />
+          </>)}
+
           {/* カテゴリ */}
           <div className={labelCls}>カテゴリ</div>
           <div className="flex flex-wrap gap-1.5">
@@ -1484,19 +1539,12 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
             </>
           )}
 
+          {!personal && (<>
           {/* 日程 */}
           <div className={labelCls}>{type === 'goods' ? '発売日' : '開催日'}</div>
           <div className="flex gap-2 mb-2">
             {!dateTBD && <Chip active={allDay} onClick={() => { haptic.select(); setAllDay((v) => !v); }}>終日</Chip>}
-            <Chip active={dateTBD} onClick={() => {
-              haptic.select();
-              if (dateTBD) { setDateTBD(false); setDateLabel(''); }
-              else {
-                // 日付未定ON: 既定で「中旬」。代表日も当月15日にしておく
-                const ym = (date || today).slice(0, 7);
-                setDateTBD(true); setDateLabel('中旬'); setDate(`${ym}-15`);
-              }
-            }}>日付未定</Chip>
+            <Chip active={dateTBD} onClick={toggleVague}>日付未定</Chip>
           </div>
           {!dateTBD ? (
             <div className="flex flex-col gap-2">
@@ -1510,35 +1558,7 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
                 {!allDay && <input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} className={timeCls} style={inputStyle} />}
               </div>
             </div>
-          ) : (
-            /* 曖昧日付UI（年 / 月 / 区分）。上旬・中旬・下旬・月のみ・春頃… */
-            <div className="flex flex-col gap-2">
-              <div className="flex gap-2">
-                <select value={date ? date.slice(0, 4) : String(new Date().getFullYear())}
-                  onChange={(e) => setDate(ambiguousDate(e.target.value, date.slice(5, 7) || '01', dateLabel))}
-                  className={dateCls} style={inputStyle}>
-                  {[0, 1, 2].map((o) => { const y = new Date().getFullYear() + o; return <option key={y} value={y}>{y}年</option>; })}
-                </select>
-                {!SEASON_LABELS.includes(dateLabel) && (
-                  <select value={date ? date.slice(5, 7) : '01'}
-                    onChange={(e) => setDate(ambiguousDate(date.slice(0, 4) || String(new Date().getFullYear()), e.target.value, dateLabel))}
-                    className={dateCls} style={inputStyle}>
-                    {Array.from({ length: 12 }, (_, i) => { const m = String(i + 1).padStart(2, '0'); return <option key={m} value={m}>{i + 1}月</option>; })}
-                  </select>
-                )}
-              </div>
-              <select value={dateLabel}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  const year = date ? date.slice(0, 4) : String(new Date().getFullYear());
-                  const month = date ? date.slice(5, 7) : String(new Date().getMonth() + 1).padStart(2, '0');
-                  setDateLabel(val); setDate(ambiguousDate(year, month, val));
-                }}
-                className={inputCls} style={inputStyle}>
-                {DATE_LABEL_OPTIONS.map(([label, val]) => <option key={val} value={val}>{label}</option>)}
-              </select>
-            </div>
-          )}
+          ) : vagueFields}
 
           {/* 受注・予約 */}
           <div className="flex items-center justify-between mt-4">
@@ -1567,6 +1587,8 @@ export default function PostNew({ personal = false }: { personal?: boolean } = {
               </div>
             </div>
           )}
+
+          </>)}
 
           {/* 会場・地域（イベント） */}
           {type === 'event' && (
