@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { setAdsSuppressed } from '../lib/adSuppress';
 import { ONBOARDING_KEY, TOUR_STEP_KEY } from '../lib/constants';
@@ -10,7 +10,6 @@ import { loadExploreRange } from '../lib/onboardingPreload';
 import { todayStr } from '../design/tokens';
 import { useAuth } from '../contexts/AuthContext';
 import { useHiddenContent } from '../hooks/useHiddenContent';
-import RollNumber from './ui/RollNumber';
 import { blankDraft, eventsInWorks, poolOf } from './autoadd/ruleDraft';
 import type { Work } from '../lib/api';
 import type { CalendarEvent } from '../types';
@@ -21,10 +20,15 @@ import type { CalendarEvent } from '../types';
 //    おまかせの条件を1つ → 合う予定をカードで1枚ずつ → カレンダーに入ったのを見る → ベルで通知をON（2026-12-28）
 //  - 1つだけだと、そのあとに出る予定が少なくてがっかりさせる。選ぶたびに今ある予定の数が増えるのを見せて、3つまで誘う
 //    （1つでも進める）
+//  - 最後に選んだ作品の、いちばん近い1件（締切、無ければ発売・開催）を「次へ」の上に出す。数だけだと、何の予定かが3回押した先まで
+//    見えなかった。同じ1件が、このあとのカードの1枚目になる（autoadd/tourDeck）
 //  - 前にあった説明カード3枚とAI入力の体験は外した。AI入力の体験は投稿の入口を作り替えてから戻す
 //
 // 表示条件: 案内を見終えていない（ONBOARDING_KEY が無い）かつ、案内の続き（TOUR_STEP_KEY）にまだ入っていない。
 // ホームの上にだけ出す（予定詳細などをリンクから開いた人は、ホームに来たときに出る）。
+
+// 案内を見ない人の起動を重くしないよう分ける。ようこその画面が先に読んでおく（lib/onboardingPreload.ts）
+const OnboardingNear = lazy(() => import('./OnboardingNear'));
 
 /** ここまで選んでもらえると、予定がたくさんある感じになる */
 const PICK_GOAL = 3;
@@ -97,14 +101,11 @@ export default function Onboarding() {
         <OnboardingWorkPicker onChange={onChange} onRequested={onRequested} />
       </div>
 
-      {/* 高さはいつも空けておく（数が出たときに、上の作品の並びがずれないように） */}
-      <div className="flex-shrink-0 px-8 pt-3 h-[52px] flex items-end justify-between">
-        {count > 0 ? (
-          <p className="flex items-baseline gap-1 text-[15px] font-bold">予定
-            <b key={count} className="num text-[32px] leading-none font-extrabold inline-block origin-bottom" style={{ animation: 'countGrow .36s ease' }}><RollNumber value={count} rollKey="onboarding-count" from="up" /></b>件
-          </p>
-        ) : <span />}
-        {picked.length < PICK_GOAL && <p className="text-[15px] font-bold text-label-secondary">あと<span className="num">{PICK_GOAL - picked.length}</span>つ</p>}
+      {/* 高さはいつも空けておく（行や数が出たときに、上の作品の並びがずれないように） */}
+      <div className="flex-shrink-0 px-8 pt-3 h-[56px] flex items-end justify-between gap-3">
+        <Suspense fallback={null}>
+          <OnboardingNear pool={events && pool} picked={picked} count={count} today={today} left={PICK_GOAL - picked.length} />
+        </Suspense>
       </div>
       <div className="px-8 pt-3" style={{ paddingBottom: 'max(40px, var(--sab))' }}>
         {/* 選ぶ前は薄く、選んだら濃くなって1回揺れる（文字で「次へを押して」とは書かない） */}
