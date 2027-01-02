@@ -26,7 +26,7 @@ import { useLoadGate } from '../hooks/useLoadGate';
 import { useHiddenContent } from '../hooks/useHiddenContent';
 import { haptic } from '../lib/haptics';
 import AutoAddNudge from '../components/autoadd/AutoAddNudge';
-import { usePremium, isPremiumCached } from '../lib/premium';
+import { usePremium, isPremiumCached, canFollowMore } from '../lib/premium';
 import { usePremiumGate } from '../hooks/usePremiumGate';
 import { useFollowGate } from '../hooks/useFollowGate';
 import { storySince, freeCutoff, isStoryNew } from '../lib/story';
@@ -339,7 +339,8 @@ export default function Explore() {
     if (!user) return;
     const has = followed.has(w.id);
     // 解除は常に可。追加だけ無料プランの上限で止める（今フォロー中のものは取り上げない）
-    if (!has) { saveReturnPoint(topShown()); if (await followGate(followed.size)) return; }
+    // 戻る位置を書くのは、止まってプレミアムの画面へ行く時だけ（止まらない時に書くと、前に詳細から戻る位置が変わる）
+    if (!has) { if (!canFollowMore(followed.size, premium)) saveReturnPoint(topShown()); if (await followGate(followed.size)) return; }
     haptic.select();
     setFollowed((prev) => { const n = new Set(prev); has ? n.delete(w.id) : n.add(w.id); return n; });
     setFollowedWorks((prev) => has ? prev.filter((x) => x.id !== w.id) : [...prev, w]);
