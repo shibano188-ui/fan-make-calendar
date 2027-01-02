@@ -124,7 +124,8 @@ export default function SavedBoard({ events, anchor, setAnchor, workImages, stic
     for (const [d, list] of allDays) { const l = list.filter((x) => !x.tentative && onlyMarks.has(x.mark)); if (l.length) m.set(d, l); }
     return m;
   }, [allDays, onlyMarks]);
-  const future = useMemo(() => [...days.keys()].filter((d) => d > today).sort(), [days, today]);
+  // 種類で絞っている間は、上の数（これから7日）と同じ範囲だけを並べる
+  const future = useMemo(() => [...days.keys()].filter((d) => d > today && (!onlyMarks.size || daysBetween(today, d) <= 6)).sort(), [days, today, onlyMarks]);
   const ganttList = useMemo(() => (onlyMarks.size && !onlyMarks.has('イ') && !onlyMarks.has('行') ? [] : longEvents(events, today)), [events, today, onlyMarks]);
   const undated = onlyMarks.size ? [] : unplaced;
 
