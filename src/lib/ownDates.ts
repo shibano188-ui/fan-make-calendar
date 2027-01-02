@@ -35,9 +35,18 @@ export function staleOwnKeys(map: Map, today = todayStr()): string[] {
   return Object.keys(map).filter((k) => (['lot', 'pay'] as const).some((kind) => k.endsWith(`:${kind}`)) && !(map[k] >= from));
 }
 
-/** 日を入れる（day=null で消す） */
-export function setOwnDate(id: string, kind: OwnKind, day: string | null): void {
-  changeTentative({ ...Object.fromEntries(staleOwnKeys(readTentative()).map((k) => [k, null])), [ownKey(id, kind)]: day });
+/** その時の値段（円の数字の文字）。予定の値段は見回りで書き換わり、後からは分からないので控えるだけ。見せる所はまだ無い。
+ *  払った額ではない。種類の鍵ではないので、ownDatesOf・staleOwnKeys・古い版は読まない */
+const yenKey = (id: string): string => `${id}:yen`;
+
+/** 日を入れる（day=null で消す）。yen … その時の値段。幅がある・分からない時は null。
+ *  最初に日を入れた時の値段を残し、日を全部消したら値段も消す */
+export function setOwnDate(id: string, kind: OwnKind, day: string | null, yen: number | null = null): void {
+  const map = readTentative();
+  const changes: Record<string, string | null> = { ...Object.fromEntries(staleOwnKeys(map).map((k) => [k, null])), [ownKey(id, kind)]: day };
+  if (day) { if (yen && !map[yenKey(id)]) changes[yenKey(id)] = String(yen); }
+  else if (map[yenKey(id)] && !ownDatesOf(map, id).some((d) => d.kind !== kind)) changes[yenKey(id)] = null;
+  changeTentative(changes);
 }
 
 export function useOwnDates(id: string): OwnDate[] {

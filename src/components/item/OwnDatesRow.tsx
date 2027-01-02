@@ -21,9 +21,9 @@ function firstKind(dates: OwnDate[], goods: boolean, today: string): OwnKind {
   return (sorted.find((d) => d.day >= today) ?? sorted[sorted.length - 1])?.kind ?? (goods ? 'pay' : 'lot');
 }
 
-/** release … グッズの発売日。rough は時期だけで、day は仮の日 */
-export default function OwnDatesRow({ eventId, goods, release, onChange }: {
-  eventId: string; goods: boolean; release?: { day: string; rough: boolean } | null; onChange?: () => void;
+/** release … グッズの発売日。rough は時期だけで、day は仮の日。yen … 今の値段（幅がある時は null）。日と一緒に控える */
+export default function OwnDatesRow({ eventId, goods, release, yen, onChange }: {
+  eventId: string; goods: boolean; release?: { day: string; rough: boolean } | null; yen?: number | null; onChange?: () => void;
 }) {
   const today = todayStr();
   const dates = useOwnDates(eventId);
@@ -94,7 +94,7 @@ export default function OwnDatesRow({ eventId, goods, release, onChange }: {
           {/* 開いている間は、右下の ＋α を引っこめる */}
           <div data-alpha-clear>
             <DateRangeCalendar single start={day} end={null} focus={focus} dots={dots} onRange={() => {}}
-              onTap={(d) => { if (d !== day) logMoment(`/own/set/${kind}`); setOwnDate(eventId, kind, d === day ? null : d); onChange?.(); }} />
+              onTap={(d) => { if (d !== day) logMoment(`/own/set/${kind}`); setOwnDate(eventId, kind, d === day ? null : d, yen); onChange?.(); }} />
           </div>
         </div>
       )}
