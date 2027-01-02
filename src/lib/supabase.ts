@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type User } from '@supabase/supabase-js';
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string
   ?? 'https://jsgidtwxhueqgtvshdku.supabase.co';
@@ -16,6 +16,17 @@ function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit): Promise
     else callerSignal.addEventListener('abort', () => controller.abort());
   }
   return fetch(input, { ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
+}
+
+// ログインの控えの置き場所。supabase-js の既定と同じ名前（上げた時に名前が変わると、下の関数が静かに効かなくなる）
+const AUTH_KEY = `sb-${new URL(supabaseUrl).hostname.split('.')[0]}-auth-token`;
+
+/** この端末に残っているログインの控え。消えるのは、ログアウト・削除と、サーバーが無効と答えた時だけ */
+export function storedSession(): { user: User | null; expiresAt: number } | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(AUTH_KEY) ?? 'null') as { refresh_token?: string; expires_at?: number; user?: User } | null;
+    return s?.refresh_token ? { user: s.user?.id ? s.user : null, expiresAt: (s.expires_at ?? 0) * 1000 } : null;
+  } catch { return null; }
 }
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {

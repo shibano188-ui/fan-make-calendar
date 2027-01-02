@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { Capacitor } from '@capacitor/core';
-import { supabase } from '../lib/supabase';
+import { storedSession, supabase } from '../lib/supabase';
 import { setAppStateUser, setAppStateSync, syncAppState } from '../lib/appState';
 import { setImageViewer } from '../lib/image';
 import { refreshPremium, clearPremium, setFollowLimitAccount } from '../lib/premium';
@@ -86,6 +86,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session?.user) {
         activate(session.user);
+      } else if (storedSession()) {
+        // 控えが残っているのに返らないのは、期限切れの更新が通信で失敗した時。ここで匿名サインインすると控えが別の人に
+        // 置き換わり、匿名の人は元に戻れない（2027-01-02）。つながれば supabase-js が自分で更新し、下の onAuthStateChange に届く
+        setLoading(false);
       } else if (sharedPage) {
         setLoading(false);
       } else {
@@ -93,16 +97,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (error && !cancelled) setLoading(false);
         });
       }
-    });
+    }).catch(() => { if (!cancelled) setLoading(false); });
 
     // セッション変化を監視
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (session?.user) {
         // onAuthStateChange のコールバック内で supabase を直接 await するとロック競合の恐れが
         // あるため、setTimeout で外に出してから activate する
         const u = session.user;
         setTimeout(() => { if (!cancelled) activate(u); }, 0);
-      } else {
+      } else if (event === 'SIGNED_OUT' || !storedSession()) {
+        // 更新が通信で失敗した時も、最初の知らせは「無し」で来る。控えが残っていれば、ログアウトとして片づけない
         activatedId = null;
         setUser(null);
         setLoading(false);
