@@ -32,7 +32,7 @@ import RuleEditor, { Sentence } from '../components/autoadd/RuleEditor';
 import NextTimeAsk from '../components/autoadd/NextTimeAsk';
 import { noteDecided, dropDecided } from '../lib/autoAddLearn';
 import { blankDraft, draftFromRule, poolOf, type EditorPage, type RuleDraft } from '../components/autoadd/ruleDraft';
-import { CrownBadge, EventRow, GoldLine, RuleSentence, RuleThumb, Thumb, UndoPill, howText, tailText } from '../components/autoadd/parts';
+import { CrownBadge, EventRow, GoldLine, RuleSentence, RuleThumb, Thumb, UndoPill, howText, kindsText, tailText } from '../components/autoadd/parts';
 import { SkeletonList } from '../components/ui/Skeleton';
 import { useTourStep, tourToExplore } from '../components/OnboardingTour';
 import { haptic } from '../lib/haptics';
@@ -83,15 +83,6 @@ const RULES_SHOWN = 4;
 type Decided = { e: CalendarEvent; dir: 1 | -1 };
 /** 詳細を見て戻ったときに、決めた続き（戻す・◯件をカレンダーに入れました）から出す */
 let keptHistory: Decided[] = [];
-
-/** 「アクスタ・缶バッジ」。種類で絞っていなければ「予定」、多ければ「アクスタ・缶バッジなど」 */
-function kindsText(rules: AutoAddRule[]): string {
-  const cats = [...new Set(rules.flatMap((r) => r.categories))];
-  if (!cats.length || rules.some((r) => !r.categories.length)) {
-    return rules.length && rules.every((r) => !r.categories.length && r.kind === rules[0].kind) && rules[0].kind ? (rules[0].kind === 'goods' ? 'グッズ' : 'イベント') : '予定';
-  }
-  return cats.length > 3 ? `${cats.slice(0, 2).join('・')}など` : cats.join('・');
-}
 
 export default function AutoAdd() {
   const navigate = useNavigate();

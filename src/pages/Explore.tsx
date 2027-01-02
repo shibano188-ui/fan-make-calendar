@@ -598,7 +598,6 @@ export default function Explore() {
     setWin({ past: 20, up: WINDOW_STEP });
   }, [windowKey]);
   const shownPast = useMemo(() => past.slice(Math.max(0, past.length - win.past)), [past, win.past]);
-  const likedItems = useMemo(() => (items ?? []).filter((e) => likedIds.has(e.id)), [items, likedIds]);
   const shownUpcoming = useMemo(() => upcoming.slice(0, win.up), [upcoming, win.up]);
   // 上に足すと中身が下へずれるので、見ていた予定が動いた分だけスクロールを戻す。
   // 足した高さで戻すと、自分で位置を保つブラウザ（スクロールアンカーのある Safari）では二重に戻って大きく跳ねた（-8,090px）。
@@ -937,7 +936,7 @@ export default function Explore() {
                     renderCard(e),
                     // おまかせ登録のはじめかた（2026-12-17）。何件か見て、探すのが手間だと感じるあたりに1つだけ
                     i === NUDGE_AT - 1 && user && !touring && shownUpcoming.length > NUDGE_AT && (
-                      <div key="auto-add" className="pb-3"><AutoAddNudge place="explore" events={likedItems} fallback={upcoming} workIds={followed} userId={user.id} premium={premium} /></div>
+                      <div key="auto-add" className="pb-3"><AutoAddNudge place="explore" userId={user.id} premium={premium} /></div>
                     ),
                     i === Math.min(EMPTY_AT, upcoming.length) - 1 && <div key="empty-work">{emptyNudge}</div>,
                   ])}
