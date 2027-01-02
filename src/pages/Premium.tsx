@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ChevronRight, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { usePremium, isPremiumCached, freeFollowLimit } from '../lib/premium';
+import { usePremium, isPremiumCached, freeFollowLimit, PREMIUM_FEATURES } from '../lib/premium';
 import { AUTO_ADD_FREE_RULES, peekAutoAddRules, saveAutoAddDraft } from '../lib/autoAdd';
 import { logMoment } from '../lib/screenLog';
 import { usePaywallFact } from '../lib/paywallFact';
@@ -88,8 +88,12 @@ export default function Premium() {
 
   // 広告だけ消す（買い切り）。広告を消したくて来た人にだけ、字の1行で見せる
   const adPrice = useOffer('noAds'), adsGone = useOwned('noAds');
+  // この画面で買う・復元を押したか。押した後に会員になった時は、下の「元の画面へ戻す」をしない
+  // （busy では見ない。買った直後に先に外れ、「なりました」へ移る途中で閉じてしまう）
+  const acted = useRef(false);
   const onBuyNoAds = async () => {
     haptic.select();
+    acted.current = true;
     setBusy(true);
     try {
       const r = await buyOnce('noAds');
@@ -101,6 +105,7 @@ export default function Premium() {
 
   const onBuy = async () => {
     haptic.select();
+    acted.current = true;
     if (!billingSupported()) {
       toast(billingNotConfigured()
         ? 'お支払いの準備が整っていません。少し待って再度お試しください'
@@ -136,8 +141,15 @@ export default function Premium() {
     else navigate('/', { replace: true });
   };
 
+  // もう会員の人が、確かめが終わる前に絞り込みなどを押してここへ来た時は、会員と分かったら元の画面へ戻す（解約の行を見せない）
+  useEffect(() => {
+    if (!premium || wasPremium || acted.current || !from) return;
+    if (from === 'follow' || Object.keys(PREMIUM_FEATURES).includes(from)) close();
+  }, [premium]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const onRestore = async () => {
     haptic.select();
+    acted.current = true;
     const r = await restorePurchase();
     if (r === 'done') { toast('購入を復元しました'); close(); }
     else if (r === 'unavailable') toast('お支払いの準備をしています。もう少しお待ちください', 'error');
