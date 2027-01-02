@@ -27,6 +27,7 @@ import { useToast } from '../components/ui/Toast';
 import { SkeletonList } from '../components/ui/Skeleton';
 import { markPageLoading } from '../components/LaunchSplash';
 import WorkFollowSheet from '../components/WorkFollowSheet';
+import { useFollowGate } from '../hooks/useFollowGate';
 import RollNumber from '../components/ui/RollNumber';
 import { loadWorkImages } from '../lib/workImages';
 import {
@@ -131,6 +132,8 @@ export default function Home() {
   const [followIds, setFollowIds] = useState<Set<string>>(() => new Set(cachedFollows?.map((w) => w.id)));
   const [followDates, setFollowDates] = useState<Map<string, string>>(new Map());
   const [followSheetOpen, setFollowSheetOpen] = useState(false);
+  // 上限の人は、作品名を打たせてから止めない（Follows.tsx の openAdd と同じ）
+  const followGate = useFollowGate();
   const [likedIds, setLikedIds] = useState<Set<string>>(() => new Set((user && getCached<string[]>(`liked:${user.id}`)) || []));
   const [workImages, setWorkImages] = useState<Record<string, string>>(loadWorkImages);
   useEffect(() => {
@@ -554,7 +557,7 @@ export default function Home() {
                 onOpenEvent={openEvent} beta={cardBeta(g)} />
             );
           })}
-          <AddWorkCard height={STORY_CARD_H} onAdd={() => setFollowSheetOpen(true)}
+          <AddWorkCard height={STORY_CARD_H} onAdd={() => void followGate(follows.length).then((stop) => { if (!stop) setFollowSheetOpen(true); })}
             note={!premium && follows.length >= 1 && follows.length < freeFollowLimit() ? `あと${freeFollowLimit() - follows.length}作品フォローできます` : null} />
         </div>
       )}

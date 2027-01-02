@@ -6,11 +6,13 @@ import type { AutoAddRule } from './autoAddMatch';
 /** 条件を決める材料（ホームが、この回の ♡ も入れて作る） */
 export type RuleSource = Omit<Parameters<typeof firstRuleFor>[0], 'works' | 'given'> & { works: { id: string; name: string }[] };
 
-/** おまかせの条件がまだ無い人に見せる、最初の条件。決め方はおまかせの画面の箱と同じ（押した先に同じ条件が出るように） */
-export function starterRule({ works, ...rest }: RuleSource): { rule: AutoAddRule; workName: string } | null {
+/** おまかせの条件がまだ無い人に見せる、最初の条件。決め方はおまかせの画面の箱と同じ（押した先に同じ条件が出るように）。
+ *  workName が null なら「フォロー中の作品」ぜんぶの条件 */
+export function starterRule({ works, ...rest }: RuleSource): { rule: AutoAddRule; workName: string | null } | null {
   const rule = firstRuleFor({ works, ...rest });
-  const work = works.find((w) => w.id === rule?.workId);
-  return rule && work ? { rule, workName: work.name } : null;
+  if (!rule) return null;
+  const workName = rule.workId ? works.find((w) => w.id === rule.workId)?.name : null;
+  return workName === undefined ? null : { rule, workName };
 }
 
 /** 推しカードを1枚でも作ったか。lib/card/cards.ts と同じ所を、カードの部品を読み込まないようじかに見る */

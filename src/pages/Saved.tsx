@@ -250,7 +250,6 @@ export default function Saved() {
 
 
   // 作品の並びの四角の色。カレンダーの帯と同じ保存先なので、同じ作品は同じ色になる
-  const followedIds = useMemo(() => new Set(followedWorks.map((w) => w.id)), [followedWorks]);
   const followedColor = useMemo(() => buildWorkColorMap(followedWorks), [followedWorks, styleTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // スコープ（すべて / いいね / 自分の投稿）→ 検索語 で絞った集合
@@ -573,7 +572,7 @@ export default function Saved() {
           tourId={tourStep === 'calendar' || tourStep === 'bell' || tourStep === 'done' ? tourEvent?.id ?? null : null}
           restore={restoreBoard && !tourStep} startFolded={boot && !tourStep}
           narrowed={filtered.length < (items ?? []).filter((e) => !isHidden(e)).length}
-          nudge={tourStep ? null : <AutoAddNudge events={shown} workIds={followedIds} userId={user?.id} premium={premium} />}
+          nudge={tourStep ? null : <AutoAddNudge userId={user?.id} premium={premium} />}
           onAddPersonal={addPersonal} iconsTick={iconsTick} />
       )}
       {styling && <EventStyleSheet eventId={styling.id} workId={styling.workId} onClose={() => setStyling(null)} onChange={() => setStyleTick((t) => t + 1)} />}

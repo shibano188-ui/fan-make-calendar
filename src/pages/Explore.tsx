@@ -335,6 +335,12 @@ export default function Explore() {
     return () => { alive = false; clearTimeout(t); };
   }, [query]);
 
+  // 上限の人は、作品名を打たせてから止めない（Follows.tsx の openAdd と同じ）
+  const addWork = async () => {
+    haptic.select();
+    saveReturnPoint(topShown());
+    if (!(await followGate(followed.size))) setFollowSheetOpen(true);
+  };
   const toggleFollowWork = async (w: Work) => {
     if (!user) return;
     const has = followed.has(w.id);
@@ -599,7 +605,6 @@ export default function Explore() {
     setWin({ past: 20, up: WINDOW_STEP });
   }, [windowKey]);
   const shownPast = useMemo(() => past.slice(Math.max(0, past.length - win.past)), [past, win.past]);
-  const likedItems = useMemo(() => (items ?? []).filter((e) => likedIds.has(e.id)), [items, likedIds]);
   const shownUpcoming = useMemo(() => upcoming.slice(0, win.up), [upcoming, win.up]);
   // 上に足すと中身が下へずれるので、見ていた予定が動いた分だけスクロールを戻す。
   // 足した高さで戻すと、自分で位置を保つブラウザ（スクロールアンカーのある Safari）では二重に戻って大きく跳ねた（-8,090px）。
@@ -829,7 +834,7 @@ export default function Explore() {
         <WorkChipsRow works={followedWorks} colors={workColorMap} images={workImages} excluded={excludedWorks}
           onToggle={(id) => { haptic.select(); setExcludedWorks((s) => nextExcluded(s, id, followedWorks.map((w) => w.id))); }} onShowAll={() => setExcludedWorks(new Set())}
           trailing={
-            <button data-hint="ex-follow" onClick={() => { haptic.select(); setFollowSheetOpen(true); }}
+            <button data-hint="ex-follow" onClick={() => void addWork()}
               className="pressable tap-h44 flex-shrink-0 flex items-center gap-1 h-[34px] px-3 rounded-full text-[13px] font-bold whitespace-nowrap"
               style={{ boxShadow: 'inset 0 0 0 1px var(--border-default)' }}>
               <Plus size={14} strokeWidth={2.6} aria-hidden />作品
@@ -938,7 +943,7 @@ export default function Explore() {
                     renderCard(e),
                     // おまかせ登録のはじめかた（2026-12-17）。何件か見て、探すのが手間だと感じるあたりに1つだけ
                     i === NUDGE_AT - 1 && user && !touring && shownUpcoming.length > NUDGE_AT && (
-                      <div key="auto-add" className="pb-3"><AutoAddNudge place="explore" events={likedItems} fallback={upcoming} workIds={followed} userId={user.id} premium={premium} /></div>
+                      <div key="auto-add" className="pb-3"><AutoAddNudge place="explore" userId={user.id} premium={premium} /></div>
                     ),
                     i === Math.min(EMPTY_AT, upcoming.length) - 1 && <div key="empty-work">{emptyNudge}</div>,
                   ])}

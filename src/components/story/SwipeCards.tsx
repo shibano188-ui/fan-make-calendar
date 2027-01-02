@@ -12,6 +12,8 @@ import { optimizedImage, displayImageUrls } from '../../lib/image';
 import { getOffers, priceSpan, isStockStale, stockBadge, offerUrl, isSearchPageUrl, isAffiliateUrl, isOfficialOffer } from '../../lib/affiliate';
 import { getLike, useLike, type LikeState } from '../../lib/likeStore';
 import { sendLike } from '../../lib/likeQueue';
+import { unlikeWithUndo } from '../../lib/unlike';
+import { keepLiked } from '../../lib/keepLiked';
 import { likeEffect } from '../../lib/likeEffect';
 import { passEvent, restorePassed } from '../../lib/passed';
 import { spring, project, createVelocityTracker, prefersReducedMotion, type SpringHandle } from '../../lib/fluid';
@@ -22,6 +24,7 @@ import { haptic } from '../../lib/haptics';
 import { setStoryAdsSuppressed } from '../../lib/adSuppress';
 import { useBackToClose } from '../../lib/backStack';
 import { loadHintsSeen, markHintsSeen } from '../../lib/hintsSeen';
+import { useToast } from '../ui/Toast';
 import PromoLine from '../ui/PromoLine';
 import StatusBadge from '../ui/StatusBadge';
 import OptImg from '../ui/OptImg';
@@ -37,7 +40,7 @@ import type { RuleSource } from '../../lib/nextOne';
 // 前は1件ずつめくるだけで、♡ は小さなボタンだった。アンケートで「情報が多すぎて追いきれない」が一番多く、
 // 満足している人ほど ♡ を押していたので、1枚ごとに決める形にした。
 //   右へ払う＝♡（カレンダーに入る）／左へ払う＝スキップ（もうカードに出さない）／押す＝詳細へ／下へ払う＝閉じる
-//   下のボタンでも同じことができる。「戻す」は1つ前のカードに戻り、この回に決めたことなら取り消す（♡ も外す）
+//   下のボタンでも同じことができる（もう ♡ している予定の ♡ は、その場で外す。2027-01-02）。「戻す」は1つ前のカードに戻り、この回に決めたことなら取り消す（♡ も外す）
 //   見終えたら、♡ した予定のまとめを出す。♡ が無ければそのまま閉じる
 // カードの動きは指の位置から直に決める（lib/fluid のばね）。CSS のアニメーションに頼らないので、
 // 「動きを減らす」の端末でも払う・ボタンで最後まで使える（そのときは飛ぶ動きを省いて、すぐ次のカードにする）
@@ -126,6 +129,8 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
   const n = pages.length;
   const navigate = useNavigate();
   const shareEvent = useShareEvent();
+  const toast = useToast();
+  const { user } = useAuth();
   const instantAlerts = useFeature('instantAlerts');
   const [idx, setIdx] = useState(() => Math.min(Math.max(0, initial), n));
   // ばねは画面の描き直しを待たずに動くので、今の位置は ref でも持つ
@@ -207,6 +212,8 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
   const sides = useRef(new Map<string, 1 | -1>());
   /** 下へ払って閉じている途中（この間は決める・戻すを受けない） */
   const closing = useRef(false);
+  /** 最後にカードを次へ送った時刻 */
+  const wentAt = useRef(-Infinity);
   /** 保存している途中の ♡ */
   const saving = useRef(new Set<Promise<unknown>>());
 
@@ -351,7 +358,20 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
       });
       if (next) rise(next);
     }
+    wentAt.current = performance.now();
     go(i + 1);
+  };
+
+  /** もう ♡ している予定で ♡ を押したら、その場で外す（カードは進めない。進むのは払う・スキップ） */
+  const unlikeTop = () => {
+    const e = pages[idxRef.current]?.event;
+    if (!e || closing.current) return;
+    // ♡ を続けて押している途中で、♡ 済みのカードに替わった時は、外さずに次へ
+    if (performance.now() - wentAt.current < 600) { decide(1); return; }
+    closeHint();
+    haptic.select();
+    const job = unlikeWithUndo(e, (want) => onLike(e, want), toast).then(() => { saving.current.delete(job); });
+    saving.current.add(job);
   };
 
   /** 1つ前のカードに戻る。この回に決めたことなら取り消す */
@@ -623,13 +643,13 @@ export default function SwipeCards({ group, initial, initialChoices, likedIds, c
 
         {/* 払う代わりに押せるボタン。♡ だけ目立たせる */}
         <div className="flex items-center justify-center gap-7 px-4" style={{ paddingBottom: 'calc(var(--sab) + 12px)', visibility: ended ? 'hidden' : undefined }}>
-          <DeckButtons onPass={() => decide(-1)} onUndo={undo} onLike={() => decide(1)} canUndo={idx !== 0} liked={topLiked} pulse={pulse} heartRef={heartRef} />
+          <DeckButtons onPass={() => decide(-1)} onUndo={undo} onLike={() => { if (topLiked) unlikeTop(); else decide(1); }} canUndo={idx !== 0} liked={topLiked} pulse={pulse} heartRef={heartRef} />
         </div>
       </div>
 
       {summary && (
         <SwipeSummary liked={likedNow} passedCount={passed.length} colorOf={colorOf}
-          onUndo={undo} onCalendar={() => void leaveAfterSaved(onCalendar)} onClose={() => onClose()} onShowPassed={() => setPassedOpen(true)}
+          onUndo={undo} onCalendar={() => void leaveAfterSaved(() => { if (user) keepLiked(user.id, likedNow); onCalendar(); })} onClose={() => onClose()} onShowPassed={() => setPassedOpen(true)}
           onAutoAdd={(rule) => void leaveAfterSaved(() => onAutoAdd(rule))} ruleSource={ruleSource}
           onOmakase={(rule) => void leaveAfterSaved(() => onOmakase(rule))} onCard={() => void leaveAfterSaved(onCard)} />
       )}

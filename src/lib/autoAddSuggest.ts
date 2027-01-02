@@ -28,15 +28,14 @@ export function suggestRules(liked: CalendarEvent[], opts: { min?: number; works
 }
 
 /** 条件が無い人のおまかせに出す、出来上がった条件の1つ（押すまで保存しない）。
- *  押したらすぐ候補が並ぶように、まだ決めていない予定（open）が残っている物から選ぶ。どれにも残っていなければ、残りを見ずに選ぶ。
- *  ほかの画面が渡した条件 → よく ♡ する組み合わせ → ♡ の一番多い作品の「予定ぜんぶ」（同じ数なら、今ある予定の多い作品・フォローの並びの先） */
-export function firstRule({ works, liked, upcoming, open, today, given }: {
+ *  ほかの画面が渡した条件 → 2作品以上フォローしている人は「フォロー中の作品の予定ぜんぶ」（ほかの案はどれもこの一部。2027-01-02）。
+ *  1作品の人は、よく ♡ する組み合わせ → その作品の「予定ぜんぶ」。押したらすぐ候補が並ぶように、
+ *  まだ決めていない予定（open）が残っている物から選ぶ。どれにも残っていなければ、残りを見ずに選ぶ */
+export function firstRule({ works, liked, open, today, given }: {
   works: { id: string }[];
   /** ♡ した予定 */
   liked: CalendarEvent[];
-  /** おまかせの対象になる、これからの予定 */
-  upcoming: CalendarEvent[];
-  /** そのうち、はじめたらすぐ候補に並ぶ物。候補が主役でない会員は渡さない */
+  /** これからの予定のうち、はじめたらすぐ候補に並ぶ物。候補が主役でない会員は渡さない */
   open?: CalendarEvent[];
   today: string;
   given?: AutoAddRule | null;
@@ -44,11 +43,9 @@ export function firstRule({ works, liked, upcoming, open, today, given }: {
   if (!works.length) return null;
   const followed = new Set(works.map((w) => w.id));
   if (given && (!given.workId || followed.has(given.workId))) return given;
-  const count = (list: CalendarEvent[], id: string) => list.filter((e) => e.workId === id).length;
+  if (works.length > 1) return { ...EMPTY_RULE };
   const often = suggestRules(liked, { works: followed }).map((s) => s.rule);
-  const whole = works.map((w) => ({ id: w.id, liked: count(liked, w.id), upcoming: count(upcoming, w.id) }))
-    .sort((a, b) => b.liked - a.liked || b.upcoming - a.upcoming).map((w): AutoAddRule => ({ ...EMPTY_RULE, workId: w.id }));
-  const all = [...often, ...whole];
+  const all: AutoAddRule[] = [...often, { ...EMPTY_RULE, workId: works[0].id }];
   return all.find((r) => open?.some((e) => matchesRule(r, e, today))) ?? all[0];
 }
 
@@ -72,8 +69,7 @@ export function firstRuleFor({ events, pool, works, likedIds, decided, cutoff, p
   today: string;
   given?: AutoAddRule | null;
 }): AutoAddRule | null {
-  const upcoming = pool.filter((e) => matchesRule(EMPTY_RULE, e, today));
   // 会員は次の予定から自動で入るので、残りは見ない
   const open = premium ? undefined : openEvents({ pool, decided, cutoff, today });
-  return firstRule({ works, liked: events.filter((e) => likedIds.has(e.id)), upcoming, open, today, given });
+  return firstRule({ works, liked: events.filter((e) => likedIds.has(e.id)), open, today, given });
 }

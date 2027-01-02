@@ -1,26 +1,25 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Heart, Undo2, ChevronRight, Bell } from 'lucide-react';
+import { Heart, Undo2, ChevronRight } from 'lucide-react';
 import type { CalendarEvent } from '../../types';
 import { itemDateLines, todayStr } from '../../design/tokens';
 import { displayImageUrls } from '../../lib/image';
-import { NOTIFY_CHANGE_EVENT, isNotifyActive, setNotifyOn, setMutedEventId } from '../../lib/constants';
-import { notificationsSupported, ensurePermission, scheduleForEvent } from '../../lib/notifications';
 import { useFeature } from '../../lib/premium';
 import { getLike, useLike, type LikeState } from '../../lib/likeStore';
 import { sendLike } from '../../lib/likeQueue';
 import { likeEffect } from '../../lib/likeEffect';
 import { passEvent, restorePassed } from '../../lib/passed';
 import { haptic } from '../../lib/haptics';
-import { useToast } from '../ui/Toast';
 import OptImg from '../ui/OptImg';
 import Sheet from '../ui/Sheet';
+import { RuleOffer } from '../autoadd/parts';
+import { NotifyAllButton, NotifyAllText, useNotifyAll } from './NotifyAll';
 import NoImageArt from '../item/NoImageArt';
 import { useAuth } from '../../contexts/AuthContext';
 import { listAutoAddRules, hasAutoAddRules, noAutoAddRules } from '../../lib/autoAdd';
 import { hasOshiCards, starterRule, type RuleSource } from '../../lib/nextOne';
 import { markHintsSeen, tourDoneToday } from '../../lib/hintsSeen';
 import { openEvents, suggestRules } from '../../lib/autoAddSuggest';
-import { matchesRule, ruleSummary, type AutoAddRule } from '../../lib/autoAddMatch';
+import { matchesRule, type AutoAddRule } from '../../lib/autoAddMatch';
 
 // カードを見終えたあとのまとめと、スキップした予定の一覧（2026-12-16 柴野）
 
@@ -37,19 +36,6 @@ function Thumb({ event, color, size }: { event: CalendarEvent; color: string; si
         : <NoImageArt category={event.category} color={color} size="sm" />}
     </span>
   );
-}
-
-/** ♡した予定に通知が入っているか（入っているときだけ「お知らせします」と書く。
- *  無料の人は ♡ だけでは通知が入らない設定が既定なので、書くと嘘になる） */
-function useNotifying(events: CalendarEvent[]): boolean {
-  const instantAlerts = useFeature('instantAlerts');
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    const on = () => setTick((t) => t + 1);
-    window.addEventListener(NOTIFY_CHANGE_EVENT, on);
-    return () => window.removeEventListener(NOTIFY_CHANGE_EVENT, on);
-  }, []);
-  return notificationsSupported() && events.length > 0 && events.every((e) => isNotifyActive(e.id, instantAlerts));
 }
 
 export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, onClose, onShowPassed, onAutoAdd, ruleSource, onOmakase, onCard }: {
@@ -78,9 +64,13 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
   const [rules] = useState(() => (hasAutoAddRules() ? 'some' : noAutoAddRules() ? 'none' : null));
   const suggested = useMemo(() => {
     const list = suggestRules(liked, { goodsOnly: true });
-    if (rules !== 'none' || autoAdd) return list[0] ?? null;
+    if (rules !== 'none') return list[0] ?? null;
+    // 2作品以上フォローしている人の最初の条件は「予定ぜんぶ」。ここで種類の条件をすすめると、画面ごとに案が割れる
+    const src = ruleSource(liked);
+    if (src.works.length > 1) return null;
+    if (autoAdd) return list[0] ?? null;
     // 無料で最初の条件になる時は、はじめてすぐ候補が並ぶ物だけ（無ければ下の最初の条件に回す）
-    const src = ruleSource(liked), open = openEvents(src);
+    const open = openEvents(src);
     return list.find((s) => open.some((e) => matchesRule(s.rule, e, src.today))) ?? null;
   }, [liked, rules, autoAdd]); // eslint-disable-line react-hooks/exhaustive-deps
   // もう同じ条件を持っている人には、すすめない（条件が読めるまでは出さない）
@@ -98,35 +88,12 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
   // つぎの1つ。上から当たった1つだけ: ♡ が重なった条件 → 条件が無い人に最初の条件 → 推しカードがまだの人に推しカード。
   const [starter] = useState(() => (rules === 'none' ? starterRule(ruleSource(liked)) : null));
   const [rest] = useState(() => !tourDoneToday());
-  // 2行になる時は読点の後ろで折る（会員の「入れる」の終わりの1字だけが落ちないように）
-  const ruleText = (rule: AutoAddRule, workName: string) => (
-    <span>{ruleSummary(rule, workName)}{autoAdd ? 'は、' : 'を、'}<span className="whitespace-nowrap">{autoAdd ? '次から自動で入れる' : '候補に出す'}</span></span>
-  );
   const next = suggested && rules !== 'none' && covered === null ? null
-    : suggested && (rules === 'none' || covered === false) ? { name: 'おまかせ', text: ruleText(suggested.rule, suggested.workName), onClick: () => onAutoAdd(suggested.rule) }
-    : rest && starter ? { name: 'おまかせ', text: ruleText(starter.rule, starter.workName), onClick: () => { markHintsSeen('oma-go', 'm-autoadd'); onOmakase(starter.rule); } }
+    : suggested && (rules === 'none' || covered === false) ? { name: 'おまかせ', text: <RuleOffer rule={suggested.rule} workName={suggested.workName} auto={autoAdd} />, onClick: () => onAutoAdd(suggested.rule) }
+    : rest && starter ? { name: 'おまかせ', text: <RuleOffer rule={starter.rule} workName={starter.workName} auto={autoAdd} />, onClick: () => { markHintsSeen('oma-go', 'm-autoadd'); onOmakase(starter.rule); } }
     : rest && rules === 'some' && !hasOshiCards() ? { name: '推しカード', text: '推しを1枚にして、X で共有', onClick: () => { markHintsSeen('card-go'); onCard(); } }
     : null;
-  const notifying = useNotifying(liked);
-  const instantAlerts = useFeature('instantAlerts');
-  const toast = useToast();
-  const [asking, setAsking] = useState(false);
-  // ♡ だけでは通知が入らない人（無料の既定）に、ここで1回押すだけで全部の通知を入れてもらう（2026-12-16）。
-  // カードを払うたびに通知の許可を聞くと流れが止まるので、選び終えたここでまとめて聞く
-  const notifyAll = async () => {
-    if (asking) return;
-    setAsking(true);
-    try {
-      if (!(await ensurePermission())) { toast('通知が許可されていません。端末の設定から許可してください', 'error'); return; }
-      for (const e of liked) {
-        if (instantAlerts) setMutedEventId(e.id, false);
-        setNotifyOn(e.id, true);
-        await scheduleForEvent(e);
-      }
-      haptic.success();
-    } finally { setAsking(false); }
-  };
-  const canNotify = notificationsSupported() && liked.length > 0 && !notifying;
+  const notices = useNotifyAll(liked);
   return (
     <div data-no-swipe className="absolute inset-0 z-[2] flex flex-col" style={{ backgroundColor: 'var(--bg-primary)', animation: 'fadeIn .2s ease both' }}>
       <div className="mx-auto w-full max-w-app flex-1 min-h-0 flex flex-col px-5"
@@ -136,24 +103,27 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
           <button onClick={onUndo} aria-label="戻す" className="pressable tap-44 -ml-1 p-1 text-label-secondary"><Undo2 size={22} /></button>
         </div>
         <div className="flex-1 min-h-0 flex flex-col justify-center" style={{ animation: 'slideUpIn .35s cubic-bezier(0.22,1,0.36,1) both' }}>
-          <span className="self-start" style={{ animation: 'swipePop .45s cubic-bezier(0.34,1.56,0.64,1) .1s both' }}>
-            <Heart size={40} fill="var(--accent-color)" style={{ color: 'var(--accent-color)' }} aria-hidden />
-          </span>
-          <h2 className="mt-3 text-[24px] font-extrabold leading-snug">
-            <span className="num">{liked.length}</span>件をカレンダーに入れました
-          </h2>
-          {notifying && <p className="mt-1 text-[15px] text-label-secondary">締切の前にお知らせします</p>}
-          <div className="mt-4 overflow-y-auto" style={{ maxHeight: '30vh', touchAction: 'pan-y' }}>
-            {liked.map((e, i) => (
-              // 「つぎの1つ」の上の線と二重にならないように、最後の線はそちらに任せる
-              <div key={e.id} className="flex items-center gap-3 py-2" style={{ borderBottom: next && i === liked.length - 1 ? undefined : '0.5px solid var(--separator)' }}>
-                <Thumb event={e} color={colorOf(e)} size={44} />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] font-bold leading-snug truncate">{e.title}</span>
-                  <span className="block text-[13px] text-label-secondary truncate">{itemDateLines(e).join(' / ')}</span>
-                </span>
-              </div>
-            ))}
+          {/* ハートから行までを、まとめて1つのボタン（カレンダーへ）。行の並びは、中で縦に動かせるまま */}
+          <div role="button" tabIndex={0} onClick={() => { haptic.select(); onCalendar(); }} onKeyDown={(e) => { if (e.key === 'Enter') onCalendar(); }} className="pressable min-h-0 flex flex-col">
+            <span className="self-start" style={{ animation: 'swipePop .45s cubic-bezier(0.34,1.56,0.64,1) .1s both' }}>
+              <Heart size={40} fill="var(--accent-color)" style={{ color: 'var(--accent-color)' }} aria-hidden />
+            </span>
+            <h2 className="mt-3 text-[24px] font-extrabold leading-snug">
+              <span className="num">{liked.length}</span>件をカレンダーに入れました
+            </h2>
+            {notices?.on && <NotifyAllText notices={notices} className="mt-1" />}
+            <div className="mt-4 overflow-y-auto" style={{ maxHeight: '30vh', touchAction: 'pan-y' }}>
+              {liked.map((e, i) => (
+                // 「つぎの1つ」の上の線と二重にならないように、最後の線はそちらに任せる
+                <div key={e.id} className="flex items-center gap-3 py-2" style={{ borderBottom: next && i === liked.length - 1 ? undefined : '0.5px solid var(--separator)' }}>
+                  <Thumb event={e} color={colorOf(e)} size={44} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] font-bold leading-snug truncate">{e.title}</span>
+                    <span className="block text-[13px] text-label-secondary truncate">{itemDateLines(e).join(' / ')}</span>
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
           {next && (
             <button data-next-one onClick={() => { haptic.select(); next.onClick(); }}
@@ -167,13 +137,7 @@ export function SwipeSummary({ liked, passedCount, colorOf, onUndo, onCalendar, 
             </button>
           )}
         </div>
-        {canNotify && (
-          <button onClick={() => { haptic.select(); void notifyAll(); }} disabled={asking}
-            className="pressable w-full mb-1 py-3 rounded-full text-[15px] font-bold flex items-center justify-center gap-1.5"
-            style={{ backgroundColor: 'var(--accent-color)', color: 'var(--accent-on)' }}>
-            <Bell size={17} aria-hidden />締切の前に知らせる
-          </button>
-        )}
+        {notices && !notices.on && <NotifyAllButton notices={notices} className="mb-1" />}
         <div className="flex justify-center gap-8">
           <button onClick={() => { haptic.select(); onCalendar(); }} className="pressable py-3 text-[15px] font-bold">カレンダーを見る</button>
           <button onClick={() => { haptic.select(); onClose(); }} className="pressable py-3 text-[15px] font-bold text-label-secondary">ホームに戻る</button>

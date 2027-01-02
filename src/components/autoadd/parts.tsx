@@ -57,12 +57,31 @@ export function tailText(rule: AutoAddRule): string {
   return [no.length ? `${no.length > 3 ? `${no.slice(0, 2).join('・')}など` : no.join('・')}以外` : '', rule.preorderOnly ? '受注・予約のみ' : '', areaText(rule.prefectures)].filter(Boolean).join('・');
 }
 
+/** 「アクスタ・缶バッジ」。種類で絞っていなければ「予定」、多ければ「アクスタ・缶バッジなど」 */
+export function kindsText(rules: AutoAddRule[]): string {
+  const cats = [...new Set(rules.flatMap((r) => r.categories))];
+  if (!cats.length || rules.some((r) => !r.categories.length)) {
+    return rules.length && rules.every((r) => !r.categories.length && r.kind === rules[0].kind) && rules[0].kind ? (rules[0].kind === 'goods' ? 'グッズ' : 'イベント') : '予定';
+  }
+  return cats.length > 3 ? `${cats.slice(0, 2).join('・')}など` : cats.join('・');
+}
+
 /** 条件の文。「◯◯の」と「アクスタ・缶バッジ」の間で折り返す */
 export function RuleSentence({ rule, workName, className = '' }: { rule: AutoAddRule; workName: string | null; className?: string }) {
   return (
     <span className={`block leading-snug ${className}`}>
       <span className="inline-block max-w-full">{workName ? `${workName}の` : 'フォロー中の作品の'}</span><span className="inline-block max-w-full">{whatText(rule)}</span>
     </span>
+  );
+}
+
+/** 条件のすすめの1文（見終えた所の「つぎの1つ」・カレンダーの下の行）。auto は自動で入る会員。
+ *  作品名の方は字のまま置く（長い名前が2行で切れるように） */
+export function RuleOffer({ rule, workName, auto }: { rule: AutoAddRule; workName: string | null; auto: boolean }) {
+  return (
+    <>
+      {workName ? `${workName}の` : 'フォロー中の作品の'}<span className="inline-block max-w-full">{whatText(rule)}{auto ? 'は、' : 'を、'}<span className="whitespace-nowrap">{auto ? '次から自動で入れる' : '候補に出す'}</span></span>
+    </>
   );
 }
 
